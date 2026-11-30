@@ -1206,12 +1206,14 @@ def _placed(x):
 
 
 # ---- the news ---------------------------------------------------------------------------------------------------
-# Service time, for free agency: a player is a free agent when his contract runs out only with four big-league seasons
-# or more (MLB's six, shortened for MVP 05's dynasties: spy_jam's call); with fewer his club controls him (arbitration
-# from three, pre-arbitration before), so an "expiring" contract means nothing for him. The save's player history has every big-league season of a career (back
+# Service time: a player is a free agent when his contract runs out only with six big-league seasons or more, as in
+# MLB; with fewer his club controls him (arbitration from three, pre-arbitration before), so an "expiring" contract
+# means nothing for free agency. As a trade candidate, though, an expiring deal counts from four seasons (a club
+# shops a player who's getting expensive in arbitration): spy_jam's rule. The save's player history has every big-league season of a career (back
 # before 2005), so a season with a big-league row counts as one. Use this for anything about contracts: the deadline,
 # an offseason preview, the free agents to be.
-FREE_AGENT_SEASONS = 4
+FREE_AGENT_SEASONS = 6
+TRADE_CANDIDATE_SEASONS = 4
 ARBITRATION_SEASONS = 3
 
 
@@ -1221,7 +1223,7 @@ def service_seasons(save, db, k):
 
 
 def contract_status(save, db, k, years):
-    """ "final year" (a free agent after it: four seasons or more), "pre-arbitration" or "arbitration-eligible" (his
+    """ "final year" (a free agent after it: six seasons or more), "pre-arbitration" or "arbitration-eligible" (his
     club controls him, whatever his contract says), "N years left", or "" """
     if years == 1:
         n = service_seasons(save, db, k)
@@ -1232,8 +1234,13 @@ def contract_status(save, db, k, years):
 
 
 def free_agent_to_be(save, db, k, years):
-    """A free agent when this season ends: his contract's last year, and four big-league seasons or more."""
+    """A free agent when this season ends: his contract's last year, and six big-league seasons or more."""
     return years == 1 and service_seasons(save, db, k) >= FREE_AGENT_SEASONS
+
+
+def expiring_trade_candidate(save, db, k, years):
+    """His contract's last year, with four big-league seasons or more: a reason his club could move him."""
+    return years == 1 and service_seasons(save, db, k) >= TRADE_CANDIDATE_SEASONS
 
 
 # the deadline watch's roles: a buyer's weakest one is its need, and a player on the block fits the buyers needing his
@@ -1404,7 +1411,7 @@ def deadline_watch(save, db, today, rec, leader_gb, wildcard, runs, team_of, sto
             role, hand, val, sv = info[k]
             pay, years = save.get("contracts", {}).get(k, (db.salary(k), 0))
             age = db.age(k, now) or 0
-            fa = free_agent_to_be(save, db, k, years)  # (a young player's "expiring" deal: his club still controls him)
+            fa = expiring_trade_candidate(save, db, k, years)  # (a young player's "expiring" deal: his club controls him)
             if val < 0.35 or not (fa or age >= 31) or (years >= 3 and age < 30):
                 continue
             if role == "RP" and sv and sv == max((info[x][3] for x in roster_of[t] if x in info), default=0):
