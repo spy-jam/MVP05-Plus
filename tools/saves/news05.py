@@ -1297,9 +1297,10 @@ def deadline_watch(save, db, today, rec, leader_gb, wildcard, runs, team_of, sto
         g_, n = gb(t), left[t]
         wc = min((r.get("wcgb", 99) for lg in wildcard.values() for r in lg if r["team"] == t), default=99)
         dv = leader_gb.get(t, 99)
-        # where he stands: a division's leader, the wild card's, or games back of the nearer of the two
-        spot = ("Leads division" if dv == 0 else "Leads wild card" if wc == 0 else
-                f"{dv:g} back, division" if dv <= wc else f"{wc:g} back, wild card")
+        # where he stands: "AL East Leader", "Wild Card Leader", or games back of the nearer of the two
+        dname = DIVISIONS[int(db.teams[t].get(5, 0))]
+        spot = (f"{dname} Leader" if dv == 0 else "Wild Card Leader" if wc == 0 else
+                f"{dv:g} GB in {dname}" if dv <= wc else f"{wc:g} GB in Wild Card")
         row = dict(team=t, w=rec[t][0], l=rec[t][1], gb=g_, spot=spot)
         if g_ <= max(3, 0.12 * n):
             row["needs"] = needs(t)
