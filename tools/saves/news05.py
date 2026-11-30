@@ -1189,9 +1189,9 @@ def _placed(x):
 # the deadline watch's roles: a buyer's weakest one is its need, and a player on the block fits the buyers needing his
 ROLE_NAMES = {"C": "a catcher", "1B": "a first baseman", "2B": "a second baseman", "3B": "a third baseman",
               "SS": "a shortstop", "LF": "a left fielder", "CF": "a center fielder", "RF": "a right fielder",
-              "SP": "a starting pitcher", "LSP": "a lefty starter", "CL": "a closer", "RP": "bullpen help",
-              "LRP": "a lefty reliever"}
-ROLE_SHORT = {"SP": "starter", "LSP": "lefty starter", "CL": "closer", "RP": "reliever", "LRP": "lefty reliever"}
+              "SP": "a starting pitcher", "LSP": "a left-handed starter", "CL": "a closer", "RP": "bullpen help",
+              "LRP": "a left-handed reliever"}
+ROLE_SHORT = {"SP": "SP", "LSP": "SP (L)", "CL": "CP", "RP": "RP", "LRP": "RP (L)"}
 FIELD = {1: "C", 2: "1B", 3: "2B", 4: "3B", 5: "SS", 6: "LF", 7: "CF", 8: "RF"}
 
 
@@ -2588,9 +2588,9 @@ def render(news):
                 bits = ", ".join(x for x in (f"{b['age']}" if b["age"] else "", pay, term) if x)
                 names = [e(db.club(x)) for x in b["fits"]]
                 fits = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1] if names else ""
-                hand = {"L": "lefty ", "R": "righty "}.get(b["hand"], "") if b["role"] in ("SP", "RP", "CL") else ""
-                what = hand + ROLE_SHORT.get(b["role"], b["role"])
-                out.append(f"<li>{PL(k)}, {e(what)} ({lg(t)}{TM(t, db.short(t))}{', ' + e(bits) if bits else ''})"
+                what = ROLE_SHORT.get(b["role"], b["role"]) + (
+                    f" ({b['hand']})" if b["role"] in ("SP", "RP", "CL") and b["hand"] else "")
+                out.append(f"<li>{PL(k)}, {e(what)}, {lg(t)}{TM(t, db.short(t))}{', ' + e(bits) if bits else ''}"
                            + (f": the {fits} are interested." if fits else ".") + "</li>")
             if not dw["block"]:
                 out.append("<li>No club is selling yet.</li>")
