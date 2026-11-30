@@ -1359,14 +1359,34 @@ def deadline_watch(save, db, today, rec, leader_gb, wildcard, runs, team_of, sto
     block.sort(key=lambda b: -b["score"])
     for r in sellers:  # (their best on the trading block)
         r["chip"] = next((b["player"] for b in block if b["team"] == r["team"]), None)
-    more = max(0, len(block) - 15)
     block = block[:15]
+    # conjecture, apart from the blocks: the sellers' veterans and expiring contracts their clubs haven't put on the
+    # block (yet), the likeliest first
+    on_block = {b["player"] for b in block} | {k for keys in save.get("blocks", {}).values() for k in keys}
+    could = []
+    for r in sellers:
+        t = r["team"]
+        for k in roster_of[t]:
+            if k in on_block or k not in info:
+                continue
+            role, hand, val, sv = info[k]
+            pay, years = save.get("contracts", {}).get(k, (db.salary(k), 0))
+            age = db.age(k, now) or 0
+            if val < 0.35 or not (years == 1 or age >= 31) or (years >= 3 and age < 30):
+                continue
+            if role == "RP" and sv and sv == max((info[x][3] for x in roster_of[t] if x in info), default=0):
+                role = "CL"
+            could.append(dict(player=k, team=t, age=age, pay=pay, years=years, role=role, hand=hand,
+                              fits=fits_for("RP" if role == "CL" else role, hand),
+                              score=val * (1.5 if years == 1 else 1.0) * (1.2 if age >= 31 else 1.0)))
+    could.sort(key=lambda b: -b["score"])
+    could = could[:5]
     since = (datetime.date(now.year, *DEADLINE_FROM) - DAY0).days + 1
     clubs = set(teams)
     deals = [s_ for s_ in stories if s_["kind"] == "Trade" and s_["day"] >= since
              and any(t in clubs for t in s_["raw_teams"])]  # (the big-league clubs' deals, not the farm teams')
     deals.sort(key=lambda s_: -s_["day"])
-    return dict(deadline=deadline, days=(deadline - now).days, buyers=buyers, sellers=sellers, block=block, more=more,
+    return dict(deadline=deadline, days=(deadline - now).days, buyers=buyers, sellers=sellers, block=block, could=could,
                 deals=deals)
 
 
@@ -2602,26 +2622,33 @@ def render(news):
             if not rows:
                 h.append("<tr><td colspan=5>None yet.</td></tr>")
             return "".join(h) + "</table>"
+        def block_line(b):
+            k, t = b["player"], b["team"]
+            pay = (f"${b['pay'] / 1e6:.1f}M" if b["pay"] >= 1_000_000 else f"${b['pay'] // 1000}K") if b["pay"] else ""
+            term = "final year" if b["years"] == 1 else (f"{b['years']} years left" if b["years"] else "")
+            bits = ", ".join(x for x in (f"{b['age']}" if b["age"] else "", pay, term) if x)
+            names = [e(db.club(x)) for x in b["fits"]]
+            fits = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1] if names else ""
+            what = ROLE_SHORT.get(b["role"], b["role"]) + (
+                f" ({b['hand']})" if b["role"] in ("SP", "RP", "CL") and b["hand"] else "")
+            return (f"<li>{PL(k)}, {e(what)}, {lg(t)}{TM(t, db.short(t))}{', ' + e(bits) if bits else ''}"
+                       + (f": the {fits} are interested." if fits else ".") + "</li>")
+
         if dw["days"] >= 0:
             out.append(side("Buyers", dw["buyers"]) + side("Sellers", dw["sellers"]))
             out.append("<p style='margin:8px 0 2px'><b>Trading blocks</b></p><ul class=list>")
             for b in dw["block"]:
-                k, t = b["player"], b["team"]
-                pay = (f"${b['pay'] / 1e6:.1f}M" if b["pay"] >= 1_000_000 else f"${b['pay'] // 1000}K") if b["pay"] else ""
-                term = "final year" if b["years"] == 1 else (f"{b['years']} years left" if b["years"] else "")
-                bits = ", ".join(x for x in (f"{b['age']}" if b["age"] else "", pay, term) if x)
-                names = [e(db.club(x)) for x in b["fits"]]
-                fits = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1] if names else ""
-                what = ROLE_SHORT.get(b["role"], b["role"]) + (
-                    f" ({b['hand']})" if b["role"] in ("SP", "RP", "CL") and b["hand"] else "")
-                out.append(f"<li>{PL(k)}, {e(what)}, {lg(t)}{TM(t, db.short(t))}{', ' + e(bits) if bits else ''}"
-                           + (f": the {fits} are interested." if fits else ".") + "</li>")
+                out.append(block_line(b))
             if not dw["block"]:
                 out.append("<li>No club has anyone on its trading block.</li>")
-            elif dw.get("more"):
-                out.append(f"<li>And {dw['more']} more on the clubs' trading blocks: the game's Search Trading Blocks "
-                           "screen has them all.</li>")
             out.append("</ul>")
+            if dw.get("could"):  # League News' own guess, apart from the game's blocks
+                out.append("<p style='margin:8px 0 2px'><b>Could be on the move</b></p>"
+                           "<p class=date style='margin:0 0 2px'>Not on their clubs' trading blocks, but a losing "
+                           "record and an expiring deal or a veteran's age could change that.</p><ul class=list>")
+                for b in dw["could"]:
+                    out.append(block_line(b))
+                out.append("</ul>")
         out.append("<p style='margin:8px 0 2px'><b>Deadline deals</b></p><ul class=list>")
         for s_ in dw["deals"][:12]:
             out.append(f"<li><span class=date>{short(day(s_['day']))}:</span> {story(s_)}</li>")
