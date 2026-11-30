@@ -2585,11 +2585,12 @@ def render(news):
                 pay = f"${b['pay'] / 1e6:.1f}M" if b["pay"] else ""
                 term = "final year" if b["years"] == 1 else (f"{b['years']} years left" if b["years"] else "")
                 bits = ", ".join(x for x in (f"{b['age']}" if b["age"] else "", pay, term) if x)
-                fits = ", ".join(e(db.club(x)) for x in b["fits"])
+                names = [e(db.club(x)) for x in b["fits"]]
+                fits = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1] if names else ""
                 hand = {"L": "lefty ", "R": "righty "}.get(b["hand"], "") if b["role"] in ("SP", "RP", "CL") else ""
                 what = hand + ROLE_SHORT.get(b["role"], b["role"])
                 out.append(f"<li>{PL(k)}, {e(what)} ({lg(t)}{TM(t, db.short(t))}{', ' + e(bits) if bits else ''})"
-                           + (f": the {fits} need one." if fits else ".") + "</li>")
+                           + (f": the {fits} are interested." if fits else ".") + "</li>")
             if not dw["block"]:
                 out.append("<li>No club is selling yet.</li>")
             out.append("</ul>")
