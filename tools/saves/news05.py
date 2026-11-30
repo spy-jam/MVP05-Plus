@@ -2566,7 +2566,7 @@ def render(news):
         def side(title, rows):
             last_col = "Needs" if title == "Buyers" else "Top chip"
             h = [f"<table style='margin-bottom:8px'><tr><th>{title}</th><th>W</th><th>L</th>"
-                 f"<th style='text-align:left'>Race</th><th style='text-align:left'>{last_col}</th></tr>"]
+                 f"<th style='text-align:left;padding-left:18px'>Race</th><th style='text-align:left'>{last_col}</th></tr>"]
             for r in rows:
                 cls = " class=mine" if r["team"] == user else ""
                 if title == "Buyers":
@@ -2574,7 +2574,7 @@ def render(news):
                 else:
                     what = PL(r["chip"]) if r.get("chip") else "&ndash;"
                 h.append(f"<tr{cls}><td>{lg(r['team'])}{TM(r['team'])}</td><td>{r['w']}</td><td>{r['l']}</td>"
-                         f"<td style='text-align:left'>{e(r['spot'])}</td><td style='text-align:left'>{what}</td></tr>")
+                         f"<td style='text-align:left;padding-left:18px'>{e(r['spot'])}</td><td style='text-align:left'>{what}</td></tr>")
             if not rows:
                 h.append("<tr><td colspan=5>None yet.</td></tr>")
             return "".join(h) + "</table>"
