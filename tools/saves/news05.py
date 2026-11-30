@@ -45,7 +45,14 @@ WEIGHTS = dict(
     first_place=0.9,    # a new division leader since the last day of games
     your_team=1.6,      # x anything about your team
     fade_days=14.0,     # news loses about two thirds of its weight in this many days
+    trade_talk=0.35,    # a name on the trade block before the deadline, x the player
 )
+
+# the trade deadline: July 31, MLB's (the game's own "The Trade Deadline is in 2 Weeks" and "Today is the Trade
+# Deadline!" messages); the deadline watch runs from mid-June and wraps up its deals for a week after
+DEADLINE = (7, 31)
+DEADLINE_FROM = (6, 15)
+DEADLINE_WRAP_DAYS = 7
 
 
 class NewsError(Exception):
@@ -1179,6 +1186,78 @@ def _placed(x):
 
 
 # ---- the news ---------------------------------------------------------------------------------------------------
+def deadline_watch(save, db, today, rec, leader_gb, wildcard, runs, team_of, stories, next_day=None):
+    """The trade deadline watch, from mid-June to a week past the deadline (None otherwise): dict(deadline (a date),
+    days (to go: 0 the day itself, below 0 past it), buyers, sellers [dict(team, w, l, gb, need)], block
+    [dict(player, team, age, pay, years, fits)], deals [stories]). Buyers are within reach of a playoff spot, sellers
+    out of it, as the games left allow; the block is the sellers' veterans and expiring contracts, the most wanted
+    first, each with the buyers who'd fit (pitching for the clubs allowing the most runs, a bat for the ones scoring
+    the fewest). A short season's break (no games from May to the All-Star Game and the second half's start, late
+    July in a 64-game one) counts from its next game day."""
+    if not today:
+        return None
+    now = day(today)
+    start = datetime.date(now.year, *DEADLINE_FROM)
+    if now < start and next_day and day(next_day) >= start:
+        now = day(next_day)
+    deadline = datetime.date(now.year, *DEADLINE)
+    if now < start or (now - deadline).days > DEADLINE_WRAP_DAYS:
+        return None
+    teams = db.franchises
+    left = collections.Counter()
+    for g in save["games"]:
+        if not g["played"]:
+            left[g["home"]] += 1
+            left[g["away"]] += 1
+
+    def gb(t):
+        return min(leader_gb.get(t, 99), min((r.get("wcgb", 99) for lg in wildcard.values() for r in lg
+                                              if r["team"] == t), default=99))
+    ranks_rs = sorted(teams, key=lambda t: runs[t][0])            # the fewest runs scored first
+    ranks_ra = sorted(teams, key=lambda t: -runs[t][1])           # the most runs allowed first
+
+    def need(t):
+        pitch, bat = ranks_ra.index(t), ranks_rs.index(t)          # 0 the worst in the league
+        if min(pitch, bat) >= 15:
+            return "depth"
+        return "pitching" if pitch <= bat else "a bat"
+    buyers, sellers = [], []
+    for t in teams:
+        g_, n = gb(t), left[t]
+        row = dict(team=t, w=rec[t][0], l=rec[t][1], gb=g_, need=need(t))
+        if g_ <= max(3, 0.12 * n):
+            buyers.append(row)
+        elif g_ >= max(6, 0.2 * n):
+            sellers.append(row)
+    buyers.sort(key=lambda r: (r["gb"], -r["w"]))
+    sellers.sort(key=lambda r: (-r["gb"], r["w"]))
+    buyers, sellers = buyers[:8], sellers[:8]  # (the block's fits are from the buyers shown)
+
+    pitchers = ("RHP", "LHP")
+    block = []
+    for r in sellers:
+        t = r["team"]
+        i = teams.index(t)
+        for k in save["rosters"].get(i, []):
+            pay, years = save.get("contracts", {}).get(k, (db.salary(k), 0))
+            age = db.age(k, now) or 0
+            imp = db.importance(k)
+            if imp < 0.35 or (years >= 3 and age < 30):  # (a club keeps its young core)
+                continue
+            score = imp * (1.5 if years == 1 else 1.0) * (1.2 if age >= 31 else 1.0)
+            pitcher = db.pos(k) in pitchers
+            fits = [b["team"] for b in buyers if b["need"] == ("pitching" if pitcher else "a bat")][:3] or \
+                [b["team"] for b in buyers][:2]
+            block.append(dict(player=k, team=t, age=age, pay=pay, years=years, fits=fits, score=score))
+    block.sort(key=lambda b: -b["score"])
+    block = block[:10]
+    since = (datetime.date(now.year, *DEADLINE_FROM) - DAY0).days + 1
+    deals = [s_ for s_ in stories if s_["kind"] == "Trade" and s_["day"] >= since]
+    deals.sort(key=lambda s_: -s_["day"])
+    return dict(deadline=deadline, days=(deadline - now).days, buyers=buyers, sellers=sellers, block=block,
+                deals=deals)
+
+
 def build(save, db):
     """Everything the page shows: standings, scores, matchups and ranked headlines."""
     db.save_pos = save.get("positions") or {}
@@ -1513,6 +1592,19 @@ def build(save, db):
                 add(WEIGHTS["first_place"] * contention(top), "Standings", f"{db.club(top)} take over first",
                     f"{db.club(top)} pass {db.city(before)} for the {d['name']} lead.", last_day, [top, before])
 
+    watch = None if postseason else deadline_watch(save, db, today, rec, leader_gb, wildcard, runs, team_of, stories,
+                                                      next_day)
+    if watch and watch["days"] >= 0:  # the trade block's biggest names, as the talk before the deadline
+        for b in watch["block"][:3]:
+            k, t = b["player"], b["team"]
+            fits = [db.city(x) for x in b["fits"][:2]]
+            contract = "in the last year of his contract" if b["years"] == 1 else (
+                f"with {b['years']} years left on his deal" if b["years"] else "")
+            body = (f"With the {db.club(t)} {rec[t][0]}-{rec[t][1]}, {who(k)} could be on the move before the "
+                    f"deadline" + (f", {contract}" if contract else "") + "." +
+                    (f" {' and '.join(fits)} are among the clubs that could use him." if fits else ""))
+            add(WEIGHTS["trade_talk"] * db.importance(k) * (1.3 if b["years"] == 1 else 1), "Trade talk",
+                f"{db.club(t)} listening on {last(k)}", body, today, [t] + b["fits"][:2], [k])
     stories.sort(key=lambda s: -s["score"])
     stats = season_stats(save, db)
     near, reached = milestones(save, db, stats)
@@ -1561,7 +1653,7 @@ def build(save, db):
                 injuries=sorted((s for s in stories if s["kind"] == "Injury"),
                                 key=lambda s: (not s["big_club"], -s["days"])),
                 moves=sorted((s for s in stories if s["kind"] == "Roster move"), key=lambda s: -s["day"]),
-                user=save["user"], games_played=games_played, db=db,
+                user=save["user"], games_played=games_played, db=db, deadline=watch,
                 days=recaps(save["games"], db, save["user"], postseason),
                 leaders=season_leaders(save, db, stats=stats), names=save["names"], contracts=save.get("contracts", {}),
                 playoffs=playoffs(save, db),
@@ -2362,6 +2454,52 @@ def render(news):
     if not heads:
         out.append("<li>Nothing yet.</li>")
     out.append("</ul></div></div>")
+    dw = news.get("deadline")
+    if dw:  # the trade deadline watch: mid-June to a week past July 31
+        dd = f"{dw['deadline'].strftime('%B')} {dw['deadline'].day}"
+        when = (f"{dw['days']} days to the {dd} trade deadline" if dw["days"] > 1 else
+                f"The trade deadline is tomorrow, {dd}" if dw["days"] == 1 else
+                "Today is the trade deadline" if dw["days"] == 0 else f"The {dd} deadline has passed: the deals")
+        out.append(f"<div class=mod id=deadline><div class=mh>Trade deadline</div><div class=mb>"
+                   f"<p class=date style='margin:0 0 6px'>{e(when)}</p>")
+        mine_side = next((side for side, rows in (("buyers", dw["buyers"]), ("sellers", dw["sellers"]))
+                          if any(r["team"] == user for r in rows)), None)
+        if user is not None and dw["days"] >= 0:
+            out.append("<p><b>Your club:</b> " + {
+                "buyers": f"the {e(db.club(user))} are in the race: buyers at the deadline.",
+                "sellers": f"the {e(db.club(user))} are out of it: other clubs will call about your veterans.",
+                None: f"the {e(db.club(user))} are on the fence: a hot week could make you buyers."}[mine_side] + "</p>")
+
+        def side(title, rows):
+            h = [f"<table style='margin-bottom:8px'><tr><th>{title}</th><th>W</th><th>L</th><th>GB</th><th>Needs</th></tr>"]
+            for r in rows:
+                cls = " class=mine" if r["team"] == user else ""
+                g_ = "&ndash;" if r["gb"] == 0 else f"{r['gb']:g}"
+                h.append(f"<tr{cls}><td>{lg(r['team'])}{TM(r['team'])}</td><td>{r['w']}</td><td>{r['l']}</td>"
+                         f"<td>{g_}</td><td>{e(r['need'])}</td></tr>")
+            if not rows:
+                h.append("<tr><td colspan=5>None yet.</td></tr>")
+            return "".join(h) + "</table>"
+        if dw["days"] >= 0:
+            out.append(side("Buyers", dw["buyers"]) + side("Sellers", dw["sellers"]))
+            out.append("<p style='margin:8px 0 2px'><b>On the block</b></p><ul class=list>")
+            for b in dw["block"]:
+                k, t = b["player"], b["team"]
+                pay = f"${b['pay'] / 1e6:.1f}M" if b["pay"] else ""
+                term = "final year" if b["years"] == 1 else (f"{b['years']} years left" if b["years"] else "")
+                bits = ", ".join(x for x in (f"{b['age']}" if b["age"] else "", pay, term) if x)
+                fits = ", ".join(e(db.club(x)) for x in b["fits"])
+                out.append(f"<li>{e(db.pos(k))} {PL(k)} ({lg(t)}{TM(t, db.short(t))}{', ' + e(bits) if bits else ''})"
+                           + (f": a fit for the {fits}." if fits else ".") + "</li>")
+            if not dw["block"]:
+                out.append("<li>No club is selling yet.</li>")
+            out.append("</ul>")
+        out.append("<p style='margin:8px 0 2px'><b>Deadline deals</b></p><ul class=list>")
+        for s_ in dw["deals"][:12]:
+            out.append(f"<li><span class=date>{short(day(s_['day']))}:</span> {story(s_)}</li>")
+        if not dw["deals"]:
+            out.append("<li>No deals yet.</li>")
+        out.append("</ul></div></div>")
     if news["days"]:  # every game of the last week, written up; the day's best first, as the Game of the Day
         out.append("<div class=mod id=recaps><div class=mh>Scores &amp; recaps</div><div class=subtabs>")
         for i, (d, _) in reversed(list(enumerate(news["days"]))):  # oldest on the left, the newest (picked) right

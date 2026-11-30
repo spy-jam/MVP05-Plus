@@ -1,6 +1,9 @@
-# MVP05-Plus Beta 3.3.2
+# MVP05-Plus Beta 3.4
 
-## Fixed in 3.3.2
+## New in 3.4
+- **Trade deadline in League News:** from mid-June to the July 31 deadline, buyers and sellers, the trade block with the clubs each player would fit, trade talk in the headlines, and the deals as they happen. A week past the deadline it wraps up the deadline's deals.
+
+## Fixed in 3.4
 - **League News at the All-Star break:** League News stopped with "Something went wrong" once the All-Star Game was in the schedule. The All-Star Game is now left out of the standings, scores and matchups.
 
 ## New in 3.3.1
