@@ -1206,6 +1206,36 @@ def _placed(x):
 
 
 # ---- the news ---------------------------------------------------------------------------------------------------
+# Service time, for free agency: a player is a free agent when his contract runs out only with four big-league seasons
+# or more (MLB's six, shortened for MVP 05's dynasties: spy_jam's call); with fewer his club controls him (arbitration
+# from three, pre-arbitration before), so an "expiring" contract means nothing for him. The save's player history has every big-league season of a career (back
+# before 2005), so a season with a big-league row counts as one. Use this for anything about contracts: the deadline,
+# an offseason preview, the free agents to be.
+FREE_AGENT_SEASONS = 4
+ARBITRATION_SEASONS = 3
+
+
+def service_seasons(save, db, k):
+    """The big-league seasons in his career (a season with a row at one of the 30 clubs)."""
+    return len({r["year"] for r in save.get("history", {}).get(k, []) if r["team"] < len(db.franchises)})
+
+
+def contract_status(save, db, k, years):
+    """ "final year" (a free agent after it: four seasons or more), "pre-arbitration" or "arbitration-eligible" (his
+    club controls him, whatever his contract says), "N years left", or "" """
+    if years == 1:
+        n = service_seasons(save, db, k)
+        if n >= FREE_AGENT_SEASONS:
+            return "final year"
+        return "arbitration-eligible" if n >= ARBITRATION_SEASONS else "pre-arbitration"
+    return f"{years} years left" if years else ""
+
+
+def free_agent_to_be(save, db, k, years):
+    """A free agent when this season ends: his contract's last year, and four big-league seasons or more."""
+    return years == 1 and service_seasons(save, db, k) >= FREE_AGENT_SEASONS
+
+
 # the deadline watch's roles: a buyer's weakest one is its need, and a player on the block fits the buyers needing his
 ROLE_NAMES = {"C": "a catcher", "1B": "a first baseman", "2B": "a second baseman", "3B": "a third baseman",
               "SS": "a shortstop", "LF": "a left fielder", "CF": "a center fielder", "RF": "a right fielder",
@@ -1374,13 +1404,14 @@ def deadline_watch(save, db, today, rec, leader_gb, wildcard, runs, team_of, sto
             role, hand, val, sv = info[k]
             pay, years = save.get("contracts", {}).get(k, (db.salary(k), 0))
             age = db.age(k, now) or 0
-            if val < 0.35 or not (years == 1 or age >= 31) or (years >= 3 and age < 30):
+            fa = free_agent_to_be(save, db, k, years)  # (a young player's "expiring" deal: his club still controls him)
+            if val < 0.35 or not (fa or age >= 31) or (years >= 3 and age < 30):
                 continue
             if role == "RP" and sv and sv == max((info[x][3] for x in roster_of[t] if x in info), default=0):
                 role = "CL"
             could.append(dict(player=k, team=t, age=age, pay=pay, years=years, role=role, hand=hand,
                               fits=fits_for("RP" if role == "CL" else role, hand),
-                              score=val * (1.5 if years == 1 else 1.0) * (1.2 if age >= 31 else 1.0) *
+                              score=val * (1.5 if fa else 1.0) * (1.2 if age >= 31 else 1.0) *
                               (1.5 if t in seller_teams else 1.0)))  # (a club out of it sells first)
     could.sort(key=lambda b: -b["score"])
     per = collections.Counter()
@@ -1395,6 +1426,9 @@ def deadline_watch(save, db, today, rec, leader_gb, wildcard, runs, team_of, sto
     deals = [s_ for s_ in stories if s_["kind"] == "Trade" and s_["day"] >= since
              and any(t in clubs for t in s_["raw_teams"])]  # (the big-league clubs' deals, not the farm teams')
     deals.sort(key=lambda s_: -s_["day"])
+    for b in block + could:
+        b["status"] = contract_status(save, db, b["player"], b["years"])
+        b["fa"] = free_agent_to_be(save, db, b["player"], b["years"])
     return dict(deadline=deadline, days=(deadline - now).days, buyers=buyers, sellers=sellers, block=block, could=could,
                 deals=deals)
 
@@ -1740,14 +1774,14 @@ def build(save, db):
             k, t = b["player"], b["team"]
             fits = [f"the {db.club(x)}" for x in b["fits"][:2]]
             role = ROLE_NAMES.get(b["role"], "").replace("a ", "", 1).replace("an ", "", 1)
-            contract = "in the last year of his contract" if b["years"] == 1 else (
-                f"with {b['years']} years left on his deal" if b["years"] else "")
+            contract = ("in the last year of his contract" if b.get("fa") else
+                        f"with {b['years']} years left on his deal" if b["years"] > 1 else "")
             body = (f"The {db.club(t)} ({rec[t][0]}-{rec[t][1]}) have {who(k)} on the trading block" +
                     (f", {contract}" if contract else "") + "." +
                     (f" {' and '.join(fits)[0].upper()}{' and '.join(fits)[1:]} are among the clubs looking for "
                      f"{ROLE_NAMES.get(b['role'], 'help')}."
                      if fits else ""))
-            add(WEIGHTS["trade_talk"] * db.importance(k) * (1.3 if b["years"] == 1 else 1), "Trade talk",
+            add(WEIGHTS["trade_talk"] * db.importance(k) * (1.3 if b.get("fa") else 1), "Trade talk",
                 f"{last(k)} on the {db.city(t)} trading block", body, today, [t] + b["fits"][:2], [k])
     stories.sort(key=lambda s: -s["score"])
     stats = season_stats(save, db)
@@ -2634,7 +2668,7 @@ def render(news):
         def block_line(b):
             k, t = b["player"], b["team"]
             pay = (f"${b['pay'] / 1e6:.1f}M" if b["pay"] >= 1_000_000 else f"${b['pay'] // 1000}K") if b["pay"] else ""
-            term = "final year" if b["years"] == 1 else (f"{b['years']} years left" if b["years"] else "")
+            term = b.get("status", "")
             bits = ", ".join(x for x in (f"{b['age']}" if b["age"] else "", pay, term) if x)
             names = [e(db.club(x)) for x in b["fits"]]
             fits = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1] if names else ""
