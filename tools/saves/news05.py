@@ -1186,14 +1186,57 @@ def _placed(x):
 
 
 # ---- the news ---------------------------------------------------------------------------------------------------
+# the deadline watch's roles: a buyer's weakest one is its need, and a player on the block fits the buyers needing his
+ROLE_NAMES = {"C": "a catcher", "1B": "a first baseman", "2B": "a second baseman", "3B": "a third baseman",
+              "SS": "a shortstop", "LF": "a left fielder", "CF": "a center fielder", "RF": "a right fielder",
+              "SP": "a starting pitcher", "LSP": "a lefty starter", "CL": "a closer", "RP": "bullpen help",
+              "LRP": "a lefty reliever"}
+ROLE_SHORT = {"SP": "starter", "LSP": "lefty starter", "CL": "closer", "RP": "reliever", "LRP": "lefty reliever"}
+FIELD = {1: "C", 2: "1B", 3: "2B", 4: "3B", 5: "SS", 6: "LF", 7: "CF", 8: "RF"}
+
+
+def player_role(db, k, pit=None):
+    """(role, hand): "C" ... "RF", or "SP"/"RP" for a pitcher (the database's column 5: 0 a starter, 10 a reliever;
+    a player the dynasty made: a starter when he goes 4 innings a game or more), hand "L" or "R" (a pitcher's throwing
+    hand, column 4), or (None, None) for a DH or a player it doesn't know."""
+    p = db.players.get(k)
+    if p:
+        code = int(p.get(5) or -1)
+        if code in (0, 10):
+            return ("SP" if code == 0 else "RP"), ("L" if p.get(4) == "1" else "R")
+        return FIELD.get(code), None
+    pos = db.save_pos.get(k, "")
+    if pos in ("RHP", "LHP"):
+        starter = pit is not None and pit.get("g") and pit["outs"] / pit["g"] >= 12
+        return ("SP" if starter else "RP"), pos[0]
+    return ({"OF": "CF"}.get(pos, pos) or None), None
+
+
+def player_value(db, k, bat=None, pit=None):
+    """0..~1.8: the database's star power, salary and prospect flag (importance), times how he's playing this season
+    when there's enough of it (an OPS against .750, an ERA against 4.30)."""
+    v = db.importance(k)
+    if bat and bat.get("ab", 0) >= 40:
+        b = bat
+        pa = b["ab"] + b["bb"] + b.get("sf", 0)
+        ops = (b["h"] + b["bb"]) / max(pa, 1) + b["tb"] / max(b["ab"], 1)
+        v *= min(1.4, max(0.6, ops / 0.75))
+    elif pit and pit.get("outs", 0) >= 30:
+        era = pit["er"] * 27 / pit["outs"]
+        v *= min(1.4, max(0.6, 4.3 / max(era, 1.0)))
+    return v
+
+
 def deadline_watch(save, db, today, rec, leader_gb, wildcard, runs, team_of, stories, next_day=None):
     """The trade deadline watch, from mid-June to a week past the deadline (None otherwise): dict(deadline (a date),
-    days (to go: 0 the day itself, below 0 past it), buyers, sellers [dict(team, w, l, gb, need)], block
-    [dict(player, team, age, pay, years, fits)], deals [stories]). Buyers are within reach of a playoff spot, sellers
-    out of it, as the games left allow; the block is the sellers' veterans and expiring contracts, the most wanted
-    first, each with the buyers who'd fit (pitching for the clubs allowing the most runs, a bat for the ones scoring
-    the fewest). A short season's break (no games from May to the All-Star Game and the second half's start, late
-    July in a 64-game one) counts from its next game day."""
+    days (to go: 0 the day itself, below 0 past it), buyers [dict(team, w, l, gb, needs [roles, the most needed
+    first])], sellers [dict(team, w, l, gb, chip (their best player on the block))], block [dict(player, team, age,
+    pay, years, role, hand, fits)], deals [stories]). Buyers are within reach of a playoff spot, sellers out of it, as
+    the games left allow. A club's needs: its best player at each spot (C ... RF, a closer, the top five starters,
+    the top four other relievers, a lefty in the pen) against the league's average there, the furthest below first.
+    The block is the sellers' veterans and expiring contracts, the most wanted first, each with the buyers needing
+    his role. A short season's break (no games from May to the All-Star Game and the second half's start, late July
+    in a 64-game one) counts from its next game day."""
     if not today:
         return None
     now = day(today)
@@ -1204,6 +1247,7 @@ def deadline_watch(save, db, today, rec, leader_gb, wildcard, runs, team_of, sto
     if now < start or (now - deadline).days > DEADLINE_WRAP_DAYS:
         return None
     teams = db.franchises
+    stats = season_stats(save, db) or {"bat": {}, "pit": {}}
     left = collections.Counter()
     for g in save["games"]:
         if not g["played"]:
@@ -1213,19 +1257,47 @@ def deadline_watch(save, db, today, rec, leader_gb, wildcard, runs, team_of, sto
     def gb(t):
         return min(leader_gb.get(t, 99), min((r.get("wcgb", 99) for lg in wildcard.values() for r in lg
                                               if r["team"] == t), default=99))
-    ranks_rs = sorted(teams, key=lambda t: runs[t][0])            # the fewest runs scored first
-    ranks_ra = sorted(teams, key=lambda t: -runs[t][1])           # the most runs allowed first
 
-    def need(t):
-        pitch, bat = ranks_ra.index(t), ranks_rs.index(t)          # 0 the worst in the league
-        if min(pitch, bat) >= 15:
-            return "depth"
-        return "pitching" if pitch <= bat else "a bat"
+    # every club's strength at each role
+    roster_of = {t: save["rosters"].get(i, []) for i, t in enumerate(teams)}
+    info = {}
+    strength = {}
+    for t, keys in roster_of.items():
+        spots = collections.defaultdict(list)
+        for k in keys:
+            pit, bat = stats["pit"].get(k), stats["bat"].get(k)
+            role, hand = player_role(db, k, pit)
+            if not role:
+                continue
+            val = player_value(db, k, bat, pit)
+            info[k] = (role, hand, val, (pit or {}).get("sv", 0))
+            spots[role].append(k)
+        sp = sorted(spots["SP"], key=lambda k: -info[k][2])
+        pen = sorted(spots["RP"], key=lambda k: (-info[k][3], -info[k][2]))  # the closer: the most saves, then the best
+        closer = pen[:1]
+        rest = sorted(pen[1:], key=lambda k: -info[k][2])
+        st_ = {r: max((info[k][2] for k in spots[r]), default=0) for r in FIELD.values()}
+        st_["SP"] = sum(info[k][2] for k in sp[:5]) / 5
+        st_["LSP"] = 0.4 if sum(1 for k in sp[:5] if info[k][1] == "L") else 0  # (a rotation with no lefty)
+        st_["CL"] = info[closer[0]][2] if closer else 0
+        st_["RP"] = sum(info[k][2] for k in rest[:4]) / 4
+        st_["LRP"] = 0.3 if any(info[k][1] == "L" for k in pen) else 0  # (a pen with no lefty)
+        strength[t] = st_
+    avg = {r: sum(strength[t][r] for t in teams) / len(teams) for r in strength[teams[0]]}
+
+    def needs(t):
+        def gap(r):
+            if r in ("LSP", "LRP"):  # no lefty: a need, but after a real hole
+                return -0.2 if not strength[t][r] else 0
+            return (strength[t][r] - avg[r]) / max(avg[r], 0.05)
+        return [r for g_, r in sorted((gap(r), r) for r in avg) if g_ < -0.15][:3]
+
     buyers, sellers = [], []
     for t in teams:
         g_, n = gb(t), left[t]
-        row = dict(team=t, w=rec[t][0], l=rec[t][1], gb=g_, need=need(t))
+        row = dict(team=t, w=rec[t][0], l=rec[t][1], gb=g_)
         if g_ <= max(3, 0.12 * n):
+            row["needs"] = needs(t)
             buyers.append(row)
         elif g_ >= max(6, 0.2 * n):
             sellers.append(row)
@@ -1233,23 +1305,33 @@ def deadline_watch(save, db, today, rec, leader_gb, wildcard, runs, team_of, sto
     sellers.sort(key=lambda r: (-r["gb"], r["w"]))
     buyers, sellers = buyers[:8], sellers[:8]  # (the block's fits are from the buyers shown)
 
-    pitchers = ("RHP", "LHP")
+    def fits_for(role, hand):
+        want = {role}
+        if role == "SP":
+            want |= {"LSP"} if hand == "L" else set()
+        if role == "RP":
+            want |= {"CL"} | ({"LRP"} if hand == "L" else set())
+        return [b["team"] for b in buyers if want & set(b["needs"])][:3]
+
     block = []
     for r in sellers:
         t = r["team"]
-        i = teams.index(t)
-        for k in save["rosters"].get(i, []):
+        for k in roster_of[t]:
+            if k not in info:
+                continue
             pay, years = save.get("contracts", {}).get(k, (db.salary(k), 0))
             age = db.age(k, now) or 0
-            imp = db.importance(k)
-            if imp < 0.35 or (years >= 3 and age < 30):  # (a club keeps its young core)
+            role, hand, val, sv = info[k]
+            if val < 0.35 or (years >= 3 and age < 30):  # (a club keeps its young core)
                 continue
-            score = imp * (1.5 if years == 1 else 1.0) * (1.2 if age >= 31 else 1.0)
-            pitcher = db.pos(k) in pitchers
-            fits = [b["team"] for b in buyers if b["need"] == ("pitching" if pitcher else "a bat")][:3] or \
-                [b["team"] for b in buyers][:2]
-            block.append(dict(player=k, team=t, age=age, pay=pay, years=years, fits=fits, score=score))
+            score = val * (1.5 if years == 1 else 1.0) * (1.2 if age >= 31 else 1.0)
+            if role == "RP" and sv and sv == max((info[x][3] for x in roster_of[t] if x in info), default=0):
+                role = "CL"
+            block.append(dict(player=k, team=t, age=age, pay=pay, years=years, role=role, hand=hand,
+                              fits=fits_for("RP" if role == "CL" else role, hand), score=score))
     block.sort(key=lambda b: -b["score"])
+    for r in sellers:  # (from every candidate, not only the ten shown)
+        r["chip"] = next((b["player"] for b in block if b["team"] == r["team"]), None)
     block = block[:10]
     since = (datetime.date(now.year, *DEADLINE_FROM) - DAY0).days + 1
     deals = [s_ for s_ in stories if s_["kind"] == "Trade" and s_["day"] >= since]
@@ -1597,12 +1679,15 @@ def build(save, db):
     if watch and watch["days"] >= 0:  # the trade block's biggest names, as the talk before the deadline
         for b in watch["block"][:3]:
             k, t = b["player"], b["team"]
-            fits = [db.city(x) for x in b["fits"][:2]]
+            fits = [f"the {db.club(x)}" for x in b["fits"][:2]]
+            role = ROLE_NAMES.get(b["role"], "").replace("a ", "", 1).replace("an ", "", 1)
             contract = "in the last year of his contract" if b["years"] == 1 else (
                 f"with {b['years']} years left on his deal" if b["years"] else "")
             body = (f"With the {db.club(t)} {rec[t][0]}-{rec[t][1]}, {who(k)} could be on the move before the "
                     f"deadline" + (f", {contract}" if contract else "") + "." +
-                    (f" {' and '.join(fits)} are among the clubs that could use him." if fits else ""))
+                    (f" {' and '.join(fits)[0].upper()}{' and '.join(fits)[1:]} are among the clubs looking for "
+                     f"{ROLE_NAMES.get(b['role'], 'help')}."
+                     if fits else ""))
             add(WEIGHTS["trade_talk"] * db.importance(k) * (1.3 if b["years"] == 1 else 1), "Trade talk",
                 f"{db.club(t)} listening on {last(k)}", body, today, [t] + b["fits"][:2], [k])
     stories.sort(key=lambda s: -s["score"])
@@ -2466,17 +2551,26 @@ def render(news):
                           if any(r["team"] == user for r in rows)), None)
         if user is not None and dw["days"] >= 0:
             out.append("<p><b>Your club:</b> " + {
-                "buyers": f"the {e(db.club(user))} are in the race: buyers at the deadline.",
+                "buyers": f"the {e(db.club(user))} are in the race: buyers at the deadline" + (
+                    ", looking for " + e(" and ".join(ROLE_NAMES[x] for x in next(
+                        r["needs"] for r in dw["buyers"] if r["team"] == user)[:2])) + "."
+                    if next(r["needs"] for r in dw["buyers"] if r["team"] == user) else "."),
                 "sellers": f"the {e(db.club(user))} are out of it: other clubs will call about your veterans.",
                 None: f"the {e(db.club(user))} are on the fence: a hot week could make you buyers."}[mine_side] + "</p>")
 
         def side(title, rows):
-            h = [f"<table style='margin-bottom:8px'><tr><th>{title}</th><th>W</th><th>L</th><th>GB</th><th>Needs</th></tr>"]
+            last_col = "Needs" if title == "Buyers" else "Top chip"
+            h = [f"<table style='margin-bottom:8px'><tr><th>{title}</th><th>W</th><th>L</th><th>GB</th>"
+                 f"<th style='text-align:left'>{last_col}</th></tr>"]
             for r in rows:
                 cls = " class=mine" if r["team"] == user else ""
                 g_ = "&ndash;" if r["gb"] == 0 else f"{r['gb']:g}"
+                if title == "Buyers":
+                    what = e(", ".join(ROLE_SHORT.get(x, x) for x in r["needs"]) or "depth")
+                else:
+                    what = PL(r["chip"]) if r.get("chip") else "&ndash;"
                 h.append(f"<tr{cls}><td>{lg(r['team'])}{TM(r['team'])}</td><td>{r['w']}</td><td>{r['l']}</td>"
-                         f"<td>{g_}</td><td>{e(r['need'])}</td></tr>")
+                         f"<td>{g_}</td><td style='text-align:left'>{what}</td></tr>")
             if not rows:
                 h.append("<tr><td colspan=5>None yet.</td></tr>")
             return "".join(h) + "</table>"
@@ -2489,8 +2583,10 @@ def render(news):
                 term = "final year" if b["years"] == 1 else (f"{b['years']} years left" if b["years"] else "")
                 bits = ", ".join(x for x in (f"{b['age']}" if b["age"] else "", pay, term) if x)
                 fits = ", ".join(e(db.club(x)) for x in b["fits"])
-                out.append(f"<li>{e(db.pos(k))} {PL(k)} ({lg(t)}{TM(t, db.short(t))}{', ' + e(bits) if bits else ''})"
-                           + (f": a fit for the {fits}." if fits else ".") + "</li>")
+                hand = {"L": "lefty ", "R": "righty "}.get(b["hand"], "") if b["role"] in ("SP", "RP", "CL") else ""
+                what = hand + ROLE_SHORT.get(b["role"], b["role"])
+                out.append(f"<li>{PL(k)}, {e(what)} ({lg(t)}{TM(t, db.short(t))}{', ' + e(bits) if bits else ''})"
+                           + (f": the {fits} need one." if fits else ".") + "</li>")
             if not dw["block"]:
                 out.append("<li>No club is selling yet.</li>")
             out.append("</ul>")
