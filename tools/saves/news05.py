@@ -1364,8 +1364,10 @@ def deadline_watch(save, db, today, rec, leader_gb, wildcard, runs, team_of, sto
     # block (yet), the likeliest first
     on_block = {b["player"] for b in block} | {k for keys in save.get("blocks", {}).values() for k in keys}
     could = []
-    for r in sellers:
-        t = r["team"]
+    in_race = {b["team"] for b in buyers}
+    seller_teams = {r["team"] for r in sellers}
+    losing = [t for t in teams if t not in in_race and rec[t][0] < rec[t][1]]  # (the sellers, and losing clubs on the fence)
+    for t in losing:
         for k in roster_of[t]:
             if k in on_block or k not in info:
                 continue
@@ -1378,9 +1380,16 @@ def deadline_watch(save, db, today, rec, leader_gb, wildcard, runs, team_of, sto
                 role = "CL"
             could.append(dict(player=k, team=t, age=age, pay=pay, years=years, role=role, hand=hand,
                               fits=fits_for("RP" if role == "CL" else role, hand),
-                              score=val * (1.5 if years == 1 else 1.0) * (1.2 if age >= 31 else 1.0)))
+                              score=val * (1.5 if years == 1 else 1.0) * (1.2 if age >= 31 else 1.0) *
+                              (1.5 if t in seller_teams else 1.0)))  # (a club out of it sells first)
     could.sort(key=lambda b: -b["score"])
-    could = could[:5]
+    per = collections.Counter()
+    picked = []
+    for b in could:  # (two a club at most)
+        if per[b["team"]] < 2:
+            picked.append(b)
+            per[b["team"]] += 1
+    could = picked[:5]
     since = (datetime.date(now.year, *DEADLINE_FROM) - DAY0).days + 1
     clubs = set(teams)
     deals = [s_ for s_ in stories if s_["kind"] == "Trade" and s_["day"] >= since
@@ -2636,7 +2645,7 @@ def render(news):
 
         if dw["days"] >= 0:
             out.append(side("Buyers", dw["buyers"]) + side("Sellers", dw["sellers"]))
-            out.append("<p style='margin:8px 0 2px'><b>Trading blocks</b></p><ul class=list>")
+            out.append("<p style='margin:8px 0 2px'><b>Trading Block</b></p><ul class=list>")
             for b in dw["block"]:
                 out.append(block_line(b))
             if not dw["block"]:
@@ -2644,8 +2653,8 @@ def render(news):
             out.append("</ul>")
             if dw.get("could"):  # League News' own guess, apart from the game's blocks
                 out.append("<p style='margin:8px 0 2px'><b>Could be on the move</b></p>"
-                           "<p class=date style='margin:0 0 2px'>Not on their clubs' trading blocks, but a losing "
-                           "record and an expiring deal or a veteran's age could change that.</p><ul class=list>")
+                           "<p class=date style='margin:0 0 2px'>Not on the block yet, but names to watch as the "
+                           "deadline nears.</p><ul class=list>")
                 for b in dw["could"]:
                     out.append(block_line(b))
                 out.append("</ul>")
