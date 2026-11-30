@@ -1186,6 +1186,10 @@ def build(save, db):
     teams = db.franchises
     if len(teams) != 30:
         raise NewsError("the game's database doesn't have the 30 franchises")
+    # the All-Star Game (the AL All-Stars and the NL All-Stars, teams of no club) is in the schedule from the
+    # All-Star break: an exhibition, out of the standings, the scores and the matchups
+    clubs = set(teams)
+    save["games"] = [g for g in save["games"] if g["home"] in clubs and g["away"] in clubs]
     rec = {t: save["records"][i] for i, t in enumerate(teams)}
     played = sorted((g for g in save["games"] if g["played"]), key=lambda g: g["day"])
     upcoming = sorted((g for g in save["games"] if not g["played"]), key=lambda g: g["day"])

@@ -1,4 +1,7 @@
-# MVP05-Plus Beta 3.3.1
+# MVP05-Plus Beta 3.3.2
+
+## Fixed in 3.3.2
+- **League News at the All-Star break:** League News stopped with "Something went wrong" once the All-Star Game was in the schedule. The All-Star Game is now left out of the standings, scores and matchups.
 
 ## New in 3.3.1
 - **Team Changer on a saved dynasty:** in the Launcher (*Tools → Team Changer*), take over another organization in a dynasty or owner mode save with the game closed, as the Playoffs Editor can. The save is backed up first.
