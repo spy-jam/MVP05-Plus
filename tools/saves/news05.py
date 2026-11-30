@@ -1295,7 +1295,12 @@ def deadline_watch(save, db, today, rec, leader_gb, wildcard, runs, team_of, sto
     buyers, sellers = [], []
     for t in teams:
         g_, n = gb(t), left[t]
-        row = dict(team=t, w=rec[t][0], l=rec[t][1], gb=g_)
+        wc = min((r.get("wcgb", 99) for lg in wildcard.values() for r in lg if r["team"] == t), default=99)
+        dv = leader_gb.get(t, 99)
+        # where he stands: a division's leader, the wild card's, or games back of the nearer of the two
+        spot = ("Leads division" if dv == 0 else "Leads wild card" if wc == 0 else
+                f"{dv:g} back, division" if dv <= wc else f"{wc:g} back, wild card")
+        row = dict(team=t, w=rec[t][0], l=rec[t][1], gb=g_, spot=spot)
         if g_ <= max(3, 0.12 * n):
             row["needs"] = needs(t)
             buyers.append(row)
@@ -1303,7 +1308,7 @@ def deadline_watch(save, db, today, rec, leader_gb, wildcard, runs, team_of, sto
             sellers.append(row)
     buyers.sort(key=lambda r: (r["gb"], -r["w"]))
     sellers.sort(key=lambda r: (-r["gb"], r["w"]))
-    buyers, sellers = buyers[:8], sellers[:8]  # (the block's fits are from the buyers shown)
+    buyers, sellers = buyers[:10], sellers[:8]  # (the block's fits are from the buyers shown)
 
     def fits_for(role, hand):
         want = {role}
@@ -2549,28 +2554,26 @@ def render(news):
                    f"<p class=date style='margin:0 0 6px'>{e(when)}</p>")
         mine_side = next((side for side, rows in (("buyers", dw["buyers"]), ("sellers", dw["sellers"]))
                           if any(r["team"] == user for r in rows)), None)
+        my_needs = next((r["needs"] for r in dw["buyers"] if r["team"] == user), [])
         if user is not None and dw["days"] >= 0:
             out.append("<p><b>Your club:</b> " + {
                 "buyers": f"the {e(db.club(user))} are in the race: buyers at the deadline" + (
-                    ", looking for " + e(" and ".join(ROLE_NAMES[x] for x in next(
-                        r["needs"] for r in dw["buyers"] if r["team"] == user)[:2])) + "."
-                    if next(r["needs"] for r in dw["buyers"] if r["team"] == user) else "."),
+                    ", looking for " + e(" and ".join(ROLE_NAMES[x] for x in my_needs[:2])) + "." if my_needs else "."),
                 "sellers": f"the {e(db.club(user))} are out of it: other clubs will call about your veterans.",
                 None: f"the {e(db.club(user))} are on the fence: a hot week could make you buyers."}[mine_side] + "</p>")
 
         def side(title, rows):
             last_col = "Needs" if title == "Buyers" else "Top chip"
-            h = [f"<table style='margin-bottom:8px'><tr><th>{title}</th><th>W</th><th>L</th><th>GB</th>"
-                 f"<th style='text-align:left'>{last_col}</th></tr>"]
+            h = [f"<table style='margin-bottom:8px'><tr><th>{title}</th><th>W</th><th>L</th>"
+                 f"<th style='text-align:left'>Race</th><th style='text-align:left'>{last_col}</th></tr>"]
             for r in rows:
                 cls = " class=mine" if r["team"] == user else ""
-                g_ = "&ndash;" if r["gb"] == 0 else f"{r['gb']:g}"
                 if title == "Buyers":
                     what = e(", ".join(ROLE_SHORT.get(x, x) for x in r["needs"]) or "depth")
                 else:
                     what = PL(r["chip"]) if r.get("chip") else "&ndash;"
                 h.append(f"<tr{cls}><td>{lg(r['team'])}{TM(r['team'])}</td><td>{r['w']}</td><td>{r['l']}</td>"
-                         f"<td>{g_}</td><td style='text-align:left'>{what}</td></tr>")
+                         f"<td style='text-align:left'>{e(r['spot'])}</td><td style='text-align:left'>{what}</td></tr>")
             if not rows:
                 h.append("<tr><td colspan=5>None yet.</td></tr>")
             return "".join(h) + "</table>"
