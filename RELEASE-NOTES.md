@@ -1,11 +1,7 @@
-# MVP05-Plus Beta 3.4.1
-
-## Fixed in 3.4.1
-- **League News' trading blocks:** the trade deadline section now shows each club's trading block as the game keeps it (the players on its Search Trading Blocks screen), with the clubs interested in each. In 3.4 it guessed who'd be on the block from contracts and the standings.
-- **Deadline deals:** only the big-league clubs' trades, not the farm teams'.
+# MVP05-Plus Beta 3.4
 
 ## New in 3.4
-- **Trade deadline in League News:** from mid-June to the July 31 deadline, the buyers and where they stand in the race, with what each needs (a position, SP, RP or CP, left-handed or right-handed...), the sellers and their top trade chips, the trade block with the clubs interested in each player, trade talk in the headlines, and the deals as they happen. A week past the deadline it wraps up the deadline's deals.
+- **Trade deadline in League News:** from mid-June to the July 31 deadline, the buyers and where they stand in the race, with what each needs (a position, SP, RP or CP, left-handed or right-handed...), the sellers and their top trade chips, every club's trading block (the game's own) with the clubs interested in each player, trade talk in the headlines, and the big-league deals as they happen. A week past the deadline it wraps up the deadline's deals.
 
 ## Fixed in 3.4
 - **League News at the All-Star break:** League News stopped with "Something went wrong" once the All-Star Game was in the schedule. The All-Star Game is now left out of the standings, scores and matchups.
