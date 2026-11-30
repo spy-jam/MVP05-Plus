@@ -455,13 +455,14 @@ def read_save(data):
         feed.append(dict(key=k, value=a, kind=(w >> 2) & 0x3F, word=w, day=d1))
     names, hurt, contracts, (positions, born) = _players(x)
     rosters = _rosters(x)
+    blocks = _trade_blocks(x)
     placed, listed = _placed(x)
     history = _history(x, marks)
     careers = _careers(x)
     user = None
     if len(marks) in (7, 9):  # the user section: marker 4 in a dynasty, 6 in an owner mode (budget05 reads it too)
         user = struct.unpack_from("<I", x, marks[len(marks) - 3] + 8)[0]
-    return dict(name=name, kind=kind, records=records, games=games, trades=trades, moves=moves, hurt=hurt,
+    return dict(name=name, kind=kind, records=records, games=games, trades=trades, moves=moves, hurt=hurt, blocks=blocks,
                 names=names, rosters=rosters, placed=placed, listed=listed, feed=feed, user=user, history=history,
                 careers=careers, contracts=contracts, positions=positions, born=born)
 
@@ -1146,6 +1147,25 @@ def _rosters(x):
     return {k: [p for p in struct.unpack_from("<25I", x, st[k] + 192) if p and p != 0xFFFFFFFF] for k in range(30)}
 
 
+def _trade_blocks(x):
+    """{franchise index 0-29: [player keys]}: each big-league club's trading block, the game's own (its Search Trading
+    Blocks screen): up to three player keys, the three u32s after the first byte of the 45-byte tail that ends each
+    roster block (FORMAT_NOTES 3.1; checked: the Rockies' Overbay, the Athletics' Sanchez, the Pirates' Shaffar,
+    the Devil Rays' Wilson, the Mets' Matsui and the Rangers' Machado, as the screen lists them)."""
+    import dynasty05 as DY
+    with DY._in_lib():
+        import xb2gc as X
+    try:
+        st = X._blocks(x, X.KEYX, X.SIG_X, 0x38CB)
+    except AssertionError:
+        return {}
+    out = {}
+    for i in range(30):
+        tail = x[st[i + 1] - 45:st[i + 1]]
+        out[i] = [k for k in struct.unpack_from("<3I", tail, 1) if k and k != 0xFFFFFFFF]
+    return out
+
+
 def _placed(x):
     """{player key: roster block (team) index}: every player on a team's roster block, the 30 big-league clubs and
     the farm teams (the All-Star teams, 30 and 31, left out): its 25, its second list (u32 n, u32, n keys) and the
@@ -1230,12 +1250,12 @@ def player_value(db, k, bat=None, pit=None):
 def deadline_watch(save, db, today, rec, leader_gb, wildcard, runs, team_of, stories, next_day=None):
     """The trade deadline watch, from mid-June to a week past the deadline (None otherwise): dict(deadline (a date),
     days (to go: 0 the day itself, below 0 past it), buyers [dict(team, w, l, gb, needs [roles, the most needed
-    first])], sellers [dict(team, w, l, gb, chip (their best player on the block))], block [dict(player, team, age,
-    pay, years, role, hand, fits)], deals [stories]). Buyers are within reach of a playoff spot, sellers out of it, as
+    first])], sellers [dict(team, w, l, gb, chip (their best player on their trading block))], block [dict(player,
+    team, age, pay, years, role, hand, fits)]: the clubs' trading blocks, the game's own, deals [stories]). Buyers are within reach of a playoff spot, sellers out of it, as
     the games left allow. A club's needs: its best player at each spot (C ... RF, a closer, the top five starters,
     the top four other relievers, a lefty in the pen) against the league's average there, the furthest below first.
-    The block is the sellers' veterans and expiring contracts, the most wanted first, each with the buyers needing
-    his role. A short season's break (no games from May to the All-Star Game and the second half's start, late July
+    The block is every club's trading block as the game keeps it (_trade_blocks), the best first, each player with
+    the buyers needing his role. A short season's break (no games from May to the All-Star Game and the second half's start, late July
     in a 64-game one) counts from its next game day."""
     if not today:
         return None
@@ -1319,30 +1339,34 @@ def deadline_watch(save, db, today, rec, leader_gb, wildcard, runs, team_of, sto
             want |= {"CL"} | ({"LRP"} if hand == "L" else set())
         return [b["team"] for b in buyers if want & set(b["needs"])][:3]
 
+    # the trading blocks, the game's own (each club's, up to three players): the best first, with the buyers needing
+    # each one's role (not his own club)
     block = []
-    for r in sellers:
-        t = r["team"]
-        for k in roster_of[t]:
-            if k not in info:
-                continue
+    for i, keys in save.get("blocks", {}).items():
+        t = teams[i]
+        for k in keys:
+            pit, bat = stats["pit"].get(k), stats["bat"].get(k)
+            role, hand, val, sv = info.get(k) or (*player_role(db, k, pit), player_value(db, k, bat, pit),
+                                                    (pit or {}).get("sv", 0))
+            if not role:
+                role = db.pos(k) or "DH"
             pay, years = save.get("contracts", {}).get(k, (db.salary(k), 0))
-            age = db.age(k, now) or 0
-            role, hand, val, sv = info[k]
-            if val < 0.35 or (years >= 3 and age < 30):  # (a club keeps its young core)
-                continue
-            score = val * (1.5 if years == 1 else 1.0) * (1.2 if age >= 31 else 1.0)
             if role == "RP" and sv and sv == max((info[x][3] for x in roster_of[t] if x in info), default=0):
                 role = "CL"
-            block.append(dict(player=k, team=t, age=age, pay=pay, years=years, role=role, hand=hand,
-                              fits=fits_for("RP" if role == "CL" else role, hand), score=score))
+            block.append(dict(player=k, team=t, age=db.age(k, now) or 0, pay=pay, years=years, role=role, hand=hand,
+                              fits=[f for f in fits_for("RP" if role == "CL" else role, hand) if f != t],
+                              score=val))
     block.sort(key=lambda b: -b["score"])
-    for r in sellers:  # (from every candidate, not only the ten shown)
+    for r in sellers:  # (their best on the trading block)
         r["chip"] = next((b["player"] for b in block if b["team"] == r["team"]), None)
-    block = block[:10]
+    more = max(0, len(block) - 15)
+    block = block[:15]
     since = (datetime.date(now.year, *DEADLINE_FROM) - DAY0).days + 1
-    deals = [s_ for s_ in stories if s_["kind"] == "Trade" and s_["day"] >= since]
+    clubs = set(teams)
+    deals = [s_ for s_ in stories if s_["kind"] == "Trade" and s_["day"] >= since
+             and any(t in clubs for t in s_["raw_teams"])]  # (the big-league clubs' deals, not the farm teams')
     deals.sort(key=lambda s_: -s_["day"])
-    return dict(deadline=deadline, days=(deadline - now).days, buyers=buyers, sellers=sellers, block=block,
+    return dict(deadline=deadline, days=(deadline - now).days, buyers=buyers, sellers=sellers, block=block, more=more,
                 deals=deals)
 
 
@@ -1689,13 +1713,13 @@ def build(save, db):
             role = ROLE_NAMES.get(b["role"], "").replace("a ", "", 1).replace("an ", "", 1)
             contract = "in the last year of his contract" if b["years"] == 1 else (
                 f"with {b['years']} years left on his deal" if b["years"] else "")
-            body = (f"With the {db.club(t)} {rec[t][0]}-{rec[t][1]}, {who(k)} could be on the move before the "
-                    f"deadline" + (f", {contract}" if contract else "") + "." +
+            body = (f"The {db.club(t)} ({rec[t][0]}-{rec[t][1]}) have {who(k)} on the trading block" +
+                    (f", {contract}" if contract else "") + "." +
                     (f" {' and '.join(fits)[0].upper()}{' and '.join(fits)[1:]} are among the clubs looking for "
                      f"{ROLE_NAMES.get(b['role'], 'help')}."
                      if fits else ""))
             add(WEIGHTS["trade_talk"] * db.importance(k) * (1.3 if b["years"] == 1 else 1), "Trade talk",
-                f"{db.club(t)} listening on {last(k)}", body, today, [t] + b["fits"][:2], [k])
+                f"{last(k)} on the {db.city(t)} trading block", body, today, [t] + b["fits"][:2], [k])
     stories.sort(key=lambda s: -s["score"])
     stats = season_stats(save, db)
     near, reached = milestones(save, db, stats)
@@ -2580,7 +2604,7 @@ def render(news):
             return "".join(h) + "</table>"
         if dw["days"] >= 0:
             out.append(side("Buyers", dw["buyers"]) + side("Sellers", dw["sellers"]))
-            out.append("<p style='margin:8px 0 2px'><b>On the block</b></p><ul class=list>")
+            out.append("<p style='margin:8px 0 2px'><b>Trading blocks</b></p><ul class=list>")
             for b in dw["block"]:
                 k, t = b["player"], b["team"]
                 pay = (f"${b['pay'] / 1e6:.1f}M" if b["pay"] >= 1_000_000 else f"${b['pay'] // 1000}K") if b["pay"] else ""
@@ -2593,7 +2617,10 @@ def render(news):
                 out.append(f"<li>{PL(k)}, {e(what)}, {lg(t)}{TM(t, db.short(t))}{', ' + e(bits) if bits else ''}"
                            + (f": the {fits} are interested." if fits else ".") + "</li>")
             if not dw["block"]:
-                out.append("<li>No club is selling yet.</li>")
+                out.append("<li>No club has anyone on its trading block.</li>")
+            elif dw.get("more"):
+                out.append(f"<li>And {dw['more']} more on the clubs' trading blocks: the game's Search Trading Blocks "
+                           "screen has them all.</li>")
             out.append("</ul>")
         out.append("<p style='margin:8px 0 2px'><b>Deadline deals</b></p><ul class=list>")
         for s_ in dw["deals"][:12]:
