@@ -2583,7 +2583,7 @@ def render(news):
             out.append("<p style='margin:8px 0 2px'><b>On the block</b></p><ul class=list>")
             for b in dw["block"]:
                 k, t = b["player"], b["team"]
-                pay = f"${b['pay'] / 1e6:.1f}M" if b["pay"] else ""
+                pay = (f"${b['pay'] / 1e6:.1f}M" if b["pay"] >= 1_000_000 else f"${b['pay'] // 1000}K") if b["pay"] else ""
                 term = "final year" if b["years"] == 1 else (f"{b['years']} years left" if b["years"] else "")
                 bits = ", ".join(x for x in (f"{b['age']}" if b["age"] else "", pay, term) if x)
                 names = [e(db.club(x)) for x in b["fits"]]
