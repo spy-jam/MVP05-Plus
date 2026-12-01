@@ -2221,6 +2221,31 @@ def _streak_len(f):
     return k
 
 
+def _comeback(g, win):
+    """(the most the winner trailed by, the score then as (winner, loser), the inning) from the line score, or None:
+    a game whose line doesn't add up to its score (an extra-inning one's stops at the 9th) isn't read."""
+    al, hl = g.get("aline") or [], g.get("hline") or []
+    if sum(al) != g["ar"] or sum(hl) != g["hr"] or not al:
+        return None
+    home_won = win == g["home"]
+    a = h = 0
+    worst = (0, (0, 0), 0)
+    for i in range(len(al)):
+        a += al[i]
+        for _ in (0, 1):
+            d = (h - a) if home_won else (a - h)
+            if d < -worst[0]:
+                worst = (-d, (h, a) if home_won else (a, h), i + 1)
+            if i < len(hl) and _ == 0:
+                h += hl[i]
+    return worst if worst[0] else None
+
+
+def _vary(g, *options):
+    """One of the options, the same one for the same game every time (so a recap reads the same in every issue)"""
+    return options[(g["day"] * 31 + (g["home"] % 997) * 7 + g["away"] % 991) % len(options)]
+
+
 def _recap(g, win, lose, before, season, series, snap, div_of, db, user, postseason, form):
     wr, lr = max(g["ar"], g["hr"]), min(g["ar"], g["hr"])
     wh, lh = (g["ah"], g["hh"]) if win == g["away"] else (g["hh"], g["ah"])
@@ -2242,32 +2267,60 @@ def _recap(g, win, lose, before, season, series, snap, div_of, db, user, postsea
         x = c(t)
         return x + ("'" if x.endswith("s") else "'s")
     W, L = C(win), C(lose)
-    # the headline
+    # the headline (the wording varied by game: _vary)
+    v = lambda *o: _vary(g, *o)
+    cb = _comeback(g, win)
+    down = cb[0] if cb else 0
     if lh == 0:
         head, weight = f"No-hitter! {W} hold {db.city(lose) if shared[db.city(lose)] == 1 else C(lose)} hitless", 6.0
+    elif walkoff and down >= 3:
+        head, weight = v(f"{W} rally from {down} down, walk off in the {_ord(inn)}",
+                         f"{W} erase {_num(down)}-run hole, win it in the {_ord(inn)}"), 3.0
     elif walkoff:
-        head, weight = f"{W} walk off in the {_ord(inn)}", 2.4
+        head, weight = v(f"{W} walk off in the {_ord(inn)}", f"{W} win it in the {_ord(inn)}",
+                         f"Walk-off win for {W}", f"{W} walk off on {c(lose)}"), 2.4
+    elif down >= 4:
+        head, weight = v(f"{W} rally from {down} down to beat {c(lose)}", f"{W} storm back to top {c(lose)}",
+                         f"{W} erase {_num(down)}-run deficit", f"{W} come back on {c(lose)}"), 2.0 + 0.15 * (down - 4)
     elif inn > 9:
-        head, weight = f"{W} outlast {c(lose)} in {inn}", 2.0
+        head, weight = v(f"{W} outlast {c(lose)} in {inn}", f"{W} win in {inn} innings",
+                         f"{W} prevail in {inn}"), 2.0
     elif lh == 1:
-        head, weight = f"{W} one-hit {c(lose)}", 2.6
+        head, weight = v(f"{W} one-hit {c(lose)}", f"{W} hold {c(lose)} to one hit"), 2.6
     elif lr == 0:
-        head, weight = f"{W} blank {c(lose)}, {wr}-0", 1.4
+        head, weight = v(f"{W} blank {c(lose)}, {wr}-0", f"{W} shut out {c(lose)}", f"{W} shut down {c(lose)}, {wr}-0",
+                         f"Shutout for {W}"), 1.4
     elif margin >= 10:
-        head, weight = f"{W} pound {c(lose)}, {wr}-{lr}", 1.3
+        head, weight = v(f"{W} pound {c(lose)}, {wr}-{lr}", f"{W} rout {c(lose)}", f"{W} hammer {c(lose)}, {wr}-{lr}",
+                         f"{W} bury {c(lose)}"), 1.3
     elif wr + lr >= 18:
-        head, weight = f"{W} win {wr}-{lr} slugfest", 1.4
+        head, weight = v(f"{W} win {wr}-{lr} slugfest", f"{W} outslug {c(lose)}, {wr}-{lr}",
+                         f"{W} survive {wr}-{lr} shootout"), 1.4
     elif margin == 1:
-        head, weight = f"{W} edge {c(lose)}, {wr}-{lr}", 1.3
+        head, weight = v(f"{W} edge {c(lose)}, {wr}-{lr}", f"{W} nip {c(lose)}, {wr}-{lr}",
+                         f"{W} slip past {c(lose)}", f"{W} hold off {c(lose)}, {wr}-{lr}"), 1.3
     elif margin >= 5:
-        head, weight = f"{W} roll past {c(lose)}", 1.0
+        head, weight = v(f"{W} roll past {c(lose)}", f"{W} cruise past {c(lose)}, {wr}-{lr}",
+                         f"{W} breeze by {c(lose)}", f"{W} handle {c(lose)}, {wr}-{lr}"), 1.0
     else:
-        head, weight = f"{W} top {c(lose)}, {wr}-{lr}", 1.0
+        head, weight = v(f"{W} top {c(lose)}, {wr}-{lr}", f"{W} beat {c(lose)}, {wr}-{lr}",
+                         f"{W} get past {c(lose)}", f"{W} down {c(lose)}, {wr}-{lr}",
+                         f"{W} take one from {c(lose)}"), 1.0
     where = f"at {db.city(g['home'])}" if not home_won else "at home"
     when = day(g["day"]).strftime("%A")
-    text = [f"The {db.full(win)} beat the {db.full(lose)} {wr}-{lr} {where} on {when}"
+    verb = v("beat", "defeated", "topped", "got past") if margin < 5 else v("beat", "routed", "rolled over", "handled")
+    if margin == 1:
+        verb = v("beat", "edged", "held off", "slipped past")
+    text = [f"The {db.full(win)} {verb} the {db.full(lose)} {wr}-{lr} {where} on {when}"
             + (f" in {inn} innings" if inn > 9 and not walkoff else "")
             + (f", winning it in the bottom of the {_ord(inn)}" if walkoff else "") + "."]
+    if down >= 3:
+        wsc, lsc = cb[1]
+        text.append(v(f"{cap(c(win))} trailed {lsc}-{wsc} in the {_ord(cb[2])} before coming back.",
+                      f"{cap(c(win))} {'were' if c(win).startswith('the ') else 'was'} down {lsc}-{wsc} in the "
+                      f"{_ord(cb[2])} and rallied.",
+                      f"It was {lsc}-{wsc} {c(lose)} in the {_ord(cb[2])} before {c(win)} came back."))
+        weight += 0.1
     if lh == 0:
         text.append(f"{cap(c(lose))} didn't get a hit.")
     elif wh < lh:
