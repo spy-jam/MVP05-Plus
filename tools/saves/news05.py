@@ -376,6 +376,7 @@ def with_backups(root, save):
                 moves.append(m)
     take(save)
     prev = None  # the newest backup from before the newest game: the "previous edition"
+    week = None  # the backup nearest a week before the newest game (players of the week)
     try:
         stamps = sorted(os.listdir(base))
     except OSError:
@@ -393,7 +394,16 @@ def with_backups(root, save):
         take(b)
         if newest and b["last"] < newest and (prev is None or b["last"] >= prev[0]):
             prev = (b["last"], f)
-    out = dict(save, trades=trades, moves=moves, from_backups=used, prev=None, regular=None)
+        if newest and WEEK_DAYS[0] <= newest - b["last"] <= WEEK_DAYS[1] and \
+                (week is None or abs(newest - b["last"] - 7) < abs(newest - week[0] - 7)):
+            week = (b["last"], f)
+    out = dict(save, trades=trades, moves=moves, from_backups=used, prev=None, regular=None, week=None)
+    if week:
+        try:
+            with open(week[1], "rb") as fh:
+                out["week"] = read_save(fh.read())
+        except (OSError, NewsError, struct.error):
+            pass
     if in_postseason(save):  # the newest backup from the regular season: its standings, schedule and races
         for stamp in reversed(stamps):
             f = os.path.join(base, stamp, "E", "UDATA", "45410056", sid, "data.dat")
@@ -1470,11 +1480,12 @@ WEEK_DAYS = (3, 14)  # players of the week: the previous edition 3 to 14 days be
 
 
 def players_of_week(save, db, stats):
-    """The best hitter and pitcher in each league since the previous edition (save["prev"]: the newest earlier
-    backup), from this season's lines then and now: dict(since (a date), days, leagues {0/1: dict(hitter (key, team,
+    """The best hitter and pitcher in each league over about a week: since the backup nearest seven days before the
+    newest game (save["week"], 3 to 14 days: with_backups; else the previous edition, save["prev"], when it's in that
+    range), from this season's lines then and now: dict(since (a date), days, leagues {0/1: dict(hitter (key, team,
     line), pitcher (key, team, line))}) or None. Hitters: OPS with 3 plate appearances a team game (12 at least);
     pitchers: runs saved against a 4.30 ERA, 2 outs a team game (12 at least)."""
-    prev = save.get("prev")
+    prev = save.get("week") or save.get("prev")
     if not prev or not stats or stats.get("last_season") or stats.get("final"):
         return None
     then = season_stats(prev, db)
