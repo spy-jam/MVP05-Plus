@@ -1380,6 +1380,65 @@ def on_pace(stats, season_len):
     return [r[1:] for r in sorted(out.values(), key=lambda r: -r[0])]
 
 
+def race_spot(t, db, leader_gb, wildcard):
+    """ "AL East Leader", "Wild Card Leader", "3 GB in AL Central", "9 GB in Wild Card": the nearer race"""
+    wc = min((r.get("wcgb", 99) for lg in wildcard.values() for r in lg if r["team"] == t), default=99)
+    dv = leader_gb.get(t, 99)
+    dname = DIVISIONS[int(db.teams[t].get(5, 0))]
+    return (f"{dname} Leader" if dv == 0 else "Wild Card Leader" if wc == 0 else
+            f"{dv:g} GB in {dname}" if dv <= wc else f"{wc:g} GB in Wild Card")
+
+
+WATCH_FROM = 0.40   # series to watch: from the season's last 40% (August in a 162-game season)
+
+
+def series_to_watch(save, db, rec, leader_gb, wildcard, next_day, length, out, most=3, days=7):
+    """The biggest series in the next week between clubs still in it: [dict(home, away, first, last, games, season
+    (wins by each club this season), score)], the biggest first. A series: the same two clubs on consecutive days.
+    Its size: how close both are to a playoff spot (games back of the nearer of the division and the wild card, against
+    the games left), more for two clubs in the same division."""
+    if not next_day or not length:
+        return []
+    clubs = set(db.franchises)
+    left = {t: length.get(t, 0) - sum(rec[t]) for t in clubs}
+
+    def gb(t):
+        return min(leader_gb.get(t, 99), min((r.get("wcgb", 99) for lg in wildcard.values() for r in lg
+                                              if r["team"] == t), default=99))
+
+    def heat(t):  # 1 in first place, toward 0 as a club falls out of reach; 0 eliminated
+        if t in out:
+            return 0.0
+        return max(0.0, 1 - gb(t) / max(4, 0.25 * left[t]))
+    upcoming = sorted((g for g in save["games"] if not g["played"] and g["home"] in clubs and g["away"] in clubs
+                       and next_day <= g["day"] < next_day + days), key=lambda g: g["day"])
+    runs = {}
+    for g in upcoming:
+        pair = (g["home"], g["away"])
+        r = runs.get(frozenset(pair))
+        if r is None:
+            runs[frozenset(pair)] = dict(home=g["home"], away=g["away"], first=g["day"], last=g["day"], games=1)
+        elif g["day"] - r["last"] <= 1:
+            r["last"], r["games"] = g["day"], r["games"] + 1
+    season = collections.Counter()
+    for g in save["games"]:
+        if g["played"] and g["home"] in clubs and g["away"] in clubs:
+            season[(g["home"] if g["hr"] > g["ar"] else g["away"], frozenset((g["home"], g["away"])))] += 1
+    rows = []
+    for pair, r in runs.items():
+        a, b = r["home"], r["away"]
+        h = heat(a) * heat(b)
+        if not h:
+            continue
+        same = int(db.teams[a].get(5, -1)) == int(db.teams[b].get(5, -1))
+        r["score"] = h * (1.5 if same else 1.0) * (0.6 + 0.2 * min(r["games"], 3))
+        r["season"] = {a: season[(a, pair)], b: season[(b, pair)]}
+        r["race"] = {t: race_spot(t, db, leader_gb, wildcard) for t in (a, b)}
+        rows.append(r)
+    rows.sort(key=lambda r: -r["score"])
+    return rows[:most]
+
+
 RETIRE_AGE = 38      # the retirement watch: this old, with a career this long (the game decides who retires)
 RETIRE_SEASONS = 10
 
@@ -1551,9 +1610,7 @@ def deadline_watch(save, db, today, rec, leader_gb, wildcard, runs, team_of, sto
         wc = min((r.get("wcgb", 99) for lg in wildcard.values() for r in lg if r["team"] == t), default=99)
         dv = leader_gb.get(t, 99)
         # where he stands: "AL East Leader", "Wild Card Leader", or games back of the nearer of the two
-        dname = DIVISIONS[int(db.teams[t].get(5, 0))]
-        spot = (f"{dname} Leader" if dv == 0 else "Wild Card Leader" if wc == 0 else
-                f"{dv:g} GB in {dname}" if dv <= wc else f"{wc:g} GB in Wild Card")
+        spot = race_spot(t, db, leader_gb, wildcard)
         row = dict(team=t, w=rec[t][0], l=rec[t][1], gb=g_, spot=spot)
         if g_ <= max(3, 0.12 * n):
             row["needs"] = needs(t)
@@ -1996,7 +2053,12 @@ def build(save, db):
                     f"The {db.full(t)} were eliminated from postseason contention" +
                     (f" with {left_then} games left." if left_then > 1 else
                      " on the season's last day." if left_then == 0 else " with one game left."), ev["out"], [t])
+        out_now = {t for t, ev in rdays.items() if "out" in ev}
+        most_left = max(sched_len[t] - sum(rec[t]) for t in teams)
+        watch_series = (series_to_watch(save, db, rec, leader_gb, wildcard, next_day, sched_len, out_now)
+                        if games_played and most_left <= WATCH_FROM * season_len else [])
         race = dict(numbers=rn, days=rdays, stretch=stretch_run(sched_len, {t: rec[t] for t in teams}),
+                    series=watch_series,
                     left={t: sched_len[t] - sum(rec[t]) for t in teams}, length=season_len)
     watch = None if postseason else deadline_watch(save, db, today, rec, leader_gb, wildcard, runs, team_of, stories,
                                                       next_day)
@@ -2989,6 +3051,22 @@ def render(news):
     if not heads:
         out.append("<li>Nothing yet.</li>")
     out.append("</ul></div></div>")
+    if rc and rc.get("series") and not post:  # series to watch: the season's last 40%
+        out.append("<div class=mod id=watch><div class=mh>Series to watch</div><div class=mb><ul class=list>")
+        for r in rc["series"]:
+            a, b = r["away"], r["home"]
+            d1, d2 = day(r["first"]), day(r["last"])
+            when = f"{d1.strftime('%b')} {d1.day}" + (f"&ndash;{d2.day}" if r["last"] != r["first"] and d1.month == d2.month
+                                                      else f"&ndash;{d2.strftime('%b')} {d2.day}" if r["last"] != r["first"] else "")
+            sa, sb = r["season"][a], r["season"][b]
+            ss = ("Their first meetings this season." if not sa + sb else
+                  f"Season series tied {sa}-{sb}." if sa == sb else
+                  f"{e(db.club(a if sa > sb else b))} lead the season series {max(sa, sb)}-{min(sa, sb)}.")
+            out.append(f"<li><b>{lg(a)}{TM(a)} at {lg(b)}{TM(b)}</b> <span class=date>{when}, {r['games']} game"
+                       f"{'s' if r['games'] != 1 else ''}</span><br>"
+                       f"{e(db.club(a))} {news_record(news, a)}, {e(r['race'][a])}; {e(db.club(b))} {news_record(news, b)}, "
+                       f"{e(r['race'][b])}. {ss}</li>")
+        out.append("</ul></div></div>")
     if rc and rc["stretch"] and not post:  # the pennant race: the last 20% of the season
         nums, left = rc["numbers"], rc["left"]
         out.append("<div class=mod id=race><div class=mh>Pennant race</div><div class=mb>")
