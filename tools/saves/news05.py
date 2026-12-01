@@ -46,6 +46,10 @@ WEIGHTS = dict(
     your_team=1.6,      # x anything about your team
     fade_days=14.0,     # news loses about two thirds of its weight in this many days
     trade_talk=0.35,    # a name on the trade block before the deadline, x the player
+    clinch=2.6,         # a division or the wild card clinched
+    award_race=1.0,     # an award race's leader, in the stretch run
+    contract_year=0.8,  # a free agent to be having a big year, in the stretch run, x the player
+    eliminated=0.5,     # out of the race
 )
 
 # the trade deadline: July 31, MLB's (the game's own "The Trade Deadline is in 2 Weeks" and "Today is the Trade
@@ -1206,6 +1210,110 @@ def _placed(x):
 
 
 # ---- the news ---------------------------------------------------------------------------------------------------
+# the stretch run: the season's last 20% (10 games at least: a 64-game season's last 13, a 162-game one's last 33,
+# about MLB's September)
+STRETCH = 0.20
+STRETCH_MIN = 10
+
+
+def season_schedule(save, db):
+    """(length {team: its games in the season}, played [(day, home, away, home won)] by day): the regular season, from
+    the schedule (the All-Star Game left out). None, [] in the postseason (the schedule then holds the playoffs)."""
+    if in_postseason(save):
+        return None, []
+    clubs = set(db.franchises)
+    length = collections.Counter()
+    played = []
+    for g in save["games"]:
+        h, a = g["home"], g["away"]
+        if h not in clubs or a not in clubs:
+            continue
+        length[h] += 1
+        length[a] += 1
+        if g["played"]:
+            played.append((g["day"], h, a, g["hr"] > g["ar"]))
+    played.sort(key=lambda r: r[0])
+    return dict(length), played
+
+
+def race_numbers(wl, length, db):
+    """The races from the standings {team: (W, L)} and each club's games in the season: dict(div {0-5: [rows]}, wc
+    {0 AL / 1 NL: [rows]}, div_won, wc_won, out (sets of teams)). A row: dict(team, w, l, number): the leader's magic
+    number (its wins and the runner-up's losses that clinch it: 0 clinched) or a chaser's elimination number (its
+    losses and the leader's wins that end its chance: 0 eliminated). The wild card's race is the clubs leading no
+    division; a club is out when it's eliminated from its division and from the wild card."""
+    def pct(t):
+        w, l = wl[t]
+        return w / (w + l) if w + l else 0.0
+
+    def rows_of(teams):
+        teams = sorted(teams, key=lambda t: (-pct(t), -wl[t][0]))
+        lead = teams[0]
+        out = []
+        for i, t in enumerate(teams):
+            if i == 0:
+                other = teams[1] if len(teams) > 1 else None
+                n = max(0, length.get(lead, 0) + 1 - wl[lead][0] - (wl[other][1] if other else length.get(lead, 0)))
+            else:
+                n = max(0, length.get(t, 0) + 1 - wl[lead][0] - wl[t][1])
+            out.append(dict(team=t, w=wl[t][0], l=wl[t][1], number=n))
+        return out
+    div = {dv: rows_of([t for t in db.franchises if int(db.teams[t].get(5, -1)) == dv]) for dv in range(6)}
+    leaders = {rows[0]["team"] for rows in div.values()}
+    wc = {lg: rows_of([t for t in db.franchises if int(db.teams[t].get(5, -1)) // 3 == lg and t not in leaders])
+          for lg in (0, 1)}
+    div_won = {rows[0]["team"] for rows in div.values() if rows[0]["number"] == 0}
+    wc_won = {rows[0]["team"] for rows in wc.values() if rows[0]["number"] == 0}
+    div_out = {r["team"] for rows in div.values() for r in rows[1:] if r["number"] == 0}
+    wc_out = {r["team"] for rows in wc.values() for r in rows[1:] if r["number"] == 0}
+    return dict(div=div, wc=wc, div_won=div_won, wc_won=wc_won, out=div_out & wc_out)
+
+
+def race_days(save, db):
+    """{team: {"div": day, "wc": day, "out": day}}: the day a club clinched its division or the wild card, or was
+    eliminated, the season's played games replayed day by day (they add up to the save's standings exactly)."""
+    length, played = season_schedule(save, db)
+    if not length:
+        return {}
+    wl = {t: [0, 0] for t in db.franchises}
+    out = collections.defaultdict(dict)
+    i = 0
+    while i < len(played):
+        d = played[i][0]
+        while i < len(played) and played[i][0] == d:
+            _, h, a, hw = played[i]
+            wl[h if hw else a][0] += 1
+            wl[a if hw else h][1] += 1
+            i += 1
+        rn = race_numbers({t: tuple(v) for t, v in wl.items()}, length, db)
+        for key, teams in (("div", rn["div_won"]), ("wc", rn["wc_won"]), ("out", rn["out"])):
+            for t in teams:
+                out[t].setdefault(key, d)
+    if played and all(sum(v) == length[t] for t, v in wl.items()):
+        # the season's over: a race still tied is settled by the final standings (the game's own tie-break)
+        last_day = played[-1][0]
+        rn = race_numbers({t: tuple(v) for t, v in wl.items()}, length, db)
+        for rows in rn["div"].values():
+            out[rows[0]["team"]].setdefault("div", last_day)
+        for rows in rn["wc"].values():
+            out[rows[0]["team"]].setdefault("wc", last_day)
+        made = {t for t, ev in out.items() if "div" in ev or "wc" in ev}
+        for t in db.franchises:
+            if t not in made:
+                out[t].setdefault("out", last_day)
+    return dict(out)
+
+
+def stretch_run(length, wl):
+    """In the stretch run: the most games any club has left is the season's last 20% or fewer (10 at least), with
+    games played; the season's last day included."""
+    if not length or not any(sum(v) for v in wl.values()):
+        return False
+    season = max(length.values())
+    left = max(length[t] - sum(wl[t]) for t in length)
+    return left <= max(STRETCH_MIN, math.ceil(STRETCH * season))
+
+
 # Service time: a player is a free agent when his contract runs out only with six big-league seasons or more, as in
 # MLB; with fewer his club controls him (arbitration from three, pre-arbitration before), so an "expiring" contract
 # means nothing for free agency. As a trade candidate, though, an expiring deal counts from four seasons (a club
@@ -1241,6 +1349,65 @@ def free_agent_to_be(save, db, k, years):
 def expiring_trade_candidate(save, db, k, years):
     """His contract's last year, with four big-league seasons or more: a reason his club could move him."""
     return years == 1 and service_seasons(save, db, k) >= TRADE_CANDIDATE_SEASONS
+
+
+RETIRE_AGE = 38      # the retirement watch: this old, with a career this long (the game decides who retires)
+RETIRE_SEASONS = 10
+
+
+def money(v):
+    """$13.0M, $800K"""
+    return f"${v / 1e6:.1f}M" if v >= 1_000_000 else f"${v // 1000}K" if v else ""
+
+
+def offseason_line(r, db, PL, TM, lg, with_team=True):
+    """ "Gary Sheffield, RF, KC, 38, $13.0M" for a free agent to be (or a retirement watch row: no pay)"""
+    k, t = r["player"], r["team"]
+    role = r.get("role")
+    what = (ROLE_SHORT.get(role, role) + (f" ({r['hand']})" if role in ("SP", "RP", "CL") and r.get("hand") else "")
+            if role else db.pos(k))
+    bits = [x for x in (f"{r['age']}" if r.get("age") else "", money(r.get("pay", 0)),
+                        f"{r['seasons']} seasons" if "pay" not in r else "") if x]
+    team = f", {lg(t)}{TM(t, db.short(t))}" if with_team else ""
+    return f"{PL(k)}, {html.escape(what or '')}{team}" + (f", {html.escape(', '.join(bits))}" if bits else "")
+
+
+def offseason(save, db, stats, now):
+    """The offseason preview: dict(free_agents [dict(player, team, role, hand, age, pay, seasons, value)], the best
+    first: every big-leaguer in his contract's last year with six seasons or more (free_agent_to_be); retire
+    [dict(player, team, age, seasons, value)]: big-leaguers 38 or older with ten seasons or more, the best known
+    first (only
+    who's old enough to think about it: the game decides); committed {team: (next season's salaries, players)}: the
+    contracts running past this season)."""
+    stats = stats or {"bat": {}, "pit": {}}
+    contracts = save.get("contracts", {})
+    fas, retire, committed = [], [], {}
+    for i, keys in save["rosters"].items():
+        if i >= len(db.franchises):
+            continue
+        t = db.franchises[i]
+        signed = 0
+        n = 0
+        for k in keys:
+            pay, years = contracts.get(k, (db.salary(k), 0))
+            if years >= 2:
+                signed += pay
+                n += 1
+            pit, bat = stats["pit"].get(k), stats["bat"].get(k)
+            if free_agent_to_be(save, db, k, years):
+                role, hand = player_role(db, k, pit)
+                fas.append(dict(player=k, team=t, role=role or db.pos(k), hand=hand, age=db.age(k, now) or 0,
+                                pay=pay, seasons=service_seasons(save, db, k),
+                                value=player_value(db, k, bat, pit)))
+            age = db.age(k, now) or 0
+            n_seasons = service_seasons(save, db, k)
+            if age >= RETIRE_AGE and n_seasons >= RETIRE_SEASONS:
+                retire.append(dict(player=k, team=t, age=age, seasons=n_seasons,
+                                   value=player_value(db, k, bat, pit)))
+        committed[t] = (signed, n)
+    fas.sort(key=lambda r: -r["value"])
+    retire.sort(key=lambda r: (-r["value"], -r["age"]))  # (the best known first)
+    return dict(free_agents=fas, retire=retire, committed=committed)
 
 
 # the deadline watch's roles: a buyer's weakest one is its need, and a player on the block fits the buyers needing his
@@ -1514,6 +1681,8 @@ def build(save, db):
 
     games_played = max((sum(rec[t]) for t in teams), default=0)
     postseason = in_postseason(save)
+    sched_len, _ = season_schedule(save, db)
+    season_len = max(sched_len.values()) if sched_len else 162  # (64 in a 64-game season, not 162)
     series_all = playoffs(save, db) if postseason else []
     in_playoffs = {t for sr in series_all for t in (sr["top"], sr["other"])}
 
@@ -1522,7 +1691,7 @@ def build(save, db):
         t = db.org_of.get(t, t)
         if t not in rec:
             return 0.8
-        left = max(162 - sum(rec[t]), 10) if games_played else 162
+        left = max(season_len - sum(rec[t]), 10) if games_played else season_len
         gb = min(leader_gb.get(t, 99), min((r.get("wcgb", 99) for lg in wildcard.values() for r in lg
                                             if r["team"] == t), default=99))
         close = max(0.0, 1 - gb / max(left * 0.15, 3))
@@ -1774,6 +1943,32 @@ def build(save, db):
                 add(WEIGHTS["first_place"] * contention(top), "Standings", f"{db.club(top)} take over first",
                     f"{db.club(top)} pass {db.city(before)} for the {d['name']} lead.", last_day, [top, before])
 
+    # the races: clinched and eliminated, on the day it happened (the season's games replayed: race_days), and where
+    # every race stands now
+    race = None
+    if sched_len:
+        rn = race_numbers({t: rec[t] for t in teams}, sched_len, db)
+        rdays = race_days(save, db)
+        for t, ev in rdays.items():
+            w_, l_ = rec[t]
+            lg_name = ("AL", "NL")[int(db.teams[t].get(5, 0)) // 3]
+            dname = DIVISIONS[int(db.teams[t].get(5, 0))]
+            if "div" in ev:
+                add(WEIGHTS["clinch"], "Clinched", f"{db.club(t)} clinch the {dname}",
+                    f"The {db.full(t)} ({w_}-{l_}) are {dname} champions and headed to the postseason.", ev["div"], [t])
+            if "wc" in ev:
+                add(WEIGHTS["clinch"] * 0.85, "Clinched", f"{db.club(t)} clinch the {lg_name} wild card",
+                    f"The {db.full(t)} ({w_}-{l_}) have the {lg_name} wild card and a place in the postseason.",
+                    ev["wc"], [t])
+            if "out" in ev:
+                left_then = sched_len[t] - sum(1 for g in save["games"] if g["played"] and g["day"] <= ev["out"]
+                                               and t in (g["home"], g["away"]))
+                add(WEIGHTS["eliminated"] * contention(t), "Eliminated", f"{db.club(t)} eliminated",
+                    f"The {db.full(t)} were eliminated from postseason contention" +
+                    (f" with {left_then} games left." if left_then > 1 else
+                     " on the season's last day." if left_then == 0 else " with one game left."), ev["out"], [t])
+        race = dict(numbers=rn, days=rdays, stretch=stretch_run(sched_len, {t: rec[t] for t in teams}),
+                    left={t: sched_len[t] - sum(rec[t]) for t in teams}, length=season_len)
     watch = None if postseason else deadline_watch(save, db, today, rec, leader_gb, wildcard, runs, team_of, stories,
                                                       next_day)
     if watch and watch["days"] >= 0:  # the trade block's biggest names, as the talk before the deadline
@@ -1818,6 +2013,49 @@ def build(save, db):
                     f"{who(k)} of the {db.full(on[k])} has {now:,} career {label}, past {top[1]}'s {top[0]:,}: "
                     f"{_ord(rank)} all-time.", last_day, [on[k]], [k])
         stories.sort(key=lambda s_: -s_["score"])
+    award_races = awards(save, db, stats, league_norms(save["history"], db)) if stats else {}
+    off = offseason(save, db, stats, day(today) if today else DAY0)
+    if race and race["stretch"] and stats and not postseason:
+        # the stretch run's player stories: who leads the award races, and the free agents to be having a big year
+        over = not any(race["left"].values())
+        for lgi, races in award_races.items():
+            for prize in ("MVP", "Cy Young"):
+                rows = races.get(prize) or []
+                if len(rows) < 2:
+                    continue
+                (k, t, why), (k2, t2, _) = rows[0], rows[1]
+                lgn = ("AL", "NL")[lgi]
+                add(WEIGHTS["award_race"], "Award race",
+                    f"{last(k)} {'the favorite for the' if over else 'leads the'} {lgn} {prize}" + ("" if over else " race"),
+                    f"{who(k)} of the {db.full(t)}: {why}. {who(k2, False)} ({db.club(t2)}) is next.", today, [t], [k])
+        contract = []
+        for k, x in list(stats["bat"].items()) + list(stats["pit"].items()):
+            if k not in team_of or db.org_of.get(team_of[k], team_of[k]) not in rec:
+                continue
+            pay, years = save.get("contracts", {}).get(k, (db.salary(k), 0))
+            if not free_agent_to_be(save, db, k, years):
+                continue
+            g_ = stats["games"].get(x.team, 0) or 1
+            if "ab" in x and x["ab"] >= 2.7 * g_:
+                o = obp(x) + slg(x)
+                if o < 0.83:
+                    continue
+                line = f"{rate3(x['h'] / x['ab'])}/{rate3(obp(x))}/{rate3(slg(x))}, {x['hr']} HR, {x['rbi']} RBI"
+                good = o / 0.75
+            elif "outs" in x and (x["outs"] >= g_ or (x["sv"] >= max(5, 0.15 * g_) and x["outs"] >= 0.4 * g_)):
+                era = 27 * x["er"] / max(x["outs"], 1)
+                if era > 3.6:
+                    continue
+                line = (f"{x['sv']} saves, {era:.2f} ERA" if x["sv"] >= 5 else
+                        f"{x['w']}-{x['l']}, {era:.2f} ERA")
+                good = 4.3 / max(era, 1.0)
+            else:
+                continue
+            contract.append((db.importance(k) * good, k, team_of[k], line))
+        for score, k, t, line in sorted(contract, key=lambda z: -z[0])[:2]:
+            add(WEIGHTS["contract_year"] * score, "Contract year", f"{last(k)} playing for a contract",
+                f"{who(k)} of the {db.full(t)}, a free agent this winter, is at {line}.", today, [t], [k])
+        stories.sort(key=lambda s_: -s_["score"])
     headlines = _spread(stories, recent=today - 10)
     results = [g for g in played if g["day"] == last_day] if last_day else []
     tomorrow = [g for g in upcoming if g["day"] == next_day] if next_day else []
@@ -1838,14 +2076,15 @@ def build(save, db):
                 injuries=sorted((s for s in stories if s["kind"] == "Injury"),
                                 key=lambda s: (not s["big_club"], -s["days"])),
                 moves=sorted((s for s in stories if s["kind"] == "Roster move"), key=lambda s: -s["day"]),
-                user=save["user"], games_played=games_played, db=db, deadline=watch,
+                user=save["user"], games_played=games_played, db=db, deadline=watch, race=race, offseason=off,
+                playoff_clubs=in_playoffs,
                 days=recaps(save["games"], db, save["user"], postseason),
                 leaders=season_leaders(save, db, stats=stats), names=save["names"], contracts=save.get("contracts", {}),
                 playoffs=playoffs(save, db),
                 power=[] if postseason else power(save, db, stats),
                 farm=farm_report(save, db, stats, day(today) if today else
                                  datetime.date(stats["year"] if stats else 2005, 7, 1)),
-                awards=awards(save, db, stats, league_norms(save["history"], db)) if stats else {},
+                awards=award_races,
                 stats=stats, rosters=save["rosters"], games=save["games"], records=rec, stories=stories,
                 norms=league_norms(save["history"], db),
                 history=save["history"], team_of=team_of, careers=save.get("careers") or {})
@@ -2225,7 +2464,7 @@ table.pwr td.rk{font-weight:bold;text-align:right}#powerbox table.pwr td:nth-chi
 .lg{display:inline-block;width:16px;height:16px;margin-right:4px;vertical-align:-4px;background:center/contain no-repeat}
 .lgb{float:left;width:100px;height:100px;margin:2px 10px 4px 0;background:center/contain no-repeat}
 .kind{font:bold 9px Tahoma,Arial,sans-serif;color:#c00;text-transform:uppercase}
-.date{color:#666;font-size:10px}
+.date{color:#666;font-size:10px}.mk{color:#666;font-size:11px;margin-right:1px}
 .lead h1{font:bold 19px/1.15 Arial,Helvetica,sans-serif;color:#006;margin:3px 0 5px}
 .lead p{font-size:12px;margin:0 0 6px}
 .more{clear:both;border-top:1px solid #ccc;margin-top:6px;padding-top:5px;display:grid;grid-template-columns:1fr 1fr;gap:4px 8px}
@@ -2568,6 +2807,14 @@ def render(news):
     # standings, tabbed: American / National, then East / Central / West / Wild Card
     mine_dv = next((i for i, d in enumerate(news["divisions"]) for r in d["rows"] if r["team"] == user), 2)
     first = (mine_dv // 3, {0: 2, 1: 1, 2: 0}[mine_dv % 3])  # (league, tab: East, Central, West, Wild Card)
+    rc = news.get("race")
+
+    def mark(t):  # y- clinched the division, w- the wild card, e- eliminated (as MLB's standings show them)
+        if not rc:
+            return ""
+        ev = rc["days"].get(t, {})
+        m = "y" if "div" in ev else "w" if "wc" in ev else "e" if "out" in ev else ""
+        return f"<span class=mk>{m}-</span>" if m else ""
     out.append("<div class=stack><div class=mod id=standings><div class=mh>Standings</div>")
     if post and news.get("playoffs"):
         out.append("<div class=mb><table class=pbrief>")
@@ -2595,7 +2842,7 @@ def render(news):
                 for r in d["rows"]:
                     gb = "&ndash;" if r["gb"] == 0 else f"{r['gb']:g}"
                     cls = " class=mine" if r["team"] == user else ""
-                    out.append(f"<tr{cls} id=t{db.franchises.index(r['team'])}><td>{lg(r['team'])}"
+                    out.append(f"<tr{cls} id=t{db.franchises.index(r['team'])}><td>{lg(r['team'])}{mark(r['team'])}"
                                f"<a href='#team-{db.franchises.index(r['team'])}'>{e(db.club(r['team']))}</a></td><td>{r['w']}</td><td>{r['l']}</td>"
                                + f"<td>{r['pct']:.3f}".replace("0.", ".", 1) + f"</td><td>{gb}</td><td>{r['last10']}</td></tr>")
                 out.append("</table></div>")
@@ -2605,9 +2852,12 @@ def render(news):
             for r in rows[:6]:
                 gb = "&ndash;" if r["wcgb"] == 0 else f"{r['wcgb']:g}"
                 cls = " class=mine" if r["team"] == user else ""
-                out.append(f"<tr{cls}><td>{lg(r['team'])}{TM(r['team'])}</td><td>{r['w']}</td><td>{r['l']}</td>"
-                           f"<td>{gb}</td></tr>")
+                out.append(f"<tr{cls}><td>{lg(r['team'])}{mark(r['team'])}{TM(r['team'])}</td><td>{r['w']}</td>"
+                           f"<td>{r['l']}</td><td>{gb}</td></tr>")
             out.append("</table></div>")
+        if rc and any(rc["days"].values()):
+            out.append("<p class=date style='margin:4px 0 0'>y- clinched division, w- clinched wild card, "
+                       "e- eliminated</p>")
         out.append("<a href='#allstandings' style='display:block;margin-top:5px'>View expanded standings &rsaquo;</a>"
                    + "</div></div>")
     if news.get("power"):  # the top of the power rankings
@@ -2639,6 +2889,63 @@ def render(news):
     if not heads:
         out.append("<li>Nothing yet.</li>")
     out.append("</ul></div></div>")
+    if rc and rc["stretch"] and not post:  # the pennant race: the last 20% of the season
+        nums, left = rc["numbers"], rc["left"]
+        out.append("<div class=mod id=race><div class=mh>Pennant race</div><div class=mb>")
+        most_left = max(left.values())
+        out.append(f"<p class=date style='margin:0 0 6px'>" + (
+            "The regular season is over." if most_left == 0 else
+            f"{most_left} game{'s' if most_left != 1 else ''} left. Magic: the leader's wins plus the runner-up's "
+            "losses that clinch it. Elim.: the same that end a club's chances.") + "</p>")
+        if user is not None:
+            ev = rc["days"].get(user, {})
+            mine_row = next((r for rows in list(nums["div"].values()) + list(nums["wc"].values())
+                             for r in rows if r["team"] == user), None)
+            club = e(db.club(user))
+            if "div" in ev:
+                line = f"the {club} have clinched the {e(DIVISIONS[int(db.teams[user].get(5, 0))])}."
+            elif "wc" in ev:
+                line = f"the {club} have clinched the wild card."
+            elif "out" in ev:
+                line = f"the {club} have been eliminated."
+            else:
+                drow = next(r for r in nums["div"][int(db.teams[user].get(5, 0))] if r["team"] == user)
+                lead = nums["div"][int(db.teams[user].get(5, 0))][0]["team"] == user
+                wrow = next((r for rows in nums["wc"].values() for r in rows if r["team"] == user), None)
+                if lead:
+                    line = f"the {club} lead their division, magic number {drow['number']}."
+                elif wrow and wrow is next(iter(nums["wc"][int(db.teams[user].get(5, 0)) // 3])):
+                    line = f"the {club} lead the wild card, magic number {wrow['number']}."
+                else:
+                    alive = [(n, what) for n, what in ((drow["number"], "the division"),
+                                                       (wrow["number"] if wrow else 0, "the wild card")) if n > 0]
+                    n, what = min(alive)  # (the race he's still in: out of the division, alive for the wild card)
+                    line = f"the {club} are still alive for {what}, elimination number {n}."
+            out.append(f"<p><b>Your club:</b> {line}</p>")
+
+        def race_table(title, rows, won, most):
+            h = [f"<tr><th>{e(title)}</th><th>W</th><th>L</th><th style='text-align:left;padding-left:18px'>"
+                 f"</th></tr>"]
+            alive = [r for i, r in enumerate(rows) if i == 0 or r["number"] > 0][:most]
+            for i, r in enumerate(alive):
+                t = r["team"]
+                if i == 0:
+                    what = "Clinched" if t in won else f"Magic {r['number']}"
+                else:
+                    what = f"Elim. {r['number']}"
+                cls = " class=mine" if t == user else ""
+                h.append(f"<tr{cls}><td>{lg(t)}{TM(t)}</td><td>{r['w']}</td><td>{r['l']}</td>"
+                         f"<td style='text-align:left;padding-left:18px'>{what}</td></tr>")
+            return "".join(h)
+        for lgi in (0, 1):
+            out.append(f"<table style='margin-bottom:8px'>")
+            for dv in (3 * lgi + 2, 3 * lgi + 1, 3 * lgi):
+                won = {t for t, ev in rc["days"].items() if "div" in ev}
+                out.append(race_table(DIVISIONS[dv], nums["div"][dv], won, 4))
+            won = {t for t, ev in rc["days"].items() if "wc" in ev}
+            out.append(race_table(("AL", "NL")[lgi] + " Wild Card", nums["wc"][lgi], won, 5))
+            out.append("</table>")
+        out.append("</div></div>")
     dw = news.get("deadline")
     if dw:  # the trade deadline watch: mid-June to a week past July 31
         dd = f"{dw['deadline'].strftime('%B')} {dw['deadline'].day}"
@@ -2705,6 +3012,34 @@ def render(news):
         if not dw["deals"]:
             out.append("<li>No deals yet.</li>")
         out.append("</ul></div></div>")
+    off = news.get("offseason")
+    if post and off:  # the offseason preview, from the postseason on
+        out.append("<div class=mod id=offseason><div class=mh>Offseason preview</div><div class=mb>")
+        if user is not None:
+            mine = [r for r in off["free_agents"] if r["team"] == user]
+            amt, n = off["committed"].get(user, (0, 0))
+            out.append(f"<p><b>Your club:</b> the {e(db.club(user))} have {len(mine) or 'no'} free agent"
+                       f"{'s' if len(mine) != 1 else ''} to be and {e(money(amt) or '$0')} committed to {n} player"
+                       f"{'s' if n != 1 else ''} for next season.</p>")
+        out.append("<p style='margin:8px 0 2px'><b>Top free agents</b></p><ul class=list>")
+        for r in off["free_agents"][:12]:
+            out.append(f"<li>{offseason_line(r, db, PL, TM, lg)}</li>")
+        if not off["free_agents"]:
+            out.append("<li>No big-leaguer's contract runs out this winter.</li>")
+        out.append("</ul>")
+        if off["retire"]:
+            out.append("<p style='margin:8px 0 2px'><b>Retirement watch</b></p><p class=date style='margin:0 0 2px'>"
+                       "Veterans who could call it a career.</p><ul class=list>")
+            for r in off["retire"][:6]:
+                out.append(f"<li>{offseason_line(r, db, PL, TM, lg)}</li>")
+            out.append("</ul>")
+        top = sorted(off["committed"].items(), key=lambda kv: -kv[1][0])[:5]
+        out.append("<p style='margin:8px 0 2px'><b>Committed for next season</b></p><table>"
+                   "<tr><th>Club</th><th>Payroll</th><th>Players</th></tr>")
+        for t, (amt, n) in top:
+            cls = " class=mine" if t == user else ""
+            out.append(f"<tr{cls}><td>{lg(t)}{TM(t)}</td><td>{e(money(amt))}</td><td>{n}</td></tr>")
+        out.append("</table></div></div>")
     if news["days"]:  # every game of the last week, written up; the day's best first, as the Game of the Day
         out.append("<div class=mod id=recaps><div class=mh>Scores &amp; recaps</div><div class=subtabs>")
         for i, (d, _) in reversed(list(enumerate(news["days"]))):  # oldest on the left, the newest (picked) right
@@ -2956,6 +3291,30 @@ def team_pages(news, lg, gid, PL, TM, story):
                 line = "<td>0</td>" + "<td></td>" * 6
             out.append(f"<tr><td>{db.pos(k)}</td><td>{PL(k)}</td>{line}</tr>")
         out.append("</table></div></div>")
+        # looking ahead, once the club's season is over: eliminated, out of the playoffs, or beaten in a series
+        rc, off = news.get("race"), news.get("offseason")
+        done = (rc and "out" in rc["days"].get(t, {})) or (news["postseason"] and (
+            t not in news.get("playoff_clubs", ()) or any(
+                sr["winner"] and sr["winner"] != t and t in (sr["top"], sr["other"]) for sr in news.get("playoffs", []))))
+        if off and done:
+            mine = [r for r in off["free_agents"] if r["team"] == t]
+            old = [r for r in off["retire"] if r["team"] == t]
+            amt, n = off["committed"].get(t, (0, 0))
+            out.append(f"<div class=mod><div class=mh>Looking ahead</div><div class=mb>"
+                       f"<p>{e(money(amt) or '$0')} committed to {n} player{'s' if n != 1 else ''} for next season.</p>"
+                       "<p style='margin:8px 0 2px'><b>Free agents to be</b></p><ul class=list>")
+            for r in mine:
+                out.append(f"<li>{offseason_line(r, db, PL, TM, lg, with_team=False)}</li>")
+            if not mine:
+                out.append("<li>None: every contract runs past this season, or belongs to a player the club still "
+                           "controls.</li>")
+            out.append("</ul>")
+            if old:
+                out.append("<p style='margin:8px 0 2px'><b>Retirement watch</b></p><ul class=list>")
+                for r in old:
+                    out.append(f"<li>{offseason_line(r, db, PL, TM, lg, with_team=False)}</li>")
+                out.append("</ul>")
+            out.append("</div></div>")
         out.append(farm_box(news, t, PL))
         # news about the club
         about = lambda s_: t in s_["teams"] or t in s_.get("raw_teams", [])
