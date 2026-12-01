@@ -48,6 +48,7 @@ WEIGHTS = dict(
     trade_talk=0.35,    # a name on the trade block before the deadline, x the player
     clinch=2.6,         # a division or the wild card clinched
     award_race=1.0,     # an award race's leader, in the stretch run
+    on_pace=0.7,        # a season total's pace far past the usual, x how far
     contract_year=0.8,  # a free agent to be having a big year, in the stretch run, x the player
     eliminated=0.5,     # out of the race
 )
@@ -1351,6 +1352,34 @@ def expiring_trade_candidate(save, db, k, years):
     return years == 1 and service_seasons(save, db, k) >= TRADE_CANDIDATE_SEASONS
 
 
+# On pace: a season total, at the rate he's going, over 162 games (and over the season's own length when it's
+# shorter), once his club's played a quarter of its games; shown when the 162-game pace reaches these
+PACE = (("bat", "hr", "HR", 50), ("bat", "rbi", "RBI", 145), ("bat", "h", "hits", 220), ("bat", "sb", "steals", 65),
+        ("pit", "w", "wins", 22), ("pit", "so", "strikeouts", 270), ("pit", "sv", "saves", 50))
+PACE_FROM = 0.25
+PACE_ONE = {"hits": "hit", "steals": "steal", "wins": "win", "strikeouts": "strikeout", "saves": "save"}  # (a 30-win pace)
+
+
+def on_pace(stats, season_len):
+    """[(key, team, label, so far, 162-game pace, the season's pace)], the most remarkable first (the pace against
+    its mark), at most one line a player."""
+    if not stats or stats.get("last_season") or stats.get("final"):  # (no pace before this season or after it)
+        return []
+    out = {}
+    for side, stat, label, mark in PACE:
+        for k, x in stats[side].items():
+            g = stats["games"].get(x.team, 0)
+            if not g or g < PACE_FROM * season_len or not x[stat]:
+                continue
+            pace = x[stat] * 162 / g
+            if pace < mark:
+                continue
+            row = (pace / mark, k, x.team, label, x[stat], round(pace), round(x[stat] * season_len / g))
+            if k not in out or row[0] > out[k][0]:
+                out[k] = row
+    return [r[1:] for r in sorted(out.values(), key=lambda r: -r[0])]
+
+
 RETIRE_AGE = 38      # the retirement watch: this old, with a career this long (the game decides who retires)
 RETIRE_SEASONS = 10
 
@@ -2014,6 +2043,15 @@ def build(save, db):
                     f"{_ord(rank)} all-time.", last_day, [on[k]], [k])
         stories.sort(key=lambda s_: -s_["score"])
     award_races = awards(save, db, stats, league_norms(save["history"], db)) if stats else {}
+    pace = [] if postseason else on_pace(stats, season_len)
+    for k, t, label, now_, p162, pseason in pace[:2]:  # the two most remarkable, as news
+        g_ = stats["games"].get(t, 0)
+        head = f"{last(k)} on pace for {p162} {label}"
+        body = (f"{who(k)} of the {db.full(t)} has {now_} {label} in {g_} games: a {p162}-{PACE_ONE.get(label, label)} "
+                f"pace over 162 games"
+                + (f", {pseason} over this {season_len}-game season." if season_len != 162 else "."))
+        add(WEIGHTS["on_pace"] * p162 / next(m for _, st, lb, m in PACE if lb == label), "On pace", head, body,
+            today, [t], [k])
     off = offseason(save, db, stats, day(today) if today else DAY0)
     if race and race["stretch"] and stats and not postseason:
         # the stretch run's player stories: who leads the award races, and the free agents to be having a big year
@@ -2077,6 +2115,7 @@ def build(save, db):
                                 key=lambda s: (not s["big_club"], -s["days"])),
                 moves=sorted((s for s in stories if s["kind"] == "Roster move"), key=lambda s: -s["day"]),
                 user=save["user"], games_played=games_played, db=db, deadline=watch, race=race, offseason=off,
+                pace=pace, season_len=season_len,
                 playoff_clubs=in_playoffs,
                 days=recaps(save["games"], db, save["user"], postseason),
                 leaders=season_leaders(save, db, stats=stats), names=save["names"], contracts=save.get("contracts", {}),
@@ -2823,6 +2862,14 @@ def render(news):
             for k, t, label, m in reached[:5]:
                 out.append(f"<tr><td>{lg(t)}{PL(k, abbrev(pn(k)))}<br><span class=date>{m:,} {label}</span></td></tr>")
         out.append("</table></div><a class=more2 href='#milestones'>All milestones &rsaquo;</a></div>")
+    if news.get("pace"):  # single-season chases
+        sl = news.get("season_len", 162)
+        out.append("<div class=mod id=pacebox><div class=mh>On pace</div><div class=mb><table>")
+        for k, t, label, now_, p162, pseason in news["pace"][:6]:
+            extra = f" ({pseason} over {sl})" if sl != 162 else ""
+            out.append(f"<tr><td>{lg(t)}{PL(k, abbrev(pn(k)))}<br><span class=date>{now_} {e(label)}: a {p162}-"
+                       f"{e(PACE_ONE.get(label, label))} pace over 162{e(extra)}</span></td></tr>")
+        out.append("</table></div></div>")
     if news.get("farm", {}).get("prospects"):  # the farm's best young players
         out.append("<div class=mod id=farmbox><div class=mh>Down on the farm</div><div class=mb><table>")
         for k, t, age, text in news["farm"]["prospects"][:6]:
