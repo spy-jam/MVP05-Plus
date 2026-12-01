@@ -2334,6 +2334,7 @@ def build(save, db):
             add(WEIGHTS["contract_year"] * score, "Contract year", f"{last(k)} playing for a contract",
                 f"{who(k)} of the {db.full(t)}, a free agent this winter, is at {line}.", today, [t], [k])
         stories.sort(key=lambda s_: -s_["score"])
+    stories.sort(key=lambda s_: -s_["score"])  # (the stories added above since the last sort)
     headlines = _spread(stories, recent=today - 10)
     results = [g for g in played if g["day"] == last_day] if last_day else []
     tomorrow = [g for g in upcoming if g["day"] == next_day] if next_day else []
@@ -4174,6 +4175,8 @@ def preview_pages(news, lg, TM, PL=None):
                 ("Home runs", lambda x: str(x["hr"])),
                 ("Team ERA", lambda x: f"{x['era']:.2f}")]
         for label, f in rows:
+            if f(A) == f(B) == "&ndash;":  # (no regular-season backup to tell)
+                continue
             out.append(f"<tr><td><b>{label}</b></td><td style='text-align:center'>{f(A)}</td>"
                        f"<td style='text-align:center'>{f(B)}</td></tr>")
         out.append("</table>")
