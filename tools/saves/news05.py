@@ -48,6 +48,7 @@ WEIGHTS = dict(
     trade_talk=0.35,    # a name on the trade block before the deadline, x the player
     clinch=2.6,         # a division or the wild card clinched
     award_race=1.0,     # an award race's leader, in the stretch run
+    week=0.9,           # a league's players of the week
     all_star=2.2,       # the All-Star Game's result
     award_won=3.0,      # a league's award winners, when the season's over
     on_pace=0.7,        # a season total's pace far past the usual, x how far
@@ -1465,6 +1466,62 @@ def race_spot(t, db, leader_gb, wildcard):
             f"{dv:g} GB in {dname}" if dv <= wc else f"{wc:g} GB in Wild Card")
 
 
+WEEK_DAYS = (3, 14)  # players of the week: the previous edition 3 to 14 days before this one
+
+
+def players_of_week(save, db, stats):
+    """The best hitter and pitcher in each league since the previous edition (save["prev"]: the newest earlier
+    backup), from this season's lines then and now: dict(since (a date), days, leagues {0/1: dict(hitter (key, team,
+    line), pitcher (key, team, line))}) or None. Hitters: OPS with 3 plate appearances a team game (12 at least);
+    pitchers: runs saved against a 4.30 ERA, 2 outs a team game (12 at least)."""
+    prev = save.get("prev")
+    if not prev or not stats or stats.get("last_season") or stats.get("final"):
+        return None
+    then = season_stats(prev, db)
+    if not then or then.get("year") != stats.get("year") or then.get("last_season"):
+        return None
+    d0 = max((g["day"] for g in prev["games"] if g["played"]), default=None)
+    d1 = max((g["day"] for g in save["games"] if g["played"]), default=None)
+    if not d0 or not d1 or not WEEK_DAYS[0] <= d1 - d0 <= WEEK_DAYS[1]:
+        return None
+    team_games = collections.Counter()
+    for g in save["games"]:
+        if g["played"] and g["day"] > d0:
+            team_games[g["home"]] += 1
+            team_games[g["away"]] += 1
+    out = {0: {}, 1: {}}
+    for side in ("bat", "pit"):
+        best = {}
+        for k, x in stats[side].items():
+            d = collections.Counter(x)
+            if k in then[side]:
+                d.subtract(then[side][k])
+            lgi = int(db.teams.get(x.team, {}).get(4, -1))
+            if lgi not in out:
+                continue
+            tg = team_games.get(x.team, 0)
+            if side == "bat":
+                pa = d["ab"] + d["bb"] + d.get("sf", 0)
+                if pa < max(12, 3 * tg) or not d["ab"]:
+                    continue
+                score = (d["h"] + d["bb"]) / pa + d["tb"] / d["ab"]
+                line = f"{d['h']}-for-{d['ab']}, {d['hr']} HR, {d['rbi']} RBI"
+            else:
+                if d["outs"] < max(12, 2 * tg):
+                    continue
+                score = d["outs"] * 4.3 / 27 - d["er"]
+                line = (f"{d['w']}-{d['l']}, " if d["w"] or d["l"] else "") + \
+                    f"{d['outs'] // 3}.{d['outs'] % 3} IP, {d['er']} ER, {d['so']} K" + \
+                    (f", {d['sv']} saves" if d["sv"] else "")
+            if lgi not in best or score > best[lgi][0]:
+                best[lgi] = (score, k, x.team, line)
+        for lgi, (_, k, t, line) in best.items():
+            out[lgi]["hitter" if side == "bat" else "pitcher"] = (k, t, line)
+    if not any(out.values()):
+        return None
+    return dict(since=day(d0), days=d1 - d0, leagues=out)
+
+
 WATCH_FROM = 0.40   # series to watch: from the season's last 40% (August in a 162-game season)
 
 
@@ -2197,6 +2254,23 @@ def build(save, db):
         stories.sort(key=lambda s_: -s_["score"])
     award_races = awards(save, db, stats, league_norms(save["history"], db)) if stats else {}
     pace = [] if postseason else on_pace(stats, season_len)
+    week = None if postseason else players_of_week(save, db, stats)
+    if week:
+        span = "of the week" if week["days"] <= 8 else f"since {week['since'].month}/{week['since'].day}"
+        for lgi, best in week["leagues"].items():
+            if "hitter" not in best:
+                continue
+            k, t, line = best["hitter"]
+            body = f"{who(k)} ({db.club(t)}) went {line}."
+            if "pitcher" in best:
+                k2, t2, line2 = best["pitcher"]
+                body += f" On the mound, {who(k2)} ({db.club(t2)}): {line2}."
+            names_ = last(k) + (f", {last(best['pitcher'][0])}" if "pitcher" in best else "")
+            what = (f"players of the week" if span == "of the week" else f"best {span}") if "pitcher" in best else \
+                (f"player of the week" if span == "of the week" else f"best {span}")
+            add(WEIGHTS["week"], "Players of the week", f"{names_} the {('AL', 'NL')[lgi]}'s {what}", body,
+                today, [t] + ([best["pitcher"][1]] if "pitcher" in best else []),
+                [k] + ([best["pitcher"][0]] if "pitcher" in best else []))
     if postseason and stats and stats.get("final") and award_races:  # the season's over: the awards, a league at a time
         first = min((g["day"] for g in save["games"]), default=today)
         for lgi, races in award_races.items():
@@ -2281,7 +2355,7 @@ def build(save, db):
                                 key=lambda s: (not s["big_club"], -s["days"])),
                 moves=sorted((s for s in stories if s["kind"] == "Roster move"), key=lambda s: -s["day"]),
                 user=save["user"], games_played=games_played, db=db, deadline=watch, race=race, offseason=off,
-                pace=pace, season_len=season_len,
+                pace=pace, season_len=season_len, week=week,
                 playoff_clubs=in_playoffs,
                 days=recaps(save["games"], db, save["user"], postseason),
                 leaders=season_leaders(save, db, stats=stats), names=save["names"], contracts=save.get("contracts", {}),
@@ -3029,6 +3103,17 @@ def render(news):
             for k, t, label, m in reached[:5]:
                 out.append(f"<tr><td>{lg(t)}{PL(k, abbrev(pn(k)))}<br><span class=date>{m:,} {label}</span></td></tr>")
         out.append("</table></div><a class=more2 href='#milestones'>All milestones &rsaquo;</a></div>")
+    wk = news.get("week")
+    if wk:  # players of the week (since the previous edition)
+        title = "Players of the week" if wk["days"] <= 8 else f"Best since {wk['since'].month}/{wk['since'].day}"
+        out.append(f"<div class=mod id=weekbox><div class=mh>{title}</div><div class=mb><table>")
+        for lgi in (0, 1):
+            for role in ("hitter", "pitcher"):
+                if role in wk["leagues"].get(lgi, {}):
+                    k, t, line = wk["leagues"][lgi][role]
+                    out.append(f"<tr><td>{lg(t)}{PL(k, abbrev(pn(k)))} <span class=date>{('AL', 'NL')[lgi]} "
+                               f"{role}</span><br><span class=date>{e(line)}</span></td></tr>")
+        out.append("</table></div></div>")
     if news.get("pace"):  # single-season chases
         sl = news.get("season_len", 162)
         out.append("<div class=mod id=pacebox><div class=mh>On pace</div><div class=mb><table>")
