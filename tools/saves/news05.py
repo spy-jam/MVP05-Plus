@@ -392,7 +392,21 @@ def with_backups(root, save):
         take(b)
         if newest and b["last"] < newest and (prev is None or b["last"] >= prev[0]):
             prev = (b["last"], f)
-    out = dict(save, trades=trades, moves=moves, from_backups=used, prev=None)
+    out = dict(save, trades=trades, moves=moves, from_backups=used, prev=None, regular=None)
+    if in_postseason(save):  # the newest backup from the regular season: its standings, schedule and races
+        for stamp in reversed(stamps):
+            f = os.path.join(base, stamp, "E", "UDATA", "45410056", sid, "data.dat")
+            try:
+                with open(f, "rb") as fh:
+                    b = read_save(fh.read())
+            except (OSError, NewsError, struct.error):
+                continue
+            post_year = day(min(g["day"] for g in save["games"])).year
+            if b["user"] == save["user"] and b["kind"] == save["kind"] and not in_postseason(b) and \
+                    any(g["played"] for g in b["games"]) and \
+                    day(max(g["day"] for g in b["games"] if g["played"])).year == post_year:  # (this season's)
+                out["regular"] = b
+                break
     if prev:
         try:
             with open(prev[1], "rb") as fh:
@@ -894,6 +908,66 @@ def playoffs(save, db):
         out.append(dict(round=r, name=name, league=league, top=top, other=other, best=best, wins=wins, games=gs,
                         winner=winner, leader=leader))
     out.sort(key=lambda x: (x["round"], x["league"] if x["league"] is not None else 2, x["games"][0]["day"]))
+    return out
+
+
+def series_previews(rs, stats, db, regular):
+    """A preview for each postseason series, in rs's order: dict(teams {team: dict(record (W, L) or None, how ("AL
+    Central champions", "AL wild card" or ""), avg, obp, slg, hr, era, hitters [(key, line)], rotation [(key, line)],
+    closer (key, line) or None)}, season (wins by each in the regular season's meetings) or None, through (a date: the
+    regular season backup's last day when it ends before the season does) or None). The team lines are this season's
+    (the player history: every player's line, with his club now); the records, the meetings and how a club got in
+    are from regular, the newest backup from the regular season (with_backups), when there is one."""
+    if not rs:
+        return []
+    stats = stats or {"bat": {}, "pit": {}, "games": {}}
+    reg_rec, how, through, meet = {}, {}, None, collections.Counter()
+    if regular:
+        clubs = set(db.franchises)
+        reg_rec = {db.franchises[i]: v for i, v in regular["records"].items() if i < len(db.franchises)}
+        rest = [g for g in regular["games"] if g["home"] in clubs and g["away"] in clubs]
+        if any(not g["played"] for g in rest):
+            through = day(max(g["day"] for g in rest if g["played"]))
+        for g in rest:
+            if g["played"]:
+                meet[(g["home"] if g["hr"] > g["ar"] else g["away"], frozenset((g["home"], g["away"])))] += 1
+        for t, ev in race_days(regular, db).items():
+            lgn = ("AL", "NL")[int(db.teams[t].get(5, 0)) // 3]
+            if "div" in ev:
+                how[t] = f"{DIVISIONS[int(db.teams[t].get(5, 0))]} champions"
+            elif "wc" in ev:
+                how[t] = f"{lgn} wild card"
+    out = []
+    for sr in rs:
+        teams = {}
+        for t in (sr["top"], sr["other"]):
+            bat = [(k, x) for k, x in stats["bat"].items() if x.team == t]
+            pit = [(k, x) for k, x in stats["pit"].items() if x.team == t]
+            ab = sum(x["ab"] for _, x in bat)
+            h = sum(x["h"] for _, x in bat)
+            bb = sum(x["bb"] for _, x in bat)
+            sf = sum(x.get("sf", 0) for _, x in bat)
+            tb = sum(x["tb"] for _, x in bat)
+            outs = sum(x["outs"] for _, x in pit)
+            er = sum(x["er"] for _, x in pit)
+            g_ = stats["games"].get(t, 0) or 1
+            hitters = sorted((kx for kx in bat if kx[1]["ab"] >= 2.7 * g_), key=lambda kx: -(obp(kx[1]) + slg(kx[1])))
+            starters = sorted((kx for kx in pit if kx[1]["g"] and kx[1]["outs"] / kx[1]["g"] >= 12),
+                              key=lambda kx: -kx[1]["outs"])
+            closer = max(pit, key=lambda kx: kx[1]["sv"], default=None)
+            era = lambda x: f"{27 * x['er'] / x['outs']:.2f}" if x["outs"] else "-"
+            teams[t] = dict(
+                record=reg_rec.get(t), how=how.get(t, ""),
+                avg=h / ab if ab else 0, obp=(h + bb) / max(1, ab + bb + sf), slg=tb / ab if ab else 0,
+                hr=sum(x["hr"] for _, x in bat), era=27 * er / outs if outs else 0,
+                hitters=[(k, f"{rate3(x['h'] / x['ab'])}/{rate3(obp(x))}/{rate3(slg(x))}, {x['hr']} HR, {x['rbi']} RBI")
+                         for k, x in hitters[:3]],
+                rotation=[(k, f"{x['w']}-{x['l']}, {era(x)} ERA, {x['so']} K") for k, x in starters[:4]],
+                closer=(closer[0], f"{closer[1]['sv']} saves, {era(closer[1])} ERA")
+                if closer and closer[1]["sv"] else None)
+        pair = frozenset((sr["top"], sr["other"]))
+        season = {t: meet[(t, pair)] for t in pair} if regular else None
+        out.append(dict(teams=teams, season=season, through=through))
     return out
 
 
@@ -2212,6 +2286,7 @@ def build(save, db):
                 days=recaps(save["games"], db, save["user"], postseason),
                 leaders=season_leaders(save, db, stats=stats), names=save["names"], contracts=save.get("contracts", {}),
                 playoffs=playoffs(save, db),
+                previews=series_previews(series_all, stats, db, save.get("regular")) if postseason else [],
                 power=[] if postseason else power(save, db, stats),
                 farm=farm_report(save, db, stats, day(today) if today else
                                  datetime.date(stats["year"] if stats else 2005, 7, 1)),
@@ -3338,7 +3413,7 @@ def render(news):
     out.append(milestones_page(news, lg, PL, TM))
     out.append(alltime_page(news, lg, PL, TM))
     out.append(awards_page(news, lg, PL, TM))
-    out.append(playoffs_page(news, lg, TM, gid))
+    out.append(playoffs_page(news, lg, TM, gid, PL))
     out.append(farm_page(news, lg, PL))
     out.append(power_page(news, lg, PL, TM))
     out.append(schedule_pages(news, lg, gid))
@@ -3362,7 +3437,7 @@ def render(news):
                "document.getElementById('issues').innerHTML=h;})();</script>")
     out.append(f"<script>{SCRIPT}function show(t){{var r=document.getElementById('t'+t);if(!r)return;"
                f"var p=r.closest('.pane');if(p)pick(+p.id[1],+p.id[2]);}}pick({first[0]},{first[1]});"
-               "function route(){var h=location.hash.slice(1),t=h.indexOf('team-')==0||h.indexOf('sched-')==0?document.getElementById(h):null;"
+               "function route(){var h=location.hash.slice(1),t=h.indexOf('team-')==0||h.indexOf('sched-')==0||h.indexOf('preview-')==0?document.getElementById(h):null;"
                "if(h.indexOf('p-')==0)t=showPlayer(h.slice(2));if(h.indexOf('ty-')==0)t=showTeamYear(h.slice(3));if(['stats','transactions','milestones','alltime','awards','farm','power','playoffs'].indexOf(h)>=0)t=document.getElementById(h);"
                "document.querySelectorAll('.teampage').forEach(function(p){p.style.display=p==t?'block':'none'});"
                "document.querySelector('.cols').style.display=t?'none':'flex';if(t){window.scrollTo(0,0);return;}"
@@ -3939,7 +4014,7 @@ def schedule_pages(news, lg, gid):
     return "".join(out)
 
 
-def playoffs_page(news, lg, TM, gid):
+def playoffs_page(news, lg, TM, gid, PL=None):
     """#playoffs: the bracket (the AL's rounds on the left, the NL's on the right, the World Series between), then
     every series game by game, each linked to its recap"""
     rs = news.get("playoffs") or []
@@ -3956,7 +4031,8 @@ def playoffs_page(news, lg, TM, gid):
             cls = "w" if sr["winner"] == t else ("out" if sr["winner"] else "")
             rows.append(f"<div class='pr {cls}'><span>{lg(t)}{TM(t)}</span><b>{sr['wins'][t]}</b></div>")
         return (f"<div class=pbox><a class=pt href='#ser-{rs.index(sr)}'>{sr['name']}</a>{''.join(rows)}"
-                f"<div class=date>{e(series_line(sr, db.club))}</div></div>")
+                f"<div class=date>{e(series_line(sr, db.club))} &middot; <a href='#preview-{rs.index(sr)}'>Preview</a>"
+                f"</div></div>")
 
     pick = lambda r, lgi: [x for x in rs if x["round"] == r and x["league"] == lgi]
     cols = [(pick(0, 0), "ALDS", 2), (pick(1, 0), "ALCS", 1), ([x for x in rs if x["round"] == 2], "World Series", 1),
@@ -3971,7 +4047,8 @@ def playoffs_page(news, lg, TM, gid):
     for i, sr in enumerate(rs):
         out.append(f"<div class=mod id=ser-{i}><div class=mh>{sr['name']}: {e(db.club(sr['top']))} vs. "
                    f"{e(db.club(sr['other']))}</div><div class=mb><p class=date>Best of {sr['best']}. "
-                   f"{e(series_line(sr, db.club))}.</p><table class=res>")
+                   f"{e(series_line(sr, db.club))}. <a href='#preview-{i}'>Series preview &rsaquo;</a></p>"
+                   "<table class=res>")
         for n, g in enumerate(sr["games"], 1):
             d = day(g["day"])
             at = f"{lg(g['away'])}{TM(g['away'])} at {lg(g['home'])}{TM(g['home'])}"
@@ -3988,6 +4065,54 @@ def playoffs_page(news, lg, TM, gid):
                            f"<td>{at}</td><td></td><td>{'if needed' if n > sr['best'] // 2 + 1 else ''}</td></tr>")
         out.append("</table></div></div>")
     out.append("</div>")
+    out.append(preview_pages(news, lg, TM, PL))
+    return "".join(out)
+
+
+def preview_pages(news, lg, TM, PL=None):
+    """#preview-<n>: each postseason series' preview: the two clubs side by side (record, how they got in, the team's
+    hitting and pitching), the season series, then each club's best hitters, rotation and closer"""
+    rs, pv = news.get("playoffs") or [], news.get("previews") or []
+    db, e = news["db"], html.escape
+    PLn = PL or (lambda k: e(news["names"].get(k) or db.name(k) or "?"))
+    out = []
+    for i, (sr, p) in enumerate(zip(rs, pv)):
+        a, b = sr["top"], sr["other"]
+        A, B = p["teams"][a], p["teams"][b]
+        out.append(f"<div class=teampage id=preview-{i}><a class=back href='#playoffs'>&lsaquo; Back to the postseason"
+                   f"</a><div class=mod><div class=mh>{sr['name']} preview: {e(db.club(a))} vs. {e(db.club(b))}</div>"
+                   "<div class=mb><table class=res><tr><th></th>"
+                   f"<th style='text-align:center'>{lg(a)}{TM(a)}</th><th style='text-align:center'>{lg(b)}{TM(b)}</th></tr>")
+        rows = [("Record", lambda x: f"{x['record'][0]}-{x['record'][1]}" if x["record"] else "&ndash;"),
+                ("Got in as", lambda x: e(x["how"]) or "&ndash;"),
+                ("AVG/OBP/SLG", lambda x: f"{rate3(x['avg'])}/{rate3(x['obp'])}/{rate3(x['slg'])}"),
+                ("Home runs", lambda x: str(x["hr"])),
+                ("Team ERA", lambda x: f"{x['era']:.2f}")]
+        for label, f in rows:
+            out.append(f"<tr><td><b>{label}</b></td><td style='text-align:center'>{f(A)}</td>"
+                       f"<td style='text-align:center'>{f(B)}</td></tr>")
+        out.append("</table>")
+        sz = p.get("season")
+        if sz is not None:
+            wa, wb = sz.get(a, 0), sz.get(b, 0)
+            thru = f" (through {p['through'].month}/{p['through'].day})" if p.get("through") else ""
+            line = ("They didn't meet in the regular season." if not wa + wb else
+                    f"The season series was tied {wa}-{wb}{thru}." if wa == wb else
+                    f"The {e(db.club(a if wa > wb else b))} won the season series {max(wa, wb)}-{min(wa, wb)}{thru}.")
+            out.append(f"<p>{line}</p>")
+        out.append(f"<p class=date>Best of {sr['best']}: {e(series_line(sr, db.club))}. "
+                   f"<a href='#ser-{i}'>Every game &rsaquo;</a></p></div></div><div class=pair>")
+        for t, x in ((a, A), (b, B)):
+            out.append(f"<div class=mod><div class=mh>{e(db.club(t))}</div><div class=mb>"
+                       "<p style='margin:0 0 2px'><b>Top hitters</b></p><ul class=list>"
+                       + "".join(f"<li>{PLn(k)}: {e(line)}</li>" for k, line in x["hitters"])
+                       + ("<li>&ndash;</li>" if not x["hitters"] else "") +
+                       "</ul><p style='margin:8px 0 2px'><b>Rotation</b></p><ul class=list>"
+                       + "".join(f"<li>{PLn(k)}: {e(line)}</li>" for k, line in x["rotation"])
+                       + ("<li>&ndash;</li>" if not x["rotation"] else "") + "</ul>"
+                       + (f"<p style='margin:8px 0 2px'><b>Closer</b></p><ul class=list><li>{PLn(x['closer'][0])}: "
+                          f"{e(x['closer'][1])}</li></ul>" if x["closer"] else "") + "</div></div>")
+        out.append("</div></div>")
     return "".join(out)
 
 
