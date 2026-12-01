@@ -48,6 +48,8 @@ WEIGHTS = dict(
     trade_talk=0.35,    # a name on the trade block before the deadline, x the player
     clinch=2.6,         # a division or the wild card clinched
     award_race=1.0,     # an award race's leader, in the stretch run
+    all_star=2.2,       # the All-Star Game's result
+    award_won=3.0,      # a league's award winners, when the season's over
     on_pace=0.7,        # a season total's pace far past the usual, x how far
     contract_year=0.8,  # a free agent to be having a big year, in the stretch run, x the player
     eliminated=0.5,     # out of the race
@@ -1703,6 +1705,7 @@ def build(save, db):
     # the All-Star Game (the AL All-Stars and the NL All-Stars, teams of no club) is in the schedule from the
     # All-Star break: an exhibition, out of the standings, the scores and the matchups
     clubs = set(teams)
+    all_star = [g for g in save["games"] if g["home"] not in clubs or g["away"] not in clubs]
     save["games"] = [g for g in save["games"] if g["home"] in clubs and g["away"] in clubs]
     rec = {t: save["records"][i] for i, t in enumerate(teams)}
     played = sorted((g for g in save["games"] if g["played"]), key=lambda g: g["day"])
@@ -2029,6 +2032,20 @@ def build(save, db):
                 add(WEIGHTS["first_place"] * contention(top), "Standings", f"{db.club(top)} take over first",
                     f"{db.club(top)} pass {db.city(before)} for the {d['name']} lead.", last_day, [top, before])
 
+    # the All-Star Game (the schedule's game between the AL and NL All-Stars), once it's played
+    for g in all_star:
+        if not g["played"]:
+            continue
+        name = lambda t: str(db.teams.get(t, {}).get(2, "") or "")
+        hw = g["hr"] > g["ar"]
+        win_t, lose_t = (g["home"], g["away"]) if hw else (g["away"], g["home"])
+        w_lg = "American" if name(win_t).startswith("AL") else "National"
+        l_lg = "National" if w_lg == "American" else "American"
+        hi, lo = max(g["hr"], g["ar"]), min(g["hr"], g["ar"])
+        extra = f" in {g['innings']} innings" if g["innings"] > 9 else ""
+        add(WEIGHTS["all_star"], "All-Star Game", f"{w_lg[0]}L wins the All-Star Game, {hi}-{lo}",
+            f"The {w_lg} League beat the {l_lg} League {hi}-{lo}{extra} in the All-Star Game.", g["day"], [])
+
     # the races: clinched and eliminated, on the day it happened (the season's games replayed: race_days), and where
     # every race stands now
     race = None
@@ -2106,6 +2123,19 @@ def build(save, db):
         stories.sort(key=lambda s_: -s_["score"])
     award_races = awards(save, db, stats, league_norms(save["history"], db)) if stats else {}
     pace = [] if postseason else on_pace(stats, season_len)
+    if postseason and stats and stats.get("final") and award_races:  # the season's over: the awards, a league at a time
+        first = min((g["day"] for g in save["games"]), default=today)
+        for lgi, races in award_races.items():
+            got = {prize: races.get(prize, [None])[0] for prize in ("MVP", "Cy Young", "Rookie")}
+            if not got["MVP"]:
+                continue
+            lgn = ("AL", "NL")[lgi]
+            parts = [f"{prize if prize != 'Rookie' else 'Rookie of the Year'}: {who(k)} ({db.club(t)})"
+                     for prize, (k, t, _) in ((p_, got[p_]) for p_ in got if got[p_])]
+            k, t, why = got["MVP"]
+            add(WEIGHTS["award_won"], "Awards", f"{last(k)} named {lgn} MVP",
+                ". ".join(parts) + f". {last(k)}'s season: {why}.", max(0, first - 1),
+                [t] + [x[1] for x in got.values() if x], [k])
     for k, t, label, now_, p162, pseason in pace[:2]:  # the two most remarkable, as news
         g_ = stats["games"].get(t, 0)
         head = f"{last(k)} on pace for {p162} {label}"
