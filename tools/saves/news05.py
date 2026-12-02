@@ -2984,7 +2984,7 @@ a.fs{font:bold 10px Tahoma,sans-serif;color:#c60;white-space:nowrap}
 .arthead .lgb{flex:none}.art h1{font:bold 22px/1.15 Arial,Helvetica,sans-serif;color:#000;margin:3px 0 4px}
 .art .dek{font:italic 13px Georgia,serif;color:#555;margin:0}
 .art h2{font:bold 13px Arial,Helvetica,sans-serif;color:#006;margin:14px 0 5px;text-transform:uppercase;letter-spacing:.5px}
-.art h3{font:bold 13px Arial,Helvetica,sans-serif;color:#000;margin:10px 0 2px}
+.art h3{font:bold 13px Arial,Helvetica,sans-serif;color:#000;margin:20px 0 6px}
 .art .items p{margin-bottom:6px}
 .boxes{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;margin-bottom:10px}
 table.box{width:100%;background:#fff;border:1px solid #bbb;font-size:10px}table.box td,table.box th{padding:2px 4px;text-align:center;border:0}
