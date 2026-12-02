@@ -11,7 +11,9 @@ What it reads (FORMAT_NOTES 3.2, 3.4, 3.5):
                org.dat's franchises and their farm teams
 
 Nothing is written to the save. The headlines are ranked by a score: how big the players are x how much the teams'
-places in the standings make it matter x what kind of news it is x how recent (WEIGHTS, to tune).
+places in the standings make it matter x what kind of news it is x how recent (WEIGHTS, to tune). The longer
+stories behind them (trade stories, game stories, the deadline's winners and losers ...) are articles05's, each on its
+own page.
 """
 import collections
 import json
@@ -1683,37 +1685,13 @@ def player_value(db, k, bat=None, pit=None):
     return v
 
 
-def deadline_watch(save, db, today, rec, leader_gb, wildcard, runs, team_of, stories, next_day=None):
-    """The trade deadline watch, from mid-June to a week past the deadline (None otherwise): dict(deadline (a date),
-    days (to go: 0 the day itself, below 0 past it), buyers [dict(team, w, l, gb, needs [roles, the most needed
-    first])], sellers [dict(team, w, l, gb, chip (their best player on their trading block))], block [dict(player,
-    team, age, pay, years, role, hand, fits)]: the clubs' trading blocks, the game's own, deals [stories]). Buyers are within reach of a playoff spot, sellers out of it, as
-    the games left allow. A club's needs: its best player at each spot (C ... RF, a closer, the top five starters,
-    the top four other relievers, a lefty in the pen) against the league's average there, the furthest below first.
-    The block is every club's trading block as the game keeps it (_trade_blocks), the best first, each player with
-    the buyers needing his role. A short season's break (no games from May to the All-Star Game and the second half's start, late July
-    in a 64-game one) counts from its next game day."""
-    if not today:
-        return None
-    now = day(today)
-    start = datetime.date(now.year, *DEADLINE_FROM)
-    if now < start and next_day and day(next_day) >= start:
-        now = day(next_day)
-    deadline = datetime.date(now.year, *DEADLINE)
-    if now < start or (now - deadline).days > DEADLINE_WRAP_DAYS:
-        return None
+def club_needs(save, db, stats):
+    """Every club's strength at each role and its needs: dict(info {key: (role, hand, value, saves)}, strength {team:
+    {role: value}}, avg {role: the league's}, roster_of {team: keys}, needs (team -> [roles, the most needed first])).
+    A club's needs: its best player at each spot (C ... RF, a closer, the top five starters, the top four other
+    relievers, a lefty in the pen) against the league's average there, the furthest below first."""
     teams = db.franchises
-    stats = season_stats(save, db) or {"bat": {}, "pit": {}}
-    left = collections.Counter()
-    for g in save["games"]:
-        if not g["played"]:
-            left[g["home"]] += 1
-            left[g["away"]] += 1
-
-    def gb(t):
-        return min(leader_gb.get(t, 99), min((r.get("wcgb", 99) for lg in wildcard.values() for r in lg
-                                              if r["team"] == t), default=99))
-
+    stats = stats or {"bat": {}, "pit": {}}
     # every club's strength at each role
     roster_of = {t: save["rosters"].get(i, []) for i, t in enumerate(teams)}
     info = {}
@@ -1747,6 +1725,42 @@ def deadline_watch(save, db, today, rec, leader_gb, wildcard, runs, team_of, sto
                 return -0.2 if not strength[t][r] else 0
             return (strength[t][r] - avg[r]) / max(avg[r], 0.05)
         return [r for g_, r in sorted((gap(r), r) for r in avg) if g_ < -0.15][:3]
+    return dict(info=info, strength=strength, avg=avg, roster_of=roster_of, needs=needs)
+
+
+def deadline_watch(save, db, today, rec, leader_gb, wildcard, runs, team_of, stories, next_day=None):
+    """The trade deadline watch, from mid-June to a week past the deadline (None otherwise): dict(deadline (a date),
+    days (to go: 0 the day itself, below 0 past it), buyers [dict(team, w, l, gb, needs [roles, the most needed
+    first])], sellers [dict(team, w, l, gb, chip (their best player on their trading block))], block [dict(player,
+    team, age, pay, years, role, hand, fits)]: the clubs' trading blocks, the game's own, deals [stories]). Buyers are within reach of a playoff spot, sellers out of it, as
+    the games left allow. A club's needs: its best player at each spot (C ... RF, a closer, the top five starters,
+    the top four other relievers, a lefty in the pen) against the league's average there, the furthest below first.
+    The block is every club's trading block as the game keeps it (_trade_blocks), the best first, each player with
+    the buyers needing his role. A short season's break (no games from May to the All-Star Game and the second half's start, late July
+    in a 64-game one) counts from its next game day."""
+    if not today:
+        return None
+    now = day(today)
+    start = datetime.date(now.year, *DEADLINE_FROM)
+    if now < start and next_day and day(next_day) >= start:
+        now = day(next_day)
+    deadline = datetime.date(now.year, *DEADLINE)
+    if now < start or (now - deadline).days > DEADLINE_WRAP_DAYS:
+        return None
+    teams = db.franchises
+    stats = season_stats(save, db) or {"bat": {}, "pit": {}}
+    left = collections.Counter()
+    for g in save["games"]:
+        if not g["played"]:
+            left[g["home"]] += 1
+            left[g["away"]] += 1
+
+    def gb(t):
+        return min(leader_gb.get(t, 99), min((r.get("wcgb", 99) for lg in wildcard.values() for r in lg
+                                              if r["team"] == t), default=99))
+
+    cn = club_needs(save, db, stats)
+    info, strength, avg, roster_of, needs = cn["info"], cn["strength"], cn["avg"], cn["roster_of"], cn["needs"]
 
     buyers, sellers = [], []
     for t in teams:
@@ -1998,6 +2012,7 @@ def build(save, db):
             body += f" A big pickup for {db.city(buyer)}."
         add(score, "Trade", head.replace("  ", " "), body, tr["day"], [a["team"], b["team"]],
             a["players"] + b["players"])
+        stories[-1]["trade"] = tr
 
     NEW = object()
 
@@ -2059,6 +2074,7 @@ def build(save, db):
             head = f"{last(k)} assigned to {db.city(to)}"
             body = f"{who(k)} was assigned to {db.named(to)}."
         add(score, "Roster move", head, body, mv["day"], [to], [k], sub)
+        stories[-1]["move"] = mv
 
     for h in save["hurt"]:
         k, days = h["player"], h["days"]
@@ -2115,12 +2131,15 @@ def build(save, db):
         if lose_hits == 0:
             add(WEIGHTS["no_hitter"] * ctx, "No-hitter", f"No-hitter! {db.club(win)} blank {db.city(lose)}",
                 f"{db.club(win)} {wr}, {db.club(lose)} {lr}: not one hit for {db.city(lose)}.", g["day"], [win, lose])
+            stories[-1]["game"] = g
         elif g["innings"] >= 13:
             add(WEIGHTS["long_game"] * ctx, "Marathon", f"{db.club(win)} outlast {db.city(lose)} in {g['innings']}",
                 f"{db.club(win)} {wr}, {db.club(lose)} {lr} after {g['innings']} innings.", g["day"], [win, lose])
+            stories[-1]["game"] = g
         elif wr - lr >= 10:
             add(WEIGHTS["blowout"] * ctx, "Rout", f"{db.club(win)} rout {db.city(lose)}, {wr}-{lr}",
                 f"{db.club(win)} {wr}, {db.club(lose)} {lr}.", g["day"], [win, lose])
+            stories[-1]["game"] = g
     for t in teams:
         s = streak(t)
         if s and int(s[1:]) >= 5 and last_day is not None:
@@ -2152,6 +2171,7 @@ def build(save, db):
                 f"The {db.club(w)} won the {sr['name']} {ww} games to {lw} over the {db.club(l_)}, "
                 f"{last_g['hr'] if last_g['home'] == w else last_g['ar']}-"
                 f"{last_g['ar'] if last_g['home'] == w else last_g['hr']} in the last game.", last_g["day"], [w, l_])
+            stories[-1]["game"] = last_g
         elif sr["leader"]:
             w = sr["leader"]
             l_ = b if w == a else a
@@ -2159,6 +2179,7 @@ def build(save, db):
                 f"{sr['wins'][w]}-{sr['wins'][l_]} in the {sr['name']}",
                 f"{sr['best'] // 2 + 1 - sr['wins'][w]} more win{'s' if sr['best'] // 2 + 1 - sr['wins'][w] > 1 else ''} "
                 f"and the {db.club(w)} take it.", last_g["day"], [w, l_])
+            stories[-1]["game"] = last_g
     # a new division leader since the day before (from the schedule's results)
     if last_day is not None:
         for d in divisions:
@@ -2345,6 +2366,14 @@ def build(save, db):
             add(WEIGHTS["contract_year"] * score, "Contract year", f"{last(k)} playing for a contract",
                 f"{who(k)} of the {db.full(t)}, a free agent this winter, is at {line}.", today, [t], [k])
         stories.sort(key=lambda s_: -s_["score"])
+    # the articles: the longer stories behind the headlines, each its own page (articles05), and the headlines of
+    # the ones with no story of their own (the deadline's winners and losers, the free agent board ...)
+    days = recaps(save["games"], db, save["user"], postseason)
+    import articles05
+    articles = articles05.build(save, dict(
+        db=db, stats=stats, rec=rec, leader_gb=leader_gb, wildcard=wildcard, today=today, postseason=postseason,
+        series_all=series_all, race=race, off=off, user=save["user"], days=days, stories=stories,
+        norms=league_norms(save["history"], db), playoff_clubs=in_playoffs), add)
     stories.sort(key=lambda s_: -s_["score"])  # (the stories added above since the last sort)
     headlines = _spread(stories, recent=today - 10)
     results = [g for g in played if g["day"] == last_day] if last_day else []
@@ -2369,7 +2398,7 @@ def build(save, db):
                 user=save["user"], games_played=games_played, db=db, deadline=watch, race=race, offseason=off,
                 pace=pace, season_len=season_len, week=week,
                 playoff_clubs=in_playoffs,
-                days=recaps(save["games"], db, save["user"], postseason),
+                days=days, articles=articles,
                 leaders=season_leaders(save, db, stats=stats), names=save["names"], contracts=save.get("contracts", {}),
                 playoffs=playoffs(save, db),
                 previews=series_previews(series_all, stats, db, save.get("regular")) if postseason else [],
@@ -2732,6 +2761,19 @@ a{color:#00c;text-decoration:none}a:hover{text-decoration:underline}
 .recap b{display:block;font:bold 13px Arial,Helvetica,sans-serif;color:#006;margin-bottom:2px}
 .recap p{margin:0}
 .gotd{background:#fff7c8;margin:0 -7px;padding:8px 7px}
+a.fs{font:bold 10px Tahoma,sans-serif;color:#c60;white-space:nowrap}
+.art{padding:10px 14px 14px;max-width:660px}.art p{font:13px/1.55 Georgia,'Times New Roman',serif;margin:0 0 10px}
+.arthead{display:flex;gap:12px;align-items:center;border-bottom:1px solid #ccc;padding-bottom:8px;margin-bottom:10px}
+.arthead .lgb{flex:none}.art h1{font:bold 22px/1.15 Arial,Helvetica,sans-serif;color:#000;margin:3px 0 4px}
+.art .dek{font:italic 13px Georgia,serif;color:#555;margin:0}
+.art h2{font:bold 13px Arial,Helvetica,sans-serif;color:#006;margin:14px 0 5px;text-transform:uppercase;letter-spacing:.5px}
+.art h3{font:bold 13px Arial,Helvetica,sans-serif;color:#000;margin:10px 0 2px}
+.art .items p{margin-bottom:6px}.art ul.list li{font:12px/1.5 Georgia,serif}
+.art table.line{width:auto;background:#fff;border:1px solid #bbb;margin:0 0 10px}
+.art table.line td{border:0;padding:2px 5px;text-align:center}.art table.line td:first-child{text-align:left;min-width:62px}
+.art table.line .w td{font-weight:bold}.art table.line th{background:#dcdcdc;border:0;text-align:center;padding:2px 5px}
+.art table.line th:first-child{text-align:left}.art table.line .rhe{border-left:1px solid #bbb}
+@media (max-width:640px){.art{padding:8px}.art h1{font-size:19px}.art table.line{font-size:10px}}
 .gotd .kick{display:block;font:bold 9px Tahoma,sans-serif;color:#c00;text-transform:uppercase;letter-spacing:1px}
 .gotd b{font-size:16px}
 a.score{display:block;color:#000;text-decoration:none}a.score:hover{border-color:#00c}
@@ -3006,7 +3048,34 @@ def render(news):
         return rx.sub(lambda m: subs[m.group(0)], t)
 
     def story(h):
-        return linkify(h["body"], h.get("players", ()), list(h.get("raw_teams", ())) + list(h.get("teams", ())))
+        """the story's text, its names linked, and a link to its article when it has one"""
+        return linkify(h["body"], h.get("players", ()), list(h.get("raw_teams", ())) + list(h.get("teams", ()))) + (
+            f" <a class=fs href='#{h['art']}'>Full story &rsaquo;</a>" if h.get("art") else "")
+
+    def headline(h):
+        """the story's headline, linked to its article when it has one"""
+        return f"<a href='#{h['art']}'>{e(h['head'])}</a>" if h.get("art") else e(h["head"])
+
+    def line_table(g):
+        """a game's line score: the innings (the 9th to the last together in a long game), R, H, E"""
+        inn = f"/{g['innings']}" if g["innings"] > 9 else ""
+        extra = g["innings"] > 9
+        win = g["away"] if g["ar"] > g["hr"] else g["home"]
+        rows = ""
+        for t, rr, hh, ee, line in ((g["away"], g["ar"], g["ah"], g["ae"], g["aline"]),
+                                    (g["home"], g["hr"], g["hh"], g["he"], g["hline"])):
+            line = list(line or [0] * 9) + [0] * max(0, 9 - len(line or []))
+            shown = line[:8] + [rr - sum(line), line[8]] if extra else list(line)
+            if t == g["home"] and not extra and g["hr"] > g["ar"] and sum(line[:8]) > g["ar"]:
+                shown[8] = "x"  # (ahead after the top of the 9th: no bottom of it)
+            cells = "".join(f"<td>{v}</td>" for v in shown)
+            rows += (f"<tr class={'w' if t == win else ''}><td>{lg(t)}{TM(t, db.short(t))}</td>{cells}"
+                     f"<td class=rhe>{rr}</td><td>{hh}</td><td>{ee}</td></tr>")
+        heads_ = "".join(f"<th>{k}</th>" for k in range(1, 9)) + (
+            (f"<th>9{'-' + str(g['innings'] - 1) if g['innings'] > 10 else ''}</th><th>{g['innings']}</th>")
+            if extra else "<th>9</th>")
+        return (f"<table class=line><tr><th>Final{inn}</th>{heads_}<th class=rhe>R</th><th>H</th><th>E</th></tr>"
+                f"{rows}</table>")
     post = news["postseason"]
     out = ["<!doctype html><html lang=en><head><meta charset=utf-8>",
            "<meta name=viewport content='width=device-width,initial-scale=1'>",
@@ -3158,7 +3227,7 @@ def render(news):
         h = heads[0]
         big = next((t for t in h["teams"] if t in db.franchises), None)
         out.append(f"{lg(big, True) if big else ''}<span class=kind>{e(h['kind'])}</span> "
-                   f"<span class=date>{short(day(h['day']))}</span><h1>{e(h['head'])}</h1><p>{story(h)}</p>")
+                   f"<span class=date>{short(day(h['day']))}</span><h1>{headline(h)}</h1><p>{story(h)}</p>")
         if len(heads) > 1:
             out.append("<div class=more>")
             for i, h in enumerate(heads[1:5], 1):
@@ -3249,10 +3318,11 @@ def render(news):
     out.append("<div class=mod id=news><div class=mh>Headlines</div><div class=mb><ul class=heads>")
     for i, h in enumerate(heads):
         out.append(f"<li id=s{i} class='{'mine' if h['mine'] else ''}'><span class=kind>{e(h['kind'])}</span> "
-                   f"<span class=date>{short(day(h['day']))}</span><b>{e(h['head'])}</b><p>{story(h)}</p></li>")
+                   f"<span class=date>{short(day(h['day']))}</span><b>{headline(h)}</b><p>{story(h)}</p></li>")
     if not heads:
         out.append("<li>Nothing yet.</li>")
-    out.append("</ul></div></div>")
+    out.append("</ul>" + (f"<a class=x href='#stories'>All stories ({len(news['articles'])}) &rsaquo;</a>"
+                          if news.get("articles") else "") + "</div></div>")
     if rc and rc.get("series") and not post:  # series to watch: the season's last 40%
         out.append("<div class=mod id=watch><div class=mh>Series to watch</div><div class=mb><ul class=list>")
         for r in rc["series"]:
@@ -3430,25 +3500,12 @@ def render(news):
             out.append(f"<div class=dpane id=d{i}><div class=date style='margin-bottom:4px'>{fmt(day(d))}</div>")
             for r in rs:
                 g = r["game"]
-                inn = f"/{g['innings']}" if g["innings"] > 9 else ""
-                extra = g["innings"] > 9
-                rows = ""
-                for t, rr, hh, ee, line in ((g["away"], g["ar"], g["ah"], g["ae"], g["aline"]),
-                                            (g["home"], g["hr"], g["hh"], g["he"], g["hline"])):
-                    shown = line[:8] + [rr - sum(line), line[8]] if extra else list(line)
-                    if t == g["home"] and not extra and g["hr"] > g["ar"] and sum(line[:8]) > g["ar"]:
-                        shown[8] = "x"  # (ahead after the top of the 9th: no bottom of it)
-                    cells = "".join(f"<td>{v}</td>" for v in shown)
-                    rows += (f"<tr class={'w' if t == r['win'] else ''}><td>{lg(t)}{TM(t, db.short(t))}</td>{cells}"
-                             f"<td class=rhe>{rr}</td><td>{hh}</td><td>{ee}</td></tr>")
-                heads_ = "".join(f"<th>{k}</th>" for k in range(1, 9)) + (
-                    (f"<th>9{'-' + str(g['innings'] - 1) if g['innings'] > 10 else ''}</th><th>{g['innings']}</th>")
-                    if extra else "<th>9</th>")
                 kick = "<span class=kick>Game of the day</span>" if r["gotd"] else ""
+                more = f" <a class=fs href='#{r['art']}'>Game story &rsaquo;</a>" if r.get("art") else ""
+                head_ = f"<a href='#{r['art']}'>{e(r['head'])}</a>" if r.get("art") else e(r["head"])
                 out.append(f"<div class='recap{' gotd' if r['gotd'] else ''}{' mine' if r['mine'] and not r['gotd'] else ''}'"
-                           f" id={gid(g)}><table class=line><tr><th>Final{inn}</th>{heads_}<th class=rhe>R</th><th>H</th><th>E</th></tr>"
-                           f"{rows}</table>"
-                           f"<div>{kick}<b>{e(r['head'])}</b><p>{linkify(r['body'], (), (r['win'], r['lose']))}</p></div></div>")
+                           f" id={gid(g)}>{line_table(g)}"
+                           f"<div>{kick}<b>{head_}</b><p>{linkify(r['body'], (), (r['win'], r['lose']))}{more}</p></div></div>")
             out.append("</div>")
         out.append("</div></div>")
     out.append(awards_box(news, lg, PL, TM, most=5))
@@ -3505,6 +3562,7 @@ def render(news):
         out.append("</ul><a class=x href='#injuries'>Injury report &rsaquo;</a></div>")
     out.append("</div></div>")
     out.append(team_pages(news, lg, gid, PL, TM, story))
+    out.append(article_pages(news, lg, linkify, line_table))
     out.append(stats_page(news, lg, PL, TM))
     out.append(transactions_page(news, lg, story))
     out.append(milestones_page(news, lg, PL, TM))
@@ -3534,8 +3592,8 @@ def render(news):
                "document.getElementById('issues').innerHTML=h;})();</script>")
     out.append(f"<script>{SCRIPT}function show(t){{var r=document.getElementById('t'+t);if(!r)return;"
                f"var p=r.closest('.pane');if(p)pick(+p.id[1],+p.id[2]);}}pick({first[0]},{first[1]});"
-               "function route(){var h=location.hash.slice(1),t=h.indexOf('team-')==0||h.indexOf('sched-')==0||h.indexOf('preview-')==0?document.getElementById(h):null;"
-               "if(h.indexOf('p-')==0)t=showPlayer(h.slice(2));if(h.indexOf('ty-')==0)t=showTeamYear(h.slice(3));if(['stats','transactions','milestones','alltime','awards','farm','power','playoffs'].indexOf(h)>=0)t=document.getElementById(h);"
+               "function route(){var h=location.hash.slice(1),t=h.indexOf('team-')==0||h.indexOf('sched-')==0||h.indexOf('preview-')==0||h.indexOf('art-')==0?document.getElementById(h):null;"
+               "if(h.indexOf('p-')==0)t=showPlayer(h.slice(2));if(h.indexOf('ty-')==0)t=showTeamYear(h.slice(3));if(['stats','transactions','milestones','alltime','awards','farm','power','playoffs','stories'].indexOf(h)>=0)t=document.getElementById(h);"
                "document.querySelectorAll('.teampage').forEach(function(p){p.style.display=p==t?'block':'none'});"
                "document.querySelector('.cols').style.display=t?'none':'flex';if(t){window.scrollTo(0,0);return;}"
                "var el=h&&document.getElementById(h);if(el){var d=el.closest('.dpane');if(d)pickday(+d.id.slice(1));"
@@ -3704,7 +3762,7 @@ def team_pages(news, lg, gid, PL, TM, story):
         out.append("<div class=pair><div class=mod><div class=mh>News</div><div class=mb><ul class=heads>")
         for h in heads:
             out.append(f"<li><span class=kind>{e(h['kind'])}</span> <span class=date>{short_day(h['day'])}</span>"
-                       f"<b>{e(h['head'])}</b><p>{story(h)}</p></li>")
+                       f"<b>{(chr(60) + 'a href=' + chr(39) + '#' + h['art'] + chr(39) + chr(62) + e(h['head']) + '</a>') if h.get('art') else e(h['head'])}</b><p>{story(h)}</p></li>")
         if not heads:
             out.append("<li>No news yet.</li>")
         out.append("</ul></div></div><div class=mod><div class=mh>Injuries</div><div class=mb><ul class=list>")
@@ -3717,7 +3775,78 @@ def team_pages(news, lg, gid, PL, TM, story):
             out.append(f"<li><span class=date>{short_day(h['day'])}:</span> {story(h)}</li>")
         if not wire:
             out.append("<li>None yet.</li>")
-        out.append("</ul></div></div></div></div>")
+        out.append("</ul></div></div></div>")
+        arts = [a for a in news.get("articles", []) if t in a["teams"]][:12]
+        if arts:
+            out.append("<div class=mod><div class=mh>Stories</div><div class=mb><ul class=list>")
+            for a in arts:
+                out.append(f"<li><span class=kind>{e(a['kind'])}</span> <span class=date>{short_day(a['day'])}</span> "
+                           f"<a href='#{a['id']}'>{e(a['head'])}</a></li>")
+            out.append("</ul></div></div>")
+        out.append("</div>")
+    return "".join(out)
+
+
+def article_pages(news, lg, linkify, line_table):
+    """#art-<n>: each article (articles05) on its page; #stories: every article, newest first, by kind"""
+    db, e = news["db"], html.escape
+    arts = news.get("articles") or []
+    if not arts:
+        return ""
+    short = lambda d: f"{AP_MONTHS[d.month - 1]} {d.day}, {d.year}"
+    out = []
+    for a in arts:
+        L = lambda text: linkify(text, a["players"], a["teams"])
+        big = next((t for t in a["teams"] if t in db.franchises), None)
+        out.append(f"<div class=teampage id={a['id']}><a class=back href='#top'>&lsaquo; Back to the front page</a>"
+                   f"<div class=mod><div class='mb art'><div class=arthead>{lg(big, True) if big else ''}<div>"
+                   f"<span class=kind>{e(a['kind'])}</span> <span class=date>{short(day(a['day']))}</span>"
+                   f"<h1>{e(a['head'])}</h1>" + (f"<p class=dek>{e(a['dek'])}</p>" if a["dek"] else "") +
+                   "</div></div>")
+        for b in a["blocks"]:
+            k = b[0]
+            if k == "p":
+                out.append(f"<p>{L(b[1])}</p>")
+            elif k == "h":
+                out.append(f"<h2>{L(b[1])}</h2>")
+            elif k == "ul":
+                out.append("<ul class=list>" + "".join(f"<li>{L(x)}</li>" for x in b[1]) + "</ul>")
+            elif k == "ol":
+                out.append("<div class=items>" + "".join(f"<h3>{L(t)}</h3><p>{L(x)}</p>" for t, x in b[1]) +
+                           "</div>")
+            elif k == "line":
+                out.append(line_table(b[1]))
+            elif k == "note":
+                out.append(f"<p class=date>{L(b[1])}</p>")
+        others = [o for o in arts if o is not a and set(o["teams"]) & set(a["teams"])][:5]
+        if others:
+            out.append("<h2>More stories</h2><ul class=list>" + "".join(
+                f"<li><a href='#{o['id']}'>{e(o['head'])}</a> <span class=date>{short(day(o['day']))}</span></li>"
+                for o in others) + "</ul>")
+        out.append("<p class=date>Written from your save: the game keeps no box scores, so a game story is told from "
+                   "the line score, the standings and the season's numbers.</p>" if a["kind"] == "Game story" else "")
+        out.append("</div></div></div>")
+    # every story
+    kinds = []
+    for a in arts:
+        if a["kind"] not in kinds:
+            kinds.append(a["kind"])
+    out.append("<div class=teampage id=stories><a class=back href='#top'>&lsaquo; Back to the front page</a>"
+               f"<div class=mod><div class=mh>All stories</div><div class=mb><p class=date>{len(arts)} stories, the "
+               "newest first.</p>")
+    plural = {"Game story": "Game stories", "Trade": "Trades", "Signing": "Signings", "Call-up": "Call-ups",
+              "Offseason": "Offseason previews"}
+    for kd in kinds:
+        these = [a for a in arts if a["kind"] == kd]
+        if kd == "Offseason":  # (a club each: one line of them)
+            out.append(f"<h3>{plural[kd]}</h3><p>" + " &middot; ".join(
+                f"<a href='#{a['id']}'>{e(db.club(a['teams'][0]))}</a>" for a in
+                sorted(these, key=lambda a: db.club(a["teams"][0]))) + "</p>")
+            continue
+        out.append(f"<h3>{e(plural.get(kd, kd))} ({len(these)})</h3><ul class=list>" + "".join(
+            f"<li><span class=date>{short(day(a['day']))}:</span> <a href='#{a['id']}'>{e(a['head'])}</a></li>"
+            for a in these[:40]) + "</ul>")
+    out.append("</div></div></div>")
     return "".join(out)
 
 
