@@ -1801,6 +1801,40 @@ def walkoff_articles(x, c):
 
 
 # ---- the season's end -------------------------------------------------------------------------------------------
+def standout(x, k, pit, plus):
+    """A line for an outstanding season (150 or better): where it ranks among his league's starters, relievers or
+    hitters; "" otherwise"""
+    if plus is None or plus < 150:
+        return ""
+    st = x.stats["pit" if pit else "bat"][k]
+    lg = int(x.db.teams.get(x.org(st.team), {}).get(4, 0))
+    lgn = ("AL", "NL")[lg]
+    games = x.stats.get("games", {})
+    same = lambda s2: int(x.db.teams.get(s2.team, {}).get(4, -1)) == lg
+    if pit:
+        role = x.role(k)[0]
+        group = "relievers" if role == "RP" else "starters"
+        pool = {q: s2 for q, s2 in x.stats["pit"].items() if same(s2) and x.role(q)[0] == role and
+                s2.get("outs", 0) >= (0.5 if role == "RP" else 1.0) * games.get(s2.team, 60)}
+        if k not in pool:
+            return ""
+        era = lambda s2: 27 * s2["er"] / s2["outs"]
+        rank = 1 + sum(1 for q, s2 in pool.items() if q != k and era(s2) < era(st))
+        what = f"{'the lowest ERA' if rank == 1 else inning(rank) + '-lowest ERA'} among {lgn} {group}"
+        return pick(f"{k}so", f"One of the best {group[:-1]}s in the league: {what}.",
+                    f"Few pitched better anywhere; he had {what}.",
+                    f"That's an elite season, {what}.") if rank <= 5 else \
+            pick(f"{k}so", "An outstanding season by any measure.", "Elite numbers, in any role.")
+    pool = {q: s2 for q, s2 in x.stats["bat"].items() if same(s2) and s2.get("ab", 0) >= 2.7 * games.get(s2.team, 60)}
+    if k not in pool:
+        return pick(f"{k}so", "An outstanding season at the plate.", "Elite numbers at the plate.")
+    ops = lambda s2: N.obp(s2) + N.slg(s2)
+    rank = 1 + sum(1 for q, s2 in pool.items() if q != k and ops(s2) > ops(st))
+    what = f"{'the best OPS' if rank == 1 else inning(rank) + '-best OPS'} in the {lgn}"
+    return pick(f"{k}so", f"One of the best hitters in the league: {what}.", f"He had {what}, an elite season.") \
+        if rank <= 5 else "An outstanding season at the plate."
+
+
 def report_grade(plus):
     return next(g for x, g in REPORT_GRADES if plus >= x)
 
@@ -2303,7 +2337,35 @@ def season_end_articles(x, c):
                         - (0.15 if f == x.org(t) else 0))  # (his own club: the hole he leaves, less likely to pay)
             fits = sorted((f for f in x.rec if gap(f, role) > 0.05
                            and taken[(f, "pen" if role in ("RP", "CL") else role)] < room), key=fit, reverse=True)
-            pred = fits[0] if fits else None
+            # will his club keep him? (a career there, money to spend, a contender that needs him at the spot)
+            home = x.org(t)
+            big = len(x.db.franchises)
+            years_at = collections.Counter(r["year"] for r in x.save["history"].get(k, [])
+                                           if r["team"] < big and x.db.team_at(r["team"]) == home)
+            years_all = {r["year"] for r in x.save["history"].get(k, []) if r["team"] < big}
+            share = len(years_at) / len(years_all) if years_all else 0
+            committed = {f: (off.get("committed", {}).get(f) or (0, 0))[0] for f in x.rec}
+            middle = sorted(committed.values())[len(committed) // 2] if committed else 0
+            stay, why_stay = 0, []
+            if share >= 0.7 and len(years_at) >= 4:
+                stay += 2
+                why_stay.append("he's spent his whole career there" if share == 1 else
+                                "he's spent most of his career there")
+            if committed.get(home, 0) <= middle:
+                stay += 1
+                why_stay.append("they have the money to keep him")
+            if gap(home, role) > 0.1 and r["value"] >= 0.6:
+                stay += 1
+                why_stay.append("he fits too well to let go" if x.contending(home) else
+                                f"they'd have no one to replace him at {NEED_WORDS.get(role, role)}")
+            if x.contending(home):
+                stay += 1
+            if (r["age"] or 0) >= 37:
+                stay += 1
+                why_stay.append(pick(k, "at his age a familiar place makes sense",
+                                     "a veteran this late in his career tends to stay put"))
+            keep = stay >= 3 or (stay >= 2 and not [f for f in fits if f != home])
+            pred = home if keep else next((f for f in fits if f != home), None)
             if pred:
                 taken[(pred, group)] += 1
                 signed[pred] += 1
@@ -2315,7 +2377,8 @@ def season_end_articles(x, c):
                    f"Projection: {N._num(years)} year{'s' if years > 1 else ''}, {N.money(pay)} a season. " + \
                    (f"Best fits: {listed([x.club(f) if f != x.org(t) else f'the {x.club(f)} again' for f in fits[:3]])}. "
                     if fits else "") + \
-                   (f"Prediction: re-signs with the {x.club(t)}." if pred is None or pred == x.org(t) else
+                   (f"Prediction: re-signs with the {x.club(t)}" +
+                    (f"; {why_stay[0]}." if why_stay else ".") if pred is None or pred == x.org(t) else
                     f"Prediction: {x.club(pred)}.")
             items.append((f"{i + 1}. {x.name(k)}", text))
         blocks.append(("ol", items))
@@ -2355,6 +2418,7 @@ def season_end_articles(x, c):
                 status = x.control_text(k)
                 text = (f"{x.line(k)[:1].upper() + x.line(k)[1:]}. " if x.line(k) else "") + \
                        f"{'ERA+' if pit else 'OPS+'} {plus}. " + \
+                       (standout(x, k, pit, plus) + " " if standout(x, k, pit, plus) else "") + \
                        (x.career_note(k, "rc") + " " if x.career_note(k, "rc") else "") + status
                 blocks.append(("h", f"{x.name(k)}, {x.describe(k)}: {g}"))
                 blocks.append(("p", text))
