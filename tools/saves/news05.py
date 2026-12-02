@@ -1509,7 +1509,7 @@ def expiring_trade_candidate(save, db, k, years):
 PACE = (("bat", "hr", "HR", 50), ("bat", "rbi", "RBI", 145), ("bat", "h", "hits", 220), ("bat", "sb", "steals", 65),
         ("pit", "w", "wins", 22), ("pit", "so", "strikeouts", 270), ("pit", "sv", "saves", 50))
 PACE_FROM = 0.25
-PACE_ONE = {"hits": "hit", "steals": "steal", "wins": "win", "strikeouts": "strikeout", "saves": "save"}  # (a 30-win pace)
+PACE_ONE = {"HR": "homer", "hits": "hit", "steals": "steal", "wins": "win", "strikeouts": "strikeout", "saves": "save"}  # (a 30-win pace)
 
 
 def on_pace(stats, season_len):
@@ -2432,10 +2432,11 @@ def build(save, db):
                 [t] + [x[1] for x in got.values() if x], [k])
     for k, t, label, now_, p162, pseason in pace[:2]:  # the two most remarkable, as news
         g_ = stats["games"].get(t, 0)
-        head = f"{last(k)} on pace for {p162} {label}"
-        body = (f"{who(k)} of the {db.full(t)} has {now_} {label} in {g_} games: a {p162}-{PACE_ONE.get(label, label)} "
-                f"pace over 162 games"
-                + (f", {pseason} over this {season_len}-game season." if season_len != 162 else "."))
+        # (the season's own pace up front; the 162-game pace only beside it)
+        head = f"{last(k)} on pace for {pseason} {label}"
+        body = (f"{who(k)} of the {db.full(t)} has {now_} {label} in {g_} games, on pace for {pseason}"
+                + (f" this season. Over 162 games, that's a {p162}-{PACE_ONE.get(label, label)} pace."
+                   if season_len != 162 else "."))
         add(WEIGHTS["on_pace"] * p162 / next(m for _, st, lb, m in PACE if lb == label), "On pace", head, body,
             today, [t], [k])
     off = offseason(save, db, stats, day(today) if today else DAY0)
@@ -3330,9 +3331,9 @@ def render(news):
         sl = news.get("season_len", 162)
         out.append("<div class=mod id=pacebox><div class=mh>On pace</div><div class=mb><table>")
         for k, t, label, now_, p162, pseason in news["pace"][:6]:
-            extra = f" ({pseason} over {sl})" if sl != 162 else ""
-            out.append(f"<tr><td>{lg(t)}{PL(k, abbrev(pn(k)))}<br><span class=date>{now_} {e(label)}: a {p162}-"
-                       f"{e(PACE_ONE.get(label, label))} pace over 162{e(extra)}</span></td></tr>")
+            extra = f" ({p162} over 162)" if sl != 162 else ""
+            out.append(f"<tr><td>{lg(t)}{PL(k, abbrev(pn(k)))}<br><span class=date>{now_} {e(label)}: on pace for "
+                       f"{pseason}{e(extra)}</span></td></tr>")
         out.append("</table></div></div>")
     if news.get("farm", {}).get("prospects"):  # the farm's best young players
         out.append("<div class=mod id=farmbox><div class=mh>Down on the farm</div><div class=mb><table>")
