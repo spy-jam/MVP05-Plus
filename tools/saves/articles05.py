@@ -4116,7 +4116,7 @@ def all_star_articles(x, c):
                                f"The {x.club(top[0][0])} have the most, {N._num(top[0][1])}.")
         if user in x.rec and top and top[0][0] == user:
             lead += " " + pick(seed + "m", f"They are {listed([x.name(k) for k in mine])}.",
-                               f"Yours: {listed([x.name(k) for k in mine])}.")
+                               f"{cap(x.city(user))}'s {N._num(len(mine))}: {listed([x.name(k) for k in mine])}.")
         elif user in x.rec:
             lead += " " + (f"The {x.club(user)} have {N._num(len(mine))}: {listed([x.name(k) for k in mine])}."
                            if len(mine) > 1 else f"{x.name(mine[0])} is the {x.club(user)}' lone All-Star."
@@ -4141,7 +4141,8 @@ def all_star_articles(x, c):
                 blocks.append(("h3", "Reserves"))
                 blocks.append(("ul", [who(k) for k in res]))
         head = pick(seed + "h", "The All-Star rosters", f"Meet the {x.year} All-Stars", "Who's going to the All-Star Game")
-        players = [k for lg in teams.values() for k in [k for _, k in lg["starters"]] + lg["rest"]]
+        players = [k for lg in teams.values() for k in [k for _, k in lg["starters"]] + lg["rest"] +
+                   ([lg["dh"]] if lg["dh"] else [])]
         out.append((("All-Star Game", head, "Every All-Star, with the starters by position.", today,
                      [t for t, _ in top], players, blocks), head,
                     f"The {x.club(top[0][0])} lead with {N._num(top[0][1])}." if top else "The rosters are set.",
