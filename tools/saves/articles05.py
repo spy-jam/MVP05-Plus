@@ -666,7 +666,7 @@ def outlook(x, k, seed=""):
             return pick(sd, "He's more organizational depth than prospect.", "He's a long shot to be more than depth.")
     if v >= 0.72:
         return pick(sd, f"He projects as {what}{soon}, and maybe more.", f"He has the look of {what} for years to come.",
-                    f"The ratings say he's {what}{soon}, with room to grow." if age <= 24 else
+                    f"Scouts see {what}{soon}, with room to grow." if age <= 24 else
                     f"He looks like {what}{soon}.")
     if v >= 0.5:
         return pick(sd, f"He could be {what}{soon}.", f"Expect him to compete for a regular job{soon}.",
@@ -1915,7 +1915,7 @@ def need_lines(x, t, needs, leaving, retiring, norm, cn=None):
         k = max(mates, key=x.value)
         return pick(seed + "q", f"{x.name(k)}, the best they have there for next year, rates below most clubs' "
                                 "starters.",
-                    f"{x.name(k)}, next in line, isn't an everyday player by the ratings.",
+                    f"{x.name(k)}, next in line, isn't an everyday player in the scouts' eyes.",
                     f"there's no sure starter for next year; {x.name(k)} is next in line.")
 
     def off(k):
@@ -2902,7 +2902,7 @@ def rating_change(before, now):
 
 def scout_text(x, k, before, now, seed, used=None):
     """What the scouts saw in a hitter: his bat (contact) and his power, better or worse, against which pitchers,
-    and what his age says about it; then last season and the ratings"""
+    and what his age says about it; then last season (the ratings are never in the text: what a scout saw)"""
     dc, dp, side = rating_change(before, now)
     age = x.age(k)
     bits = []
@@ -3017,8 +3017,6 @@ def scouting_articles(x, c):
         if line and playing_time(x, wt, k) >= 0.15:
             pl = x.plus(wt["bat"].get(k), False, wt["prev"])
             text += f" Last season: {line}" + (f", an OPS+ of {pl}." if pl else ".")
-        side = lambda i: f"contact {b[i]} to {r[i]}, power {b[i + 1]} to {r[i + 1]}"
-        text += f" Ratings vs. RHP: {side(2)}; vs. LHP: {side(0)}."
         return title, text
     weight_ = lambda z: (z[1] + z[2]) * (0.6 + x.value(z[0]))
     risers = sorted((z for z in changed if z[1] + z[2] > 0), key=weight_, reverse=True)[:8]
@@ -3203,31 +3201,37 @@ def form_item(x, k, kind, used, seed):
         if before and now:
             dc, dp, side = rating_change(before, now)
             best = max((dp, "power", 1), (dc, "contact", 0), key=lambda z: abs(z[0]))
-            i = best[2]
-            was, is_ = round(0.3 * before[i] + 0.7 * before[2 + i]), round(0.3 * now[i] + 0.7 * now[2 + i])
+            # (the ratings never in the text: what a scout would have seen in them)
+            saw_up = {"power": ("more pop in his swing", "the ball carrying farther off his bat",
+                                "him driving the ball with more authority"),
+                      "contact": ("a shorter, quicker swing", "him squaring up more pitches",
+                                  "a better eye and a more compact swing")}
+            saw_down = {"power": ("less pop in his bat", "the ball dying at the warning track",
+                                  "slower bat speed"),
+                        "contact": ("a longer swing with more holes in it", "him swinging through more hittable pitches",
+                                    "his timing looking a step off")}
+            what = lambda d: pick(seed + "w", *(saw_up if d > 0 else saw_down)[best[1]])
             if up and best[0] >= 3:
-                bits.append(say(seed + "r", f"The scouts saw it coming: his {best[1]} rating went from {was} to {is_} over "
-                                            "the winter.",
-                                f"It's backed by the ratings; his {best[1]} rose from {was} to {is_} this spring."))
+                bits.append(say(seed + "r", f"The scouts saw it coming: they noticed {what(1)} in spring training.",
+                                f"It's no surprise to the scouts, who saw {what(1)} this spring.",
+                                f"Analysts point to {what(1)}; this looks real."))
             elif up and best[0] <= -3:
-                bits.append(say(seed + "r", f"It's in spite of the ratings: his {best[1]} slipped from {was} to {is_} "
-                                            "this spring, so it may not last.",
-                                f"The ratings disagree: his {best[1]} fell from {was} to {is_} over the winter."))
+                bits.append(say(seed + "r", f"Scouts are skeptical; they saw {what(-1)} this spring, so it may not last.",
+                                f"The scouts aren't sold: they noticed {what(-1)} in spring training."))
             elif up:
-                bits.append(say(seed + "r", "Nothing changed in his ratings over the winter, so expect him to cool off "
-                                            "some.",
-                                "His ratings are the same as last year; some of this is a hot streak."))
+                bits.append(say(seed + "r", "Scouts haven't seen anything different in his swing, so expect him to cool "
+                                            "off some.",
+                                "Scouts say he looks like the same hitter as last year; some of this is a hot streak."))
             elif best[0] <= -3:
-                bits.append(say(seed + "r", f"The ratings back it up: his {best[1]} dropped from {was} to {is_} over the "
-                                            "winter, so it may not be just a slump.",
-                                f"It isn't only bad luck; his {best[1]} rating fell from {was} to {is_} this spring."))
+                bits.append(say(seed + "r", f"Scouts saw it this spring: {what(-1)}. It may be more than a slump.",
+                                f"It isn't only bad luck; scouts noticed {what(-1)} in spring training.",
+                                f"Analysts point to {what(-1)}, which showed up as early as spring training."))
             elif best[0] >= 3:
-                bits.append(say(seed + "r", f"His {best[1]} rating actually rose from {was} to {is_} this spring; the "
-                                            "numbers should come.",
-                                f"The ratings say he's better than this: his {best[1]} went from {was} to {is_}."))
+                bits.append(say(seed + "r", f"Scouts liked what they saw this spring, {what(1)}; the numbers should come.",
+                                f"The scouts say he's better than this: they saw {what(1)} in camp."))
             else:
-                bits.append(say(seed + "r", "His ratings are the same as last year, so he should come around.",
-                                "Nothing in his ratings changed over the winter; it looks like a slump."))
+                bits.append(say(seed + "r", "Scouts say his swing looks the same as last year, so he should come around.",
+                                "Nothing looks different to the scouts; it looks like a slump."))
     age = x.age(k)
     if age and not up and age >= 34:
         bits.append(say(seed + "a", f"At {age}, though, age may be part of it.", f"He's {age}, which is a worry."))
@@ -3309,5 +3313,5 @@ def form_articles(x, c):
     teams = list(dict.fromkeys(club(k) for k in players))
     body = (f"{x.name(up[0][1])} is having " + (x.career_note(up[0][1], short=True) or "a breakout season") + "."
             if top_up else f"{x.name(top_down[0][1])} is struggling.")
-    return [(("Form", head, "Career years and off years so far, against past seasons and the ratings.", pub, teams,
+    return [(("Form", head, "Career years and off years so far, against past seasons, and what the scouts see.", pub, teams,
               players, blocks), head, body, N.WEIGHTS["trade"] * 1.1)]
