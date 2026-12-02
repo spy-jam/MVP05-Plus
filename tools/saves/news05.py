@@ -2269,12 +2269,15 @@ def build(save, db):
         back = day(today + days) if today else None
         kind = db.injury(h["kind"])
         rest_of_year = bool(season_end and today + days > season_end)
-        span = "the postseason" if postseason else "the season"
-        out = (f"for the postseason ({_out_for(days)})" if postseason else
+        postseason_ = postseason and big_club  # (a minor leaguer's season is over: "the year", not "the postseason")
+        span = "the postseason" if postseason_ else "the year" if postseason else "the season"
+        out = (f"for the postseason ({_out_for(days)})" if postseason_ else
+               f"for the rest of the year ({_out_for(days)})" if postseason else
                f"for the rest of the season ({_out_for(days)})") if rest_of_year else _out_for(days)
         where = f" ({db.tag(t)})" if t else ""
         short_out = f"for {span}" if rest_of_year else _out_for(days)
-        head = (f"{db.club(t)} lose {last(k)} {short_out}" if big_club and imp > 0.5 else f"{last(k)} out {short_out}")
+        head = (f"{db.club(t)} lose {last(k)} {short_out if rest_of_year else 'for ' + short_out}" if big_club and imp > 0.5
+                else f"{last(k)} out {short_out}")
         if h["kind"] == 49:  # a suspension, not an injury
             body = f"{who(k)}{where} is suspended, {_out_for(days)} left."
             add(score * 0.6, "Suspension", f"{last(k)} suspended", body, today, [t] if t else [], [k])
@@ -2327,7 +2330,16 @@ def build(save, db):
             hot = s[0] == "W"
             add((WEIGHTS["streak"] + 0.08 * (k - 5)) * contention(t), "Streak",
                 f"{db.club(t)} {'win' if hot else 'drop'} {k} straight" if hot else f"{db.club(t)} skid hits {k}",
-                f"{db.club(t)} are {rec[t][0]}-{rec[t][1]} and {'rolling' if hot else 'looking for answers'}.",
+                _pick(f"{t}{last_day}st",
+                      *([f"{db.club(t)} are {rec[t][0]}-{rec[t][1]} and rolling.",
+                         f"{_num(k).capitalize()} in a row for the {db.club(t)}, now {rec[t][0]}-{rec[t][1]}.",
+                         f"The {db.club(t)} ({rec[t][0]}-{rec[t][1]}) can't stop winning."]
+                        if hot and rec[t][0] > rec[t][1] else
+                        [f"{_num(k).capitalize()} straight wins have the {db.club(t)} at {rec[t][0]}-{rec[t][1]}.",
+                         f"The {db.club(t)} ({rec[t][0]}-{rec[t][1]}) are climbing back."] if hot else
+                        [f"{db.club(t)} are {rec[t][0]}-{rec[t][1]} and looking for answers.",
+                         f"The {db.club(t)} have dropped {_num(k)} in a row and sit at {rec[t][0]}-{rec[t][1]}.",
+                         f"Nothing is going right for the {db.club(t)} ({rec[t][0]}-{rec[t][1]})."])),
                 last_day, [t])
     # the postseason: a series won (or swept), and where a series in progress stands
     for sr in series_all:
@@ -2501,7 +2513,7 @@ def build(save, db):
         # (the season's own pace up front; the 162-game pace only beside it)
         head = f"{last(k)} on pace for {pseason} {label}"
         body = (f"{who(k)} of the {db.full(t)} has {now_} {label} in {g_} games, on pace for {pseason}"
-                + (f" this season. Over 162 games, that's a {p162}-{PACE_ONE.get(label, label)} pace."
+                + (f" this season. Over 162 games, that's {_an(p162)} {p162}-{PACE_ONE.get(label, label)} pace."
                    if season_len != 162 else "."))
         add(WEIGHTS["on_pace"] * p162 / next(m for _, st, lb, m in PACE if lb == label), "On pace", head, body,
             today, [t], [k])
@@ -2641,6 +2653,22 @@ NUMBERS = ("no", "one", "two", "three", "four", "five", "six", "seven", "eight",
 ORDINAL = {10: "10th", 11: "11th", 12: "12th", 13: "13th"}
 
 
+def _pick(seed, *opts):
+    """one of opts, the same one every time for the same seed"""
+    import zlib
+    return opts[zlib.crc32(str(seed).encode()) % len(opts)]
+
+
+def _an(n):
+    """ "an" before a number said with a vowel sound (8, 11, 18, 80-89, 8.00, eight, eleven ...); "a" before the rest"""
+    t = str(n).lstrip("+")
+    if t[:1].isalpha():
+        return "an" if t[0].lower() in "aeio" else "a"
+    lead = t.split(".")[0].split("-")[0]
+    return "an" if lead.startswith("8") or lead in ("11", "18") or (len(lead) in (5, 6) and lead[:2] in ("11", "18")) \
+        else "a"
+
+
 def _num(n):
     return NUMBERS[n] if 0 <= n < len(NUMBERS) else str(n)
 
@@ -2774,7 +2802,7 @@ def _recap(g, win, lose, before, season, series, snap, div_of, db, user, postsea
 
     def poss(t):
         x = c(t)
-        return x + ("'" if x.endswith("s") else "'s")
+        return x + ("'" if x.endswith(("s", "Sox")) else "'s")
     W, L = C(win), C(lose)
     # the headline (the wording varied by game: _vary)
     v = lambda *o: _vary(g, *o)
@@ -2805,6 +2833,9 @@ def _recap(g, win, lose, before, season, series, snap, div_of, db, user, postsea
                          f"{W} prevail in {inn}"), 2.0
     elif lh == 1:
         head, weight = v(f"{W} one-hit {c(lose)}", f"{W} hold {c(lose)} to one hit"), 2.6
+    elif lr == 0 and margin >= 8:  # (a shutout and a rout)
+        head, weight = v(f"{W} rout {c(lose)}, {wr}-0", f"{W} pound {c(lose)} in {wr}-0 shutout",
+                         f"{W} blank {c(lose)} in {_an(wr)} {wr}-0 rout", f"{W} bury {c(lose)}, {wr}-0"), 1.5
     elif lr == 0:
         head, weight = v(f"{W} blank {c(lose)}, {wr}-0", f"{W} shut out {c(lose)}", f"{W} shut down {c(lose)}, {wr}-0",
                          f"Shutout for {W}"), 1.4
@@ -2826,7 +2857,9 @@ def _recap(g, win, lose, before, season, series, snap, div_of, db, user, postsea
                          f"{W} take one from {c(lose)}"), 1.0
     where = f"at {db.city(g['home'])}" if not home_won else "at home"
     when = day(g["day"]).strftime("%A")
-    verb = v("beat", "defeated", "topped", "got past") if margin < 5 else v("beat", "routed", "rolled over", "handled")
+    verb = (v("beat", "defeated", "topped", "got past") if margin < 5 else
+            v("beat", "handled", "cruised past", "pulled away from") if margin < 8 else
+            v("routed", "rolled over", "pounded", "crushed"))
     if margin == 1:
         verb = v("beat", "edged", "held off", "slipped past")
     text = [f"The {db.full(win)} {verb} the {db.full(lose)} {wr}-{lr} {where} on {when}"
@@ -2866,12 +2899,12 @@ def _recap(g, win, lose, before, season, series, snap, div_of, db, user, postsea
     if lb == "W" and ln >= 3:
         text.append(v(f"The loss snapped {poss(lose)} {_num(ln)}-game winning streak.",
                       f"{cap(poss(lose))} {_num(ln)}-game winning streak is over.",
-                      f"It ended a {_num(ln)}-game winning streak for {c(lose)}."))
+                      f"It ended {_an(_num(ln))} {_num(ln)}-game winning streak for {c(lose)}."))
         weight += 0.3
     elif wb == "L" and wn >= 4:
-        text.append(v(f"The win ended a {_num(wn)}-game skid for {c(win)}.",
-                      f"{cap(c(win))} finally stopped a {_num(wn)}-game losing streak.",
-                      f"It snapped a {_num(wn)}-game slide for {c(win)}."))
+        text.append(v(f"The win ended {_an(_num(wn))} {_num(wn)}-game skid for {c(win)}.",
+                      f"{cap(c(win))} finally stopped {_an(_num(wn))} {_num(wn)}-game losing streak.",
+                      f"It snapped {_an(_num(wn))} {_num(wn)}-game slide for {c(win)}."))
         weight += 0.3
     elif ws >= 3:
         hv = "have" if c(win).startswith("the ") else "has"
