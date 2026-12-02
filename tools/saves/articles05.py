@@ -581,9 +581,10 @@ def build(save, c, add):
 
 
 # ---- a trade -------------------------------------------------------------------------------------------------------
-def verb_line(x, k, line):
-    """ "is hitting .285 with ...", "is 8-5 with ...", "has 21 saves ...", in the past for an earlier season's"""
-    past = line[-8:-4] == " in " and line[-4:].isdigit() or x.final
+def verb_line(x, k, line, present=False):
+    """ "is hitting .285 with ...", "is 8-5 with ...", "has 21 saves ...", in the past for an earlier season's (and
+    after the season, unless the story's told as of a day in it: present)"""
+    past = line[-8:-4] == " in " and line[-4:].isdigit() or (x.final and not present)
     if not x.is_pitcher(k):
         return ("hit " if past else "is hitting ") + line
     if line[0].isdigit() and "-" in line.split(" ")[0]:
@@ -591,22 +592,88 @@ def verb_line(x, k, line):
     return ("had " if past else "has ") + line
 
 
+HELP = {"SP": "rotation help", "RP": "bullpen help", "C": "help behind the plate", "1B": "help at first base",
+        "2B": "help in the middle infield", "SS": "help in the middle infield", "3B": "help at third base",
+        "LF": "help in the outfield", "CF": "help in the outfield", "RF": "help in the outfield"}
+
+
+def outlook(x, k, seed=""):
+    """What to expect from a young player who isn't established yet (26 or younger, three big-league seasons or
+    fewer), by his value against the big leagues' regulars (a quarter of them under 0.38, half 0.54, a quarter over
+    0.72): "" for anyone else"""
+    age = x.age(k) or 30
+    if age > 26 or x.service(k) > 3:
+        return ""
+    v = x.value(k)
+    role = x.role(k)[0]
+    up = x.in_majors(k)
+    what = ("a starter in a big-league rotation" if role == "SP" else "a late-inning reliever" if role == "RP" else
+            f"an everyday {x.describe(k)}")
+    soon = "" if up else pick(seed + "w", " within a year or two", " soon", "")
+    sd = f"{seed}{k}u"
+    if not up:  # (a minor leaguer: his level, his age for it, how he's doing there and the prospect flag)
+        rows = [r for r in x.save["history"].get(k, []) if r["year"] == x.year and r["stats"]
+                and r["team"] >= len(x.db.franchises)]
+        if rows:
+            bat, pit = collections.Counter(), collections.Counter()
+            for r in rows:
+                (bat if r["batter"] else pit).update(r["stats"])
+            where = x.db.farm(x.db.team_at(max(rows, key=lambda r: sum(r["stats"].values()))["team"])) or ""
+            level = 2 if "(AAA)" in where else 1 if "(AA)" in where else 0
+            score = level + (2 if age <= 22 else 1 if age == 23 else 0 if age == 24 else -1)
+            perf = 0  # (how he's doing there: +1 well, -1 not)
+            if x.is_pitcher(k) and pit.get("outs", 0) >= 60:
+                era = 27 * pit["er"] / pit["outs"]
+                perf = 1 if era <= 3.0 else -1 if era >= 5.0 else 0
+            elif bat.get("ab", 0) >= 100:
+                rate = (bat["h"] + 1.5 * bat["hr"]) / bat["ab"]
+                perf = 1 if rate >= 0.36 else -1 if rate <= 0.27 else 0
+            score += perf
+            score += 2 if x.db.players.get(k, {}).get(43) == "1" else 0
+            score += 1 if v >= 0.35 else 0
+            if age >= 26:
+                return f"At {age}, time is running short for him to become more than depth."
+            if score >= 3:
+                return pick(sd, f"He's one of the better prospects in the deal and could be {what}{soon}.",
+                            f"He's a real prospect; {what}{soon} isn't a stretch.")
+            if score >= 1:
+                return pick(sd, f"He's a prospect worth watching, with a shot at being {what}.",
+                            "He's young for his level and holding his own, which is a good sign." if perf >= 0 else
+                            "He's young for his level, and the numbers should come.")
+            return pick(sd, "He's more organizational depth than prospect.", "He's a long shot to be more than depth.")
+    if v >= 0.72:
+        return pick(sd, f"He projects as {what}{soon}, and maybe more.", f"He has the look of {what} for years to come.",
+                    f"The ratings say he's {what}{soon}, with room to grow." if age <= 24 else
+                    f"He looks like {what}{soon}.")
+    if v >= 0.5:
+        return pick(sd, f"He could be {what}{soon}.", f"Expect him to compete for a regular job{soon}.",
+                    f"He has a real shot at being {what}.")
+    if v >= 0.35:
+        return pick(sd, "He projects as a useful big-leaguer, more role player than star.",
+                    "The ceiling looks like a bench or depth role.", "He's more depth than difference-maker.")
+    if age >= 25 and not up:
+        return f"At {age}, time is running short for him to become more than depth."
+    return pick(sd, "For now he's organizational depth.", "He's a long shot to be more than depth.")
+
+
 def player_paragraph(x, k, club_to, seed):
-    """Who he is, how he's playing and how long the club has him"""
+    """Who he is, how he's playing (as of the deal: in the present), what to expect from a young one and how long the
+    club has him"""
     age = x.age(k)
-    line = x.line(k)
+    line = x.line(k, suffix=False)
     desc = x.describe(k)
     art = "an" if desc[0] in "aeiou" else "a"
     who = (f"{x.name(k)}, {an(age)} {age}-year-old {desc}," if age else f"{x.name(k)}, {art} {desc},")
     if line:
-        s = pick(seed, f"{who} {verb_line(x, k, line)}.",
-                 f"{x.name(k)} {verb_line(x, k, line)}" + (f". He's {age}." if age else "."))
+        s = pick(seed, f"{who} {verb_line(x, k, line, present=True)}.",
+                 f"{x.name(k)} {verb_line(x, k, line, present=True)}" + (f". He's {age}." if age else "."))
         note = x.career_note(k, seed)
         if note:
             s += " " + note
     else:
         s = f"{who} hasn't played in the big leagues this season."
-    return s + " " + x.control_text(k)
+    ahead = outlook(x, k, seed)
+    return s + (" " + ahead if ahead else "") + " " + x.control_text(k)
 
 
 def grade_blurb(x, side, other, seed, minors=False, avoid=None):
@@ -679,16 +746,16 @@ def grade_reasons(x, side, minors, seed):
         d = x.describe(k)
         return d.split()[-1] if "-handed" in d else d
     def about(k):
-        age, ln = x.age(k), x.line(k)
-        return f"{x.name(k)}" + (f", {age}," if age else "") + (f" who {verb_line(x, k, ln)}" if ln else "")
+        age, ln = x.age(k), x.line(k, suffix=False)
+        return f"{x.name(k)}" + (f", {age}," if age else "") + (f" who {verb_line(x, k, ln, present=True)}" if ln else "")
     if minors:
         if bad and lost is not None:
             out.append(f"They gave up {about(lost)}.")
             if star is not None:
                 out.append(f"Coming back: {about(star)}.")
-        elif star is not None and x.line(star):
+        elif star is not None and x.line(star, suffix=False):
             out.append(f"{x.name(star)}" + (f", {x.age(star)}," if x.age(star) else "") +
-                       f" {verb_line(x, star, x.line(star))}.")
+                       f" {verb_line(x, star, x.line(star, suffix=False), present=True)}.")
         return [o.replace(", who", ", who").replace(" who is ", " who's ") for o in out[:2]]
     # who's the better player
     if star is not None and lost is not None:
@@ -735,12 +802,17 @@ def grade_reasons(x, side, minors, seed):
             tips.append((0, f"{x.name(star)} {fa_words(star, ' after the season')}, so he's a rental."))
     elif x.contending(t) is False and after >= 3 and a_star and a_star <= 26:
         tips.append((1, f"At {a_star}, {x.name(star)} fits a club {x.standing(t) or 'building for later'}."))
+    ahead = outlook(x, star, seed) if not racing else ""
     want = 1 if good else -1 if bad else 0
     tip = next((z for z in tips if z[0] == want), None) or next((z for z in tips if z[0] == 0), None) or \
         (next(iter(tips), None) if want == 0 else None)
     if tip:
         out.append(tip[1])
-    return out[:2]
+    out = out[:2]
+    if ahead and (x.control(star)[0] >= 2):
+        out.append(f"{x.last(star)} " + ahead[3:] if ahead.startswith("He ") else
+                   f"As for {x.last(star)}, " + ahead[0].lower() + ahead[1:])
+    return out
 
 
 def trade_article(x, tr):
@@ -815,17 +887,22 @@ def _trade_article(x, tr):
             fit.append(f"The {x.club(B)} {made(B)}" + (
                 "." if x.org(S) not in x.rec else f", and so did the {x.club(S)}." if x.contending(B) == x.contending(S)
                 else f"; the {x.club(S)} {made(S)}."))
-        elif x.contending(B) and not x.standing(B):
-            fit.append(f"The {x.club(B)} wanted help now.")
-        elif not x.contending(B) and not x.standing(B):
-            fit.append(f"For the {x.club(B)}, this one looks ahead.")
         elif x.contending(B):
-            fit.append(pick(seed + "f", f"The {x.club(B)} are in the race and wanted help now.",
-                            f"For a club {x.standing(B)}, the timing makes sense.",
-                            f"With {x.at[x.org(B)]['left'] if x.at else x.left[x.org(B)]} games left, "
-                            f"{x.city(B)} is playing for this season."))
+            area = HELP.get(x.role(star)[0], "help")
+            if x.role(star)[2]:
+                area = "a closer"
+            sit = f"At {x.record(B)}, {x.standing(B)}, the" if x.standing(B) else "The"
+            fit.append(pick(seed + "f", f"{sit} {x.club(B)} are in the race and wanted {area} now; {x.last(star)} "
+                                        f"gives them {an(1) if False else ('an' if x.describe(star)[0] in 'aeiou' else 'a')} "
+                                        f"{x.describe(star)} for the stretch.",
+                            f"{sit} {x.club(B)} went looking for {area} for the stretch run, and {x.last(star)} is "
+                            "that.",
+                            f"{sit} {x.club(B)} are playing for this season, and {area} was the priority."))
+        elif x.standing(B):
+            fit.append(f"At {x.record(B)}, {x.standing(B)}, the {x.club(B)} aren't in the race, so this one looks "
+                       "ahead to next season.")
         else:
-            fit.append(f"The {x.club(B)} are {x.standing(B)}, so this one looks ahead to next season.")
+            fit.append(f"For the {x.club(B)}, this one looks ahead more than it helps now.")
         if need:
             two = [NEED_WORDS.get(r, r) for r in need[:2]]
             fit.append(f"Heading into the winter, their biggest {'need is' if len(two) == 1 else 'needs are'} "
@@ -835,8 +912,11 @@ def _trade_article(x, tr):
                             f"{cap(listed(two))} {'is' if len(two) == 1 else 'are'} still the "
                             f"{'need' if len(two) == 1 else 'needs'}."))
         if not x.looking_back and x.org(S) in x.rec and not x.contending(S):
-            fit.append(pick(seed + "q", f"The {x.club(S)}{x.paren(S)} are out of it and selling.",
-                            f"For the {x.club(S)}" + (f", {x.standing(S)}," if x.standing(S) else "") + " it's about next year and beyond."))
+            out_of = (f"The {x.club(S)} ({x.record(S)}, {x.standing(S)}) aren't going to be in the playoff race"
+                      if x.standing(S) else f"The {x.club(S)} sold, a sign they don't see themselves in the race")
+            fit.append(out_of + pick(seed + "q", ", so they're rebuilding for the future.",
+                                     ", so they're preparing for next season and beyond.",
+                                     ", and they're building toward next year."))
         blocks.append(("h", "The fit"))
         blocks.append(("p", " ".join(fit)))
     if big:
@@ -865,9 +945,9 @@ def move_article(x, mv, s):
                              (f" and assigned him to {x.db.farm(to)}." if to != org else ".") ,
                              f"{x.name(k)} has signed with the {x.full(org)}" +
                              (f", who sent him to {x.db.farm(to)}." if to != org else ".")))]
-        line = x.line(k)
-        bio = (f"He's {age}" + (f" and {verb_line(x, k, line)}" if line else "") + "." if age else
-               f"He {verb_line(x, k, line)}." if line else "")
+        line = x.line(k, suffix=False)
+        bio = (f"He's {age}" + (f" and {verb_line(x, k, line, present=True)}" if line else "") + "." if age else
+               f"He {verb_line(x, k, line, present=True)}." if line else "")
         if bio:
             blocks.append(("p", bio.replace("He is ", "He's ")))
         pay, years = x.pay(k)
@@ -980,7 +1060,7 @@ def _deadline_articles(x, c):
         age, ln, d = x.age(k), x.line(k, suffix=False), x.describe(k)
         who = f"{x.name(k)}, {an(age)} {age}-year-old {d}" if age else f"{x.name(k)}, {'an' if d[0] in 'aeiou' else 'a'} {d}"
         if ln:
-            v = verb_line(x, k, ln)
+            v = verb_line(x, k, ln, present=True)
             if v.startswith("is hitting "):
                 who += " " + v[3:]
             elif v.startswith("is "):
@@ -1140,7 +1220,7 @@ def _deadline_articles(x, c):
     if rentals and max(rentals, key=lambda z: z[0])[0] >= 0.4:
         v, k, s = max(rentals, key=lambda z: z[0])
         sup.append(("Best rental", f"{x.name(k)} to the {x.club(s['team'])}. "
-                                   + (f"He {verb_line(x, k, x.line(k))}. ".replace("He is ", "He's ") if x.line(k)
+                                   + (f"He {verb_line(x, k, x.line(k, suffix=False), present=True)}. ".replace("He is ", "He's ") if x.line(k)
                                       else "") + x.control_text(k)))
     pen = collections.Counter()
     for _, s0, s1 in nets:
@@ -1238,8 +1318,8 @@ def _deadline_articles(x, c):
             age = x.age(m)
             blocks.append(("h", f"{x.name(m)}, {x.club(t)}"))
             blocks.append(("p", f"With {x.name(k)} gone, {x.name(m)}" + (f", {age}," if age else "") +
-                           f" should get {what}. " + (f"He {verb_line(x, m, x.line(m))}. ".replace("He is ", "He's ")
-                                                      if x.line(m) else "") +
+                           f" should get {what}. " + (f"He {verb_line(x, m, x.line(m, suffix=False), present=True)}. ".replace("He is ", "He's ")
+                                                      if x.line(m, suffix=False) else "") +
                            x.control_text(m)))
         if calls:
             blocks.append(("h", "Called up since the deadline"))
