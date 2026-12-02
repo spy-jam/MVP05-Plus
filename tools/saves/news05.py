@@ -518,6 +518,7 @@ def read_save(data):
     rosters = _rosters(x)
     ratings = _ratings(x)
     blocks = _trade_blocks(x)
+    staff = _staff(x)
     placed, listed = _placed(x)
     history = _history(x, marks)
     careers = _careers(x)
@@ -526,7 +527,7 @@ def read_save(data):
         user = struct.unpack_from("<I", x, marks[len(marks) - 3] + 8)[0]
     return dict(name=name, kind=kind, records=records, games=games, trades=trades, moves=moves, hurt=hurt, blocks=blocks,
                 names=names, rosters=rosters, placed=placed, listed=listed, feed=feed, user=user, history=history,
-                careers=careers, contracts=contracts, positions=positions, born=born, ratings=ratings)
+                careers=careers, contracts=contracts, positions=positions, born=born, ratings=ratings, staff=staff)
 
 
 def _line(b):
@@ -1304,6 +1305,39 @@ def read_before(data):
     """A backup's hitting ratings and contracts (last season's, to compare): (ratings, contracts)"""
     x = _payload(data)[2]
     return _ratings(x), _players(x)[2]
+
+
+def _staff(x):
+    """{franchise index 0-29: dict(rotation [keys], long [keys])}: each big-league club's pitching staff as the game
+    sets it, from the roster block's first and third byte rings (FORMAT_NOTES 3.1: roster-slot numbers into its 25):
+    the five-man rotation (checked: 148 of 150 average four innings a start or more) and the long relievers (8.7 outs
+    an outing, few of them). The closer is in none of the rings."""
+    import dynasty05 as DY
+    with DY._in_lib():
+        import xb2gc as X
+        import rosterblock as RB
+    try:
+        st = X._blocks(x, X.KEYX, X.SIG_X, 0x38CB)
+    except AssertionError:
+        return {}
+    out = {}
+    for i in range(30):
+        try:
+            blk = x[st[i]:st[i + 1]]
+            keys = list(struct.unpack_from("<25I", blk, 192))
+            o = 192 + 100
+            n = struct.unpack_from("<I", blk, o)[0]
+            o += 8 + 4 * n
+            rings = []
+            for cap in RB._caps(blk, o, False):
+                idx = list(blk[o:o + cap])
+                cnt = struct.unpack_from("<I", blk, o + cap)[0]
+                o += cap + 8
+                rings.append([keys[j] for j in idx[:cnt] if j < 25 and keys[j] not in (0, 0xFFFFFFFF)])
+            out[i] = dict(rotation=rings[0], long=rings[2] if len(rings) > 2 else [])
+        except (AssertionError, struct.error, IndexError):
+            continue
+    return out
 
 
 def _trade_blocks(x):

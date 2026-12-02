@@ -105,6 +105,7 @@ class Ctx:
         self.trade_art = {}  # (a trade's story: {id(trade): article id})
         self.norms = c.get("norms") or {}
         self.frozen = None  # (a trade's snapshot while its story is written: the lines of its day)
+        self.trade_day = None  # (the day of the trade whose story is being written)
 
     # ---- names
     def org(self, t):
@@ -399,6 +400,53 @@ class Ctx:
         if not st or not st.get("ab") or not st.get("tb"):
             return ""
         return f"{N.rate3(st['h'] / st['ab'])}/{N.rate3(N.obp(st))}/{N.rate3(N.slg(st))}"
+
+    def phase(self, d):
+        """where a day falls in the season: "spring" (before the first game), "early" (its first third), "mid",
+        "stretch" (its last third)"""
+        games = self.save["games"]
+        if self.post:
+            games = (self.save.get("regular") or {}).get("games") or games
+        days = [g["day"] for g in games]
+        if not days or d is None:
+            return "mid"
+        first, end = min(days), max(days)
+        if d < first:
+            return "spring"
+        f = (d - first) / max(1, end - first)
+        return "early" if f < 0.34 else "mid" if f < 0.66 else "stretch"
+
+    def when_words(self, d):
+        """ "for the stretch run", "for the season ahead" ... by the phase of day d"""
+        return {"spring": "for the season ahead", "early": "for the long season ahead", "mid": "for the second half",
+                "stretch": "for the stretch run"}[self.phase(d)]
+
+    def last_record(self, t):
+        """(W, L): a club's last season, from its pitchers' wins and losses in the player history"""
+        t = self.org(t)
+        if "_last_rec" not in self.__dict__:
+            big = len(self.db.franchises)
+            w, l = collections.Counter(), collections.Counter()
+            year = max((r["year"] for rs in self.save["history"].values() for r in rs), default=0)
+            first = min((g["day"] for g in self.save["games"]), default=None)
+            if first is not None and N.day(first).year == year:  # (this season's rows there: last season's the one before)
+                year -= 1
+            for rs in self.save["history"].values():
+                for r in rs:
+                    if r["year"] == year and not r["batter"] and r["team"] < big and r["stats"]:
+                        w[self.db.franchises[r["team"]]] += r["stats"].get("w", 0)
+                        l[self.db.franchises[r["team"]]] += r["stats"].get("l", 0)
+            self._last_rec = {k: (w[k], l[k]) for k in set(w) | set(l)}
+        return self._last_rec.get(t, (0, 0))
+
+    def staff_role(self, k, t):
+        """ "rotation" or "long" (relief), as his club's staff is set in the save now, or None"""
+        try:
+            i = list(self.db.franchises).index(self.org(t))
+        except ValueError:
+            return None
+        sf = (self.save.get("staff") or {}).get(i) or {}
+        return "rotation" if k in sf.get("rotation", ()) else "long" if k in sf.get("long", ()) else None
 
     # ---- the club
     def gb(self, t):
@@ -751,7 +799,8 @@ def grade_blurb(x, side, other, seed, minors=False, avoid=None):
                     f"A fair swap of minor leaguers for {city}.",
                     f"{The} add some farm depth."]
         else:
-            opts = [f"A fair price for {city}" + (", and a useful piece for the stretch." if racing else
+            opts = [f"A fair price for {city}" + ((", and a useful piece for the stretch." if x.trade_day is None else
+                                                   f", and a useful piece {x.when_words(x.trade_day)}.") if racing else
                                                    ", with an eye on next season." if star else "."),
                     f"Nothing flashy, but it makes sense for {city}.",
                     f"A reasonable deal for {city}" + (" given where they stand." if x.spot(t) else "."),
@@ -833,6 +882,7 @@ def grade_reasons(x, side, minors, seed):
     after, fa = x.control(star)
     a_star = x.age(star) or 0
     tips = []  # (+1 helps the club, -1 hurts it, sentence)
+    usage = ""  # (how his new club is using him, said whatever the grade)
     if lost is not None:
         after_l, fa_l = x.control(lost)
         a_lost = x.age(lost) or 0
@@ -848,11 +898,20 @@ def grade_reasons(x, side, minors, seed):
             tips.append((-1, f"They got older, {a_star} for {a_lost}, which a club {x.standing(t)} doesn't need."
                          if x.standing(t) else f"They got older, {a_star} for {a_lost}, which a selling club doesn't "
                                                "need."))
+    role = x.role(star)[0]
+    if role == "SP" and x.staff_role(star, t) == "long":  # (a starter the club has in long relief for now)
+        usage = (pick(seed + "lr", f"For now he's the long man in their bullpen, but he could move into the "
+                                              "rotation later in the season.",
+                                 f"They're using him in long relief for now; a spot in the rotation could open up "
+                                 "as the season goes on.",
+                                 f"He's working out of the bullpen as the long man for now, with the rotation a "
+                                 "possibility down the line."))
     if racing:
-        role = x.role(star)[0]
         mates = [m for m in x.cn["roster_of"].get(x.org(t), []) if x.role(m)[0] == role]
-        if role and mates and max(mates, key=x.value) == star:
-            tips.append((1, f"{x.name(star)} becomes their best {role_word(star)} for the stretch run."))
+        when = x.when_words(x.trade_day)
+        if not usage and role and mates and max(mates, key=x.value) == star and (role != "SP" or
+                                                                         x.staff_role(star, t) == "rotation"):
+            tips.append((1, f"On paper, {x.name(star)} is their best {role_word(star)} {when}."))
         if after == 0:
             tips.append((0, f"{x.name(star)} {fa_words(star, ' after the season')}, so he's a rental."))
     elif x.contending(t) is False and after >= 3 and a_star and a_star <= 26:
@@ -864,6 +923,9 @@ def grade_reasons(x, side, minors, seed):
     if tip:
         out.append(tip[1])
     out = out[:2]
+    if usage:
+        out.append(usage.replace("For now he's", f"For now {x.last(star)} is", 1).replace(
+            "They're using him", f"They're using {x.last(star)}", 1).replace("He's working", f"{x.last(star)} is working", 1))
     if ahead and (x.control(star)[0] >= 2):
         out.append(f"{x.last(star)} " + ahead[3:] if ahead.startswith("He ") else
                    f"As for {x.last(star)}, " + ahead[0].lower() + ahead[1:])
@@ -882,12 +944,14 @@ def trade_article(x, tr):
 
 
 def _trade_article_dated(x, tr):
-    """the trade's story, told as of the day it was made (its standings)"""
+    """the trade's story, told as of the day it was made (its standings, its part of the season)"""
     before = x.as_of(tr["day"])
+    x.trade_day = tr["day"]
     try:
         return _trade_article(x, tr)
     finally:
         x.at = before
+        x.trade_day = None
 
 
 def _trade_article(x, tr):
@@ -904,7 +968,11 @@ def _trade_article(x, tr):
     star = max(buyer["got"], key=x.value, default=None)
     seed = f"{tr['day']}{star}"
     B, S = buyer["team"], seller["team"]
-    if x.at == {}:  # (standings unknown: the club that got the big-leaguer is the one buying)
+    if x.at == {} and x.phase(tr["day"]) == "spring":  # (before the season: who won last season expects to contend)
+        x.guess = {x.org(t): (lambda r: r[0] > r[1])(x.last_record(t)) for t in (B, S)}
+        sa, sb = x.trade_net(tr, 0), x.trade_net(tr, 1)
+        buyer, seller = (sa, sb) if buyer["team"] == sa["team"] else (sb, sa)
+    elif x.at == {}:  # (standings unknown: the club that got the big-leaguer is the one buying)
         x.guess = {x.org(B): star is not None and x.in_majors(star), x.org(S): False}
         sa, sb = x.trade_net(tr, 0), x.trade_net(tr, 1)
         buyer, seller = (sa, sb) if buyer["team"] == sa["team"] else (sb, sa)
@@ -958,12 +1026,20 @@ def _trade_article(x, tr):
             if x.role(star)[2]:
                 area = "a closer"
             sit = f"At {x.record(B)}, {x.standing(B)}, the" if x.standing(B) else "The"
-            fit.append(pick(seed + "f", f"{sit} {x.club(B)} are in the race and wanted {area} now; {x.last(star)} "
-                                        f"gives them {an(1) if False else ('an' if x.describe(star)[0] in 'aeiou' else 'a')} "
-                                        f"{x.describe(star)} for the stretch.",
-                            f"{sit} {x.club(B)} went looking for {area} for the stretch run, and {x.last(star)} is "
-                            "that.",
-                            f"{sit} {x.club(B)} are playing for this season, and {area} was the priority."))
+            ph, when = x.phase(tr["day"]), x.when_words(tr["day"])
+            a_ = "an" if x.describe(star)[0] in "aeiou" else "a"
+            if ph == "spring":
+                w_, l_ = x.last_record(B)
+                opener = (f"Coming off {an(w_)} {w_}-{l_} season, the {x.club(B)} expect to contend and wanted {area}"
+                          if w_ + l_ else f"The {x.club(B)} expect to contend this season and wanted {area}")
+                fit.append(pick(seed + "f", f"{opener}; {x.last(star)} gives them {a_} {x.describe(star)} {when}.",
+                                f"The {x.club(B)} went into the season looking for {area}, and {x.last(star)} is that.",
+                                f"The {x.club(B)} are building to win this season, and {area} was the priority."))
+            else:
+                fit.append(pick(seed + "f", f"{sit} {x.club(B)} are in the race and wanted {area} now; {x.last(star)} "
+                                            f"gives them {a_} {x.describe(star)} {when}.",
+                                f"{sit} {x.club(B)} went looking for {area} {when}, and {x.last(star)} is that.",
+                                f"{sit} {x.club(B)} are playing for this season, and {area} was the priority."))
         elif x.standing(B):
             fit.append(f"At {x.record(B)}, {x.standing(B)}, the {x.club(B)} aren't in the race, so this one looks "
                        "ahead to next season.")
@@ -979,7 +1055,10 @@ def _trade_article(x, tr):
                             f"{'need' if len(two) == 1 else 'needs'}."))
         if not x.looking_back and x.org(S) in x.rec and not x.contending(S):
             out_of = (f"The {x.club(S)} ({x.record(S)}, {x.standing(S)}) aren't going to be in the playoff race"
-                      if x.standing(S) else f"The {x.club(S)} sold, a sign they don't see themselves in the race")
+                      if x.standing(S) else
+                      f"The {x.club(S)} dealt from their roster before a game was played, a sign they don't expect to "
+                      "contend" if x.phase(tr["day"]) == "spring" else
+                      f"The {x.club(S)} sold, a sign they don't see themselves in the race")
             fit.append(out_of + pick(seed + "q", ", so they're rebuilding for the future.",
                                      ", so they're preparing for next season and beyond.",
                                      ", and they're building toward next year."))
@@ -2994,6 +3073,10 @@ def review_paragraphs(x, wt, t, v, got, gave, full, rank_r, rank_e, norms, used=
         tr = trait(x, k)
         if tr:
             text += " " + say("trait" + tr, *TRAIT_LINES[tr])
+        if x.role(k)[0] == "SP" and x.staff_role(k, t) == "long":
+            text += " " + say("longman", "For now he's the long man in the bullpen, with a rotation spot possible later.",
+                              "He's opening the season in long relief, not the rotation.",
+                              "They have him working out of the bullpen to start.")
         pay, yrs = x.contracts.get(k, (0, 0))
         if k not in got and yrs and x.service(k) >= N.FREE_AGENT_SEASONS:  # (a free agent's deal, judged)
             take = contract_take(k, pay, yrs)

@@ -59,6 +59,10 @@ HMAC-SHA1s over 0x50..0x108 and 0x108..). MVP05-Plus `tools/saves/saves05.py` (`
 - 5 "rings": [cap bytes of roster-slot indices][u32 count][u32 index]. The caps vary per team and are found by
   search; the block always ends in a 45-byte tail, which fixes the chain. All-Star teams 30/31 (fresh saves)
   and team 125 allow several chains, and all of them give byte-identical output.
+- The rings (Xbox, MVP05-Plus): roster-slot numbers into the block's 25 keys, then the count used. Ring 1 is the
+  five-man rotation (148 of 150 average four innings a game or more), ring 2 a part of it (meaning unknown), ring 3
+  the long relievers (8.7 outs an outing, few of them), rings 4 and 5 one reliever each (not the closer: no club's
+  saves leader is in any ring). League News reads rings 1 and 3 (`news05._staff`).
 - 45-byte tail: u8, 3 x u32, then 4 x (player key u32, return date u16 day number in a u32). This is the
   injured list. Copying it raw broke 21 players (they turned into free agents, with "D. Default" in their slots).
 
