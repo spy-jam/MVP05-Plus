@@ -560,6 +560,15 @@ def build(save, c, add):
         if head:
             add(score, a[0], head, body, a[3], a[4], a[5])
             stories[-1]["art"] = art["id"]
+    for a, head, body, score, prize, lgi in award_articles(x, c):
+        art = new(*a)
+        named = next((s for s in stories if s.get("kind") == "Awards" and s["head"].endswith(f"named {('AL', 'NL')[lgi]} MVP")
+                      ), None)
+        if prize == "MVP" and named is not None:
+            named["art"] = art["id"]
+        else:
+            add(score, a[0], head, body, a[3], a[4], a[5])
+            stories[-1]["art"] = art["id"]
     for a, head, body, score in season_end_articles(x, c):
         art = new(*a)
         if head:
@@ -1893,6 +1902,227 @@ def need_lines(x, t, needs, leaving, retiring, norm, cn=None):
                 first = first[:-1] + clause + "."
         text = join(first, second, strong) if first else cap(second)
         out.append((NEED_TITLES.get(r, r), text))
+    return out
+
+
+LEAGUE_NAMES = ("American League", "National League")
+PRIZES = {"MVP": "Most Valuable Player", "Cy Young": "Cy Young Award", "Rookie": "Rookie of the Year"}
+BAT_CATS = (("ops", "OPS"), ("hr", "home runs"), ("rbi", "RBI"), ("avg", "batting average"), ("r", "runs"),
+            ("sb", "stolen bases"))
+PIT_CATS = (("era", "ERA"), ("w", "wins"), ("so", "strikeouts"), ("sv", "saves"))
+
+
+def league_ranks(x, k, pit):
+    """Where his numbers rank among his league's qualified players: [(label, rank)], the best first"""
+    lg = int(x.db.teams.get(x.org(x.stats["pit" if pit else "bat"][k].team), {}).get(4, 0))
+    games = x.stats.get("games", {})
+    table = x.stats["pit" if pit else "bat"]
+    same = lambda st: int(x.db.teams.get(st.team, {}).get(4, -1)) == lg
+    if pit:
+        pool = {q: st for q, st in table.items() if same(st) and (st.get("outs", 0) >= games.get(st.team, 0)
+                                                                    or st.get("sv", 0) >= 5)}
+        val = {"era": lambda st: -27 * st["er"] / st["outs"] if st.get("outs", 0) >= games.get(st.team, 0) else None,
+               "w": lambda st: st.get("w", 0), "so": lambda st: st.get("so", 0),
+               "sv": lambda st: st.get("sv", 0) or None}
+        cats = PIT_CATS
+    else:
+        pool = {q: st for q, st in table.items() if same(st) and st.get("ab", 0) >= 2.7 * games.get(st.team, 0)}
+        val = {"ops": lambda st: N.obp(st) + N.slg(st), "hr": lambda st: st.get("hr", 0),
+               "rbi": lambda st: st.get("rbi", 0), "avg": lambda st: st["h"] / st["ab"],
+               "r": lambda st: st.get("r", 0), "sb": lambda st: st.get("sb", 0) or None}
+        cats = BAT_CATS
+    if k not in pool:
+        return []
+    out = []
+    for key, label in cats:
+        mine = val[key](pool[k])
+        if mine is None:
+            continue
+        better = sum(1 for q, st in pool.items() if q != k and val[key](st) is not None and val[key](st) > mine)
+        if better < 3:
+            out.append((label, better + 1))
+    return sorted(out, key=lambda z: z[1])
+
+
+def ranks_words(ranks):
+    """ "led the league in home runs and RBI and was second in batting average" """
+    led = [l for l, r in ranks if r == 1]
+    rest = [(l, r) for l, r in ranks if r > 1]
+    bits = []
+    if led:
+        bits.append(f"led the league in {listed(led)}")
+    by = collections.defaultdict(list)
+    for l, r in rest:
+        by[r].append(l)
+    for r in sorted(by):
+        bits.append(f"{'was ' if r == min(by) else ''}{('second', 'third')[r - 2]} in {listed(by[r])}")
+    return listed(bits)
+
+
+def club_season(x, t, c):
+    """What his club did: "Kansas City won the AL Central at 50-14 and is in the ALCS" ... """
+    t = x.org(t)
+    series = [sr for sr in c.get("series_all") or [] if t in (sr["top"], sr["other"])]
+    reg = x.save.get("regular")
+    final = None
+    if reg:
+        last = max((g["day"] for g in reg["games"] if g["played"]), default=None)
+        final = x.standings_at(last) if last else None
+    C = cap(x.city(t))
+    rec = f"{final[t]['w']}-{final[t]['l']}" if final and t in final else x.record(t) if not x.post else ""
+    if final and t in final:
+        if final[t]["text"].startswith("in first"):
+            start = f"{C} won the {final[t]['text'][len('in first in the '):]}" + (f" at {rec}" if rec else "")
+        elif t in x.playoff:
+            start = f"{C} took the wild card" + (f" at {rec}" if rec else "")
+        else:
+            start = f"{C} missed the postseason" + (f" at {rec}" if rec else "")
+    elif x.post:
+        start = f"{C} made the postseason" if t in x.playoff else f"{C} missed the postseason"
+    else:
+        start = f"{C} went {rec}" if rec else ""
+    if series:
+        sr = series[-1]
+        if sr["winner"] == t and sr["name"] == "World Series":
+            start += " and won the World Series"
+        elif sr["winner"] and sr["winner"] != t:
+            start += f", then lost in the {sr['name']}"
+        elif sr["winner"] == t:
+            start += f" and won the {sr['name']}"
+        else:
+            start += f" and {'is' if C[0].isupper() and not C.startswith('The') else 'are'} in the {sr['name']}"
+    return start + "." if start else ""
+
+
+def award_articles(x, c):
+    """A story for each award winner when the season's over: his season and where it ranked, what his club did,
+    his career and contract, and who finished behind him. [(article, head, body, score, prize, league)]"""
+    races = c.get("awards") or {}
+    if not (x.post and x.stats.get("final") and races):
+        return []
+    out = []
+    first = min((g["day"] for g in x.save["games"]), default=x.today or 0)
+    pub = max(0, first - 1)
+    for lgi, by in races.items():
+        for prize in ("MVP", "Cy Young", "Rookie"):
+            rows = by.get(prize) or []
+            if not rows:
+                continue
+            k, t, why = rows[0]
+            pit = prize == "Cy Young" or (prize == "Rookie" and k in x.stats["pit"] and k not in x.stats["bat"])
+            if prize == "Rookie" and k in x.stats["pit"] and k in x.stats["bat"]:
+                pit = x.is_pitcher(k)
+            st = x.stats["pit" if pit else "bat"].get(k)
+            if not st:
+                continue
+            lgn, lga = LEAGUE_NAMES[lgi], ("AL", "NL")[lgi]
+            seed = f"{x.year}{lgi}{prize}"
+            age = x.age(k)
+            name, last = x.name(k), x.last(k)
+            norm = (c.get("norms") or {}).get((x.year, lgi))
+            blocks = []
+            title = PRIZES[prize]
+            # the lede
+            is_ = {"MVP": f"is the {lgn}'s Most Valuable Player", "Cy Young": f"won the {lgn}'s Cy Young Award",
+                   "Rookie": f"is the {lgn}'s Rookie of the Year"}[prize]
+            lede = pick(seed, f"{name} of the {x.full(t)} {is_}.",
+                        f"{name}, the {x.full(t)}' {x.describe(k)}, {is_}." if x.club(t).endswith("s") else
+                        f"{name}, {x.describe(k)} for the {x.full(t)}, {is_}.")
+            also = [PRIZES[p2] for p2 in ("MVP", "Cy Young", "Rookie") if p2 != prize and (by.get(p2) or [[None]])[0][0] == k]
+            if also:
+                lede += f" He's also the league's {listed(['Cy Young Award winner' if a2 == 'Cy Young Award' else a2 for a2 in also])}."
+            blocks.append(("p", lede))
+            # the season
+            if pit:
+                era = 27 * st["er"] / st["outs"]
+                ep = N.era_plus(st, norm)
+                closer = st.get("sv", 0) >= 5 and st.get("gs", 0) == 0 and st["outs"] < 2 * x.stats["games"].get(t, 60)
+                line = (f"He saved {st['sv']} games with {an(f'{era:.2f}')} {era:.2f} ERA over {ip(st['outs'])} "
+                        f"innings, striking out {st['so']}" if closer else
+                        f"He went {st['w']}-{st['l']} with {an(f'{era:.2f}')} {era:.2f} ERA over {ip(st['outs'])} "
+                        f"innings and struck out {st['so']}")
+            else:
+                ops = N.obp(st) + N.slg(st)
+                ep = N.ops_plus(st, norm)
+                line = (f"He hit {N.rate3(st['h'] / st['ab'])} with {st['hr']} home runs, {st['rbi']} RBI and "
+                        f"{st.get('r', 0)} runs" + (f", and stole {st['sb']} bases" if st.get("sb", 0) >= 10 else ""))
+            ranks = league_ranks(x, k, pit)
+            if ranks:
+                line += f". He {ranks_words(ranks)}."
+            else:
+                line += "."
+            blocks.append(("h", "The season"))
+            blocks.append(("p", line))
+            if ep:
+                d = abs(ep - 100)
+                blocks.append(("p", (pick(seed + "e", f"That's {d}% better than the league at the plate.",
+                                          f"He was {d}% better than a league-average hitter.")
+                                     if not pit else
+                                     f"He {runs_vs_league(ep)}, {era_word(ep)} by any measure.")
+                               if ep >= 100 else ""))
+                if not blocks[-1][1]:
+                    blocks.pop()
+            # his club
+            club = club_season(x, t, c)
+            share = []
+            team_st = [(q, s2) for q, s2 in x.stats["pit" if pit else "bat"].items() if s2.team == st.team]
+            if pit:
+                tw = (x.regular or {}).get(x.org(t), (0, 0))[0] if x.post else x.rec.get(x.org(t), (0, 0))[0]
+                if tw and st.get("w", 0):
+                    share.append(f"His {st['w']} wins were {round(100 * st['w'] / tw)}% of the club's.")
+                elif st.get("sv", 0) >= 5:
+                    share.append(f"He saved {st['sv']} of their wins.")
+            else:
+                top = [lab for key, lab in (("hr", "home runs"), ("rbi", "RBI"), ("r", "runs"))
+                       if max((s2.get(key, 0) for _, s2 in team_st), default=0) == st.get(key, 0) and st.get(key, 0)]
+                if top:
+                    share.append(f"He led the {x.club(t)} in {listed(top)}.")
+            if club or share:
+                blocks.append(("h", f"The {x.club(t)}"))
+                blocks.append(("p", " ".join([club] + share).strip()))
+            # his career
+            car = []
+            note = x.career_note(k, seed)
+            if prize == "Rookie":
+                farm = [r for r in x.save["history"].get(k, []) if r["year"] == x.year - 1 and r["stats"]
+                        and r["team"] >= len(x.db.franchises)]
+                if farm:
+                    b2, p2 = collections.Counter(), collections.Counter()
+                    for r in farm:
+                        (b2 if r["batter"] else p2).update(r["stats"])
+                    fl = x.fmt(k, b2 if not pit else None, p2 if pit else None)
+                    where = x.db.team_at(max(farm, key=lambda r: sum(r["stats"].values()))["team"])
+                    if fl:
+                        car.append(f"A year ago he was in the minors" + (f" at {x.db.farm(where)}" if where else "") +
+                                   f", where he {verb_line(x, k, fl + ' in ' + str(x.year - 1))}.")
+                car.append(f"It was his first full season in the big leagues" + (f", at {age}." if age else "."))
+            else:
+                svc = x.service(k)
+                if note:
+                    car.append(note)
+                if svc >= 2:
+                    car.append(f"It was his {inning(svc)} big-league season" + (f"; he's {age}." if age else "."))
+            car.append(x.control_text(k))
+            blocks.append(("h", "His career"))
+            blocks.append(("p", " ".join(c_ for c_ in car if c_)))
+            # the race
+            behind = rows[1:3]
+            if behind:
+                blocks.append(("h", "The race"))
+                blocks.append(("p", pick(seed + "r", "He finished ahead of ", "The runners-up: ") +
+                               listed([f"{x.name(q)} of the {x.club(qt)}" + (f" ({x.short_line(q)})" if i == 0 and
+                                                                             x.short_line(q) else "")
+                                       for i, (q, qt, qw) in enumerate(behind)]) + "."))
+            short_t = {"MVP": "MVP", "Cy Young": "Cy Young", "Rookie": "Rookie of the Year"}[prize]
+            head = pick(seed + "h", f"{name} is the {lga} {short_t}" if prize != "Cy Young" else
+                        f"{name} wins the {lga} Cy Young",
+                        f"{last} wins {lga} {short_t}",
+                        f"{name}'s {short_t} season" if prize != "Rookie" else f"{last} takes {lga} Rookie of the Year")
+            players = [k] + [q for q, _, _ in behind]
+            dek = why
+            out.append((("Awards", head, dek, pub, [t] + [qt for _, qt, _ in behind], players, blocks),
+                        head, f"{name} ({x.club(t)}): {why}.", N.WEIGHTS["award_won"] * (0.55 if prize != "MVP" else 0),
+                        prize, lgi))
     return out
 
 

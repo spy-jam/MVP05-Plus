@@ -2384,7 +2384,8 @@ def build(save, db):
     articles = articles05.build(save, dict(
         db=db, stats=stats, rec=rec, leader_gb=leader_gb, wildcard=wildcard, today=today, postseason=postseason,
         series_all=series_all, race=race, off=off, user=save["user"], days=days, stories=stories,
-        norms=league_norms(save["history"], db), playoff_clubs=in_playoffs, box=save.get("box") or {}), add)
+        norms=league_norms(save["history"], db), playoff_clubs=in_playoffs, box=save.get("box") or {},
+        awards=award_races), add)
     stories.sort(key=lambda s_: -s_["score"])  # (the stories added above since the last sort)
     headlines = _spread(stories, recent=today - 10)
     results = [g for g in played if g["day"] == last_day] if last_day else []
