@@ -1329,6 +1329,199 @@ def projected_contract(v, age, now=0):
     return years, round(pay / 250_000) * 250_000
 
 
+NEED_TITLES = {"C": "Catcher", "1B": "First base", "2B": "Second base", "3B": "Third base", "SS": "Shortstop",
+               "LF": "Left field", "CF": "Center field", "RF": "Right field", "SP": "Starting pitching",
+               "LSP": "A lefty starter", "CL": "Closer", "RP": "Bullpen", "LRP": "A lefty reliever"}
+PLURALS = {"C": "catchers", "1B": "first basemen", "2B": "second basemen", "3B": "third basemen", "SS": "shortstops",
+           "LF": "left fielders", "CF": "center fielders", "RF": "right fielders"}
+
+
+def need_lines(x, t, needs, leaving, retiring, norm, cn=None):
+    """A line a need: how the club did there against the league (OPS+, ERA+) and why it's a need (a player who could
+    leave or retire, the regular's season, no lefty) [(title, text)]"""
+    out = []
+    mine = lambda role: [(k, st) for k, st in x.stats["bat" if role in PLURALS else "pit"].items()
+                         if st.team == x.org(t) and x.role(k)[0] == role]
+    The = f"The {x.club(t)}"
+    said_of = set()  # (the outfield as a whole: its number once)
+    cn = cn or x.cn
+
+    def on_ratings(role, seed, hand=None):
+        """why it's a need when the season doesn't say: the best he has there next year, by the ratings"""
+        roster = cn["roster_of"].get(x.org(t), [])
+        mates = [k for k in roster if x.role(k)[0] == role and (hand is None or x.role(k)[1] == hand)]
+        if not mates and role in ("LF", "CF", "RF"):
+            mates = [k for k in roster if x.role(k)[0] in ("LF", "CF", "RF")]
+        if not mates:
+            return "no one's lined up to play there next year."
+        k = max(mates, key=x.value)
+        return pick(seed + "q", f"going by the ratings, {x.name(k)}, the best they have there for next year, is below "
+                                "the league's average.",
+                    f"{x.name(k)}, next in line, rates below most clubs' starters there.")
+    for r in needs:
+        seed = f"{t}{r}"
+        bits = []
+        role = {"LSP": "SP", "LRP": "RP", "CL": "RP"}.get(r, r)
+        gone = [z for z in leaving if x.role(z["player"])[0] == role and
+                (r != "CL" or x.role(z["player"])[2]) and (r not in ("LSP", "LRP") or z.get("hand") == "L")]
+        old = [z for z in retiring if x.role(z["player"])[0] == role]
+        if r in PLURALS:
+            players = mine(r)
+            pl = PLURALS[r]
+            if r in ("LF", "CF", "RF") and sum(st.get("ab", 0) for _, st in players) < 60:
+                # (players are tagged by their main spot: a corner or center with few, the outfield as a whole)
+                players = [z for o in ("LF", "CF", "RF") for z in mine(o)]
+                pl = "outfielders"
+            group = collections.Counter()
+            for k, st in players:
+                group.update(st)
+            games = x.stats.get("games", {}).get(x.org(t), 0) or 1
+            plus = N.ops_plus(group, norm) if group.get("ab", 0) >= 1.5 * games else None
+            plp = pl + ("'" if pl.endswith("s") else "'s")
+            reg = max(players, key=lambda z: z[1].get("ab", 0))[0] if players else None
+            kp_reg = N.ops_plus(x.stats["bat"][reg], norm) if reg is not None else None
+            plus_said = pl == "outfielders" and plus is not None and "of" in said_of
+            if pl == "outfielders":
+                said_of.add("of")
+            if plus_said:
+                bits.append(f"The outfield as a whole was {'below' if plus < 100 else 'above'} average ({plus} OPS+)")
+            elif plus is None:
+                pos = ROLE_WORDS.get(r, r)
+                bits.append(pick(seed, f"Nobody on the roster is a natural {pos}.",
+                                 f"There's no real {pos} on the roster.",
+                                 f"They never had a regular {pos}; nobody's mainly played there."))
+            elif plus <= 95:
+                d = 100 - plus
+                bits.append(pick(seed, f"Their {pl} put up {an(plus)} {plus} OPS+, {N._num(d)} points below the league.",
+                                 f"At {plus}, their {plp} OPS+ was {N._num(d)} points under average.",
+                                 f"As a group their {pl} hit for {an(plus)} {plus} OPS+, "
+                                 f"{'well ' if d >= 15 else ''}short of the league's 100.",
+                                 f"{The} got {an(plus)} {plus} OPS+ out of the position."))
+            elif plus < 105:
+                bits.append(pick(seed, f"Their {pl} were about average at the plate ({plus} OPS+).",
+                                 f"The position was close to average for them, {an(plus)} {plus} OPS+.",
+                                 f"{an(plus).capitalize()} {plus} OPS+ from their {pl}: middle of the pack.",
+                                 f"Nothing wrong with this year's production ({plus} OPS+).",
+                                 f"Their {pl} hit about like the league did, {an(plus)} {plus} OPS+."))
+            else:
+                bits.append(pick(seed, f"Their {pl} were {N._num(plus - 100)} points better than average ({plus} OPS+)",
+                                 f"It was a strength this year, {an(plus)} {plus} OPS+"))
+            strong = plus is not None and plus >= 105
+            if gone:
+                k = gone[0]["player"]
+                kp = N.ops_plus(x.stats["bat"][k], norm) if k in x.stats["bat"] else None
+                same = kp == plus  # (he was the position: his number is the group's)
+                why = pick(seed + "g", f"{x.name(k)}" + (f" ({kp} OPS+)" if kp and not same else "") +
+                           " can be a free agent.",
+                           f"{x.name(k)}, who played the most there, can leave as a free agent.",
+                           f"{x.name(k)} ({x.short_line(k)}) is headed for free agency." if x.short_line(k) else
+                           f"{x.name(k)} is headed for free agency.")
+                if strong:
+                    bits[-1] += ", but " + why
+                else:
+                    bits.append(why)
+            elif old:
+                w = f"{x.name(old[0]['player'])} is {old[0]['age']} and could retire."
+                if strong:
+                    bits[-1] += ", but " + w
+                else:
+                    bits.append(w)
+            elif plus is not None and (plus > 95 or plus_said) and bits:
+                w = on_ratings(r, seed)
+                if bits[-1].endswith("."):
+                    bits[-1] += " " + cap(w)
+                elif plus >= 100:
+                    bits[-1] += ", but " + w
+                else:
+                    bits[-1] += ". " + cap(w)
+            elif reg is not None and plus is not None and plus <= 95 and kp_reg is not None:
+                if kp_reg == plus:
+                    bits.append(pick(seed + "r", f"That was nearly all {x.name(reg)}.",
+                                     f"{x.name(reg)} played almost every game there."))
+                else:
+                    bits.append(pick(seed + "r", f"{x.name(reg)} got the most at-bats there ({kp_reg} OPS+).",
+                                     f"The regular, {x.name(reg)}, finished with {an(kp_reg)} {kp_reg} OPS+.",
+                                     f"{x.name(reg)} played the most and hit {x.short_line(reg)}."))
+            if bits and not bits[-1].endswith("."):
+                bits[-1] += "."
+        else:
+            players = mine(role)
+            if r == "CL":
+                closers = sorted(players, key=lambda z: -z[1].get("sv", 0))
+                if gone:
+                    k = gone[0]["player"]
+                    sv = x.stats["pit"].get(k, {}).get("sv", 0)
+                    bits.append(pick(seed, f"{x.name(k)} saved {sv} games and can be a free agent.",
+                                     f"Their closer, {x.name(k)}, is headed for free agency.",
+                                     f"{x.name(k)} ({sv} saves) can leave this winter."))
+                elif closers and closers[0][1].get("sv", 0) >= 10:
+                    k, st = closers[0]
+                    ep = N.era_plus(st, norm)
+                    bits.append(pick(seed, f"{x.name(k)} saved {st['sv']}" + (f", but with {an(ep)} {ep} ERA+." if ep else "."),
+                                     f"{x.name(k)} had the job ({st['sv']} saves" + (f", {ep} ERA+)." if ep else ").")))
+                else:
+                    most = closers[0][1].get("sv", 0) if closers else 0
+                    bits.append(pick(seed, f"Nobody had more than {N._num(most)} save{'s' if most != 1 else ''}.",
+                                     f"They never settled on one: their saves leader had {N._num(most)}.",
+                                     f"No one held the job; {N._num(most)} save{'s' if most != 1 else ''} led the club."))
+            elif r in ("LSP", "LRP"):
+                lefties = [k for k, _ in players if x.role(k)[1] == "L"]
+                where = "rotation" if r == "LSP" else "bullpen"
+                if gone:
+                    bits.append(f"{x.name(gone[0]['player'])} is the lefty in the {where}, and he can be a free agent.")
+                elif not lefties:
+                    bits.append(pick(seed, f"There isn't a left-hander in the {where}.",
+                                     f"Every arm in the {where} throws right-handed.",
+                                     f"They didn't have a lefty in the {where} all year."))
+                else:
+                    bits.append(f"{x.name(lefties[0])} is the only lefty in the {where}.")
+            else:
+                group = collections.Counter()
+                for k, st in players:
+                    group.update(st)
+                ep = N.era_plus(group, norm) if group.get("outs") else None
+                what = "rotation" if r == "SP" else "bullpen"
+                strong = ep is not None and ep >= 105
+                if ep is not None and strong:
+                    bits.append(pick(seed, f"The {what} was a strength ({ep} ERA+)",
+                                     f"Their {'starters' if r == 'SP' else 'relievers'} were good, {an(ep)} {ep} ERA+"))
+                elif ep is not None:
+                    d = ep - 100
+                    bits.append(pick(seed, f"The {what}'s ERA+ was {ep}" + (f", {N._num(-d)} points below the league."
+                                                                         if d < 0 else "."),
+                                     f"Their {'starters' if r == 'SP' else 'relievers'} had {an(ep)} {ep} ERA+ as a "
+                                     "group.",
+                                     f"{'Starters' if r == 'SP' else 'Relievers'} gave them {an(ep)} {ep} ERA+" +
+                                     (", not good enough." if d < -5 else "."),
+                                     f"{an(ep).capitalize()} {ep} ERA+ out of the {what}" +
+                                     (f", {N._num(-d)} points worse than the league." if d < 0 else "."),
+                                     f"{cap(what)} ERA+: {ep}" + (" (100 is average)." if d < 0 else ".")))
+                if r == "SP" and players:
+                    good = sum(1 for k, st in players if (N.era_plus(st, norm) or 0) >= 100 and st.get("outs", 0) >= 60)
+                    if not gone:
+                        bits.append(pick(seed + "n", f"Only {N._num(good)} of their starters had an ERA better than the "
+                                                      f"league's." if good <= 2 else
+                                         f"{cap(N._num(good))} starters were better than average; it's the depth.",
+                                         f"{cap(N._num(good))} of their starters beat the league's ERA."))
+                why = None
+                if gone:
+                    k = gone[0]["player"]
+                    why = pick(seed + "g", f"{x.name(k)} ({x.short_line(k)}) can be a free agent."
+                               if x.short_line(k) else f"{x.name(k)} can be a free agent.",
+                               f"{x.name(k)} is headed for free agency.")
+                elif old:
+                    why = f"{x.name(old[0]['player'])} is {old[0]['age']} and could retire."
+                if strong:
+                    bits[-1] += ", but " + (why or on_ratings(role, seed))
+                elif why:
+                    bits.append(why)
+        text = " ".join(b for b in bits if b).replace(", but but", ", but").replace(",.", ".")
+        if text and not text.endswith("."):
+            text += "."
+        out.append((NEED_TITLES.get(r, r), text))
+    return out
+
+
 def season_end_articles(x, c):
     out = []
     stats = x.stats
@@ -1462,15 +1655,19 @@ def season_end_articles(x, c):
                                       for r in ret_by[t][:4]]))
             money, n = (off.get("committed") or {}).get(t, (0, 0))
             if money:
-                blocks.append(("h", "The money"))
-                blocks.append(("p", f"{N.money(money)} is committed to {N._num(n)} players for {x.year + 1}."))
+                blocks.append(("h", "Committed payroll"))
+                blocks.append(("p", pick(t, f"{N.money(money)} is committed to {N._num(n)} players for {x.year + 1}.",
+                                         f"{N.money(money)} for {N._num(n)} players already under contract for "
+                                         f"{x.year + 1}.")))
             need = winter["needs"](t)
             if need:
+                lg_ = int(x.db.teams.get(x.org(t), {}).get(4, 0))
                 blocks.append(("h", "Biggest needs"))
-                blocks.append(("p", cap(listed([NEED_WORDS.get(r, r) for r in need])) + "."))
+                blocks.append(("ol", need_lines(x, t, need, leaving, ret_by.get(t, []),
+                                                (c.get("norms") or {}).get((x.year, lg_)), winter)))
             if len(blocks) <= 1:
                 continue
             head = f"{x.club(t)} offseason preview"
-            out.append((("Offseason", head, "Who could leave, the money and the needs.", pub, [t],
+            out.append((("Offseason", head, "Who could leave, the payroll and the needs.", pub, [t],
                          [r["player"] for r in leaving[:6]], blocks), None, None, 0))
     return out
