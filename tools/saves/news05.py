@@ -2373,7 +2373,7 @@ def build(save, db):
     articles = articles05.build(save, dict(
         db=db, stats=stats, rec=rec, leader_gb=leader_gb, wildcard=wildcard, today=today, postseason=postseason,
         series_all=series_all, race=race, off=off, user=save["user"], days=days, stories=stories,
-        norms=league_norms(save["history"], db), playoff_clubs=in_playoffs), add)
+        norms=league_norms(save["history"], db), playoff_clubs=in_playoffs, box=save.get("box") or {}), add)
     stories.sort(key=lambda s_: -s_["score"])  # (the stories added above since the last sort)
     headlines = _spread(stories, recent=today - 10)
     results = [g for g in played if g["day"] == last_day] if last_day else []
@@ -2774,7 +2774,12 @@ a.fs{font:bold 10px Tahoma,sans-serif;color:#c60;white-space:nowrap}
 .art .dek{font:italic 13px Georgia,serif;color:#555;margin:0}
 .art h2{font:bold 13px Arial,Helvetica,sans-serif;color:#006;margin:14px 0 5px;text-transform:uppercase;letter-spacing:.5px}
 .art h3{font:bold 13px Arial,Helvetica,sans-serif;color:#000;margin:10px 0 2px}
-.art .items p{margin-bottom:6px}.art ul.list li{font:12px/1.5 Georgia,serif}
+.art .items p{margin-bottom:6px}
+.boxes{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;margin-bottom:10px}
+table.box{width:100%;background:#fff;border:1px solid #bbb;font-size:10px}table.box td,table.box th{padding:2px 4px;text-align:center;border:0}
+table.box td:first-child,table.box th:first-child{text-align:left;white-space:nowrap}table.box th{background:#dcdcdc}
+table.box .tot td{border-top:1px solid #bbb;font-weight:bold}
+@media (max-width:640px){.boxes{grid-template-columns:1fr}}.art ul.list li{font:12px/1.5 Georgia,serif}
 .art table.line{width:auto;background:#fff;border:1px solid #bbb;margin:0 0 10px}
 .art table.line td{border:0;padding:2px 5px;text-align:center}.art table.line td:first-child{text-align:left;min-width:62px}
 .art table.line .w td{font-weight:bold}.art table.line th{background:#dcdcdc;border:0;text-align:center;padding:2px 5px}
@@ -3568,7 +3573,7 @@ def render(news):
         out.append("</ul><a class=x href='#injuries'>Injury report &rsaquo;</a></div>")
     out.append("</div></div>")
     out.append(team_pages(news, lg, gid, PL, TM, story))
-    out.append(article_pages(news, lg, linkify, line_table))
+    out.append(article_pages(news, lg, linkify, line_table, need))
     out.append(stats_page(news, lg, PL, TM))
     out.append(transactions_page(news, lg, story))
     out.append(milestones_page(news, lg, PL, TM))
@@ -3793,10 +3798,11 @@ def team_pages(news, lg, gid, PL, TM, story):
     return "".join(out)
 
 
-def article_pages(news, lg, linkify, line_table):
+def article_pages(news, lg, linkify, line_table, need=None):
     """#art-<n>: each article (articles05) on its page; #stories: every article, newest first, by kind"""
     db, e = news["db"], html.escape
     arts = news.get("articles") or []
+    need = need if need is not None else set()
     if not arts:
         return ""
     short = lambda d: f"{AP_MONTHS[d.month - 1]} {d.day}, {d.year}"
@@ -3824,13 +3830,35 @@ def article_pages(news, lg, linkify, line_table):
                 out.append(line_table(b[1]))
             elif k == "note":
                 out.append(f"<p class=date>{L(b[1])}</p>")
+            elif k == "box":  # a box score: each club's hitters, then its pitchers
+                bx = b[1]
+                pn = lambda p: f"<a class=pl href='#p-{p:x}'>{e(news['names'].get(p) or db.name(p) or '?')}</a>"
+                need.update(r[0] for rows in list(bx["bat"].values()) + list(bx["pit"].values()) for r in rows)
+                out.append("<h2>Box score</h2><div class=boxes>")
+                for t in (bx["away"], bx["home"]):
+                    rows = bx["bat"].get(t, [])
+                    tot = [sum(r[i] for r in rows) for i in range(1, 8)]
+                    out.append(f"<table class=box><tr><th>{lg(t)}{e(db.club(t))}</th><th>AB</th><th>R</th><th>H</th>"
+                               "<th>RBI</th><th>HR</th><th>BB</th><th>SO</th></tr>" + "".join(
+                                   f"<tr><td>{pn(r[0])}</td>" + "".join(f"<td>{v}</td>" for v in r[1:8]) + "</tr>"
+                                   for r in rows) + "<tr class=tot><td>Totals</td>" +
+                               "".join(f"<td>{v}</td>" for v in tot) + "</tr></table>")
+                for t in (bx["away"], bx["home"]):
+                    rows = bx["pit"].get(t, [])
+                    out.append(f"<table class=box><tr><th>{e(db.club(t))} pitching</th><th>IP</th><th>H</th><th>R</th>"
+                               "<th>ER</th><th>BB</th><th>SO</th></tr>" + "".join(
+                                   f"<tr><td>{pn(r[0])}" + (f" ({r[7]})" if len(r) > 7 and r[7] else "") + "</td>"
+                                   f"<td>{r[1] // 3}.{r[1] % 3}</td>" + "".join(f"<td>{v}</td>" for v in r[2:7]) +
+                                   "</tr>" for r in rows) + "</table>")
+                out.append("</div>")
         others = [o for o in arts if o is not a and set(o["teams"]) & set(a["teams"])][:5]
         if others:
             out.append("<h2>More stories</h2><ul class=list>" + "".join(
                 f"<li><a href='#{o['id']}'>{e(o['head'])}</a> <span class=date>{short(day(o['day']))}</span></li>"
                 for o in others) + "</ul>")
         out.append("<p class=date>Written from your save: the game keeps no box scores, so a game story is told from "
-                   "the line score, the standings and the season's numbers.</p>" if a["kind"] == "Game story" else "")
+                   "the line score, the standings and the season's numbers.</p>"
+                   if a["kind"] == "Game story" and not any(b[0] == "box" for b in a["blocks"]) else "")
         out.append("</div></div></div>")
     # every story
     kinds = []
@@ -4540,12 +4568,41 @@ def write_faces(root, photos, folder):
 KEEP_EDITIONS = 120  # (each edition is a couple of megabytes)
 
 
+BOX_FOLDER = ("league news", "box scores")
+
+
+def read_boxes(root, save):
+    """The box scores recorded for this dynasty, {(day, home, away): box}: <game>/league news/box scores/<the save's
+    folder>.json, {"games": [box]}. A box: dict(day, home, away (the schedule's numbers), bat {team: [[player, AB, R, H,
+    RBI, HR, BB, SO]]}, pit {team: [[player, outs, H, R, ER, BB, SO, decision ("W", "L", "S" or "")]]}), each list in
+    the order they played (the starting pitcher first). The save has no box scores: they come from the game's memory
+    while it plays (FORMAT_NOTES 3.12); no file, none."""
+    import saves05 as S5
+    path = os.path.join(root, *BOX_FOLDER, S5.folder_id(save["name"], save["kind"]) + ".json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            games = json.load(f).get("games", [])
+    except (OSError, ValueError):
+        return {}
+    out = {}
+    for b in games:
+        try:
+            key = (int(b["day"]), int(b["home"]), int(b["away"]))
+            b["bat"] = {int(t): rows for t, rows in b.get("bat", {}).items()}
+            b["pit"] = {int(t): rows for t, rows in b.get("pit", {}).items()}
+        except (KeyError, TypeError, ValueError):
+            continue
+        out[key] = b
+    return out
+
+
 def publish(root, data, base):
     """This save's League News as an edition kept by its newest game day: <base>/<save name>/<date>.html, with
     editions.js (the list every edition reads for its Back issues menu, newest first) and <base>/<save name>.html
     sending to the newest. The path of the edition written."""
     import json
     save = with_backups(root, read_save(data))
+    save["box"] = read_boxes(root, save)
     news = build(save, Database(root))
     news["from_backups"] = save["from_backups"]
     news["faces_url"] = "../faces/"  # (league news/faces: the portraits, shared by every save's editions)
@@ -4591,6 +4648,7 @@ def make(root, data):
     """The page for a save (data.dat's bytes), with the game installed at root: HTML text. Its transactions reach
     back through the game's backups of it (with_backups)."""
     save = with_backups(root, read_save(data))
+    save["box"] = read_boxes(root, save)
     news = build(save, Database(root))
     news["from_backups"] = save["from_backups"]
     return render(news)

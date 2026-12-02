@@ -941,6 +941,100 @@ def game_flow(x, g, seed):
     return " ".join(out)
 
 
+def ip(outs):
+    """17 outs -> "5 2/3" """
+    return f"{outs // 3}" + (f" {outs % 3}/3" if outs % 3 else "")
+
+
+def bat_score(r):
+    _, ab, runs, h, rbi, hr, bb, so = r[:8]
+    return h + 2 * hr + rbi + 0.5 * runs + 0.3 * bb - 0.1 * (ab - h)
+
+
+def pit_score(r):
+    """Bill James's game score"""
+    _, outs, h, runs, er, bb, so = r[:7]
+    return 50 + outs + 2 * max(0, outs // 3 - 4) + so - 2 * h - 4 * er - 2 * (runs - er) - bb
+
+
+def bat_words(x, r):
+    """ "Juan Uribe went 3-for-4 with two home runs and four RBI" """
+    k, ab, runs, h, rbi, hr, bb, so = r[:8]
+    bits = []
+    if hr:
+        bits.append("a home run" if hr == 1 else f"{N._num(hr)} home runs")
+    if rbi:
+        bits.append(f"{N._num(rbi) if rbi > 1 else 'an'} RBI" if rbi > 1 or not hr else "")
+    bits = [b for b in bits if b]
+    s = f"{x.name(k)} went {h}-for-{ab}" + (f" with {listed(bits)}" if bits else "")
+    if runs >= 2:
+        s += f" and scored {N._num(runs)} times" if bits else f", scoring {N._num(runs)} times"
+    return s
+
+
+def pit_words(x, r):
+    """ "Zack Greinke allowed one run on four hits over seven innings, striking out eight" """
+    k, outs, h, runs, er, bb, so = r[:7]
+    return (f"{x.name(k)} allowed {'no runs' if not runs else runs_word(runs).replace('runs', 'runs')} on "
+            f"{'no hits' if not h else 'one hit' if h == 1 else f'{N._num(h)} hits'} over {ip(outs)} inning"
+            f"{'s' if outs != 3 else ''}" + (f", striking out {N._num(so)}" if so >= 5 else ""))
+
+
+def box_paragraphs(x, box, win, lose, seed):
+    """What the box score says: the winners' best at the plate, the starters, the decisions; and the star of the
+    game ([text], star player or None)"""
+    out = []
+    bw, bl = box["bat"].get(win, []), box["bat"].get(lose, [])
+    pw, pl = box["pit"].get(win, []), box["pit"].get(lose, [])
+    stars = []
+    hot = sorted((r for r in bw if r[3] >= 2 or r[5] or r[4] >= 2), key=bat_score, reverse=True)[:2]
+    if hot:
+        out.append(cap(pick(seed + "b", "For the {W}, ", "", "At the plate for the {W}, ").replace("{W}", x.club(win)))
+                   + " ".join(cap(bat_words(x, r)) + "." if i else bat_words(x, r) + "." for i, r in enumerate(hot)))
+        out[-1] = cap(out[-1])
+        stars += [(bat_score(r) * 6, r[0]) for r in hot]
+    cold = sorted((r for r in bl if r[3] >= 2 or r[5]), key=bat_score, reverse=True)[:1]
+    if cold:
+        out.append(pick(seed + "c", f"For the {x.club(lose)}, {bat_words(x, cold[0])}.",
+                        f"{cap(bat_words(x, cold[0]))} for the {x.club(lose)}."))
+    dec = {}
+    for rows in (pw, pl):
+        for r in rows:
+            if len(r) > 7 and r[7] in ("W", "L", "S"):
+                dec[r[7]] = r[0]
+    told = set()
+    lines = []
+    for t, rows in ((win, pw), (lose, pl)):
+        if not rows:
+            continue
+        r = rows[0]
+        k = r[0]
+        words = pit_words(x, r)
+        mine = next((d for d, p in dec.items() if p == k), None)
+        if mine in ("W", "L"):  # (the starter got the decision: in his line)
+            words = (f"{x.name(k)} {'got the win' if mine == 'W' else 'took the loss'}, allowing" +
+                     words[len(x.name(k)) + len(" allowed"):])
+            told.add(k)
+        elif t == lose:
+            words = words.replace(f"{x.name(k)} allowed", f"{x.name(k)} allowed", 1) + f" for the {x.club(t)}"
+        lines.append(words)
+        if t == win:
+            stars.append((pit_score(r) - 10, k))
+    if lines:
+        out.append(" ".join(cap(l) + "." for l in lines))
+    bits = []
+    if "W" in dec and dec["W"] not in told:
+        bits.append(f"{x.name(dec['W'])} got the win")
+    if "L" in dec and dec["L"] not in told:
+        bits.append(f"{x.name(dec['L'])} took the loss")
+    if "S" in dec:
+        bits.append(f"{x.name(dec['S'])} earned the save")
+    if bits:
+        out.append(cap("; ".join(bits)) + ".")
+    star = max(stars)[1] if stars else None
+    return out, star
+
+
 def club_leaders(x, t):
     """(the club's best hitter by OPS, its best pitcher by ERA), each (key, line) or None"""
     g = x.stats.get("games", {}).get(t, 0) or 1
@@ -999,6 +1093,11 @@ def game_articles(x, c):
             flow = game_flow(x, g, seed)
             if flow:
                 blocks.append(("p", flow))
+            box = c.get("box", {}).get((g["day"], g["home"], g["away"]))
+            star = None
+            if box:
+                paras, star = box_paragraphs(x, box, win, lose, seed)
+                blocks += [("p", t) for t in paras]
             if rest:
                 blocks.append(("p", rest if rest.endswith(".") else rest + "."))
             if post:
@@ -1022,7 +1121,7 @@ def game_articles(x, c):
                         blocks.append(("p", f"The {x.club(lose)} still need one more win; the {x.club(win)} stay alive."))
             # what makes up for a box score: each club's best this season
             ctx = []
-            for t in (win, lose):
+            for t in ((win, lose) if not box else ()):
                 hb, hp = club_leaders(x, t)
                 bits = []
                 if hb:
@@ -1042,7 +1141,12 @@ def game_articles(x, c):
                 blocks.append(("h", "Up next" if not ups[0].startswith("Next time") else "Next"))
                 blocks.append(("p", " ".join(ups[:1] if len(ups) == 2 and next_game(x, win, g["day"]) is
                                              next_game(x, lose, g["day"]) else ups)))
-            out.append(("Game story", rc["head"], "", g["day"], [win, lose], [], blocks, rc))
+            players = []
+            if box:
+                blocks.append(("box", box))
+                players = [r[0] for rows in list(box["bat"].values()) + list(box["pit"].values()) for r in rows]
+            dek = f"Star of the game: {x.name(star)}." if star else ""
+            out.append(("Game story", rc["head"], dek, g["day"], [win, lose], players, blocks, rc))
     return out
 
 

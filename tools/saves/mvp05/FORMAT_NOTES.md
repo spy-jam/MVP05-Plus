@@ -217,6 +217,21 @@ Raising the cap means a bigger slot array somewhere else (the object's fields ru
 in place), every indexed read and both counts changed to match, and a save screen list that scrolls past four; only
 changing the compare at 0x28ED42 would let the game try to save with no free slot.
 
+### 3.12 Box scores (MVP05-Plus, research open)
+The save keeps each game's line score (runs by inning, hits, errors: 3.4) and each player's season totals (3.6), not
+who did what in a game. League News reads box scores from `<game>/league news/box scores/<save folder>.json` when
+one is there (`news05.read_boxes`): `{"games": [{"day", "home", "away", "bat": {team: [[player, AB, R, H, RBI, HR,
+BB, SO]]}, "pit": {team: [[player, outs, H, R, ER, BB, SO, "W"|"L"|"S"|""]]}}]}`, the starter first. Nothing
+writes that file yet.
+- The plan: find in the running game's memory where each player's season stats are, then have the launcher read
+  them each time the game's date moves on; one day's change is each player's line for that day's game, simulated
+  ones too. The user's own game may also leave its box score screen's data in memory.
+- `memdump05.py` (`Capture-Memory.cmd`) copies MVP05.exe's emulated RAM and the newest save into one zip, read
+  only. Captures to make, in one dynasty: "before" (season screen, just saved), "boxscore" (your game's box score
+  screen), "after" (season screen after that day, saved), "simday" (one more day simulated, saved).
+- `boxscan05.py` searches a capture for the save's own numbers: the player key tables, the batting and pitching
+  records' field offsets and stride, then the byte fields; tested on a planted layout, not yet on a real capture.
+
 ## 4. Converter files (`lib/`)
 `gc2xb_v0.py` (driver: replacement list applied back to front), `tablesconv.py` (tagged tables, header,
 org/team-season records), `postconv.py` (schedules, user section, after-schedules section, history merge),
