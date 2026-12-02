@@ -149,6 +149,12 @@ class Database:
                 text = potd._unpack(f.read(size)).decode("latin-1")
                 return {int(k, 16) & 0xFFFFFFFF: v for k, v in potd._rows(text).items()}
             self.players, self.teams, orgs = rows("attrib.dat"), rows("team.dat"), rows("org.dat")
+            # (each pitcher's stamina, column 2, and his pitches, five columns each from 3: kind, -, -, and two
+            # ratings, the second the pitch's speed on the primary one: Wagner 97, Randy Johnson 98, Moyer 85)
+            try:
+                self.pitchers = rows("pitcher.dat")
+            except (KeyError, ValueError):
+                self.pitchers = {}
             # the 2005 rosters: a player's team when the save's own news doesn't say where he went
             team_of = {int(r[1], 16) & 0xFFFFFFFF: int(r[0], 16) & 0xFFFFFFFF
                        for r in rows("roster.dat").values() if r.get(0) and r.get(1)}
