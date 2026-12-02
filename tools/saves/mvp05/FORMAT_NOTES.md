@@ -232,6 +232,17 @@ writes that file yet.
 - The plan: find in the running game's memory where each player's season stats are, then have the launcher read
   them each time the game's date moves on; one day's change is each player's line for that day's game, simulated
   ones too. The user's own game may also leave its box score screen's data in memory.
+- The PC version's layout, from tywiggins's BoxScoreExtractor v2.1 (2007; its .NET code read, not run): the box
+  score hangs off EA's heap block named "attrib.dat" (found by scanning for the "EAGL64" allocator header and
+  walking its block list), the block's data 60 bytes after the name, the game's state 0x231420 into it. There:
+  line scores a byte an inning (away +0x15A44, home +0x16890), runs, hits, errors (+0x15AC5/6, +0x16911/2),
+  lineups (a count at +0x15C74 / +0x16AC0, then u32 player keys), 25 box lines a side (12 bytes, bit fields 8, 9,
+  2, 6, 6, 8, 8, 7, 7, then 6, 6, 6, 6 from byte 8: away +0x176D0, home +0x19B00), pitchers' lines after, 60-byte
+  player entries (the name from byte 20) and the at-bat history in 28-byte records, result codes 0 not completed,
+  1 reached on an error, 2 fouled out, 3 flied out, 4 grounded out, 5 fielder's choice, 6 double play, 8-11 single
+  to home run, 12 walk, 13 intentional walk, 14 hit by pitch, 15 strikeout, 16 sacrifice; positions 0 P, 1 C ...
+  9 DH. The Xbox build is the same game and compiler: `boxscan05.py` looks for the same anchors in a capture and
+  checks the line scores at those offsets against the save's games.
 - `memdump05.py` (`Capture-Memory.cmd`) copies MVP05.exe's emulated RAM and the newest save into one zip, read
   only. Captures to make, in one dynasty: "before" (season screen, just saved), "boxscore" (your game's box score
   screen), "after" (season screen after that day, saved), "simday" (one more day simulated, saved).

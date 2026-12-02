@@ -150,6 +150,57 @@ def refine(mem, players, fields, anchor, lay, span=96):
     return recs, byte
 
 
+# ---- the PC version's layout (tywiggins's BoxScoreExtractor v2.1, 2007, read from its code; the Xbox build is the
+# same game and compiler, so the same records are likely, at other addresses): the box score hangs off the heap
+# block named "attrib.dat" (EA's "EAGL64" allocator), its data 60 bytes after the name; the game's state is 0x231420
+# into that block. From there: each side's line score (a byte an inning: away +0x15A44, home +0x16890), runs, hits
+# and errors (+0x15AC5/6, +0x16911/2), the lineups (a count at +0x15C74 / +0x16AC0, then u32 keys), and each side's
+# 25 batters' box lines (12 bytes each: away +0x176D0, home +0x19B00), bit fields of 8, 9, 2, 6, 6 | 8, 8, 7, 7 |
+# 6, 6, 6, 6 bits (BAT_BITS); the at-bat history is 28-byte records (result codes in AB_RESULTS).
+PC_STATE = 0x231420
+PC_LINE = (0x15A44, 0x16890)
+PC_BATTERS = (0x176D0, 0x19B00)
+BAT_BITS = ((0, 8), (8, 9), (17, 2), (19, 6), (25, 6), (32, 8), (40, 8), (48, 7), (55, 7), (64, 6), (70, 6), (76, 6),
+            (82, 6))
+AB_RESULTS = {0: "did not complete", 1: "reached on an error", 2: "fouled out", 3: "flied out", 4: "grounded out",
+              5: "fielder's choice", 6: "double play", 8: "single", 9: "double", 10: "triple", 11: "home run",
+              12: "walk", 13: "intentional walk", 14: "hit by pitch", 15: "strikeout", 16: "sacrifice"}
+
+
+def batter_fields(rec):
+    """a 12-byte box line's 13 fields (BAT_BITS), meanings to match against the game's box score screen"""
+    v = int.from_bytes(rec, "little")
+    return [(v >> at) & ((1 << n) - 1) for at, n in BAT_BITS]
+
+
+def pc_layout(mem, games=()):
+    """Where the PC layout's anchors are in a region (the "EAGL64" header, the "attrib.dat" block), and what the PC
+    offsets hold from there: each side's line score (checked against the save's games: a match is the layout), and
+    the first batters' fields. [lines]"""
+    out = []
+    for tag in (b"EAGL64", b"attrib.dat"):
+        i, hits = mem.find(tag), []
+        while i >= 0 and len(hits) < 8:
+            hits.append(i)
+            i = mem.find(tag, i + 1)
+        out.append(f"  {tag.decode()}: " + (", ".join(f"+{h:#x}" for h in hits) or "not found"))
+    lines = {tuple(g["aline"]): g for g in games if g.get("played")} | {tuple(g["hline"]): g for g in games
+                                                                        if g.get("played")}
+    i = mem.find(b"attrib.dat")
+    while i >= 0:
+        st = i + 60 + PC_STATE
+        if st + PC_BATTERS[1] + 25 * 12 <= len(mem):
+            for side, off in zip(("away", "home"), PC_LINE):
+                inn = list(mem[st + off:st + off + 9])
+                hit = lines.get(tuple(inn))
+                out.append(f"  from +{i:#x}: {side} line {inn}" + (" (a game in the save: the layout fits)" if hit else ""))
+            for side, off in zip(("away", "home"), PC_BATTERS):
+                recs = [batter_fields(mem[st + off + 12 * j:st + off + 12 * j + 12]) for j in range(3)]
+                out.append(f"  {side} batters 1-3: {recs}")
+        i = mem.find(b"attrib.dat", i + 1)
+    return out
+
+
 def main():
     info, regions, save = load(sys.argv[1])
     year, bat, pit = season(save)
@@ -159,6 +210,8 @@ def main():
     keys = list(save["names"]) or list(bat) + list(pit)
     for base, mem in regions:
         print(f"\n== region {base:#x} ({len(mem) >> 20} MB)")
+        for line in pc_layout(mem, save["games"]):  # (the PC box score extractor's layout first)
+            print(line)
         for n, i, stride in key_tables(mem, keys):
             print(f"  {n} player keys from +{i:#x}, every {stride} bytes")
         for title, players, fields, anchor in (("batting", bat, BAT, "ab"), ("pitching", pit, PIT, "outs")):
