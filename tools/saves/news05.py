@@ -2467,6 +2467,12 @@ def _ord(n):
     return ORDINAL.get(n) or f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
 
 
+def _inning(n):
+    """an inning as a word, AP style: "ninth", "10th" """
+    return ("first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth")[n - 1] \
+        if 1 <= n <= 9 else _ord(n)
+
+
 def _back(gb):
     """2.5 -> "2½ games back", 0.5 -> "half a game back" """
     if gb == 0.5:
@@ -2595,10 +2601,10 @@ def _recap(g, win, lose, before, season, series, snap, div_of, db, user, postsea
     if lh == 0:
         head, weight = f"No-hitter! {W} hold {db.city(lose) if shared[db.city(lose)] == 1 else C(lose)} hitless", 6.0
     elif walkoff and down >= 3:
-        head, weight = v(f"{W} rally from {down} down, walk off in the {_ord(inn)}",
-                         f"{W} erase {_num(down)}-run hole, win it in the {_ord(inn)}"), 3.0
+        head, weight = v(f"{W} rally from {down} down, walk off in the {_inning(inn)}",
+                         f"{W} erase {_num(down)}-run hole, win it in the {_inning(inn)}"), 3.0
     elif walkoff:
-        head, weight = v(f"{W} walk off in the {_ord(inn)}", f"{W} win it in the {_ord(inn)}",
+        head, weight = v(f"{W} walk off in the {_inning(inn)}", f"{W} win it in the {_inning(inn)}",
                          f"Walk-off win for {W}", f"{W} walk off on {c(lose)}"), 2.4
     elif down >= 4:
         head, weight = v(f"{W} rally from {down} down to beat {c(lose)}", f"{W} storm back to top {c(lose)}",
@@ -2634,13 +2640,13 @@ def _recap(g, win, lose, before, season, series, snap, div_of, db, user, postsea
         verb = v("beat", "edged", "held off", "slipped past")
     text = [f"The {db.full(win)} {verb} the {db.full(lose)} {wr}-{lr} {where} on {when}"
             + (f" in {inn} innings" if inn > 9 and not walkoff else "")
-            + (f", winning it in the bottom of the {_ord(inn)}" if walkoff else "") + "."]
+            + (f", winning it in the bottom of the {_inning(inn)}" if walkoff else "") + "."]
     if down >= 3:
         wsc, lsc = cb[1]
-        text.append(v(f"{cap(c(win))} trailed {lsc}-{wsc} in the {_ord(cb[2])} before coming back.",
+        text.append(v(f"{cap(c(win))} trailed {lsc}-{wsc} in the {_inning(cb[2])} before coming back.",
                       f"{cap(c(win))} {'were' if c(win).startswith('the ') else 'was'} down {lsc}-{wsc} in the "
-                      f"{_ord(cb[2])} and rallied.",
-                      f"It was {lsc}-{wsc} {c(lose)} in the {_ord(cb[2])} before {c(win)} came back."))
+                      f"{_inning(cb[2])} and rallied.",
+                      f"It was {lsc}-{wsc} {c(lose)} in the {_inning(cb[2])} before {c(win)} came back."))
         weight += 0.1
     if lh == 0:
         text.append(f"{cap(c(lose))} didn't get a hit.")
@@ -3523,7 +3529,7 @@ def render(news):
     if not majors:
         out.append("<li>Every big-league club is healthy.</li>")
     if minors:
-        out.append(f"<li><b>In the minors and elsewhere: {len(minors)} more</b></li>")
+        out.append(f"<li><b>In the minors: {len(minors)} more</b></li>")
         for s in minors[:25]:
             out.append(f"<li>{story(s)}</li>")
     out.append("</ul></div></div>")
