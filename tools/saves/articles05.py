@@ -93,6 +93,9 @@ class Ctx:
         self.post = c["postseason"]
         self.playoff = c.get("playoff_clubs") or set()
         self.final = bool(self.stats.get("final"))
+        # the standings as of a day (a trade's, the deadline's): set by as_of(); None, today's
+        self.at = None
+        self._at_cache = {}
 
     # ---- names
     def org(self, t):
@@ -256,19 +259,84 @@ class Ctx:
     # ---- the club
     def gb(self, t):
         t = self.org(t)
+        if self.at is not None and t in self.at:
+            return self.at[t]["gb"]
         wc = min((r.get("wcgb", 99) for lg in self.wildcard.values() for r in lg if r["team"] == t), default=99)
         return min(self.leader_gb.get(t, 99), wc)
+
+    @property
+    def looking_back(self):
+        """written after the season, about the season (the postseason, not as of a day in it)"""
+        return self.post and self.at is None
+
+    def standings_at(self, last):
+        """{team: dict(w, l, gb, left, text, contending)} after the games of day `last` (the regular season's: in the
+        postseason, from the backup before it), or None when the save doesn't have them"""
+        if last in self._at_cache:
+            return self._at_cache[last]
+        games = self.save["games"]
+        if self.post:
+            reg = self.save.get("regular")
+            games = reg["games"] if reg else []
+        clubs = set(self.rec)
+        games = [g for g in games if g["home"] in clubs and g["away"] in clubs]
+        played = [g for g in games if g["played"] and g["day"] <= last]
+        if len(played) < len(clubs):
+            self._at_cache[last] = None
+            return None
+        total, w, l = collections.Counter(), collections.Counter(), collections.Counter()
+        for g in games:
+            total[g["home"]] += 1
+            total[g["away"]] += 1
+        for g in played:
+            win, lose = (g["home"], g["away"]) if g["hr"] > g["ar"] else (g["away"], g["home"])
+            w[win] += 1
+            l[lose] += 1
+        div = lambda t: int(self.db.teams.get(t, {}).get(5, 0))
+        lg = lambda t: int(self.db.teams.get(t, {}).get(4, 0))
+        pct = lambda t: (w[t] + 0.5) / (w[t] + l[t] + 1)
+        back = lambda a, b: ((w[a] - w[b]) + (l[b] - l[a])) / 2
+        leaders = {}
+        for t in clubs:
+            d = div(t)
+            if d not in leaders or pct(t) > pct(leaders[d]):
+                leaders[d] = t
+        out = {}
+        for t in clubs:
+            lead = leaders[div(t)]
+            dgb = max(0.0, back(lead, t))
+            others = [o for o in clubs if lg(o) == lg(t) and o not in leaders.values()]
+            best = max(others, key=pct) if others else t
+            wgb = 99.0 if t in leaders.values() else max(0.0, back(best, t))
+            left = total[t] - w[t] - l[t]
+            gb = min(dgb, wgb)
+            dname = N.DIVISIONS[div(t)]
+            text = (f"in first in the {dname}" if dgb == 0 else "leading the wild card race" if wgb == 0 else
+                    f"{N._back(dgb)} in the {dname}" if dgb <= wgb else f"{N._back(wgb)} in the wild card race")
+            out[t] = dict(w=w[t], l=l[t], gb=gb, left=left, text=text, contending=gb <= max(3, 0.12 * left))
+        self._at_cache[last] = out
+        return out
+
+    def as_of(self, last):
+        """speak as of the end of day `last` (its standings), when the save has them; returns what to restore"""
+        before = self.at
+        self.at = self.standings_at(last)
+        return before
 
     def contending(self, t):
         t = self.org(t)
         if t not in self.rec:
             return False
+        if self.at is not None:
+            return self.at.get(t, {}).get("contending", False)
         if self.post:
             return t in self.playoff
         return self.gb(t) <= max(3, 0.12 * self.left[t])
 
     def record(self, t):
         t = self.org(t)
+        if self.at is not None and t in self.at:
+            return f"{self.at[t]['w']}-{self.at[t]['l']}"
         if self.post:
             w, l = (self.regular or {}).get(t, (0, 0))
             return f"{w}-{l}" if w + l else ""
@@ -303,6 +371,8 @@ class Ctx:
     def standing(self, t):
         """ "first in the AL Central", "3 games back in the wild card race" """
         t = self.org(t)
+        if self.at is not None:
+            return self.at.get(t, {}).get("text", "")
         if self.post:
             return "in the postseason" if t in self.playoff else "out of the postseason"
         s = self.spot(t)
@@ -558,6 +628,15 @@ def grade_reasons(x, side, minors, seed):
 
 
 def trade_article(x, tr):
+    """the trade's story, told as of the day it was made (its standings)"""
+    before = x.as_of(tr["day"])
+    try:
+        return _trade_article(x, tr)
+    finally:
+        x.at = before
+
+
+def _trade_article(x, tr):
     db = x.db
     a, b = tr["sides"]
     if not a["players"] and not b["players"]:
@@ -591,12 +670,12 @@ def trade_article(x, tr):
                 f"In a deal completed {when}, the {x.full(B)} landed {got_names or 'a player'} from the {x.full(S)} "
                 f"for {gave_names or 'future considerations'}.")
     blocks.append(("p", lede))
-    if big:  # where the two clubs stand
-        bits = [f"{x.standing_rec(t)} {'are' if not x.post else 'are'} {x.standing(t)}" for t in (B, S)
-                if x.org(t) in x.rec and x.standing(t)]
-        if bits and not x.post:
-            blocks.append(("p", pick(seed + "s", "As of today, ", "Where they stand: ", "") + "; ".join(bits) + "."))
-            blocks[-1] = ("p", cap(blocks[-1][1]))
+    if big and not x.looking_back:  # where the two clubs stand (as of the deal)
+        lead = pick(seed + "s", "At the time of the deal, ", "Where they stand: ", "")
+        verb = "were" if lead.startswith("At the time") else "are"
+        bits = [f"{x.standing_rec(t)} {verb} {x.standing(t)}" for t in (B, S) if x.org(t) in x.rec and x.standing(t)]
+        if bits:
+            blocks.append(("p", cap(lead + "; ".join(bits) + ".")))
     for side in (buyer, seller):
         if not side["got"]:
             continue
@@ -611,7 +690,7 @@ def trade_article(x, tr):
     elif big and x.org(B) in x.rec and star is not None:
         need = x.needs(B)
         fit = []
-        if x.post:
+        if x.looking_back:
             made = lambda t: "made the postseason" if x.contending(t) else "missed the postseason"
             fit.append(f"The {x.club(B)} {made(B)}" + (
                 "." if x.org(S) not in x.rec else f", and so did the {x.club(S)}." if x.contending(B) == x.contending(S)
@@ -619,18 +698,19 @@ def trade_article(x, tr):
         elif x.contending(B):
             fit.append(pick(seed + "f", f"The {x.club(B)} are in the race and wanted help now.",
                             f"For a club {x.standing(B)}, the timing makes sense.",
-                            f"With {x.left[x.org(B)]} games left, {x.city(B)} is playing for this season."))
+                            f"With {x.at[x.org(B)]['left'] if x.at else x.left[x.org(B)]} games left, "
+                            f"{x.city(B)} is playing for this season."))
         else:
             fit.append(f"The {x.club(B)} are {x.standing(B)}, so this one looks ahead to next season.")
         if need:
             two = [NEED_WORDS.get(r, r) for r in need[:2]]
             fit.append(f"Heading into the winter, their biggest {'need is' if len(two) == 1 else 'needs are'} "
-                       f"{listed(two)}." if x.post else
+                       f"{listed(two)}." if x.looking_back else
                        pick(seed + "n", f"Their weakest spot now is {two[0]}.",
                             f"What they could still use: {listed(two)}.",
                             f"{cap(listed(two))} {'is' if len(two) == 1 else 'are'} still the "
                             f"{'need' if len(two) == 1 else 'needs'}."))
-        if not x.post and x.org(S) in x.rec and not x.contending(S):
+        if not x.looking_back and x.org(S) in x.rec and not x.contending(S):
             fit.append(pick(seed + "q", f"The {x.club(S)}{x.paren(S)} are out of it and selling.",
                             f"For the {x.club(S)}, {x.standing(S)}, it's about next year and beyond."))
         blocks.append(("h", "The fit"))
@@ -705,6 +785,19 @@ def move_article(x, mv, s):
 
 # ---- the trade deadline -----------------------------------------------------------------------------------------
 def deadline_articles(x, c):
+    """(as of the deadline: its standings; see _deadline_articles)"""
+    if not x.today:
+        return []
+    now = N.day(x.today)
+    deadline = datetime.date(now.year, *N.DEADLINE)
+    before = x.as_of((deadline - N.DAY0).days + 1)
+    try:
+        return _deadline_articles(x, c)
+    finally:
+        x.at = before
+
+
+def _deadline_articles(x, c):
     """After the deadline (the rest of the season and the postseason): winners, losers and the clubs that stood pat;
     every deal ranked; the superlatives; each busy club's deals ranked; who gets a bigger role. [(article, head,
     body, score)]"""
@@ -750,32 +843,126 @@ def deadline_articles(x, c):
                          f"{cap(N._num(len(trades)))} deals involving big-league clubs went down in the last weeks before "
                          "the deadline. Some clubs did better than others.",
                          "Every contender wanted something at the deadline. Not everyone got it."))]
-    if winners:
-        blocks.append(("h", "Winners"))
-        for t in winners:
-            best = max(per[t], key=lambda z: z[1]["rel"])[1]
-            got, gave = deal_words(best)
-            why = f"They added {got} for {gave or 'very little'}" + (
-                " and went on to make the postseason." if x.post and x.contending(t) else
-                ", a good return for a club that missed the postseason." if x.post else
-                " and look better for the stretch run." if x.contending(t) else
-                ", a good return for a club out of the race.")
-            blocks.append(("ul", [f"{x.full(t)}{x.paren(t)}: {why}"]))
-    if losers:
-        blocks.append(("h", "Losers"))
-        for t in losers:
-            worst = min(per[t], key=lambda z: z[1]["rel"])[1]
-            got, gave = deal_words(worst)
-            why = (f"Giving up {gave} for {got or 'not much'} is a lot" +
-                   (" for a postseason club." if x.post and x.contending(t) else
-                    " for a club in the race." if x.contending(t) else "."))
-            blocks.append(("ul", [f"{x.full(t)}{x.paren(t)}: {why}"]))
-    if pat:
-        blocks.append(("h", "Stood pat"))
-        for t in pat:
-            need = x.needs(t)
-            blocks.append(("ul", [f"{x.full(t)}{x.paren(t, '' if x.post else x.standing(t))}: no deals, with "
-                                  f"{NEED_WORDS.get(need[0], need[0])} still a question."]))
+    def player_bit(k):
+        """ "Andy McDonald, a 28-year-old center fielder hitting .290 with ..." """
+        age, ln, d = x.age(k), x.line(k, suffix=False), x.describe(k)
+        who = f"{x.name(k)}, {an(age)} {age}-year-old {d}" if age else f"{x.name(k)}, {'an' if d[0] in 'aeiou' else 'a'} {d}"
+        if ln:
+            v = verb_line(x, k, ln)
+            if v.startswith("is hitting "):
+                who += " " + v[3:]
+            elif v.startswith("is "):
+                who += " who's " + v[3:]
+            elif v.startswith("has "):
+                who += " with " + v[4:]
+            else:
+                who += " who " + v
+        return who
+
+    def situation(t):
+        """ "At 45-38, 2 games back in the AL East," or "" when the standings aren't known """
+        if x.at is None or x.org(t) not in x.at:
+            return ""
+        return f"{x.record(t)}, {x.standing(t)}"
+
+    def winner_text(t):
+        deals = per[t]
+        s_ = max(deals, key=lambda z: z[1]["rel"])[1]
+        got = sorted(s_["got"], key=x.value, reverse=True)
+        gave = sorted(s_["gave"], key=x.value, reverse=True)
+        if not got:
+            return ""
+        star, rest = got[0], got[1:]
+        cost = listed([x.name(k) for k in gave]) or "very little"
+        sit = situation(t)
+        seed = f"{pub}{t}w"
+        racing = x.contending(t)
+        bits = []
+        if racing and not x.in_majors(star):
+            bits.append((f"At {sit}, the {x.club(t)} " if sit else f"The {x.club(t)} ") +
+                        f"added {player_bit(star)}, for {cost}.")
+            bits.append(pick(seed + "z", "He's a prospect, not stretch-run help, but the price was right.",
+                             "Not help for this year, but a good piece to have for less than it looks."))
+        elif racing:
+            bits.append(pick(seed, (f"At {sit}, the {x.club(t)} went out and got " if sit else f"The {x.club(t)} went out and got ")
+                             + player_bit(star) + ".",
+                             f"The {x.club(t)} needed help for the stretch" + (f" ({sit})" if sit else "") +
+                             f" and found it in {player_bit(star)}."))
+            bits.append(pick(seed + "c", f"All it cost was {cost}.", f"The price: {cost}.",
+                             f"{cap(cost)} went the other way, a fair price for a contender."))
+            bits.append(pick(seed + "z", f"{x.name(star)} makes them better right now.",
+                             "It's the kind of move a team in the race should make.",
+                             f"They're a better team than they were a week ago."))
+        else:
+            after, fa = x.control(star)
+            bits.append(pick(seed, (f"At {sit}, the {x.club(t)} sold, " if sit else f"The {x.club(t)} sold, ") +
+                             f"turning {cost} into {player_bit(star)}.",
+                             f"Out of the race" + (f" at {x.record(t)}" if sit else "") + f", the {x.club(t)} moved "
+                             f"{cost} for {player_bit(star)}."))
+            if after >= 2:
+                bits.append(f"{x.name(star)} is under club control through {fa}, which is what a seller wants.")
+            bits.append(pick(seed + "z", "A good haul for a club looking ahead.", "That's how a seller does it.",
+                             "They come out of the deadline better set up for next year."))
+        if rest:
+            bits.insert(1, f"They also got {listed([x.name(k) for k in rest])} in the deal.")
+        if len(deals) > 1:
+            bits.insert(-1, f"It was one of {N._num(len(deals))} deals they made.")
+        return " ".join(bits)
+
+    def loser_text(t):
+        deals = per[t]
+        s_ = min(deals, key=lambda z: z[1]["rel"])[1]
+        got = sorted(s_["got"], key=x.value, reverse=True)
+        gave = sorted(s_["gave"], key=x.value, reverse=True)
+        if not gave:
+            return ""
+        lost = gave[0]
+        back = listed([x.name(k) for k in got]) or "nothing of note"
+        sit = situation(t)
+        seed = f"{pub}{t}l"
+        racing = x.contending(t)
+        bits = []
+        if racing:
+            bits.append(pick(seed, (f"At {sit}, the {x.club(t)} are in the race, " if sit else
+                                    f"The {x.club(t)} are in the race, ") + f"but they gave up {player_bit(lost)}.",
+                             f"The {x.club(t)}" + (f" ({sit})" if sit else "") + f" parted with {player_bit(lost)}."))
+            bits.append(pick(seed + "b", f"What came back, {back}, doesn't help much this season.",
+                             f"{cap(back)} is a thin return for a team trying to win now.",
+                             f"In return: {back}. That's not the help a contender needs."))
+        else:
+            after_l, fa_l = x.control(lost)
+            at_rec = f" at {x.record(t)}" if sit else ""
+            if pick(seed, 0, 1):
+                bits.append(f"The {x.club(t)} were sellers{at_rec}, and the biggest piece they moved was "
+                            f"{player_bit(lost)}.")
+                bits.append(f"The return, {back}, isn't much" + (
+                    f" for a player they controlled through {fa_l}." if after_l >= 1 else "."))
+            else:
+                bits.append(f"Selling made sense for the {x.club(t)}{at_rec}. But they moved {player_bit(lost)}, and "
+                            f"got back only {back}.")
+                if after_l >= 1:
+                    bits.append(f"{x.last(lost)} was under club control through {fa_l}.")
+        return " ".join(bits)
+
+    def pat_text(t):
+        need = x.needs(t)
+        sit = situation(t)
+        what = listed([NEED_WORDS.get(r, r) for r in need[:2]])
+        seed = f"{pub}{t}p"
+        return pick(seed, (f"At {sit}, the {x.club(t)} " if sit else f"The {x.club(t)} ") +
+                    f"didn't make a move, with {what} still a question.",
+                    f"Nothing doing for the {x.club(t)}" + (f" ({sit})" if sit else "") +
+                    f". They're the same team they were a week ago, {what} included.",
+                    f"The {x.club(t)} were in the race" + (f" ({sit})" if sit else "") +
+                    f" and stood pat. {cap(what)} {'is still the question' if len(need[:2]) == 1 else 'are still the questions'}.")
+
+    for title, clubs_, fn in (("Winners", winners, winner_text), ("Losers", losers, loser_text),
+                              ("Stood pat", pat, pat_text)):
+        paras = [(t, fn(t)) for t in clubs_]
+        paras = [(t, p_) for t, p_ in paras if p_]
+        if paras:
+            blocks.append(("h", title))
+            blocks.append(("ol", [(x.full(t), p_) for t, p_ in paras]))
     head = pick(pub, "Deadline winners and losers", "Who won the trade deadline?", "The trade deadline: winners, losers "
                 "and the clubs that stood pat")
     body = ("Winners: " + listed([x.club(t) for t in winners]) + "." if winners else "") + \
@@ -1336,40 +1523,65 @@ PLURALS = {"C": "catchers", "1B": "first basemen", "2B": "second basemen", "3B":
            "LF": "left fielders", "CF": "center fielders", "RF": "right fielders"}
 
 
+def era_word(ep):
+    """an ERA+ in a word: "dominant" ... "one of the league's worst" """
+    return ("dominant" if ep >= 160 else "outstanding" if ep >= 130 else "excellent" if ep >= 115 else
+            "solid" if ep >= 105 else "about average" if ep >= 95 else "a little below average" if ep >= 85 else
+            "poor" if ep >= 70 else "one of the league's worst")
+
+
+def runs_vs_league(ep):
+    """ERA+ 74 -> "allowed about 35% more runs than the league"; 140 -> "29% fewer" """
+    pct = round(abs(100 / ep - 1) * 100)
+    if pct < 5:
+        return "allowed runs at about the league's rate"
+    return f"allowed about {pct}% {'more' if ep < 100 else 'fewer'} runs than the league"
+
+
 def need_lines(x, t, needs, leaving, retiring, norm, cn=None):
-    """A line a need: how the club did there against the league (OPS+, ERA+) and why it's a need (a player who could
-    leave or retire, the regular's season, no lefty) [(title, text)]"""
+    """A line a need, in words more than numbers: how the club did there against the league (hitting "30% below
+    league average", a bullpen "dominant") and why it's a need (a player who can leave or retire, the regular who
+    dragged it down, no lefty, the ratings for next year) [(title, text)]"""
     out = []
     mine = lambda role: [(k, st) for k, st in x.stats["bat" if role in PLURALS else "pit"].items()
                          if st.team == x.org(t) and x.role(k)[0] == role]
     The = f"The {x.club(t)}"
-    said_of = set()  # (the outfield as a whole: its number once)
+    said_of = set()  # (the outfield as a whole: said once)
     cn = cn or x.cn
 
-    def on_ratings(role, seed, hand=None):
+    def on_ratings(role, seed):
         """why it's a need when the season doesn't say: the best he has there next year, by the ratings"""
         roster = cn["roster_of"].get(x.org(t), [])
-        mates = [k for k in roster if x.role(k)[0] == role and (hand is None or x.role(k)[1] == hand)]
+        mates = [k for k in roster if x.role(k)[0] == role]
         if not mates and role in ("LF", "CF", "RF"):
             mates = [k for k in roster if x.role(k)[0] in ("LF", "CF", "RF")]
         if not mates:
-            return "no one's lined up to play there next year."
+            return pick(seed + "q", "no one's lined up to play there next year.",
+                        "nobody on the roster is set to take it over.")
         k = max(mates, key=x.value)
-        return pick(seed + "q", f"going by the ratings, {x.name(k)}, the best they have there for next year, is below "
-                                "the league's average.",
-                    f"{x.name(k)}, next in line, rates below most clubs' starters there.")
+        return pick(seed + "q", f"{x.name(k)}, the best they have there for next year, rates below most clubs' "
+                                "starters.",
+                    f"{x.name(k)}, next in line, isn't an everyday player by the ratings.",
+                    f"there's no sure starter for next year; {x.name(k)} is next in line.")
+
+    def join(first, second, strong):
+        """the two parts: "..., but ..." after a strength, two sentences otherwise"""
+        if not second:
+            return first + ("" if first.endswith(".") else ".")
+        if strong and not first.endswith("."):
+            return f"{first}, but {second[0].lower() + second[1:] if not second.startswith(tuple('ABCDEFGHIJKLMNOPQRSTUVWXYZ')) or second.split()[0] in ('There', 'No', 'Nobody') else second}"
+        return (first if first.endswith(".") else first + ".") + " " + cap(second)
     for r in needs:
         seed = f"{t}{r}"
-        bits = []
         role = {"LSP": "SP", "LRP": "RP", "CL": "RP"}.get(r, r)
         gone = [z for z in leaving if x.role(z["player"])[0] == role and
                 (r != "CL" or x.role(z["player"])[2]) and (r not in ("LSP", "LRP") or z.get("hand") == "L")]
         old = [z for z in retiring if x.role(z["player"])[0] == role]
+        first, second, strong = "", "", False
         if r in PLURALS:
             players = mine(r)
             pl = PLURALS[r]
             if r in ("LF", "CF", "RF") and sum(st.get("ab", 0) for _, st in players) < 60:
-                # (players are tagged by their main spot: a corner or center with few, the outfield as a whole)
                 players = [z for o in ("LF", "CF", "RF") for z in mine(o)]
                 pl = "outfielders"
             group = collections.Counter()
@@ -1377,73 +1589,59 @@ def need_lines(x, t, needs, leaving, retiring, norm, cn=None):
                 group.update(st)
             games = x.stats.get("games", {}).get(x.org(t), 0) or 1
             plus = N.ops_plus(group, norm) if group.get("ab", 0) >= 1.5 * games else None
-            plp = pl + ("'" if pl.endswith("s") else "'s")
             reg = max(players, key=lambda z: z[1].get("ab", 0))[0] if players else None
-            kp_reg = N.ops_plus(x.stats["bat"][reg], norm) if reg is not None else None
-            plus_said = pl == "outfielders" and plus is not None and "of" in said_of
+            kp = N.ops_plus(x.stats["bat"][reg], norm) if reg is not None else None
+            again = pl == "outfielders" and "of" in said_of
             if pl == "outfielders":
                 said_of.add("of")
-            if plus_said:
-                bits.append(f"The outfield as a whole was {'below' if plus < 100 else 'above'} average ({plus} OPS+)")
-            elif plus is None:
+            if plus is None:
                 pos = ROLE_WORDS.get(r, r)
-                bits.append(pick(seed, f"Nobody on the roster is a natural {pos}.",
-                                 f"There's no real {pos} on the roster.",
-                                 f"They never had a regular {pos}; nobody's mainly played there."))
-            elif plus <= 95:
-                d = 100 - plus
-                bits.append(pick(seed, f"Their {pl} put up {an(plus)} {plus} OPS+, {N._num(d)} points below the league.",
-                                 f"At {plus}, their {plp} OPS+ was {N._num(d)} points under average.",
-                                 f"As a group their {pl} hit for {an(plus)} {plus} OPS+, "
-                                 f"{'well ' if d >= 15 else ''}short of the league's 100.",
-                                 f"{The} got {an(plus)} {plus} OPS+ out of the position."))
-            elif plus < 105:
-                bits.append(pick(seed, f"Their {pl} were about average at the plate ({plus} OPS+).",
-                                 f"The position was close to average for them, {an(plus)} {plus} OPS+.",
-                                 f"{an(plus).capitalize()} {plus} OPS+ from their {pl}: middle of the pack.",
-                                 f"Nothing wrong with this year's production ({plus} OPS+).",
-                                 f"Their {pl} hit about like the league did, {an(plus)} {plus} OPS+."))
+                first = pick(seed, f"Nobody on the roster is a natural {pos}.", f"There's no real {pos} on the roster.",
+                             f"They never had a regular {pos}.")
             else:
-                bits.append(pick(seed, f"Their {pl} were {N._num(plus - 100)} points better than average ({plus} OPS+)",
-                                 f"It was a strength this year, {an(plus)} {plus} OPS+"))
-            strong = plus is not None and plus >= 105
+                d = abs(plus - 100)
+                strong = plus >= 105
+                if again:
+                    first = f"The outfield as a whole was {'below' if plus < 100 else 'above'} average at the plate"
+                elif plus <= 95:
+                    first = pick(seed, f"Their {pl} hit {d}% below the league average.",
+                                 f"{The} got {d}% less offense than an average club out of their {pl}.",
+                                 f"Their {pl} were {'well ' if d >= 15 else ''}below average at the plate, "
+                                 f"{d}% under the league.",
+                                 f"It was one of their weak spots: {d}% below league-average hitting.")
+                elif plus < 105:
+                    first = pick(seed, f"Their {pl} were about league average at the plate.",
+                                 "The position was close to average for them.",
+                                 f"Their {pl} hit about like the league did.",
+                                 "Middle of the pack at the plate this year.")
+                else:
+                    first = pick(seed, f"Their {pl} hit {d}% better than the league",
+                                 f"It was a strength this year, {d}% above league-average hitting",
+                                 f"Their {pl} were {'among the best in the league' if d >= 30 else 'better than most'}")
             if gone:
                 k = gone[0]["player"]
-                kp = N.ops_plus(x.stats["bat"][k], norm) if k in x.stats["bat"] else None
-                same = kp == plus  # (he was the position: his number is the group's)
-                why = pick(seed + "g", f"{x.name(k)}" + (f" ({kp} OPS+)" if kp and not same else "") +
-                           " can be a free agent.",
-                           f"{x.name(k)}, who played the most there, can leave as a free agent.",
-                           f"{x.name(k)} ({x.short_line(k)}) is headed for free agency." if x.short_line(k) else
-                           f"{x.name(k)} is headed for free agency.")
-                if strong:
-                    bits[-1] += ", but " + why
-                else:
-                    bits.append(why)
+                is_reg = k == reg
+                second = (pick(seed + "g", f"{x.name(k)}, who drove much of that, can be a free agent.",
+                               f"{x.name(k)}, the main reason, is headed for free agency.") if strong and is_reg else
+                          pick(seed + "g", f"{x.name(k)}, the regular there, can be a free agent.",
+                               f"{x.name(k)}, who played the most there, can leave as a free agent.",
+                               f"{x.name(k)} ({x.short_line(k)}) is headed for free agency." if x.short_line(k)
+                               else f"{x.name(k)} is headed for free agency.") if is_reg else
+                          f"{x.name(k)} can be a free agent.")
             elif old:
-                w = f"{x.name(old[0]['player'])} is {old[0]['age']} and could retire."
-                if strong:
-                    bits[-1] += ", but " + w
-                else:
-                    bits.append(w)
-            elif plus is not None and (plus > 95 or plus_said) and bits:
-                w = on_ratings(r, seed)
-                if bits[-1].endswith("."):
-                    bits[-1] += " " + cap(w)
-                elif plus >= 100:
-                    bits[-1] += ", but " + w
-                else:
-                    bits[-1] += ". " + cap(w)
-            elif reg is not None and plus is not None and plus <= 95 and kp_reg is not None:
-                if kp_reg == plus:
-                    bits.append(pick(seed + "r", f"That was nearly all {x.name(reg)}.",
-                                     f"{x.name(reg)} played almost every game there."))
-                else:
-                    bits.append(pick(seed + "r", f"{x.name(reg)} got the most at-bats there ({kp_reg} OPS+).",
-                                     f"The regular, {x.name(reg)}, finished with {an(kp_reg)} {kp_reg} OPS+.",
-                                     f"{x.name(reg)} played the most and hit {x.short_line(reg)}."))
-            if bits and not bits[-1].endswith("."):
-                bits[-1] += "."
+                second = pick(seed + "o", f"{x.name(old[0]['player'])} is {old[0]['age']} and could retire.",
+                              f"And {x.name(old[0]['player'])}, {old[0]['age']}, may not be back.")
+            elif plus is not None and plus <= 95 and reg is not None and kp is not None:
+                n = x.name(reg)
+                second = (pick(seed + "r", f"{n} got most of the at-bats and struggled, dragging the number down.",
+                               f"Most of that falls on {n}, who never got going at the plate.",
+                               f"{n} played the most there and didn't hit; an upgrade would help.")
+                          if kp <= 85 else
+                          pick(seed + "r", f"{n}, the regular, was below average himself; they could use an upgrade.",
+                               f"{n} held the job without doing much with it.",
+                               f"{n} was the regular and a little short of what they need."))
+            elif plus is not None or again:
+                second = on_ratings(r, seed)
         else:
             players = mine(role)
             if r == "CL":
@@ -1451,73 +1649,70 @@ def need_lines(x, t, needs, leaving, retiring, norm, cn=None):
                 if gone:
                     k = gone[0]["player"]
                     sv = x.stats["pit"].get(k, {}).get("sv", 0)
-                    bits.append(pick(seed, f"{x.name(k)} saved {sv} games and can be a free agent.",
-                                     f"Their closer, {x.name(k)}, is headed for free agency.",
-                                     f"{x.name(k)} ({sv} saves) can leave this winter."))
+                    first = pick(seed, f"{x.name(k)} saved {sv} games and can be a free agent.",
+                                 f"Their closer, {x.name(k)}, is headed for free agency.",
+                                 f"{x.name(k)} ({sv} saves) can leave this winter.")
                 elif closers and closers[0][1].get("sv", 0) >= 10:
                     k, st = closers[0]
                     ep = N.era_plus(st, norm)
-                    bits.append(pick(seed, f"{x.name(k)} saved {st['sv']}" + (f", but with {an(ep)} {ep} ERA+." if ep else "."),
-                                     f"{x.name(k)} had the job ({st['sv']} saves" + (f", {ep} ERA+)." if ep else ").")))
+                    first = f"{x.name(k)} saved {st['sv']}"
+                    if ep and ep < 100:
+                        first += pick(seed, ", but he " + runs_vs_league(ep) + ".", " with an ERA worse than the league's.")
+                    else:
+                        second = on_ratings("RP", seed)
+                        strong = True
                 else:
                     most = closers[0][1].get("sv", 0) if closers else 0
-                    bits.append(pick(seed, f"Nobody had more than {N._num(most)} save{'s' if most != 1 else ''}.",
-                                     f"They never settled on one: their saves leader had {N._num(most)}.",
-                                     f"No one held the job; {N._num(most)} save{'s' if most != 1 else ''} led the club."))
+                    first = pick(seed, f"Nobody had more than {N._num(most)} save{'s' if most != 1 else ''}.",
+                                 f"They never settled on one: their saves leader had {N._num(most)}.",
+                                 f"No one held the job; {N._num(most)} save{'s' if most != 1 else ''} led the club.")
             elif r in ("LSP", "LRP"):
                 lefties = [k for k, _ in players if x.role(k)[1] == "L"]
                 where = "rotation" if r == "LSP" else "bullpen"
                 if gone:
-                    bits.append(f"{x.name(gone[0]['player'])} is the lefty in the {where}, and he can be a free agent.")
+                    first = f"{x.name(gone[0]['player'])} is the lefty in the {where}, and he can be a free agent."
                 elif not lefties:
-                    bits.append(pick(seed, f"There isn't a left-hander in the {where}.",
-                                     f"Every arm in the {where} throws right-handed.",
-                                     f"They didn't have a lefty in the {where} all year."))
+                    first = pick(seed, f"There isn't a left-hander in the {where}.",
+                                 f"Every arm in the {where} throws right-handed.",
+                                 f"They didn't have a lefty in the {where} all year.")
                 else:
-                    bits.append(f"{x.name(lefties[0])} is the only lefty in the {where}.")
+                    first = f"{x.name(lefties[0])} is the only lefty in the {where}."
             else:
                 group = collections.Counter()
                 for k, st in players:
                     group.update(st)
                 ep = N.era_plus(group, norm) if group.get("outs") else None
                 what = "rotation" if r == "SP" else "bullpen"
-                strong = ep is not None and ep >= 105
-                if ep is not None and strong:
-                    bits.append(pick(seed, f"The {what} was a strength ({ep} ERA+)",
-                                     f"Their {'starters' if r == 'SP' else 'relievers'} were good, {an(ep)} {ep} ERA+"))
-                elif ep is not None:
-                    d = ep - 100
-                    bits.append(pick(seed, f"The {what}'s ERA+ was {ep}" + (f", {N._num(-d)} points below the league."
-                                                                         if d < 0 else "."),
-                                     f"Their {'starters' if r == 'SP' else 'relievers'} had {an(ep)} {ep} ERA+ as a "
-                                     "group.",
-                                     f"{'Starters' if r == 'SP' else 'Relievers'} gave them {an(ep)} {ep} ERA+" +
-                                     (", not good enough." if d < -5 else "."),
-                                     f"{an(ep).capitalize()} {ep} ERA+ out of the {what}" +
-                                     (f", {N._num(-d)} points worse than the league." if d < 0 else "."),
-                                     f"{cap(what)} ERA+: {ep}" + (" (100 is average)." if d < 0 else ".")))
-                if r == "SP" and players:
+                who = "starters" if r == "SP" else "relievers"
+                if ep is not None:
+                    word = era_word(ep)
+                    strong = ep >= 105
+                    if strong:
+                        first = pick(seed, f"The {what} was {word} this year",
+                                     f"Their {who} were {word}, and it showed",
+                                     f"The {what} was {word}; it " + runs_vs_league(ep))
+                    else:
+                        first = pick(seed, f"The {what} was {word}: it {runs_vs_league(ep)}.",
+                                     f"Their {who} {runs_vs_league(ep)}.",
+                                     f"It was {'a weak spot' if ep < 90 else 'nothing special'}: the {what} "
+                                     f"{runs_vs_league(ep)}.")
+                if r == "SP" and players and not gone:
                     good = sum(1 for k, st in players if (N.era_plus(st, norm) or 0) >= 100 and st.get("outs", 0) >= 60)
-                    if not gone:
-                        bits.append(pick(seed + "n", f"Only {N._num(good)} of their starters had an ERA better than the "
-                                                      f"league's." if good <= 2 else
-                                         f"{cap(N._num(good))} starters were better than average; it's the depth.",
-                                         f"{cap(N._num(good))} of their starters beat the league's ERA."))
-                why = None
+                    if good <= 2:
+                        second = pick(seed + "n", f"Only {N._num(good)} of their starters beat the league's ERA.",
+                                      f"Past the top {N._num(good) if good else 'of it'}, the rotation thins out.")
                 if gone:
                     k = gone[0]["player"]
-                    why = pick(seed + "g", f"{x.name(k)} ({x.short_line(k)}) can be a free agent."
-                               if x.short_line(k) else f"{x.name(k)} can be a free agent.",
-                               f"{x.name(k)} is headed for free agency.")
+                    second = pick(seed + "g", f"{x.name(k)} ({x.short_line(k)}) can be a free agent."
+                                  if x.short_line(k) else f"{x.name(k)} can be a free agent.",
+                                  f"{x.name(k)} is headed for free agency.",
+                                  f"{x.name(k)}, one of its best arms, can leave this winter." if strong else
+                                  f"{x.name(k)} can leave this winter.")
                 elif old:
-                    why = f"{x.name(old[0]['player'])} is {old[0]['age']} and could retire."
-                if strong:
-                    bits[-1] += ", but " + (why or on_ratings(role, seed))
-                elif why:
-                    bits.append(why)
-        text = " ".join(b for b in bits if b).replace(", but but", ", but").replace(",.", ".")
-        if text and not text.endswith("."):
-            text += "."
+                    second = f"{x.name(old[0]['player'])} is {old[0]['age']} and could retire."
+                elif strong:
+                    second = on_ratings(role, seed)
+        text = join(first, second, strong) if first else cap(second)
         out.append((NEED_TITLES.get(r, r), text))
     return out
 
