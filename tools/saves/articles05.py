@@ -2900,82 +2900,128 @@ def rating_change(before, now):
     return dc, dp, side
 
 
+# what the scouts saw, the ratings' changes in words (never the numbers): {case: lines}
+SCOUT_LINES = {
+    "both up": (
+        "Scouts came away raving: he's driving the ball harder and swinging through fewer pitches.",
+        "He looks like a better hitter all around, with more pop off the bat and a shorter path to the ball.",
+        "Evaluators saw a complete hitter this spring, squaring up more pitches and driving them with authority.",
+        "Everything looks sharper at the plate: quicker hands, harder contact, fewer empty swings.",
+        "Those who watched him in camp saw a hitter who made real strides, both in power and in contact.",
+        "He added strength and cleaned up his swing, and it showed every day in camp.",
+        "The bat looks quicker and the approach more mature; scouts liked all of it.",
+        "Rival scouts noticed the difference right away: more thump, and fewer swings and misses."),
+    "both down": (
+        "Scouts saw a slower bat: less pop, and more swings and misses.",
+        "The bat looks a step slow, and he isn't driving the ball or making contact the way he did.",
+        "Evaluators came away worried; he's late on fastballs and the ball isn't jumping.",
+        "Everything looks a little off at the plate: weaker contact and more empty swings.",
+        "Rival scouts noticed the decline: softer contact, and holes in the swing that weren't there before.",
+        "He's getting beat by velocity he used to handle, and the hard contact has dried up.",
+        "Those who watched him in camp saw a hitter in decline, both in power and in bat-to-ball skill.",
+        "The swing has gotten longer and the bat slower, and scouts noticed both."),
+    "power up big": (
+        "Scouts came away talking about his power; the ball is jumping off his bat.",
+        "He's driving the ball with more authority than a year ago.",
+        "There's more loft and carry in his swing, and scouts expect more home runs.",
+        "He looks stronger, and balls that died on the track last year are leaving the yard.",
+        "Evaluators saw a power bat taking shape.",
+        "His bat speed has ticked up, and so has the exit velocity.",
+        "The ball sounds different coming off his bat this spring."),
+    "power up": (
+        "He's showing a little more pop.", "Scouts noted a bit more power.",
+        "The ball's coming off his bat a little harder.", "There's a touch more carry on his fly balls.",
+        "He's turning on pitches with a little more authority."),
+    "power down big": (
+        "His power isn't what it was; balls that used to carry are dying on the warning track.",
+        "Scouts saw less bat speed and less pop off the bat.",
+        "He isn't driving the ball the way he did.",
+        "He's hitting the ball softer than he did a year ago.",
+        "The thump is missing; evaluators saw a lot of lazy fly balls.",
+        "His bat looks slower, and the hard-hit balls have dried up."),
+    "power down": (
+        "He's showing a little less pop.", "Scouts noted a bit less power.",
+        "The ball isn't coming off his bat quite as hard.", "His fly balls aren't carrying like they did."),
+    "contact up big": (
+        "He's squaring up more pitches with a shorter, quicker swing.",
+        "His bat-to-ball skills look sharper; he isn't swinging through as many pitches.",
+        "He's making more contact, and better contact.",
+        "His approach looks more mature: he's laying off bad pitches and barreling good ones.",
+        "He's covering the plate better and spraying the ball to all fields.",
+        "Pitchers are having a harder time getting it past him.",
+        "He's cut down on the empty swings, a big change from a year ago."),
+    "contact up": (
+        "His contact looks a touch better.", "He's putting the ball in play a bit more.",
+        "His swing looks a little shorter.", "He's fouling off tough pitches he used to miss."),
+    "contact down big": (
+        "He's swinging and missing more than he used to.",
+        "His timing looks off; he isn't barreling the ball as often.",
+        "Scouts saw a longer swing and more empty ones.",
+        "Pitchers are getting the ball past him more often.",
+        "He's a step behind on fastballs he used to handle.",
+        "Evaluators noticed more chases out of the zone, and more misses in it."),
+    "contact down": (
+        "His contact has slipped a little.", "He's missing a few more pitches than a year ago.",
+        "His timing looks a step off.", "He's rolling over on more pitches than he used to."),
+    "but": ("The trade-off: ", "But ", "On the other hand, ", "At the same time, ", "The catch: "),
+    "L": ("Most of the change shows against left-handers.", "It's clearest against left-handed pitching.",
+          "Lefties are where it shows most.", "The difference is mostly against left-handers."),
+    "R": ("Most of the change shows against right-handers.", "It's clearest against right-handed pitching.",
+          "Right-handers are where it shows most.", "The difference is mostly against right-handers."),
+    "young up": ("At {age}, it's the kind of step forward scouts hope for.", "He's {age}; this could be the start of "
+                 "something.", "It's the growth you'd expect from {an} {age}-year-old.", "At {age}, he's still getting "
+                 "better.", "{age} years old and figuring it out.", "For {an} {age}-year-old, the arrow is pointing up."),
+    "old up": ("Not bad for {an} {age}-year-old.", "At {age}, he's turning back the clock.",
+               "He's {age} and still finding ways to get better.", "Age hasn't caught him yet at {age}.",
+               "A rare step forward for a player his age."),
+    "old down": ("At {age}, it may be age catching up with him.", "He's {age}, and it's starting to show.",
+                 "Time may be catching up with him at {age}.", "That's often how it goes at {age}.",
+                 "At {age}, the question is how much is left.", "It's what clubs worry about with a {age}-year-old."),
+    "young down": ("It's a surprising step back for {an} {age}-year-old.", "At {age}, he should be in his prime; it "
+                   "bears watching.", "For {an} {age}-year-old, it's a worrying sign.", "He's only {age}, which makes it "
+                   "hard to explain."),
+}
+
+
 def scout_text(x, k, before, now, seed, used=None):
     """What the scouts saw in a hitter: his bat (contact) and his power, better or worse, against which pitchers,
-    and what his age says about it; then last season (the ratings are never in the text: what a scout saw)"""
+    and what his age says about it, in words (SCOUT_LINES; each line once an article while there are others)"""
     dc, dp, side = rating_change(before, now)
     age = x.age(k)
     bits = []
     used = used if used is not None else set()
 
-    def pick(sd, *options):  # (a line not used yet in the article, when there's one left)
+    def say(case, sd):
+        opts = SCOUT_LINES[case]
         n = zlib.crc32(str(sd).encode())
-        order = [options[(n + i) % len(options)] for i in range(len(options))]
-        fresh = [o for o in order if o not in used and not (o.startswith("Scouts") and any(
-            b_.startswith("Scouts") for b_ in bits))]
-        out = (fresh or order)[0]
+        order = [opts[(n + i) % len(opts)] for i in range(len(opts))]
+        out = next((o for o in order if o not in used), order[0])
         used.add(out)
-        return out
-    if dp >= 6:
-        bits.append(pick(seed + "p", "Scouts came away talking about his power: the ball is jumping off his bat.",
-                         "He's driving the ball with more authority than a year ago.",
-                         "There's more loft and carry in his swing; scouts expect more home runs.",
-                         "He looks stronger, and the ball is carrying.",
-                         "His bat looks quicker, and he's hitting the ball harder and farther.",
-                         "Scouts see a power bat taking shape."))
-    elif dp >= 3:
-        bits.append(pick(seed + "p", "He's showing a little more pop.", "Scouts noted a bit more power.",
-                         "The ball's coming off his bat a little harder."))
-    elif dp <= -6:
-        bits.append(pick(seed + "p", "His power isn't what it was; balls that used to carry are dying on the warning "
-                                     "track.",
-                         "Scouts saw less bat speed, and less pop with it.",
-                         "The power has slipped: he isn't driving the ball the way he did.",
-                         "He's hitting the ball softer than he did a year ago.",
-                         "The pop in his bat looks diminished."))
-    elif dp <= -3:
-        bits.append(pick(seed + "p", "He's showing a little less pop.", "Scouts noted a bit less power.",
-                         "The ball isn't coming off his bat quite as hard."))
-    if dc >= 6:
-        bits.append(pick(seed + "c", "He's squaring up more pitches with a shorter, quicker swing.",
-                         "His bat-to-ball skills look sharper; he isn't swinging through as many pitches.",
-                         "He's making more contact, and better contact.",
-                         "His approach looks more mature: he's laying off bad pitches and barreling good ones.",
-                         "He's covering the plate better and spraying the ball to all fields.",
-                         "Pitchers are having a harder time getting it past him."))
-    elif dc >= 3:
-        bits.append(pick(seed + "c", "His contact looks a touch better.", "He's putting the ball in play a bit more.",
-                         "His swing looks a little shorter."))
-    elif dc <= -6:
-        bits.append(pick(seed + "c", "He's swinging and missing more than he used to.",
-                         "His timing looks off; he isn't barreling the ball as often.",
-                         "Scouts saw a longer swing and more empty ones.",
-                         "Pitchers are getting the ball past him more often.",
-                         "He's a step behind on fastballs he used to handle."))
-    elif dc <= -3:
-        bits.append(pick(seed + "c", "His contact has slipped a little.", "He's missing a few more pitches than a year ago.",
-                         "His timing looks a step off."))
-    if len(bits) == 2 and (dc > 0) != (dp > 0):  # (one better, one worse: a trade-off)
-        bits[1] = pick(seed + "t", "The trade-off: ", "But ", "On the other hand, ") + bits[1][0].lower() + bits[1][1:]
+        return out.format(age=age, an=an(age) if age else "a")
+    p_case = ("power up big" if dp >= 6 else "power up" if dp >= 3 else "power down big" if dp <= -6 else
+              "power down" if dp <= -3 else None)
+    c_case = ("contact up big" if dc >= 6 else "contact up" if dc >= 3 else "contact down big" if dc <= -6 else
+              "contact down" if dc <= -3 else None)
+    if dp >= 4 and dc >= 4:
+        bits.append(say("both up", seed + "b"))
+    elif dp <= -4 and dc <= -4:
+        bits.append(say("both down", seed + "b"))
+    else:
+        cases = [z for z in (p_case, c_case) if z]
+        if abs(dc) > abs(dp):
+            cases.reverse()
+        for z in cases:
+            bits.append(say(z, seed + z))
+        if len(bits) == 2 and ("up" in cases[0]) != ("up" in cases[1]):  # (one better, one worse: a trade-off)
+            bits[1] = say("but", seed + "t") + bits[1][0].lower() + bits[1][1:]
     if side:
-        bits.append("Most of the change is against " + ("left-handers." if side == "L" else "right-handers."))
+        bits.append(say(side, seed + "s"))
     up = dc + dp > 0
     if age:
-        if up and age <= 25:
-            bits.append(pick(seed + "a", f"At {age}, it's the kind of step forward scouts hope for.",
-                             f"He's {age}; this could be the start of something.",
-                             f"It's the growth you'd expect from {an(age)} {age}-year-old.",
-                             f"At {age}, he's still getting better."))
-        elif up and age >= 33:
-            bits.append(pick(seed + "a", f"Not bad for {an(age)} {age}-year-old.",
-                             f"At {age}, he's turning back the clock.", f"He's {age} and still getting better."))
-        elif not up and age >= 33:
-            bits.append(pick(seed + "a", f"At {age}, it may be age catching up with him.",
-                             f"He's {age}, and it's starting to show.", f"Time may be catching up with him at {age}."))
-        elif not up and age <= 27:
-            bits.append(pick(seed + "a", f"It's a surprising step back for {an(age)} {age}-year-old.",
-                             f"At {age}, he should be in his prime; it bears watching.",
-                             f"For a {age}-year-old, it's a worrying sign."))
+        case = ("young up" if up and age <= 25 else "old up" if up and age >= 33 else "old down" if not up and age >= 33
+                else "young down" if not up and age <= 27 else None)
+        if case:
+            bits.append(say(case, seed + "a"))
     return " ".join(bits)
 
 
