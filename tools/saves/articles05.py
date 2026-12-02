@@ -103,6 +103,7 @@ class Ctx:
         self._at_cache = {}
         self.guess = {}
         self.trade_art = {}  # (a trade's story: {id(trade): article id})
+        self.norms = c.get("norms") or {}
 
     # ---- names
     def org(self, t):
@@ -352,6 +353,21 @@ class Ctx:
                     f"after the {fa} season.")
         return pick(k, f"{he}'s {status} and isn't eligible for free agency until after the {fa} season.",
                     f"{he}'s {status}, under club control through {fa}.")
+
+    def plus(self, st, pit, year=None, team=None):
+        """his OPS+ or ERA+ for a season's line (st, with .team unless team is given), or None"""
+        t = self.org(team or getattr(st, "team", None))
+        norm = self.norms.get((year or self.year, int(self.db.teams.get(t, {}).get(4, 0))))
+        if not st or not norm:
+            return None
+        # (a season before the dynasty keeps no walks or total bases: no OPS+)
+        return N.era_plus(st, norm) if pit else (N.ops_plus(st, norm) if st.get("tb", 0) > 0 else None)
+
+    def slash(self, st):
+        """ ".285/.350/.480", or "" (a season before the dynasty: no walks or total bases)"""
+        if not st or not st.get("ab") or not st.get("tb"):
+            return ""
+        return f"{N.rate3(st['h'] / st['ab'])}/{N.rate3(N.obp(st))}/{N.rate3(N.slg(st))}"
 
     # ---- the club
     def gb(self, t):
@@ -2528,7 +2544,7 @@ def winter(x, start):
                 er[t] += r["stats"].get("er", 0)
                 outs[t] += r["stats"].get("outs", 0)
     now = {}
-    for k, i in (x.save.get("orgs") or {}).items():
+    for k, i in (x.save.get("placed") or {}).items():  # (the rosters, the second lists and the injured lists)
         t = db.team_at(i)
         now[k] = x.org(t) if t else None
     if not now:  # (an older reader: the big-league rosters)
@@ -2732,7 +2748,10 @@ def review_paragraphs(x, wt, t, v, got, gave, full, rank_r, rank_e, norms):
         for_ = f" for the {x.club(frm)}" if frm and frm != t else ""
         if not line or playing_time(x, wt, k) < 0.15:
             return f"saw little big-league time{for_} last season"
-        return verb_line(x, k, line + " in " + str(prev)).replace(f" in {prev}", "") + f"{for_} last season"
+        pit = x.is_pitcher(k)
+        pl = x.plus((wt["pit"] if pit else wt["bat"]).get(k), pit, prev)
+        return verb_line(x, k, line + " in " + str(prev)).replace(f" in {prev}", "") + \
+            (f" ({'ERA+' if pit else 'OPS+'} {pl})" if pl else "") + f"{for_} last season"
 
     def where(k):
         if k in gave:
@@ -2971,7 +2990,7 @@ def scouting_articles(x, c):
     db = x.db
     big = len(db.franchises)
     on = {k: db.franchises[i] for i, ks in x.save["rosters"].items() if i < big for k in ks}
-    orgs = {k: x.org(db.team_at(i)) for k, i in (x.save.get("orgs") or {}).items() if db.team_at(i)}
+    orgs = {k: x.org(db.team_at(i)) for k, i in (x.save.get("placed") or {}).items() if db.team_at(i)}
     year = N.day(start).year
     pub = max(start, min(x.today or start, start + 3))
     changed = []
@@ -2996,7 +3015,8 @@ def scouting_articles(x, c):
         text = scout_text(x, k, b, r, seed, used)
         line = prev_line(x, wt, k)
         if line and playing_time(x, wt, k) >= 0.15:
-            text += f" Last season: {line}."
+            pl = x.plus(wt["bat"].get(k), False, wt["prev"])
+            text += f" Last season: {line}" + (f", an OPS+ of {pl}." if pl else ".")
         side = lambda i: f"contact {b[i]} to {r[i]}, power {b[i + 1]} to {r[i + 1]}"
         text += f" Ratings vs. RHP: {side(2)}; vs. LHP: {side(0)}."
         return title, text
@@ -3087,8 +3107,20 @@ def form_item(x, k, kind, used, seed):
         out = next((o for o in order if o not in used), order[0])
         used.add(out)
         return out
-    line = x.line(k, suffix=False)
-    bits.append(f"He {verb_line(x, k, line, present=True)}.".replace("He is ", "He's ") if line else "")
+    pl = x.plus(st, pit)
+    if pit:
+        era = 27 * st["er"] / st["outs"]
+        rec = f"{st['w']}-{st['l']} with " if st.get("gs") or st["outs"] >= 12 * max(st.get("g", 1), 1) else ""
+        sv = f"{st['sv']} saves and " if st.get("sv", 0) >= 5 else ""
+        bits.append(f"He's {rec}{sv}{an(f'{era:.2f}')} {era:.2f} ERA" + (f" (ERA+ {pl})" if pl else "") +
+                    f" in {ip(st['outs'])} innings, with {st.get('so', 0)} strikeouts and {st.get('bb', 0)} walks."
+                    .replace("He's 0 saves", "He has 0 saves"))
+        if not rec:
+            bits[-1] = bits[-1].replace("He's ", "He has ", 1)
+    else:
+        sl = x.slash(st)
+        bits.append(f"He's hitting {sl or N.rate3(st['h'] / st['ab'])} with {st['hr']} home runs and {st['rbi']} RBI"
+                    + (f", an OPS+ of {pl}." if pl else "."))
     # against his career and last season
     if pit:
         era = 27 * st["er"] / st["outs"]
@@ -3097,7 +3129,14 @@ def form_item(x, k, kind, used, seed):
             bits.append(say(seed + "c", f"His career ERA coming in was {cera:.2f}.", f"He came in with a career {cera:.2f} ERA.",
                             f"That's against {an(f'{cera:.2f}')} {cera:.2f} ERA for his career."))
         if c and c.get("last") is not None:
-            bits.append(f"Last season it was {c['last']:.2f}.")
+            lp = [r for r in x.save["history"].get(k, []) if r["year"] == x.year - 1 and not r["batter"] and r["stats"]
+                  and r["team"] < len(x.db.franchises)]
+            p2 = collections.Counter()
+            for r in lp:
+                p2.update(r["stats"])
+            p2.team = x.db.franchises[lp[-1]["team"]] if lp else None
+            lpl = x.plus(p2, True, x.year - 1) if lp else None
+            bits.append(f"Last season it was {c['last']:.2f}" + (f" (ERA+ {lpl})." if lpl else "."))
     else:
         if tot.get("ab"):
             avg = tot["h"] / tot["ab"]
@@ -3116,7 +3155,10 @@ def form_item(x, k, kind, used, seed):
             for r in last:
                 b2.update(r["stats"])
             if b2.get("ab", 0) >= 100:
-                bits.append(f"Last season he hit {N.rate3(b2['h'] / b2['ab'])} with {b2['hr']} home runs.")
+                b2.team = x.db.franchises[last[-1]["team"]]
+                lpl = x.plus(b2, False, x.year - 1)
+                bits.append(f"Last season he hit {x.slash(b2) or N.rate3(b2['h'] / b2['ab'])} with {b2['hr']} home runs"
+                            + (f", an OPS+ of {lpl}." if lpl else "."))
     # the sample
     n = st["outs"] // 3 if pit else st["ab"]
     unit = "innings" if pit else "at-bats"

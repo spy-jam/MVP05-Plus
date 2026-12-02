@@ -505,7 +505,6 @@ def read_save(data):
         feed.append(dict(key=k, value=a, kind=(w >> 2) & 0x3F, word=w, day=d1))
     names, hurt, contracts, (positions, born) = _players(x)
     rosters = _rosters(x)
-    orgs = _orgs(x)
     ratings = _ratings(x)
     blocks = _trade_blocks(x)
     placed, listed = _placed(x)
@@ -516,7 +515,7 @@ def read_save(data):
         user = struct.unpack_from("<I", x, marks[len(marks) - 3] + 8)[0]
     return dict(name=name, kind=kind, records=records, games=games, trades=trades, moves=moves, hurt=hurt, blocks=blocks,
                 names=names, rosters=rosters, placed=placed, listed=listed, feed=feed, user=user, history=history,
-                careers=careers, contracts=contracts, positions=positions, born=born, orgs=orgs, ratings=ratings)
+                careers=careers, contracts=contracts, positions=positions, born=born, ratings=ratings)
 
 
 def _line(b):
@@ -1257,25 +1256,6 @@ def _rosters(x):
     except AssertionError:
         return {}
     return {k: [p for p in struct.unpack_from("<25I", x, st[k] + 192) if p and p != 0xFFFFFFFF] for k in range(30)}
-
-
-def _orgs(x):
-    """{player key: roster block}: where every player is, the big-league clubs' 25 (blocks 0-29) and the farm teams'
-    (32-125; the All-Star teams, 30 and 31, left out), the block a team as Database.team_at says. A player in none
-    of them is a free agent or retired (checked: 2,831 placed, last season's big-leaguers all but nine)."""
-    import dynasty05 as DY
-    with DY._in_lib():
-        import xb2gc as X
-    try:
-        st = X._blocks(x, X.KEYX, X.SIG_X, 0x38CB)
-    except AssertionError:
-        return {}
-    out = {}
-    for i in list(range(30)) + list(range(32, min(len(st), 126))):
-        for p in struct.unpack_from("<25I", x, st[i] + 192):
-            if p and p != 0xFFFFFFFF:
-                out.setdefault(p, i)
-    return out
 
 
 def _ratings(x):
