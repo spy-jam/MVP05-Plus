@@ -435,27 +435,26 @@ def grade_blurb(x, side, other, seed, minors=False, avoid=None):
     C = cap(city)
     The = f"The {x.club(t)}"  # (a plural verb after it: "The Orioles add ...")
     if g.startswith("A"):
-        opts = [f"A clear win for {city}" + (f": {x.name(star)} is the best player in the deal." if star else "."),
-                f"{C} did well here" + (f", getting {x.name(star)} without giving up much that "
-                                        f"{'helps them now' if racing else 'they needed'}." if star else "."),
-                f"Hard not to like this one for {city}.",
-                f"{The} come out ahead" + (f", and {x.name(star)} is why." if star else ".")]
+        opts = [f"A clear win for {city}.", f"{C} did well here.", f"Hard not to like this one for {city}.",
+                f"{The} come out ahead."]
     elif g.startswith("B"):
         if minors:
             opts = [f"A depth move for {city}, nothing that changes this season.",
                     f"Nothing flashy, but it makes sense for {city}.",
                     f"A fair swap of minor leaguers for {city}.",
-                    f"{The} add some farm depth" + (f" in {x.name(star)}." if star else ".")]
+                    f"{The} add some farm depth."]
         else:
             opts = [f"A fair price for {city}" + (", and a useful piece for the stretch." if racing else
                                                    ", with an eye on next season." if star else "."),
                     f"Nothing flashy, but it makes sense for {city}.",
                     f"A reasonable deal for {city}" + (" given where they stand." if x.spot(t) else "."),
-                    f"{The} get what they wanted" + (f" in {x.name(star)}" if star else "") + " without overpaying."]
+                    f"{The} get what they wanted without overpaying."]
     elif g.startswith("C"):
+        better = bool(got and side["gave"]) and \
+            max(map(x.value, side["gave"])) >= 1.25 * max(map(x.value, side["got"]))
         opts = [f"{C} may have paid a little much.",
                 f"Hard to see what {city} gained" + (" in a race this close." if racing else "."),
-                f"{C} gave up the better player here.",
+                f"{C} gave up the better player here." if better else f"{C} could have done better here.",
                 f"Not much of a return for {city}."]
     else:
         opts = [f"A tough one to defend for {city}.", f"{C} lost this one on paper.",
@@ -468,6 +467,90 @@ def grade_blurb(x, side, other, seed, minors=False, avoid=None):
         if avoid is None or shape(o) != shape(avoid):
             return o
     return opts[i]
+
+
+def grade_reasons(x, side, minors, seed):
+    """A sentence or two on why the grade: who's the better player, then what tips it (years of control, age, a spot
+    he takes over, a rental) toward the way the grade went. [sentence]"""
+    t = side["team"]
+    got = sorted(side["got"], key=x.value, reverse=True)
+    gave = sorted(side["gave"], key=x.value, reverse=True)
+    rel = side["rel"]
+    good, bad = rel > 0.08, rel < -0.12
+    racing = x.contending(t) and not minors
+    star, lost = (got[0] if got else None), (gave[0] if gave else None)
+    city = x.city(t)
+    out = []
+
+    def line(k):
+        ln = x.short_line(k)
+        return f" ({ln})" if ln else ""
+
+    def role_word(k):
+        d = x.describe(k)
+        return d.split()[-1] if "-handed" in d else d
+    def about(k):
+        age, ln = x.age(k), x.line(k)
+        return f"{x.name(k)}" + (f", {age}," if age else "") + (f" who {verb_line(x, k, ln)}" if ln else "")
+    if minors:
+        if bad and lost is not None:
+            out.append(f"They gave up {about(lost)}.")
+            if star is not None:
+                out.append(f"Coming back: {about(star)}.")
+        elif star is not None and x.line(star):
+            out.append(f"{x.name(star)}" + (f", {x.age(star)}," if x.age(star) else "") +
+                       f" {verb_line(x, star, x.line(star))}.")
+        return [o.replace(", who", ", who").replace(" who is ", " who's ") for o in out[:2]]
+    # who's the better player
+    if star is not None and lost is not None:
+        vs, vl = x.value(star), x.value(lost)
+        if vs >= vl * 1.25:
+            out.append(pick(seed + "1", f"{x.name(star)}{line(star)} is the best player in the deal.",
+                            f"{x.name(star)} is the better player{line(star)}."))
+        elif vl >= vs * 1.25:
+            out.append(pick(seed + "1", f"{x.name(lost)}{line(lost)} is the best player in the deal, and he's the one "
+                                         f"{city} gave up.",
+                            f"The best player in the deal, {x.name(lost)}{line(lost)}, is going the other way."))
+        else:
+            out.append(pick(seed + "1", f"As players, {x.name(star)} and {x.name(lost)} are close.",
+                            f"On the field, {x.name(star)} for {x.name(lost)} is close to even."))
+    elif star is not None:
+        out.append(f"{cap(city)} gave up nothing of note for {x.name(star)}{line(star)}.")
+    if star is None:
+        return out
+    # what tips it
+    after, fa = x.control(star)
+    a_star = x.age(star) or 0
+    tips = []  # (+1 helps the club, -1 hurts it, sentence)
+    if lost is not None:
+        after_l, fa_l = x.control(lost)
+        a_lost = x.age(lost) or 0
+        if after - after_l >= 1:
+            tips.append((1, f"{x.name(star)} is under club control through {fa}, {N._num(after - after_l)} more "
+                            f"season{'s' if after - after_l != 1 else ''} than {x.name(lost)}."))
+        elif after_l - after >= 1:
+            tips.append((-1, f"{x.name(lost)} was under club control through {fa_l}; {x.name(star)} "
+                             + ("can be a free agent after the season." if after == 0 else f"only through {fa}.")))
+        if not racing and a_star and a_lost and a_lost - a_star >= 2:
+            tips.append((1, f"They got younger: {x.name(star)} is {a_star}, {x.name(lost)} {a_lost}."))
+        elif not racing and a_star and a_lost and a_star - a_lost >= 2:
+            tips.append((-1, f"They got older, {a_star} for {a_lost}, which a club {x.standing(t) or 'out of it'} "
+                             "doesn't need."))
+    if racing:
+        role = x.role(star)[0]
+        mates = [m for m in x.cn["roster_of"].get(x.org(t), []) if x.role(m)[0] == role]
+        if role and mates and max(mates, key=x.value) == star:
+            tips.append((1, f"{x.name(star)} becomes their best {role_word(star)} for the stretch run."))
+        if after == 0:
+            tips.append((0, f"{x.name(star)} can be a free agent after the season, so he's a rental."))
+    elif x.contending(t) is False and after >= 3 and a_star and a_star <= 26:
+        tips.append((1, f"At {a_star}, {x.name(star)} fits a club {x.standing(t) or 'building for later'}."))
+    want = 1 if good else -1 if bad else 0
+    tip = next((z for z in tips if z[0] == want), None) or next((z for z in tips if z[0] == 0), None) or \
+        (next(iter(tips), None) if want == 0 else None)
+    if tip:
+        out.append(tip[1])
+    return out[:2]
 
 
 def trade_article(x, tr):
@@ -554,7 +637,8 @@ def trade_article(x, tr):
         for side, other in ((buyer, seller), (seller, buyer)):
             if x.org(side["team"]) in x.rec or side["got"]:
                 said = grade_blurb(x, side, other, seed + str(side["team"]), minors, avoid=said)
-                items.append((f"{x.club(side['team'])}: {side['grade']}", said))
+                why = grade_reasons(x, side, minors, seed + str(side["team"]))
+                items.append((f"{x.club(side['team'])}: {side['grade']}", " ".join([said] + why)))
         blocks.append(("ol", items))
     teams = [B, S]
     return ("Trade", head, dek, tr["day"], teams, buyer["got"] + seller["got"], blocks)
@@ -786,7 +870,9 @@ def deadline_articles(x, c):
         for i, (tr, s) in enumerate(sorted(per[t], key=lambda z: z[1]["rel"])):
             got, gave = deal_words(s)
             items.append((f"{len(per[t]) - i}. {got or 'nothing'} for {gave or 'nothing'} ({s['grade']})",
-                          grade_blurb(x, s, None, f"{tr['day']}{t}")))
+                          " ".join([grade_blurb(x, s, None, f"{tr['day']}{t}")] +
+                                   grade_reasons(x, s, not any(x.in_majors(k) for k in s["got"] + s["gave"]),
+                                                 f"{tr['day']}{t}"))))
         head = f"Ranking {x.poss(t)} {N._num(len(per[t]))} deadline deals"
         out.append((("Trade deadline", head, "From worst to best.", pub, [t], [], [
             ("p", f"The {x.full(t)}{x.paren(t)} were among the busiest clubs at the deadline. Here are their deals, "
