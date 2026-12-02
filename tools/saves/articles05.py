@@ -884,53 +884,78 @@ def grade_reasons(x, side, minors, seed):
     city = x.city(t)
     out = []
 
-    def line(k):
+    said = x.__dict__.setdefault("graded", {"names": set(), "lines": set()})  # (in this trade's grades so far)
+
+    def line(k):  # (his numbers once in the grades: not again, for either club)
         ln = x.short_line(k)
-        return f" ({ln})" if ln else ""
+        if not ln or k in said["lines"]:
+            return ""
+        said["lines"].add(k)
+        return f" ({ln})"
+
+    def nm(k):  # (his full name the first time, his last name after)
+        if k in said["names"]:
+            return x.last(k)
+        said["names"].add(k)
+        return x.name(k)
 
     def role_word(k):
         d = x.describe(k)
         return d.split()[-1] if "-handed" in d else d
-    def about(k):
+    def about(k):  # (who he is and his line, the first time; his name after)
+        if k in said["lines"]:
+            return nm(k)
+        said["lines"].add(k)
         age, ln = x.age(k), x.line(k, suffix=False)
-        return f"{x.name(k)}" + (f", {age}," if age else "") + (f" who {verb_line(x, k, ln, present=True)}" if ln else "")
+        return f"{nm(k)}" + (f", {age}," if age else "") + (f" who {verb_line(x, k, ln, present=True)}" if ln else "")
     if minors:
         if bad and lost is not None:
             out.append(f"They gave up {about(lost)}.")
             if star is not None:
                 out.append(f"Coming back: {about(star)}.")
         elif star is not None and x.line(star, suffix=False):
-            out.append(f"{x.name(star)}" + (f", {x.age(star)}," if x.age(star) else "") +
+            said["lines"].add(star)
+            out.append(f"{nm(star)}" + (f", {x.age(star)}," if x.age(star) else "") +
                        f" {verb_line(x, star, x.line(star, suffix=False), present=True)}.")
         return [o.replace(", who", ", who").replace(" who is ", " who's ") for o in out[:2]]
-    # who's the better player
+    # who's the better player (names and lines worked out once: every option below is built)
+    peek = lambda k: x.last(k) if k in said["names"] else x.name(k)  # (named only if the line picked names him)
+    S = peek(star) if star is not None else ""
+    L = peek(lost) if lost is not None else ""
     if star is not None and lost is not None:
         vs, vl = x.value(star), x.value(lost)
         if vs >= vl * 1.25:
-            out.append(pick(seed + "1", f"{x.name(star)}{line(star)} is the best player in the deal.",
-                            f"{x.name(star)} is the better player{line(star)}.",
-                            f"They got the best player in the trade, {x.name(star)}{line(star)}.",
-                            f"{x.name(star)}{line(star)} is the prize here, and they have him.",
-                            f"The deal's top talent, {x.name(star)}{line(star)}, is theirs."))
+            SL = line(star)
+            out.append(pick(seed + "1", f"{S}{SL} is the best player in the deal.",
+                            f"{S} is the better player{SL}.",
+                            f"They got the best player in the trade, {S}{SL}.",
+                            f"{S}{SL} is the prize here, and they have him.",
+                            f"The deal's top talent, {S}{SL}, is theirs."))
         elif vl >= vs * 1.25:
-            out.append(pick(seed + "1", f"{x.name(lost)}{line(lost)} is the best player in the deal, and he's the one "
+            LL = line(lost)
+            out.append(pick(seed + "1", f"{L}{LL} is the best player in the deal, and he's the one "
                                          f"{city} gave up.",
-                            f"The best player in the deal, {x.name(lost)}{line(lost)}, is going the other way.",
-                            f"They gave up the best player in the trade, {x.name(lost)}{line(lost)}.",
-                            f"{x.name(lost)}{line(lost)} was the prize, and he's leaving."))
+                            f"The best player in the deal, {L}{LL}, is going the other way.",
+                            f"They gave up the best player in the trade, {L}{LL}.",
+                            f"{L}{LL} was the prize, and he's leaving.",
+                            f"They lost the better player in {L}{LL}."))
         else:
-            out.append(pick(seed + "1", f"As players, {x.name(star)} and {x.name(lost)} are close.",
-                            f"On the field, {x.name(star)} for {x.name(lost)} is close to even.",
-                            f"There isn't much to choose between {x.name(star)} and {x.name(lost)}.",
-                            f"{x.name(star)} and {x.name(lost)} are similar players right now.",
+            out.append(pick(seed + "1", f"As players, {S} and {L} are close.",
+                            f"On the field, {S} for {L} is close to even.",
+                            f"There isn't much to choose between {S} and {L}.",
+                            f"{S} and {L} are similar players right now.",
                             f"Talent for talent, it's about a wash."))
     elif star is not None:
-        out.append(pick(seed + "0", f"{cap(city)} gave up nothing of note for {x.name(star)}{line(star)}.",
-                        f"{cap(city)} got {x.name(star)}{line(star)} without giving up anyone who matters.",
-                        f"The cost for {x.name(star)}{line(star)} was next to nothing."))
+        SL = line(star)
+        out.append(pick(seed + "0", f"{cap(city)} gave up nothing of note for {S}{SL}.",
+                        f"{cap(city)} got {S}{SL} without giving up anyone who matters.",
+                        f"The cost for {S}{SL} was next to nothing."))
+    for k, nmk in ((star, S), (lost, L)):
+        if k is not None and out and nmk in out[-1]:
+            said["names"].add(k)
     if star is None:
         return out
-    # what tips it
+    # what tips it (each sentence is built, then the one used marks who it named)
     after, fa = x.control(star)
     a_star = x.age(star) or 0
     tips = []  # (+1 helps the club, -1 hurts it, sentence)
@@ -939,13 +964,13 @@ def grade_reasons(x, side, minors, seed):
         after_l, fa_l = x.control(lost)
         a_lost = x.age(lost) or 0
         if after - after_l >= 1:
-            tips.append((1, f"{x.name(star)} is under club control through {fa}, {N._num(after - after_l)} more "
-                            f"season{'s' if after - after_l != 1 else ''} than {x.name(lost)}."))
+            tips.append((1, f"{peek(star)} is under club control through {fa}, {N._num(after - after_l)} more "
+                            f"season{'s' if after - after_l != 1 else ''} than {peek(lost)}."))
         elif after_l - after >= 1:
-            tips.append((-1, f"{x.name(lost)} was under club control through {fa_l}; {x.name(star)} "
+            tips.append((-1, f"{peek(lost)} was under club control through {fa_l}; {peek(star)} "
                              + (fa_words(star, " after the season") + "." if after == 0 else f"only through {fa}.")))
         if not racing and a_star and a_lost and a_lost - a_star >= 2:
-            tips.append((1, f"They got younger: {x.name(star)} is {a_star}, {x.name(lost)} {a_lost}."))
+            tips.append((1, f"They got younger: {peek(star)} is {a_star}, {peek(lost)} {a_lost}."))
         elif not racing and a_star and a_lost and a_star - a_lost >= 2:
             tips.append((-1, f"They got older, {a_star} for {a_lost}, which a club {x.standing(t)} doesn't need."
                          if x.standing(t) else f"They got older, {a_star} for {a_lost}, which a selling club doesn't "
@@ -963,17 +988,20 @@ def grade_reasons(x, side, minors, seed):
         when = x.when_words(x.trade_day)
         if not usage and role and mates and max(mates, key=x.value) == star and (role != "SP" or
                                                                          x.staff_role(star, t) == "rotation"):
-            tips.append((1, f"On paper, {x.name(star)} is their best {role_word(star)} {when}."))
+            tips.append((1, f"On paper, {peek(star)} is their best {role_word(star)} {when}."))
         if after == 0:
-            tips.append((0, f"{x.name(star)} {fa_words(star, ' after the season')}, so he's a rental."))
+            tips.append((0, f"{peek(star)} {fa_words(star, ' after the season')}, so he's a rental."))
     elif x.contending(t) is False and after >= 3 and a_star and a_star <= 26:
-        tips.append((1, f"At {a_star}, {x.name(star)} fits a club {x.standing(t) or 'building for later'}."))
+        tips.append((1, f"At {a_star}, {peek(star)} fits a club {x.standing(t) or 'building for later'}."))
     ahead = outlook(x, star, seed) if not racing else ""
     want = 1 if good else -1 if bad else 0
     tip = next((z for z in tips if z[0] == want), None) or next((z for z in tips if z[0] == 0), None) or \
         (next(iter(tips), None) if want == 0 else None)
     if tip:
         out.append(tip[1])
+        for k in (star, lost):
+            if k is not None and x.name(k) in tip[1]:
+                said["names"].add(k)
     out = out[:2]
     if usage:
         out.append(usage.replace("For now he's", f"For now {x.last(star)} is", 1).replace(
@@ -999,6 +1027,7 @@ def _trade_article_dated(x, tr):
     """the trade's story, told as of the day it was made (its standings, its part of the season)"""
     before = x.as_of(tr["day"])
     x.trade_day = tr["day"]
+    x.graded = {"names": set(), "lines": set()}
     try:
         return _trade_article(x, tr)
     finally:

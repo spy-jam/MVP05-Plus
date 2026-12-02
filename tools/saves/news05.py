@@ -3099,6 +3099,11 @@ td a{color:#000}
 .match{padding:4px 0;border-bottom:1px solid #ddd}.match:last-child{border:0}
 .list{list-style:none;margin:0;padding:0}.list li{padding:4px 0;border-bottom:1px solid #ddd}
 .list li:last-child{border:0}
+details.minors{margin-top:6px;border-top:1px solid #ddd}
+details.minors summary{cursor:pointer;list-style:none;padding:5px 0;font-weight:bold}
+details.minors summary::-webkit-details-marker{display:none}
+details.minors summary span{font-weight:normal;color:#1a4c9c;margin-left:6px}
+details.minors .h,details.minors[open] .s{display:none}details.minors[open] .h{display:inline}
 .big{font-size:13px;font-weight:bold}
 .rail .mod{background:none;border:0;margin-bottom:10px}
 .rail .mh{background:none;border-radius:0;padding-left:16px}.rail .mh:before{left:2px}
@@ -3745,11 +3750,15 @@ def render(news):
         out.append(f"<li>{story(s)}</li>")
     if not majors:
         out.append("<li>Every big-league club is healthy.</li>")
-    if minors:
-        out.append(f"<li><b>In the minors: {len(minors)} more</b></li>")
-        for s in minors[:25]:
+    out.append("</ul>")
+    if minors:  # (folded away: most readers only care about the big clubs)
+        out.append(f"<details class=minors><summary>In the minors: {len(minors)} "
+                   f"injur{'y' if len(minors) == 1 else 'ies'} <span class=s>Show &#9656;</span><span class=h>Hide &#9662;</span>"
+                   "</summary><ul class=list>")
+        for s in minors:
             out.append(f"<li>{story(s)}</li>")
-    out.append("</ul></div></div>")
+        out.append("</ul></details>")
+    out.append("</div></div>")
     if not post:  # every division at once, as the old "expanded standings" page had it
         out.append("<div class=mod id=allstandings><div class=mh>Expanded standings</div><div class=mb>")
         for d in news["divisions"]:
@@ -3775,7 +3784,7 @@ def render(news):
     if wire:
         out.append("<div class=mod><div class=mh>Transactions</div><ul>")
         for s in wire:
-            out.append(f"<li><span class=date>{short(day(s['day']))}:</span> {e(s['head'])}</li>")
+            out.append(f"<li><span class=date>{short(day(s['day']))}:</span> {headline(s)}</li>")
         out.append("</ul><a class=x href='#wire'>All transactions &rsaquo;</a></div>")
     hurt = [s for s in news["injuries"] if s["big_club"]][:6]
     if hurt:
