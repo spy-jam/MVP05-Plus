@@ -1792,6 +1792,41 @@ def club_needs(save, db, stats):
     return dict(info=info, strength=strength, avg=avg, roster_of=roster_of, needs=needs)
 
 
+def short_season_line(stats, db, k, save=None):
+    """ ".285, 12 HR, 40 RBI" / "8-5, 3.45 ERA" / "21 SV, 2.80 ERA": his line this season (a handful of at-bats or
+    innings: none); else this season's in the minors (".301, 9 HR, 27 RBI at Omaha (AAA)"), else last season's
+    ("2006: ..."), or "" """
+    stats = stats or {"bat": {}, "pit": {}}
+    out = _short(db, k, stats["pit"].get(k), stats["bat"].get(k))
+    if out or not save or not stats.get("year"):
+        return out
+    big = len(db.franchises)
+    rows = save.get("history", {}).get(k, [])
+    for year, farm in ((stats["year"], True), (stats["year"] - 1, False)):
+        mine = [r for r in rows if r["year"] == year and r["stats"] and (r["team"] >= big) == farm]
+        if not mine:
+            continue
+        b, p = collections.Counter(), collections.Counter()
+        for r in mine:
+            (b if r["batter"] else p).update(r["stats"])
+        line = _short(db, k, p, b)
+        if line:
+            t = db.team_at(max(mine, key=lambda r: sum(r["stats"].values()))["team"]) if farm else None
+            return f"{line} at {db.farm(t)}" if farm and t else f"{line} in the minors" if farm else f"{year}: {line}"
+    return ""
+
+
+def _short(db, k, pit, bat):
+    if pit and pit.get("outs", 0) >= 15 and player_role(db, k, pit)[0] in ("SP", "RP"):
+        era = 27 * pit["er"] / pit["outs"]
+        return f"{pit['sv']} SV, {era:.2f} ERA" if pit.get("sv", 0) >= 5 else \
+            f"{pit['w']}-{pit['l']}, {era:.2f} ERA" if pit.get("gs") or pit["outs"] >= 12 * max(pit.get("g", 1), 1) else \
+            f"{era:.2f} ERA in {pit.get('g', 0)} games"
+    if bat and bat.get("ab", 0) >= 15:
+        return f"{rate3(bat['h'] / bat['ab'])}, {bat['hr']} HR, {bat['rbi']} RBI"
+    return ""
+
+
 def deadline_watch(save, db, today, rec, leader_gb, wildcard, runs, team_of, stories, next_day=None):
     """The trade deadline watch, from mid-June to a week past the deadline (None otherwise): dict(deadline (a date),
     days (to go: 0 the day itself, below 0 past it), buyers [dict(team, w, l, gb, needs [roles, the most needed
@@ -1866,6 +1901,7 @@ def deadline_watch(save, db, today, rec, leader_gb, wildcard, runs, team_of, sto
             if role == "RP" and sv and sv == max((info[x][3] for x in roster_of[t] if x in info), default=0):
                 role = "CL"
             block.append(dict(player=k, team=t, age=db.age(k, now) or 0, pay=pay, years=years, role=role, hand=hand,
+                              line=short_season_line(stats, db, k, save),
                               fits=[f for f in fits_for("RP" if role == "CL" else role, hand) if f != t],
                               score=val))
     block.sort(key=lambda b: -b["score"])
@@ -1892,6 +1928,7 @@ def deadline_watch(save, db, today, rec, leader_gb, wildcard, runs, team_of, sto
             if role == "RP" and sv and sv == max((info[x][3] for x in roster_of[t] if x in info), default=0):
                 role = "CL"
             could.append(dict(player=k, team=t, age=age, pay=pay, years=years, role=role, hand=hand,
+                              line=short_season_line(stats, db, k, save),
                               fits=fits_for("RP" if role == "CL" else role, hand),
                               score=val * (1.5 if fa else 1.0) * (1.2 if age >= 31 else 1.0) *
                               (1.5 if t in seller_teams else 1.0)))  # (a club out of it sells first)
@@ -3532,7 +3569,8 @@ def render(news):
             fits = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1] if names else ""
             what = ROLE_SHORT.get(b["role"], b["role"]) + (
                 f" ({b['hand']})" if b["role"] in ("SP", "RP", "CL") and b["hand"] else "")
-            return (f"<li>{PL(k)}, {e(what)}, {lg(t)}{TM(t, db.short(t))}{', ' + e(bits) if bits else ''}"
+            line = f" <span class=date>({e(b['line'])})</span>" if b.get("line") else ""
+            return (f"<li>{PL(k)}, {e(what)}, {lg(t)}{TM(t, db.short(t))}{', ' + e(bits) if bits else ''}{line}"
                        + (f": the {fits} are interested." if fits else ".") + "</li>")
 
         if dw["days"] >= 0:
