@@ -3376,6 +3376,7 @@ def rating_change(before, now):
 SCOUT_LINES = {
     "both up": (
         "Scouts came away raving: he's driving the ball harder and swinging through fewer pitches.",
+        "Scouts noticed his exit velocity jump, and he's barreling more pitches too.",
         "He looks like a better hitter all around, with more pop off the bat and a shorter path to the ball.",
         "Evaluators saw a complete hitter this spring, squaring up more pitches and driving them with authority.",
         "Everything looks sharper at the plate: quicker hands, harder contact, fewer empty swings.",
@@ -3391,7 +3392,8 @@ SCOUT_LINES = {
         "Rival scouts noticed the decline: softer contact, and holes in the swing that weren't there before.",
         "He's getting beat by velocity he used to handle, and the hard contact has dried up.",
         "Those who watched him in camp saw a hitter in decline, both in power and in bat-to-ball skill.",
-        "The swing has gotten longer and the bat slower, and scouts noticed both."),
+        "The swing has gotten longer and the bat slower, and scouts noticed both.",
+        "Scouts saw his exit velocity drop, and he's swinging through more pitches."),
     "power up big": (
         "Scouts came away talking about his power; the ball is jumping off his bat.",
         "He's driving the ball with more authority than a year ago.",
@@ -3410,7 +3412,8 @@ SCOUT_LINES = {
         "He isn't driving the ball the way he did.",
         "He's hitting the ball softer than he did a year ago.",
         "The thump is missing; evaluators saw a lot of lazy fly balls.",
-        "His bat looks slower, and the hard-hit balls have dried up."),
+        "His bat looks slower, and the hard-hit balls have dried up.",
+        "Scouts noticed a drop in his exit velocity."),
     "power down": (
         "He's showing a little less pop.", "Scouts noted a bit less power.",
         "The ball isn't coming off his bat quite as hard.", "His fly balls aren't carrying like they did."),
@@ -3721,11 +3724,11 @@ def form_item(x, k, kind, used, seed):
             best = max((dp, "power", 1), (dc, "contact", 0), key=lambda z: abs(z[0]))
             # (the ratings never in the text: what a scout would have seen in them)
             saw_up = {"power": ("more pop in his swing", "the ball carrying farther off his bat",
-                                "him driving the ball with more authority"),
+                                "him driving the ball with more authority", "a jump in his exit velocity"),
                       "contact": ("a shorter, quicker swing", "him squaring up more pitches",
                                   "a better eye and a more compact swing")}
             saw_down = {"power": ("less pop in his bat", "the ball dying at the warning track",
-                                  "slower bat speed"),
+                                  "slower bat speed", "his exit velocity dropping"),
                         "contact": ("a longer swing with more holes in it", "him swinging through more hittable pitches",
                                     "his timing looking a step off")}
             what = lambda d: pick(seed + "w", *(saw_up if d > 0 else saw_down)[best[1]])

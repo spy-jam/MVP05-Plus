@@ -2786,13 +2786,17 @@ def _recap(g, win, lose, before, season, series, snap, div_of, db, user, postsea
         head, weight = v(f"{W} rally from {down} down, walk off in the {_inning(inn)}",
                          f"{W} erase {_num(down)}-run hole, win it in the {_inning(inn)}"), 3.0
     elif walkoff:
+        trailed = wr - g["hline"][-1] < lr  # (the home side behind going into its last at-bat)
         head, weight = v(f"{W} walk off in the {_inning(inn)}", f"{W} win it in the {_inning(inn)}",
                          f"Walk-off win for {W}", f"{W} walk off on {c(lose)}",
                          f"{W} walk off on {c(lose)}, {wr}-{lr}", f"{W} beat {c(lose)} in their last at-bat",
                          f"{W} win it late on {c(lose)}, {wr}-{lr}", f"{W} end it in the {_inning(inn)} against "
-                         f"{c(lose)}", f"Last licks: {W} {wr}, {db.city(lose) if shared[db.city(lose)] == 1 else C(lose)} "
-                         f"{lr}", f"{W} rally late, walk off {wr}-{lr}" if g["hline"][-1] >= 2 else
-                         f"{W} walk off with {'an' if str(wr).startswith('8') or wr in (11, 18) else 'a'} {wr}-{lr} win"), 2.4
+                         f"{c(lose)}",
+                         # (a comeback in the last at-bat: behind going into it)
+                         f"Last licks: {W} {wr}, {db.city(lose) if shared[db.city(lose)] == 1 else C(lose)} {lr}"
+                         if trailed else f"{W} walk off with {'an' if str(wr).startswith('8') or wr in (11, 18) else 'a'} "
+                                         f"{wr}-{lr} win",
+                         f"{W} rally late, walk off {wr}-{lr}" if trailed else f"{W} walk off {c(lose)}, {wr}-{lr}"), 2.4
     elif down >= 4:
         head, weight = v(f"{W} rally from {down} down to beat {c(lose)}", f"{W} storm back to top {c(lose)}",
                          f"{W} erase {_num(down)}-run deficit", f"{W} come back on {c(lose)}"), 2.0 + 0.15 * (down - 4)
