@@ -3408,13 +3408,13 @@ SCOUT_LINES = {
     "both down": (
         "Scouts saw a slower bat: less pop, and more swings and misses.",
         "The bat looks a step slow, and he isn't driving the ball or making contact the way he did.",
-        "Evaluators came away worried; he's late on fastballs and the ball isn't jumping.",
-        "Everything looks a little off at the plate: weaker contact and more empty swings.",
-        "Rival scouts noticed the decline: softer contact, and holes in the swing that weren't there before.",
+        "Opposing scouts came away worried; he's late on fastballs and the ball isn't jumping.",
+        "Nothing looks quite right at the plate: weaker contact and more empty swings.",
+        "The decline was easy to spot: softer contact, and holes in the swing that weren't there before.",
         "He's getting beat by velocity he used to handle, and the hard contact has dried up.",
-        "Those who watched him in camp saw a hitter in decline, both in power and in bat-to-ball skill.",
+        "In camp he looked like a hitter in decline, both in power and in bat-to-ball skill.",
         "The swing has gotten longer and the bat slower, and scouts noticed both.",
-        "Scouts saw his exit velocity drop, and he's swinging through more pitches."),
+        "His exit velocity is down, scouts say, and he's swinging through more pitches."),
     "power up big": (
         "Scouts came away talking about his power; the ball is jumping off his bat.",
         "He's driving the ball with more authority than a year ago.",
@@ -3466,16 +3466,26 @@ SCOUT_LINES = {
           "Right-handers are where it shows most.", "The difference is mostly against right-handers."),
     "young up": ("At {age}, it's the kind of step forward scouts hope for.", "He's {age}; this could be the start of "
                  "something.", "It's the growth you'd expect from {an} {age}-year-old.", "At {age}, he's still getting "
-                 "better.", "{age} years old and figuring it out.", "For {an} {age}-year-old, the arrow is pointing up."),
+                 "better.", "{age} years old and figuring it out.", "For {an} {age}-year-old, the arrow is pointing up.",
+                 "The best may be yet to come; he's only {age}.", "Young players are supposed to do this, and at {age}, "
+                 "he is.", "He's {age}, and the development is showing.", "There's more in there, at {age}.",
+                 "A big year could follow for the {age}-year-old.", "His club has to like what it's seeing from a "
+                 "{age}-year-old."),
     "old up": ("Not bad for {an} {age}-year-old.", "At {age}, he's turning back the clock.",
                "He's {age} and still finding ways to get better.", "Age hasn't caught him yet at {age}.",
-               "A rare step forward for a player his age."),
+               "A rare step forward for a player his age.", "Veterans his age don't usually get better; he did.",
+               "At {age}, he's defying the calendar.", "He's {age} going on 28."),
     "old down": ("At {age}, it may be age catching up with him.", "He's {age}, and it's starting to show.",
                  "Time may be catching up with him at {age}.", "That's often how it goes at {age}.",
-                 "At {age}, the question is how much is left.", "It's what clubs worry about with a {age}-year-old."),
+                 "At {age}, the question is how much is left.", "It's what clubs worry about with a {age}-year-old.",
+                 "The decline phase may have arrived at {age}.", "Players his age rarely get those skills back.",
+                 "His club will have to plan around a {age}-year-old in decline.", "The end may be nearer than it "
+                 "looked a year ago.", "Father Time is undefeated, and he's {age}.", "Expect a smaller role for a "
+                 "player his age."),
     "young down": ("It's a surprising step back for {an} {age}-year-old.", "At {age}, he should be in his prime; it "
                    "bears watching.", "For {an} {age}-year-old, it's a worrying sign.", "He's only {age}, which makes it "
-                   "hard to explain."),
+                   "hard to explain.", "A {age}-year-old shouldn't be going backward.", "It may be a blip; he's only "
+                   "{age}.", "Nobody expected a step back from a player his age."),
 }
 
 
@@ -3487,12 +3497,21 @@ def scout_text(x, k, before, now, seed, used=None):
     bits = []
     used = used if used is not None else set()
 
-    def say(case, sd):
+    def say(case, sd, optional=False):
+        """a line not used yet in the article, and not opening with the same two words as one that was; an
+        optional one (the age) is left out when they're all used, never repeated"""
         opts = SCOUT_LINES[case]
         n = zlib.crc32(str(sd).encode())
         order = [opts[(n + i) % len(opts)] for i in range(len(opts))]
-        out = next((o for o in order if o not in used), order[0])
+        start = lambda o: ("start", " ".join(o.split()[:2]).lower())
+        out = next((o for o in order if o not in used and start(o) not in used), None) or \
+            next((o for o in order if o not in used), None)
+        if out is None:
+            if optional:
+                return ""
+            out = order[0]
         used.add(out)
+        used.add(start(out))
         return out.format(age=age, an=an(age) if age else "a")
     p_case = ("power up big" if dp >= 6 else "power up" if dp >= 3 else "power down big" if dp <= -6 else
               "power down" if dp <= -3 else None)
@@ -3517,8 +3536,8 @@ def scout_text(x, k, before, now, seed, used=None):
         case = ("young up" if up and age <= 25 else "old up" if up and age >= 33 else "old down" if not up and age >= 33
                 else "young down" if not up and age <= 27 else None)
         if case:
-            bits.append(say(case, seed + "a"))
-    return " ".join(bits)
+            bits.append(say(case, seed + "a", optional=True))
+    return " ".join(b for b in bits if b)
 
 
 def scouting_articles(x, c):
@@ -3564,8 +3583,8 @@ def scouting_articles(x, c):
     risers = sorted((z for z in changed if z[1] + z[2] > 0), key=weight_, reverse=True)[:8]
     fallers = sorted((z for z in changed if z[1] + z[2] < 0), key=weight_)[:8]
     out = []
+    used = set()  # (the lines used: shared by the league's story and your club's, so they don't repeat each other)
     if risers or fallers:
-        used = set()
         blocks = [("p", pick(year, "Scouts' reports from the first days of the season: the hitters who look better than a "
                                    "year ago, and the ones who look worse.",
                              "Every spring, some hitters show up stronger and some have lost a step. Here's what the "
@@ -3591,7 +3610,6 @@ def scouting_articles(x, c):
         if mine:
             blocks = [("p", f"What the scouts see in the {x.club(user)}' hitters this season, against a year ago." if
                        x.club(user).endswith("s") else f"What the scouts see in {x.city(user)}'s hitters this season.")]
-            used = set()
             ups = [z for z in mine if z[1] + z[2] > 0]
             downs = [z for z in mine if z[1] + z[2] < 0]
             if ups:
