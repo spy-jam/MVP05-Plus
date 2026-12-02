@@ -3101,36 +3101,57 @@ def review_paragraphs(x, wt, t, v, got, gave, full, rank_r, rank_e, norms, used=
                    f"{nm} replaces {x.name(d_)} {spot}: {verdict} {nums}.")
 
     def contract_take(k, pay, years, extension=0):
-        """the contract against what a player like him gets (the free agent board's projection: his value, his age),
-        in a sentence: an overpay, fair, good value, a bargain; too long for his age, or low risk"""
+        """his contract against what analysts expected him to get (the free agent board's projection: his value, his
+        age), in a sentence: what he signed for and the projection, an overpay (and the need that explains it), a
+        little more than expected, fair, good value, a bargain; too long for his age, or low risk. A gap under $1
+        million a year is fair."""
         age = x.age(k) or 30
         py, pp = projected_contract(prev_value(x, wt, k), age)
         if extension:
             pp = 0.8 * pp  # (an extension's early years are arbitration years, cheaper)
         if not pay or not pp:
             return ""
-        r = pay / pp
+        r, over = pay / pp, pay - pp
         yr, mk = N.money(pay), N.money(pp)
-        if r >= 1.4:
-            text = say("over", f"That's an overpay: {yr} a year is well above the going rate for a player like him "
-                               f"(about {mk}).",
-                       f"They paid a premium, {yr} a year against a market of about {mk}.",
-                       f"It's a lot of money, {yr} a year, for a player whose numbers say about {mk}.",
-                       f"The price is steep: {yr} a year when about {mk} would have been fair.")
-        elif r >= 1.15:
-            text = say("rich", f"At {yr} a year, it's a little rich (about {mk} is the going rate).",
-                       f"It's a bit more than he's worth, {yr} a year against about {mk}.",
-                       f"They paid slightly over the odds: {yr} a year, where about {mk} was fair.")
-        elif r >= 0.85:
-            text = say("fair", f"At {yr} a year, it's a fair price.", f"{yr} a year is about what he's worth.",
-                       f"It's market value, {yr} a year.", f"The money is right: {yr} a year.")
+        role = x.role(k)[0]
+        need = next((r_ for r_ in v["old_needs"] if {"LSP": "SP", "LRP": "RP", "CL": "RP"}.get(r_, r_) == role), None)
+        if r >= 1.4 and over >= 1_500_000:
+            text = say("over", f"That's an overpay: he signed for {yr} a year, and analysts expected closer to {mk}.",
+                       f"They paid a premium: {yr} a year, when the industry figured he'd get about {mk}.",
+                       f"{yr} a year is well above the roughly {mk} most projected for him.",
+                       f"The price is steep at {yr} a year; projections had him nearer {mk}.")
+            pit_k = x.is_pitcher(k)
+            weak = rank_e[t] if pit_k else rank_r[t]
+            if not need and weak >= 20:  # (no single spot, but that side of the game was among the majors' worst)
+                text += " " + say("overweak", f"But they were {inning(weak)} in {'ERA' if pit_k else 'runs scored'} last "
+                                              f"season and needed {'pitching' if pit_k else 'offense'}, so they paid up.",
+                                  f"Then again, a club that finished {inning(weak)} in "
+                                  f"{'ERA' if pit_k else 'runs scored'} had to do something.",
+                                  f"{'Pitching' if pit_k else 'Scoring runs'} was their problem last season "
+                                  f"({inning(weak)} in the majors), and fixing it costs money.")
+            if need:
+                needed = {"SP": "rotation help", "RP": "bullpen help", "LSP": "a lefty starter",
+                          "LRP": "a lefty reliever", "CL": "a closer"}.get(need) or \
+                    f"{'an' if ROLE_WORDS.get(need, 'x')[0] in 'aeiou' else 'a'} " \
+                    f"{ROLE_WORDS.get(need, 'regular')}"
+                text += " " + say("overneed", f"But {NEED_WORDS.get(need, need)} was their biggest need, so they paid up.",
+                                  f"Then again, they badly needed {needed}.",
+                                  f"Getting {needed} was the priority, and that costs money.")
+        elif r >= 1.15 and over > 1_250_000:
+            text = say("rich", f"At {yr} a year, he came in a little above the {mk} or so analysts expected.",
+                       f"They paid a bit more than expected: {yr} a year, against projections around {mk}.",
+                       f"{yr} a year is slightly above what the industry figured (about {mk}).")
+        elif r >= 0.85 or abs(over) <= 1_250_000:
+            text = say("fair", f"He signed for {yr} a year, right about what analysts expected.",
+                       f"{yr} a year is in line with projections.", f"The price, {yr} a year, is fair.",
+                       f"At {yr} a year, it's a fair deal.")
         elif r >= 0.6:
-            text = say("value", f"At {yr} a year, it's good value (about {mk} would have been fair).",
+            text = say("value", f"At {yr} a year, it's good value; analysts expected him to get about {mk}.",
                        f"{yr} a year is a good price for what he brings.",
-                       f"It's a smart deal, {yr} a year against a market of about {mk}.")
+                       f"It's a smart deal: {yr} a year, below the {mk} or so projected.")
         else:
             text = say("bargain", f"At {yr} a year, it's a bargain.", f"{yr} a year is a steal for a player like him.",
-                       f"They got him cheap: {yr} a year, well under the going rate of about {mk}.")
+                       f"They got him cheap: {yr} a year, well under the {mk} or so analysts expected.")
         if extension:
             text += " " + say("ext", f"It buys out {N._num(extension)} free-agent year{'s' if extension != 1 else ''}, "
                                      "the real prize in a deal like this.",
