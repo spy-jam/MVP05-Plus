@@ -370,6 +370,7 @@ def with_backups(root, save):
     # each trade once (its day and everyone in it, whichever side a copy lists first), each move once (who, where,
     # when): the save's own first, then what only the backups have
     seen_t, seen_m, trades, moves, used = set(), set(), [], [], 0
+    files = []  # (each backup of this dynasty: (its newest game's day, its path), for the trades' snapshots)
 
     def take(b):
         for t in b["trades"]:
@@ -405,6 +406,7 @@ def with_backups(root, save):
             continue
         used += 1
         take(b)
+        files.append((b["last"], f))
         if in_season and b["last"] < start:  # (last season's beats a spring one: the changes may come at either)
             mine = (1 if b["last"] else 0, b["last"])
             if before is None or mine > before[0]:
@@ -415,7 +417,7 @@ def with_backups(root, save):
                 (week is None or abs(newest - b["last"] - 7) < abs(newest - week[0] - 7)):
             week = (b["last"], f)
     out = dict(save, trades=trades, moves=moves, from_backups=used, prev=None, regular=None, week=None,
-               ratings_before=None, contracts_before=None)
+               ratings_before=None, contracts_before=None, backups=files)
     if before:  # (the ratings, for the scouts; the contracts, for the winter's re-signings and extensions)
         try:
             with open(before[1], "rb") as fh:
@@ -4698,6 +4700,88 @@ KEEP_EDITIONS = 120  # (each edition is a couple of megabytes)
 
 
 BOX_FOLDER = ("league news", "box scores")
+SNAP_FOLDER = ("league news", "trade snapshots")
+
+
+def trade_key(tr):
+    """a trade's name in the snapshots: its day and everyone in it"""
+    return f"{tr['day']}:" + "-".join(str(k) for k in sorted(k for sd in tr["sides"] for k in sd["players"]))
+
+
+def _lines_of(save, db, keys):
+    """{"day", "bat", "pit", "farm_bat", "farm_pit"}: the players' lines this season in a save (big-league and
+    minor-league, each {player: {stat: n}}), or None"""
+    st = season_stats(save, db)
+    if not st or st.get("last_season"):
+        return None
+    out = dict(day=max((g["day"] for g in save["games"] if g["played"]), default=0), year=st["year"],
+               bat={}, pit={}, farm_bat={}, farm_pit={})
+    big = len(db.franchises)
+    for k in keys:
+        for side in ("bat", "pit"):
+            if k in st[side]:
+                out[side][str(k)] = dict(st[side][k])
+        fb, fp = collections.Counter(), collections.Counter()
+        for r in save["history"].get(k, []):
+            if r["year"] == st["year"] and r["team"] >= big and r["stats"]:
+                (fb if r["batter"] else fp).update(r["stats"])
+        if fb:
+            out["farm_bat"][str(k)] = dict(fb)
+        if fp:
+            out["farm_pit"][str(k)] = dict(fp)
+    return out
+
+
+def trade_snapshots(root, save, db):
+    """Each of this season's trades' players' lines as they were when it was made: {trade_key: snapshot}, kept in
+    <game>/league news/trade snapshots/<save folder>.json so every later edition tells a trade's story with the
+    numbers of its day. A new trade's: from the backup nearest before it (three days at most), else the save's own
+    when the trade's at most two days old; else none (the story uses today's)."""
+    import saves05 as S5
+    path = os.path.join(root, *SNAP_FOLDER, S5.folder_id(save["name"], save["kind"]) + ".json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            snaps = json.load(f)
+    except (OSError, ValueError):
+        snaps = {}
+    newest = max((g["day"] for g in save["games"] if g["played"]), default=None)
+    if newest is None or in_postseason(save):
+        return snaps
+    year = day(newest).year
+    changed = False
+    for tr in save["trades"]:
+        key = trade_key(tr)
+        if key in snaps or tr["day"] > newest + 1 or day(tr["day"]).year != year:
+            continue
+        keys = [k for sd in tr["sides"] for k in sd["players"]]
+        first = min((g["day"] for g in save["games"]), default=None)
+        if first is not None and tr["day"] < first:  # (before the season: its story tells last season)
+            snaps[key] = dict(day=tr["day"], year=year, preseason=True, keys=[str(k) for k in keys], bat={}, pit={},
+                              farm_bat={}, farm_pit={})
+            changed = True
+            continue
+        near = [(last, f) for last, f in save.get("backups", []) if tr["day"] - 3 <= last <= tr["day"]]
+        snap = None
+        if near:
+            try:
+                with open(max(near)[1], "rb") as fh:
+                    snap = _lines_of(read_save(fh.read()), db, keys)
+            except (OSError, NewsError, struct.error):
+                snap = None
+        if snap is None and newest - tr["day"] <= 2:
+            snap = _lines_of(save, db, keys)
+        if snap and snap["year"] == year:
+            snaps[key] = snap
+            changed = True
+    if changed:
+        try:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path + ".part", "w", encoding="utf-8") as f:
+                json.dump(snaps, f)
+            os.replace(path + ".part", path)
+        except OSError:
+            pass
+    return snaps
 
 
 def read_boxes(root, save):
@@ -4732,7 +4816,9 @@ def publish(root, data, base):
     import json
     save = with_backups(root, read_save(data))
     save["box"] = read_boxes(root, save)
-    news = build(save, Database(root))
+    db = Database(root)
+    save["snapshots"] = trade_snapshots(root, save, db)
+    news = build(save, db)
     news["from_backups"] = save["from_backups"]
     news["faces_url"] = "../faces/"  # (league news/faces: the portraits, shared by every save's editions)
     page = render(news)
@@ -4778,6 +4864,8 @@ def make(root, data):
     back through the game's backups of it (with_backups)."""
     save = with_backups(root, read_save(data))
     save["box"] = read_boxes(root, save)
-    news = build(save, Database(root))
+    db = Database(root)
+    save["snapshots"] = trade_snapshots(root, save, db)
+    news = build(save, db)
     news["from_backups"] = save["from_backups"]
     return render(news)

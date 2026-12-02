@@ -104,6 +104,7 @@ class Ctx:
         self.guess = {}
         self.trade_art = {}  # (a trade's story: {id(trade): article id})
         self.norms = c.get("norms") or {}
+        self.frozen = None  # (a trade's snapshot while its story is written: the lines of its day)
 
     # ---- names
     def org(self, t):
@@ -141,7 +142,28 @@ class Ctx:
 
     # ---- the player
     def lines(self, k):
+        if self.frozen is not None:
+            f = self.frozen
+            if f.get("preseason") and str(k) in f.get("keys", ()):
+                return None, None  # (traded before this season: last season's line tells it)
+            if str(k) in f["bat"] or str(k) in f["pit"] or str(k) in f["farm_bat"] or str(k) in f["farm_pit"]:
+                mk = lambda d: self._counter(d, k)
+                return mk(f["bat"].get(str(k))), mk(f["pit"].get(str(k)))
         return self.stats["bat"].get(k), self.stats["pit"].get(k)
+
+    def _counter(self, d, k):
+        """a snapshot's line as a season line (a Counter with his club then)"""
+        if not d:
+            return None
+        c = collections.Counter(d)
+        live = self.stats["bat"].get(k) or self.stats["pit"].get(k)
+        c.team = getattr(live, "team", None)
+        return c
+
+    def freeze(self, snap):
+        """tell stories with a trade's snapshot (None: today's numbers again)"""
+        self.frozen = snap
+        self.__dict__.pop("_career", None)
 
     def role(self, k):
         """(role, hand, closer)"""
@@ -193,6 +215,15 @@ class Ctx:
             return x + (" this season" if self.final and suffix else "")
         rows = [r for r in self.save["history"].get(k, []) if r["stats"] and r["year"] <= self.year]
         farm = [r for r in rows if r["year"] == self.year and r["team"] >= len(self.db.franchises)]
+        if self.frozen is not None and self.frozen.get("preseason"):
+            farm = []  # (traded before the season: nothing this year yet)
+        if self.frozen is not None and farm:  # (the minors as of the trade's day: its snapshot's totals)
+            fb, fp = self.frozen["farm_bat"].get(str(k)), self.frozen["farm_pit"].get(str(k))
+            if fb or fp:
+                x = self.fmt(k, collections.Counter(fb or {}), collections.Counter(fp or {}))
+                if x:
+                    t = self.db.team_at(max(farm, key=lambda r: sum(r["stats"].values()))["team"])
+                    return x + (f" at {self.db.farm(t)}" if t else " in the minors")
         if farm:
             b, p = collections.Counter(), collections.Counter()
             for r in farm:
@@ -840,6 +871,17 @@ def grade_reasons(x, side, minors, seed):
 
 
 def trade_article(x, tr):
+    snap = (x.save.get("snapshots") or {}).get(N.trade_key(tr))
+    if snap:
+        x.freeze(snap)
+    try:
+        return _trade_article_dated(x, tr)
+    finally:
+        if snap:
+            x.freeze(None)
+
+
+def _trade_article_dated(x, tr):
     """the trade's story, told as of the day it was made (its standings)"""
     before = x.as_of(tr["day"])
     try:
@@ -3424,8 +3466,8 @@ def form_item(x, k, kind, used, seed):
                             f"He came in a career {N.rate3(avg)} hitter, with {per} home runs a 600 at-bat season.",
                             f"His career numbers: {N.rate3(avg)}, and {per} home runs per 600 at-bats."))
         pace = round(st["hr"] * total / g)
-        if st["hr"] >= 3 and pace >= 25:
-            bits.append(say(seed + "h", f"He's on pace for {pace} home runs.", f"That's a {pace}-homer pace."))
+        if st["hr"] >= 3 and pace >= 25 * total / 162:  # (25 home runs over 162 games, scaled to this season)
+            bits.append(say(seed + "h", f"He's on pace for {pace} home runs.", f"That's {an(pace)} {pace}-homer pace."))
         last = [r for r in x.save["history"].get(k, []) if r["year"] == x.year - 1 and r["batter"] and r["stats"]
                 and r["team"] < len(x.db.franchises)]
         if last:
