@@ -387,7 +387,7 @@ def with_backups(root, save):
     # in the regular season: the newest backup from last season (else from the spring, before the first game), for
     # the ratings before this season's changes (the scouts' reports; how a player looks against last year)
     start = min((g["day"] for g in save["games"]), default=None)
-    in_season = newest is not None and start is not None and not in_postseason(save)
+    in_season = start is not None and not in_postseason(save)  # (the spring too: the winter's contracts)
     before = None
     week = None  # the backup nearest a week before the newest game (players of the week)
     try:
@@ -415,11 +415,14 @@ def with_backups(root, save):
                 (week is None or abs(newest - b["last"] - 7) < abs(newest - week[0] - 7)):
             week = (b["last"], f)
     out = dict(save, trades=trades, moves=moves, from_backups=used, prev=None, regular=None, week=None,
-               ratings_before=None)
-    if before:
+               ratings_before=None, contracts_before=None)
+    if before:  # (the ratings, for the scouts; the contracts, for the winter's re-signings and extensions)
         try:
             with open(before[1], "rb") as fh:
-                out["ratings_before"] = read_ratings(fh.read()) or None
+                r, cts = read_before(fh.read())
+            out["ratings_before"] = r or None
+            # (contracts only from last season's: a spring backup's are this season's own, nothing to compare)
+            out["contracts_before"] = (cts or None) if before[0][0] == 1 else None
         except (OSError, NewsError, struct.error):
             pass
     if week:
@@ -1293,6 +1296,12 @@ def _ratings(x):
 def read_ratings(data):
     """Only the hitting ratings of a save (a backup's, to compare)"""
     return _ratings(_payload(data)[2])
+
+
+def read_before(data):
+    """A backup's hitting ratings and contracts (last season's, to compare): (ratings, contracts)"""
+    x = _payload(data)[2]
+    return _ratings(x), _players(x)[2]
 
 
 def _trade_blocks(x):

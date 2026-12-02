@@ -587,7 +587,8 @@ def build(save, c, add):
         else:
             add(score, a[0], head, body, a[3], a[4], a[5])
             stories[-1]["art"] = art["id"]
-    for a, head, body, score in offseason_review(x, c) + scouting_articles(x, c) + form_articles(x, c):
+    for a, head, body, score in offseason_review(x, c) + scouting_articles(x, c) + form_articles(x, c) + \
+            defense_articles(x, c):
         art = new(*a)
         if head:
             add(score, a[0], head, body, a[3], a[4], a[5])
@@ -2637,12 +2638,32 @@ def offseason_review(x, c):
         filled = [r for r in old_needs if any(info.get(k, (None,))[0] == {"LSP": "SP", "LRP": "RP", "CL": "RP"}.get(r, r)
                                               and starts(k) and weight(x, wt, k) >= 0.3 for k in arrivals)]
         still = new["needs"](t)
+        # new deals with his own club this winter (last season's contracts against these): a free agent re-signed,
+        # or a young player's extension past his free-agent year
+        kept = []
+        before = x.save.get("contracts_before") or {}
+        for k, t2 in wt["now"].items():
+            if t2 != t or wt["was"].get(k) != t or k not in before or k not in x.contracts:
+                continue
+            (p0, y0), (p1, y1) = before[k], x.contracts[k]
+            if y1 <= max(y0 - 1, 0) and not (y0 <= 1 and p1 != p0):
+                continue  # (the same deal, a year on)
+            svc = x.service(k)
+            if y0 <= 1 and svc >= N.FREE_AGENT_SEASONS and y1 >= 1:
+                kept.append((k, p1, y1, "re-signed", 0))
+            elif svc < N.FREE_AGENT_SEASONS and y1 >= 3 and y1 > N.FREE_AGENT_SEASONS - svc:
+                kept.append((k, p1, y1, "extended", y1 - (N.FREE_AGENT_SEASONS - svc)))
+        kept.sort(key=lambda z: -prev_value(x, wt, z[0]))
+        stayed = sum(1 for k, t2 in wt["now"].items() if t2 == t and wt["was"].get(k) == t and k in before)
+        if stayed and len(kept) > 0.4 * stayed:
+            kept = []  # (most of the roster on new deals: the backup isn't last season's, nothing to tell)
+        gain += 0.3 * sum(weight(x, wt, z[0]) for z in kept if z[3] == "re-signed")  # (keeping a player he'd lose)
         score = gain - loss + 0.12 * len(filled) - 0.05 * len(still)
         clubs_info[t] = dict(arrivals=arrivals, departures=departures, gain=gain, loss=loss, filled=filled,
-                             still=still, old_needs=old_needs, score=score, starts=starts)
+                             still=still, old_needs=old_needs, score=score, starts=starts, kept=kept)
     for t, v in clubs_info.items():
         z = v["score"]
-        if not v["arrivals"] or v["gain"] < 0.12:
+        if (not v["arrivals"] and not v["kept"]) or v["gain"] < 0.12:
             z = min(z, -0.15)  # (a quiet winter: a C at best)
         v["grade"] = next(g for lim, g in REVIEW_GRADES if z >= lim)
         v["z"] = z
@@ -2707,6 +2728,12 @@ def offseason_review(x, c):
                         got = ", ".join(f"{pos(k)} {x.name(k)}" for k in them["players"])
                         gave = ", ".join(f"{pos(k)} {x.name(k)}" for k in me["players"])
                         lines.append(f"Trade: acquired {got} from the {x.club(them['team'])} for {gave}")
+            for kind in ("re-signed", "extended"):
+                ks = [z for z in v["kept"] if z[3] == kind][:4]
+                if ks:
+                    lines.append(f"{cap(kind)}: " + "; ".join(
+                        f"{x.name(k)}, {pos(k)} ({N._num(y) if y < 10 else y} year{'s' if y != 1 else ''}, "
+                        f"{N.money(p_ * y)})" for k, p_, y, _, _ in ks))
             if v["departures"]:
                 def where(k):
                     if k in gave_by[t]:
@@ -2839,6 +2866,54 @@ def review_paragraphs(x, wt, t, v, got, gave, full, rank_r, rank_e, norms, used=
                    f"Swapping {x.name(d_)} for {x.name(a_)} {spot} is {verdict} {nums}." if not lead else
                    f"{nm} replaces {x.name(d_)} {spot}: {verdict} {nums}.")
 
+    def contract_take(k, pay, years, extension=0):
+        """the contract against what a player like him gets (the free agent board's projection: his value, his age),
+        in a sentence: an overpay, fair, good value, a bargain; too long for his age, or low risk"""
+        age = x.age(k) or 30
+        py, pp = projected_contract(prev_value(x, wt, k), age)
+        if extension:
+            pp = 0.8 * pp  # (an extension's early years are arbitration years, cheaper)
+        if not pay or not pp:
+            return ""
+        r = pay / pp
+        yr, mk = N.money(pay), N.money(pp)
+        if r >= 1.4:
+            text = say("over", f"That's an overpay: {yr} a year is well above the going rate for a player like him "
+                               f"(about {mk}).",
+                       f"They paid a premium, {yr} a year against a market of about {mk}.",
+                       f"It's a lot of money, {yr} a year, for a player whose numbers say about {mk}.",
+                       f"The price is steep: {yr} a year when about {mk} would have been fair.")
+        elif r >= 1.15:
+            text = say("rich", f"At {yr} a year, it's a little rich (about {mk} is the going rate).",
+                       f"It's a bit more than he's worth, {yr} a year against about {mk}.",
+                       f"They paid slightly over the odds: {yr} a year, where about {mk} was fair.")
+        elif r >= 0.85:
+            text = say("fair", f"At {yr} a year, it's a fair price.", f"{yr} a year is about what he's worth.",
+                       f"It's market value, {yr} a year.", f"The money is right: {yr} a year.")
+        elif r >= 0.6:
+            text = say("value", f"At {yr} a year, it's good value (about {mk} would have been fair).",
+                       f"{yr} a year is a good price for what he brings.",
+                       f"It's a smart deal, {yr} a year against a market of about {mk}.")
+        else:
+            text = say("bargain", f"At {yr} a year, it's a bargain.", f"{yr} a year is a steal for a player like him.",
+                       f"They got him cheap: {yr} a year, well under the going rate of about {mk}.")
+        if extension:
+            text += " " + say("ext", f"It buys out {N._num(extension)} free-agent year{'s' if extension != 1 else ''}, "
+                                     "the real prize in a deal like this.",
+                              f"The club gets {N._num(extension)} season{'s' if extension != 1 else ''} it would "
+                              "otherwise have had to bid for.",
+                              f"It covers {N._num(extension)} year{'s' if extension != 1 else ''} he could have spent "
+                              "on the open market.")
+        elif years - py >= 2 and age >= 31:
+            text += " " + say("long", f"And {N._num(years)} years takes him through age {age + years - 1}, longer than "
+                                      "most clubs would go.",
+                              f"The length is the worry: {N._num(years)} years for a player who's {age}.",
+                              f"The back end, through age {age + years - 1}, could be ugly.")
+        elif years <= py and r < 1.15:
+            text += " " + say("short", "It's a low-risk deal.", "And the length is sensible.",
+                              "There's little downside.")
+        return text
+
     def group(k):
         r = x.role(k)[0]
         return GROUPS.get(r, r)
@@ -2877,6 +2952,11 @@ def review_paragraphs(x, wt, t, v, got, gave, full, rank_r, rank_e, norms, used=
         tr = trait(x, k)
         if tr:
             text += " " + say("trait" + tr, *TRAIT_LINES[tr])
+        pay, yrs = x.contracts.get(k, (0, 0))
+        if k not in got and yrs and x.service(k) >= N.FREE_AGENT_SEASONS:  # (a free agent's deal, judged)
+            take = contract_take(k, pay, yrs)
+            if take:
+                text += " " + take
         kind = prev_kind(x, wt, k)
         if kind:
             text += " " + kind
@@ -2892,6 +2972,9 @@ def review_paragraphs(x, wt, t, v, got, gave, full, rank_r, rank_e, norms, used=
             bits = [f"{listed([x.name(q) for q in qs])} to {g}" for g, qs in groups.items()]
             first.append(say("rest", f"They also added {listed(bits)}.", f"They added {listed(bits)} as well.",
                              f"They also brought in {listed([b_.replace(' to the ', ' for the ') for b_ in bits])}."))
+    elif v.get("kept"):  # (no one new, but a deal with one of their own: not "kept the checkbook closed")
+        first.append(say("quietkept", f"{The} didn't add anyone of note from another club.",
+                         f"Nobody of note came in for {the}.", f"No new faces of note for {the}."))
     else:
         first.append(say("quiet", f"It was a quiet winter for {the}: no big-leaguer of note came in from another club.",
                          f"{The} stood pat this winter.", f"{The} didn't add anyone of note from another club.",
@@ -2899,6 +2982,19 @@ def review_paragraphs(x, wt, t, v, got, gave, full, rank_r, rank_e, norms, used=
                          f"It's the same roster for {the}, more or less.", f"{The} kept their checkbook closed."))
     if pair and not (arr and pair[0] == arr[0]):
         first.append(pair_text(pair, False))
+    if v.get("kept"):
+        k, pay, yrs, kind, ext = v["kept"][0]
+        thru = wt["year"] + yrs - 1
+        if kind == "re-signed":
+            lead_ = say("kept", f"They kept {x.name(k)}, re-signing him for {N._num(yrs)} year{'s' if yrs != 1 else ''}.",
+                        f"{x.name(k)}, who could have left as a free agent, is back on a {yrs}-year deal.",
+                        f"They brought back {x.name(k)} through {thru}.")
+        else:
+            lead_ = say("extend", f"They locked up {x.name(k)} through {thru}.",
+                        f"{x.name(k)} signed a {yrs}-year extension.",
+                        f"They extended {x.name(k)} through {thru}.")
+        take = contract_take(k, pay, yrs, ext)
+        first.append(lead_ + (" " + take if take else ""))
     if dep and not (pair and pair[1] == dep[0]):
         k = dep[0]
         wh = where(k)
@@ -3499,3 +3595,98 @@ def form_articles(x, c):
             if top_up else f"{x.name(top_down[0][1])} is struggling.")
     return [(("Form", head, "Career years and off years so far, against past seasons, and what the scouts see.", pub, teams,
               players, blocks), head, body, N.WEIGHTS["trade"] * 1.1)]
+
+
+# ---- defense (the regular season, once a fifth of it is played) --------------------------------------------------
+def team_defense(x):
+    """{team: dict(g, e, h, bip, der, oaa)}: each club's errors (the line scores'), and how often its defense turns
+    balls in play into outs (outs that aren't strikeouts, against those plus the hits it allowed: home runs count as
+    in play, the save doesn't split them out), its outs above average against the league's rate on its balls in
+    play. None before there's enough."""
+    clubs = set(x.rec)
+    games = [g for g in x.save["games"] if g["played"] and g["home"] in clubs and g["away"] in clubs]
+    if x.post:
+        reg = x.save.get("regular")
+        games = [g for g in (reg or {}).get("games", []) if g["played"] and g["home"] in clubs and g["away"] in clubs]
+    h, e, gp = collections.Counter(), collections.Counter(), collections.Counter()
+    for g in games:
+        h[g["home"]] += g["ah"]
+        h[g["away"]] += g["hh"]
+        e[g["home"]] += g["he"]
+        e[g["away"]] += g["ae"]
+        gp[g["home"]] += 1
+        gp[g["away"]] += 1
+    outs, so = collections.Counter(), collections.Counter()
+    for k, st in x.stats.get("pit", {}).items():
+        outs[st.team] += st.get("outs", 0)
+        so[st.team] += st.get("so", 0)
+    if not gp or min(gp.get(t, 0) for t in clubs) < 10:
+        return None
+    out = {}
+    for t in clubs:
+        bo = max(0, outs[t] - so[t])
+        out[t] = dict(g=gp[t], e=e[t], h=h[t], bip=bo + h[t], bo=bo)
+    lg = sum(v["bo"] for v in out.values()) / max(1, sum(v["bip"] for v in out.values()))
+    for v in out.values():
+        v["der"] = v["bo"] / v["bip"] if v["bip"] else lg
+        v["oaa"] = round((v["der"] - lg) * v["bip"])
+    out["_league"] = lg
+    return out
+
+
+def defense_articles(x, c):
+    """Every club's defense ranked: outs above average, the rate of balls in play turned into outs and the errors,
+    with a line on the best, the worst and your club. One article an edition, from a fifth of the season on."""
+    start, early = season_start(x)
+    if not start or x.post or x.final:
+        return []
+    total = max((season_length(x, t) for t in x.rec), default=162) or 162
+    played = max(x.stats.get("games", {}).values() or [0])
+    if played < 0.2 * total:
+        return []
+    d = team_defense(x)
+    if not d:
+        return []
+    lg = d.pop("_league")
+    ranked = sorted(x.rec, key=lambda t: -d[t]["oaa"])
+    lge = sum(v["e"] for v in d.values()) / max(1, sum(v["g"] for v in d.values()))
+    pub = x.today or start
+    seed = f"{x.year}{pub // 7}def"
+    items = []
+    for i, t in enumerate(ranked):
+        v = d[t]
+        oaa = f"+{v['oaa']}" if v["oaa"] > 0 else str(v["oaa"])
+        epg = v["e"] / max(1, v["g"])
+        items.append((f"{i + 1}. {x.full(t)}, {oaa} outs above average",
+                      f"{round(100 * v['der'])}% of balls in play turned into outs; "
+                      f"{v['e']} error{'s' if v['e'] != 1 else ''} ({epg:.2f} a game)."))
+    best, worst = ranked[0], ranked[-1]
+    fewest = min(x.rec, key=lambda t: d[t]["e"] / max(1, d[t]["g"]))
+    most = max(x.rec, key=lambda t: d[t]["e"] / max(1, d[t]["g"]))
+    lead = [pick(seed, f"The {x.club(best)} have the best defense in baseball so far: {d[best]['oaa']} more outs than "
+                       f"an average defense would have made on the same balls in play.",
+                 f"No defense has been better than {x.poss(best)}, {d[best]['oaa']} outs above average.",
+                 f"The {x.club(best)} lead the majors, turning {round(100 * d[best]['der'])}% of balls in play into "
+                 "outs."),
+            pick(seed + "w", f"The {x.club(worst)} are last, {abs(d[worst]['oaa'])} outs below average.",
+                 f"At the bottom: the {x.club(worst)}, {abs(d[worst]['oaa'])} outs worse than average.",
+                 f"{cap(x.poss(worst))} defense has cost them {abs(d[worst]['oaa'])} outs.")]
+    errs = (f"The {x.club(fewest)} make the fewest errors ({d[fewest]['e'] / max(1, d[fewest]['g']):.2f} a game) and "
+            f"the {x.club(most)} the most ({d[most]['e'] / max(1, d[most]['g']):.2f}); the league averages "
+            f"{lge:.2f}.")
+    blocks = [("p", " ".join(lead) + " " + errs)]
+    user = c.get("user")
+    if user in d and user not in (best, worst):
+        r = ranked.index(user) + 1
+        v = d[user]
+        blocks.append(("p", f"The {x.club(user)} rank {inning(r) if r <= 9 else N._ord(r)}, "
+                            f"{'+' if v['oaa'] > 0 else ''}{v['oaa']} outs above average with {v['e']} errors."))
+    blocks.append(("note", f"Outs above average: the outs a defense made on balls in play (outs that weren't "
+                           f"strikeouts) against what the league's rate ({round(100 * lg)}%) would have made on the same "
+                           "number; home runs count as balls in play."))
+    blocks.append(("ol", items))
+    head = pick(seed + "h", f"Defense rankings: the {x.club(best)} lead the majors",
+                f"Who's catching the ball: the {x.club(best)} are on top, the {x.club(worst)} last",
+                f"Defense check: {x.club(best)} best, {x.club(worst)} worst")
+    return [(("Defense", head, "Every club's defense: outs above average and errors.", pub, list(ranked), [], blocks),
+             head, f"The {x.club(best)} lead the majors at {d[best]['oaa']} outs above average.", N.WEIGHTS["trade"] * 0.9)]
