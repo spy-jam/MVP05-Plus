@@ -378,11 +378,10 @@ def with_backups(root, save):
                 moves.append(m)
     take(save)
     prev = None  # the newest backup from before the newest game: the "previous edition"
-    # the season's first weeks: the newest backup from last season (else from the spring, before the first game),
-    # for the ratings before this season's changes (the scouts' reports)
+    # in the regular season: the newest backup from last season (else from the spring, before the first game), for
+    # the ratings before this season's changes (the scouts' reports; how a player looks against last year)
     start = min((g["day"] for g in save["games"]), default=None)
-    early = (newest is not None and start is not None and not in_postseason(save)
-             and newest - start <= SCOUT_DAYS)
+    in_season = newest is not None and start is not None and not in_postseason(save)
     before = None
     week = None  # the backup nearest a week before the newest game (players of the week)
     try:
@@ -400,7 +399,7 @@ def with_backups(root, save):
             continue
         used += 1
         take(b)
-        if early and b["last"] < start:  # (last season's beats a spring one: the changes may come at either)
+        if in_season and b["last"] < start:  # (last season's beats a spring one: the changes may come at either)
             mine = (1 if b["last"] else 0, b["last"])
             if before is None or mine > before[0]:
                 before = (mine, f)

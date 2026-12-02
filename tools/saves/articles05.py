@@ -571,7 +571,7 @@ def build(save, c, add):
         else:
             add(score, a[0], head, body, a[3], a[4], a[5])
             stories[-1]["art"] = art["id"]
-    for a, head, body, score in offseason_review(x, c) + scouting_articles(x, c):
+    for a, head, body, score in offseason_review(x, c) + scouting_articles(x, c) + form_articles(x, c):
         art = new(*a)
         if head:
             add(score, a[0], head, body, a[3], a[4], a[5])
@@ -3048,3 +3048,224 @@ def scouting_articles(x, c):
             out.append((("Scouting", head, "Your hitters against a year ago.", pub, [user], [z[0] for z in mine] + steady,
                          blocks), head, f"What the scouts see in the {x.club(user)}' hitters.", N.WEIGHTS["trade"] * 1.0))
     return out
+
+
+# ---- who's excelling and who's struggling (the regular season, after its first two weeks) -----------------------
+def career_totals(x, k, pit):
+    """his big-league totals before this season: Counter (hitters ab, h, hr ...; pitchers outs, er, so, bb ...)"""
+    big = len(x.db.franchises)
+    tot = collections.Counter()
+    for r in x.save["history"].get(k, []):
+        if r["year"] < x.year and r["team"] < big and r["batter"] != pit and r["stats"]:
+            tot.update(r["stats"])
+    return tot
+
+
+def season_length(x, t):
+    """a club's games this season: played and left"""
+    t = x.org(t)
+    return x.stats.get("games", {}).get(t, 0) + x.left.get(t, 0)
+
+
+def form_item(x, k, kind, used, seed):
+    """(title, text): his season so far against his career and last season, what the sample size says, and what his
+    ratings (hitters) or his strikeouts and walks (pitchers) say about whether it lasts"""
+    pit = x.is_pitcher(k)
+    bat, pst = x.lines(k)
+    st = pst if pit else bat
+    t = st.team
+    g = x.stats.get("games", {}).get(t, 0) or 1
+    total = season_length(x, t) or 162
+    c = x.career(k)
+    tot = career_totals(x, k, pit)
+    up = kind in ("best", "career year", "breakout")
+    bits = []
+
+    def say(sd, *opts):  # (a line not used yet in this article, when there's one left)
+        n = zlib.crc32(str(sd).encode())
+        order = [opts[(n + i) % len(opts)] for i in range(len(opts))]
+        out = next((o for o in order if o not in used), order[0])
+        used.add(out)
+        return out
+    line = x.line(k, suffix=False)
+    bits.append(f"He {verb_line(x, k, line, present=True)}.".replace("He is ", "He's ") if line else "")
+    # against his career and last season
+    if pit:
+        era = 27 * st["er"] / st["outs"]
+        if tot.get("outs"):
+            cera = 27 * tot["er"] / tot["outs"]
+            bits.append(say(seed + "c", f"His career ERA coming in was {cera:.2f}.", f"He came in with a career {cera:.2f} ERA.",
+                            f"That's against {an(f'{cera:.2f}')} {cera:.2f} ERA for his career."))
+        if c and c.get("last") is not None:
+            bits.append(f"Last season it was {c['last']:.2f}.")
+    else:
+        if tot.get("ab"):
+            avg = tot["h"] / tot["ab"]
+            per = round(600 * tot["hr"] / tot["ab"])
+            bits.append(say(seed + "c", f"He's a career {N.rate3(avg)} hitter who has averaged {per} home runs per "
+                                        "600 at-bats.",
+                            f"He came in a career {N.rate3(avg)} hitter, with {per} home runs a 600 at-bat season.",
+                            f"His career numbers: {N.rate3(avg)}, and {per} home runs per 600 at-bats."))
+        pace = round(st["hr"] * total / g)
+        if st["hr"] >= 3 and pace >= 25:
+            bits.append(say(seed + "h", f"He's on pace for {pace} home runs.", f"That's a {pace}-homer pace."))
+        last = [r for r in x.save["history"].get(k, []) if r["year"] == x.year - 1 and r["batter"] and r["stats"]
+                and r["team"] < len(x.db.franchises)]
+        if last:
+            b2 = collections.Counter()
+            for r in last:
+                b2.update(r["stats"])
+            if b2.get("ab", 0) >= 100:
+                bits.append(f"Last season he hit {N.rate3(b2['h'] / b2['ab'])} with {b2['hr']} home runs.")
+    # the sample
+    n = st["outs"] // 3 if pit else st["ab"]
+    unit = "innings" if pit else "at-bats"
+    small, mid = (100, 250) if not pit else (40, 100) if x.role(k)[0] == "SP" else (20, 45)
+    if n < small:
+        bits.append(say(seed + "s", f"It's only {n} {unit}, so it's early.", f"It's a small sample, {n} {unit}.",
+                        f"{n} {unit} is still a small sample."))
+    elif n < mid:
+        bits.append(say(seed + "s", f"Over {n} {unit}, it's starting to look like more than a hot streak." if up else
+                        f"Over {n} {unit}, it's more than a slow start.",
+                        f"{n} {unit} in, it's no longer a small sample."))
+    else:
+        bits.append(say(seed + "s", f"With {n} {unit}, it's who he's been this season.",
+                        f"Over {n} {unit}, this is no fluke." if up else f"Over {n} {unit}, it's a lost season so far."))
+    # will it last? hitters by their ratings against last season's; pitchers by strikeouts and walks
+    if pit:
+        if tot.get("outs", 0) >= 150 and st["outs"] >= 45:
+            k9, ck9 = 27 * st.get("so", 0) / st["outs"], 27 * tot.get("so", 0) / tot["outs"]
+            b9, cb9 = 27 * st.get("bb", 0) / st["outs"], 27 * tot.get("bb", 0) / tot["outs"]
+            if up and (k9 - ck9 >= 1.0 or cb9 - b9 >= 0.8):
+                bits.append(say(seed + "r", f"The strikeouts back it up: {k9:.1f} per nine innings, against {ck9:.1f} for "
+                                            "his career." if k9 - ck9 >= 1.0 else
+                                f"He's walking fewer: {b9:.1f} per nine, against {cb9:.1f} for his career.",
+                                f"It isn't just luck: he's striking out {k9:.1f} per nine (career {ck9:.1f})."
+                                if k9 - ck9 >= 1.0 else f"His control is better: {b9:.1f} walks per nine (career {cb9:.1f})."))
+            elif up:
+                bits.append(say(seed + "r", "His strikeouts and walks are about what they've always been, so some of "
+                                            "this is luck.",
+                                "Nothing in his strikeouts or walks has changed much; expect some regression."))
+            elif ck9 - k9 >= 1.0 or b9 - cb9 >= 0.8:
+                bits.append(say(seed + "r", f"The strikeouts are down: {k9:.1f} per nine, against {ck9:.1f} for his career."
+                                if ck9 - k9 >= 1.0 else
+                                f"The walks are up: {b9:.1f} per nine, against {cb9:.1f} for his career.",
+                                f"He isn't missing bats like he did ({k9:.1f} strikeouts per nine, career {ck9:.1f})."
+                                if ck9 - k9 >= 1.0 else f"His control has slipped: {b9:.1f} walks per nine (career {cb9:.1f})."))
+            else:
+                bits.append(say(seed + "r", "His strikeouts and walks are in line with his career, so he should bounce "
+                                            "back.",
+                                "The strikeouts and walks look like the old him; the results should follow."))
+    else:
+        before, now = (x.save.get("ratings_before") or {}).get(k), (x.save.get("ratings") or {}).get(k)
+        if before and now:
+            dc, dp, side = rating_change(before, now)
+            best = max((dp, "power", 1), (dc, "contact", 0), key=lambda z: abs(z[0]))
+            i = best[2]
+            was, is_ = round(0.3 * before[i] + 0.7 * before[2 + i]), round(0.3 * now[i] + 0.7 * now[2 + i])
+            if up and best[0] >= 3:
+                bits.append(say(seed + "r", f"The scouts saw it coming: his {best[1]} rating went from {was} to {is_} over "
+                                            "the winter.",
+                                f"It's backed by the ratings; his {best[1]} rose from {was} to {is_} this spring."))
+            elif up and best[0] <= -3:
+                bits.append(say(seed + "r", f"It's in spite of the ratings: his {best[1]} slipped from {was} to {is_} "
+                                            "this spring, so it may not last.",
+                                f"The ratings disagree: his {best[1]} fell from {was} to {is_} over the winter."))
+            elif up:
+                bits.append(say(seed + "r", "Nothing changed in his ratings over the winter, so expect him to cool off "
+                                            "some.",
+                                "His ratings are the same as last year; some of this is a hot streak."))
+            elif best[0] <= -3:
+                bits.append(say(seed + "r", f"The ratings back it up: his {best[1]} dropped from {was} to {is_} over the "
+                                            "winter, so it may not be just a slump.",
+                                f"It isn't only bad luck; his {best[1]} rating fell from {was} to {is_} this spring."))
+            elif best[0] >= 3:
+                bits.append(say(seed + "r", f"His {best[1]} rating actually rose from {was} to {is_} this spring; the "
+                                            "numbers should come.",
+                                f"The ratings say he's better than this: his {best[1]} went from {was} to {is_}."))
+            else:
+                bits.append(say(seed + "r", "His ratings are the same as last year, so he should come around.",
+                                "Nothing in his ratings changed over the winter; it looks like a slump."))
+    age = x.age(k)
+    if age and not up and age >= 34:
+        bits.append(say(seed + "a", f"At {age}, though, age may be part of it.", f"He's {age}, which is a worry."))
+    elif age and up and age <= 25 and kind == "breakout":
+        bits.append(say(seed + "a", f"He's {age}.", f"And he's only {age}."))
+    title = f"{x.name(k)}, {x.club(t)} {x.describe(k)}"
+    return title, " ".join(b for b in bits if b)
+
+
+def form_articles(x, c):
+    """Who's excelling and who's struggling, against his career (x.career: a career year, the best or worst season
+    of his career, an off year) and the breakouts with little career behind them, with what the sample size and the
+    ratings say. The regular season after its first two weeks; one article an edition. [(article, head, body, score)]"""
+    start, early = season_start(x)
+    if not start or early or x.final or x.post or not x.stats.get("bat"):
+        return []
+    norms = c.get("norms") or {}
+    up, down = [], []
+    for k, st in list(x.stats["bat"].items()) + list(x.stats["pit"].items()):
+        pit = x.is_pitcher(k)
+        if (k in x.stats["pit"]) != pit:
+            continue
+        cr = x.career(k)
+        v = x.value(k)
+        if cr and cr["kind"] in ("best", "career year", "worst", "down"):
+            gap = abs(cr["now"] - cr["before"]) / (0.8 if pit else 0.04)
+            n = st["outs"] / 3 if pit else st["ab"]
+            gap *= min(1.0, n / ((60 if x.role(k)[0] == "SP" else 30) if pit else 150))  # (a bigger sample counts more)
+            if pit and x.role(k)[0] != "SP":
+                gap *= 0.5  # (a reliever's few innings: half)
+            (up if cr["kind"] in ("best", "career year") else down).append((gap * (0.5 + v), k, cr["kind"]))
+            continue
+        if cr is None:  # (little career before this season: a breakout?)
+            tot = career_totals(x, k, pit)
+            if (tot.get("outs", 0) >= 240) if pit else (tot.get("ab", 0) >= 300):
+                continue
+            g = x.stats.get("games", {}).get(st.team, 0) or 1
+            norm = norms.get((x.year, int(x.db.teams.get(st.team, {}).get(4, 0))))
+            plus = N.era_plus(st, norm) if pit else N.ops_plus(st, norm)
+            if plus and (st.get("outs", 0) >= 1.0 * g if pit else st.get("ab", 0) >= 2.5 * g) and \
+                    plus >= (150 if pit else 140):
+                n = st["outs"] / 3 if pit else st["ab"]
+                score = min(plus - 100, 100) / 30 * min(1.0, n / ((60 if x.role(k)[0] == "SP" else 30) if pit else 150))
+                if pit and x.role(k)[0] != "SP":
+                    score *= 0.5
+                up.append((score * (0.5 + v), k, "breakout"))
+    up.sort(reverse=True)
+    down.sort(reverse=True)
+    user = c.get("user")
+    club = lambda k: (x.stats["bat"].get(k) or x.stats["pit"].get(k)).team
+
+    def six(lst):  # (the best two of your club's first, then the rest)
+        mine = [z for z in lst if club(z[1]) == user][:2]
+        return (mine + [z for z in lst if z not in mine])[:6]
+    top_up, top_down = six(up), six(down)
+    if len(top_up) + len(top_down) < 4:
+        return []
+    used = set()
+    some = max(x.stats.get("games", {}).values() or [0])
+    total = max((season_length(x, t) for t in x.rec), default=162) or 162
+    early_ = some < 0.3 * total
+    pub = x.today or start
+    blocks = [("p", pick(f"{x.year}{pub // 7}", "How this season compares with what these players have done before: "
+                                                "the ones having career years, and the ones well off their norms.",
+                         "Some players are off to the best starts of their careers; others can't find it. Here's who, "
+                         "and whether it should last." if early_ else
+                         "The players well above and well below what their careers say they are, and whether it "
+                         "should last."))]
+    if top_up:
+        blocks.append(("h", "Excelling"))
+        blocks.append(("ol", [form_item(x, k, kind, used, f"{k}{x.year}u") for _, k, kind in top_up]))
+    if top_down:
+        blocks.append(("h", "Struggling"))
+        blocks.append(("ol", [form_item(x, k, kind, used, f"{k}{x.year}d") for _, k, kind in top_down]))
+    head = ("Hot starts and slow starts" if early_ else "Who's excelling, who's struggling") + \
+        f": {x.name(up[0][1])} leads the way" if top_up else ""
+    head = head or "Who's struggling this season"
+    players = [k for _, k, _ in top_up + top_down]
+    teams = list(dict.fromkeys(club(k) for k in players))
+    body = (f"{x.name(up[0][1])} is having " + (x.career_note(up[0][1], short=True) or "a breakout season") + "."
+            if top_up else f"{x.name(top_down[0][1])} is struggling.")
+    return [(("Form", head, "Career years and off years so far, against past seasons and the ratings.", pub, teams,
+              players, blocks), head, body, N.WEIGHTS["trade"] * 1.1)]
