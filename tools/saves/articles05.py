@@ -688,9 +688,17 @@ def build(save, c, add):
             add(score, a[0], head, body, a[3], a[4], a[5])
             stories[-1]["art"] = art["id"]
     for a, head, body, score in offseason_review(x, c) + scouting_articles(x, c) + form_articles(x, c) + \
-            defense_articles(x, c):
+            defense_articles(x, c) + power_rankings(x, c):
         art = new(*a)
         if head:
+            add(score, a[0], head, body, a[3], a[4], a[5])
+            stories[-1]["art"] = art["id"]
+    for a, head, body, score, game in all_star_articles(x, c):
+        art = new(*a)
+        named = next((s_ for s_ in stories if s_.get("kind") == "All-Star Game"), None) if game else None
+        if named is not None:
+            named["art"] = art["id"]
+        elif head:
             add(score, a[0], head, body, a[3], a[4], a[5])
             stories[-1]["art"] = art["id"]
     for a, head, body, score in season_end_articles(x, c):
@@ -3920,3 +3928,386 @@ def defense_articles(x, c):
                 f"Defense check: {x.club(best)} best, {x.club(worst)} worst")
     return [(("Defense", head, "Every club's defense: outs above average and errors.", pub, list(ranked), [], blocks),
              head, f"The {x.club(best)} lead the majors at {d[best]['oaa']} outs above average.", N.WEIGHTS["trade"] * 0.9)]
+
+
+# ---- the All-Star Game: the rosters the week before, the game once it's played ------------------------------------
+def all_star_articles(x, c):
+    """The All-Star rosters (the starters by position, the DH, the pitchers and reserves, each with his line, and
+    which clubs sent the most), in the ten days before the game; the game's story once it's played (the line score,
+    the result, your club's All-Stars). [(article, head, body, score, the game or None)]"""
+    teams = x.save.get("all_stars") or {}
+    games = c.get("all_star") or []
+    if not teams or not games:
+        return []
+    g = games[0]
+    today = x.today or 0
+    out = []
+    league = lambda t: 0 if str(x.db.teams.get(t, {}).get(2, "")).startswith("AL") else 1
+    big = len(x.db.franchises)
+    on = {k: x.db.franchises[i] for i, ks in x.save["rosters"].items() if i < big for k in ks}
+    user = c.get("user")
+    names = ("American League", "National League")
+    seed = f"{x.year}as"
+
+    def who(k):
+        t = on.get(k)
+        ln = x.short_line(k)
+        return f"{x.name(k)}, {x.club(t)}" + (f" ({ln})" if ln else "") if t else x.name(k) + (f" ({ln})" if ln else "")
+    if not g["played"] and g["day"] - 10 <= today < g["day"]:
+        blocks = []
+        count = collections.Counter(on.get(k) for lg in teams.values() for k in
+                                    [k for _, k in lg["starters"]] + ([lg["dh"]] if lg["dh"] else []) + lg["rest"])
+        count.pop(None, None)
+        top = count.most_common(3)
+        mine = [k for lg in teams.values() for k in [k for _, k in lg["starters"]] + ([lg["dh"]] if lg["dh"] else [])
+                + lg["rest"] if on.get(k) == user]
+        lead = pick(seed, f"The rosters are set for the All-Star Game on {N.day(g['day']).strftime('%A, %B')} "
+                          f"{N.day(g['day']).day}.",
+                    f"The All-Star Game is {N.day(g['day']).strftime('%B')} {N.day(g['day']).day}, and here's who's "
+                    "going.",
+                    "Here are the All-Stars.")
+        if top:
+            lead += " " + pick(seed + "t", f"The {x.club(top[0][0])} lead the way with {N._num(top[0][1])} All-Stars.",
+                               f"No club sent more than the {x.club(top[0][0])}, with {N._num(top[0][1])}.",
+                               f"The {x.club(top[0][0])} have the most, {N._num(top[0][1])}.")
+        if user in x.rec and top and top[0][0] == user:
+            lead += " " + pick(seed + "m", f"They are {listed([x.name(k) for k in mine])}.",
+                               f"Yours: {listed([x.name(k) for k in mine])}.")
+        elif user in x.rec:
+            lead += " " + (f"The {x.club(user)} have {N._num(len(mine))}: {listed([x.name(k) for k in mine])}."
+                           if len(mine) > 1 else f"{x.name(mine[0])} is the {x.club(user)}' lone All-Star."
+                           if mine and x.club(user).endswith("s") else
+                           f"{x.name(mine[0])} represents the {x.club(user)}." if mine else
+                           f"The {x.club(user)} didn't get anyone in.")
+        blocks.append(("p", lead))
+        for lg in (0, 1):
+            tm = teams.get(lg)
+            if not tm:
+                continue
+            blocks.append(("h", names[lg]))
+            starters = [f"{p}: {who(k)}" for p, k in tm["starters"]] + ([f"DH: {who(tm['dh'])}"] if tm["dh"] else [])
+            blocks.append(("p", "Starters"))
+            blocks.append(("ul", starters))
+            pit = [k for k in tm["rest"] if x.is_pitcher(k)]
+            res = [k for k in tm["rest"] if not x.is_pitcher(k)]
+            if pit:
+                blocks.append(("p", "Pitchers"))
+                blocks.append(("ul", [who(k) for k in pit]))
+            if res:
+                blocks.append(("p", "Reserves"))
+                blocks.append(("ul", [who(k) for k in res]))
+        head = pick(seed + "h", "The All-Star rosters", f"Meet the {x.year} All-Stars", "Who's going to the All-Star Game")
+        players = [k for lg in teams.values() for k in [k for _, k in lg["starters"]] + lg["rest"]]
+        out.append((("All-Star Game", head, "Every All-Star, with the starters by position.", today,
+                     [t for t, _ in top], players, blocks), head,
+                    f"The {x.club(top[0][0])} lead with {N._num(top[0][1])}." if top else "The rosters are set.",
+                    N.WEIGHTS["all_star"] * 0.8, None))
+    if g["played"]:
+        hw = g["hr"] > g["ar"]
+        win_t, lose_t = (g["home"], g["away"]) if hw else (g["away"], g["home"])
+        wl, ll = league(win_t), league(lose_t)
+        hi, lo = max(g["hr"], g["ar"]), min(g["hr"], g["ar"])
+        wh, lh = (g["hh"], g["ah"]) if hw else (g["ah"], g["hh"])
+        extra = f" in {g['innings']} innings" if g["innings"] > 9 else ""
+        W, L = names[wl], names[ll]
+        blocks = [("line", g)]
+        lede = pick(seed + "g", f"The {W} beat the {L} {hi}-{lo}{extra} in the All-Star Game.",
+                    f"The {W} won the All-Star Game, {hi}-{lo}{extra}.",
+                    f"It was the {W}'s night: {hi}-{lo}{extra} over the {L}.")
+        more = []
+        if lo == 0:
+            more.append(pick(seed + "s", f"The {W}'s pitchers didn't allow a run.", f"The {L} were shut out.",
+                             f"The {L}'s stars never scored."))
+        if lh <= 4:
+            more.append(f"The {L} managed only {N._num(lh)} hit{'s' if lh != 1 else ''}.")
+        elif wh >= 12:
+            more.append(f"The {W} banged out {wh} hits.")
+        if hi - lo == 1:
+            more.append(pick(seed + "c", "It was close to the end.", "It came down to the final outs."))
+        # how it went, from the line score: who scored first, the go-ahead inning
+        wl_line = g["hline"] if hw else g["aline"]
+        ll_line = g["aline"] if hw else g["hline"]
+        a = b = 0
+        ahead_since = None
+        for i in range(min(len(wl_line), len(ll_line))):
+            for side in (0, 1):  # (the visitors bat first)
+                if (side == 0) == (not hw):
+                    a += wl_line[i]
+                else:
+                    b += ll_line[i]
+            if a > b and ahead_since is None:
+                ahead_since = i + 1
+            elif a <= b:
+                ahead_since = None
+        if ahead_since and ahead_since > 1 and hi - lo <= 3:
+            more.append(pick(seed + "a", f"The {W} went ahead for good in the {inning(ahead_since)}.",
+                             f"The winning runs came in the {inning(ahead_since)}.",
+                             f"The {W} took the lead in the {inning(ahead_since)} and kept it."))
+        blocks.append(("p", " ".join([lede] + more)))
+        starters = {k for lg in teams.values() for _, k in lg["starters"]} | {lg["dh"] for lg in teams.values()}
+        if user in x.rec:
+            mine = [k for lg in teams.values() for k in [k for _, k in lg["starters"]] + ([lg["dh"]] if lg["dh"] else [])
+                    + lg["rest"] if on.get(k) == user]
+            if mine:
+                st_ = [k for k in mine if k in starters]
+                blocks.append(("p", f"The {x.club(user)} sent {listed([x.name(k) for k in mine])}" +
+                               (f"; {listed([x.name(k) for k in st_])} started." if st_ else ".")))
+        head = f"{('AL', 'NL')[wl]} wins the All-Star Game, {hi}-{lo}"
+        out.append((("All-Star Game", head, "", g["day"], [], [k for lg in teams.values() for k in lg["rest"]],
+                     blocks), head, "", 0, g))
+    return out
+
+
+# ---- power rankings: every club, first to worst, with a word on each (the regular season, from a tenth of it) ------
+def power_rankings(x, c):
+    """Every club ranked by its record (regressed toward .500), its run differential (the wins it says they've
+    earned) and the last ten games, with last week's rank, the move since, and a few sentences on each: where it stands,
+    what's driving it (its offense or pitching against the majors), luck (the record against the run differential), a
+    streak, a key player hurt, and what's next on the schedule. One article an edition."""
+    start, early = season_start(x)
+    if not start or x.post or x.final:
+        return []
+    clubs = list(x.rec)
+    games = sorted((g for g in x.save["games"] if g["played"] and g["home"] in x.rec and g["away"] in x.rec),
+                   key=lambda g: g["day"])
+    total = max((season_length(x, t) for t in clubs), default=162) or 162
+    played_n = collections.Counter()
+    for g in games:
+        played_n[g["home"]] += 1
+        played_n[g["away"]] += 1
+    if not games or min(played_n.get(t, 0) for t in clubs) < max(8, total // 12):
+        return []
+    today = x.today or games[-1]["day"]
+
+    def table(upto):
+        w, l, rs, ra = collections.Counter(), collections.Counter(), collections.Counter(), collections.Counter()
+        form = collections.defaultdict(list)
+        for g in games:
+            if g["day"] > upto:
+                break
+            for me, them, mr, tr in ((g["home"], g["away"], g["hr"], g["ar"]), (g["away"], g["home"], g["ar"], g["hr"])):
+                rs[me] += mr
+                ra[me] += tr
+                won = mr > tr
+                (w if won else l)[me] += 1
+                form[me].append(won)
+        out = {}
+        for t in clubs:
+            gp = w[t] + l[t]
+            if not gp:
+                return None
+            pyth = rs[t] ** 1.83 / max(1, rs[t] ** 1.83 + ra[t] ** 1.83)
+            last10 = form[t][-10:]
+            # (the record and the run differential pulled toward .500 the fewer the games; the last ten, a little)
+            pull = 10 / (gp + 10)
+            score = 0.5 * (w[t] + 10) / (gp + 20) + 0.42 * (pyth * (1 - pull) + 0.5 * pull) + \
+                0.08 * (sum(last10) / max(1, len(last10)))
+            out[t] = dict(w=w[t], l=l[t], rs=rs[t], ra=ra[t], pyth=pyth, form=form[t], score=score)
+        ranked = sorted(clubs, key=lambda t: -out[t]["score"])
+        for i, t in enumerate(ranked):
+            out[t]["rank"] = i + 1
+        return out
+    now = table(today)
+    if not now:
+        return []
+    week_ago = table(today - 7)
+    ranked = sorted(clubs, key=lambda t: now[t]["rank"])
+    rs_rank = {t: 1 + sum(1 for o in clubs if now[o]["rs"] / max(1, now[o]["w"] + now[o]["l"]) >
+                          now[t]["rs"] / max(1, now[t]["w"] + now[t]["l"])) for t in clubs}
+    ra_rank = {t: 1 + sum(1 for o in clubs if now[o]["ra"] / max(1, now[o]["w"] + now[o]["l"]) <
+                          now[t]["ra"] / max(1, now[t]["w"] + now[t]["l"])) for t in clubs}
+    seedw = f"{x.year}{today // 7}pr"
+    used = set()
+
+    def say(sd, *opts):  # (each way of saying a thing once, by its place in the list, until they're all used)
+        n = zlib.crc32(f"{seedw}{sd}{len(used)}".encode())
+        idx = [(n + i) % len(opts) for i in range(len(opts))]
+        free = [i for i in idx if (sd, i) not in used]
+        if not free:
+            used.difference_update({(sd, i) for i in range(len(opts))})
+            free = idx
+        used.add((sd, free[0]))
+        return opts[free[0]]
+    hurt = {}
+    for h in x.save.get("hurt") or []:
+        if h.get("days", 0) >= 10:
+            hurt[h["player"]] = h["days"]
+    big = len(x.db.franchises)
+    on = {k: x.db.franchises[i] for i, ks in x.save["rosters"].items() if i < big for k in ks}
+    placed = x.save.get("placed") or {}
+    # each club's best player this week: his line now against the week's backup (players of the week's)
+    wk_lines = {}
+    wb = x.save.get("week")
+    if wb:
+        then = N.season_stats(wb, x.db) or {"bat": {}, "pit": {}}
+        if then.get("year") == x.year and not then.get("last_season"):
+            best = {}
+            for k, st in x.stats.get("bat", {}).items():
+                d = collections.Counter(st)
+                d.subtract(then["bat"].get(k, collections.Counter()))
+                if d["ab"] >= 12:
+                    score = (d["h"] + 1.5 * d["hr"]) / d["ab"]
+                    if score >= 0.45 and score > best.get(st.team, (0,))[0]:
+                        avg, hr = N.rate3(d["h"] / d["ab"]), d["hr"]
+                        hrs = f"{N._num(hr)} homer{'s' if hr != 1 else ''}"
+                        best[st.team] = (score, (
+                            f"{x.name(k)} hit {avg} this week" + (f" with {hrs}." if hr else "."),
+                            f"{x.name(k)} was hot this week: {d['h']} hits in {d['ab']} at-bats"
+                            + (f", {N._num(hr)} of them homers." if hr >= 2 else "."),
+                            f"{x.name(k)} carried the offense, hitting {avg}" + (f" with {hrs}." if hr else "."),
+                            f"{x.name(k)} had a big week: {d['h']} for {d['ab']}" + (f" and {hrs}." if hr else "."),
+                            f"{x.name(k)} couldn't miss this week ({avg}" + (f", {hrs})." if hr else ")."),
+                            f"The hot bat belongs to {x.name(k)}, {avg} over the last week" + (f" with {hrs}." if hr
+                                                                                               else ".")))
+            for k, st in x.stats.get("pit", {}).items():
+                d = collections.Counter(st)
+                d.subtract(then["pit"].get(k, collections.Counter()))
+                if d["outs"] >= 30 and st.team not in best:
+                    era = 27 * d["er"] / d["outs"]
+                    if era <= 1.5:
+                        ers = f"{N._num(d['er'])} earned run{'s' if d['er'] != 1 else ''}"
+                        best[st.team] = (1, (f"{x.name(k)} allowed {ers} in {ip(d['outs'])} innings this week.",
+                                             f"{x.name(k)} was sharp this week, {an(f'{era:.2f}')} {era:.2f} ERA over "
+                                             f"{ip(d['outs'])} innings.",
+                                             f"{x.name(k)} dealt this week: {ers} in {ip(d['outs'])} innings.",
+                                             f"On the mound, {x.name(k)} was the story: {ip(d['outs'])} innings, {ers}.",
+                                             f"{x.name(k)} shut people down this week ({era:.2f} ERA)."))
+            wk_lines = {t: v_[1] for t, v_ in best.items()}
+    items = []
+    for t in ranked:
+        v = now[t]
+        r = v["rank"]
+        prev = week_ago[t]["rank"] if week_ago else None
+        rec = f"{v['w']}-{v['l']}"
+        gp = v["w"] + v["l"]
+        The = f"The {x.club(t)}"
+        diff = v["rs"] - v["ra"]
+        dtxt = f"+{diff}" if diff > 0 else str(diff)
+        wk = [won for g, won in zip([g for g in games if t in (g["home"], g["away"])], v["form"]) if g["day"] > today - 7]
+        ww, wl = sum(wk), len(wk) - sum(wk)
+        moved = (prev - r) if prev else 0
+        st = x.standing(t)
+        bits = []
+        # where it stands, and the week
+        if moved >= 4:
+            bits.append(say("up", f"Up {N._num(moved)} spots after a {ww}-{wl} week.",
+                            f"A {ww}-{wl} week moves them up {N._num(moved)}.",
+                            f"The climb: {N._num(moved)} spots, on the strength of a {ww}-{wl} week.",
+                            f"They jump {N._num(moved)} places after going {ww}-{wl}."))
+        elif moved <= -4:
+            bits.append(say("down", f"Down {N._num(-moved)} after a {ww}-{wl} week.",
+                            f"A {ww}-{wl} week drops them {N._num(-moved)} spots.",
+                            f"The slide: {N._num(-moved)} places, after going {ww}-{wl}.",
+                            f"They fall {N._num(-moved)} spots on a {ww}-{wl} week."))
+        if r == 1:
+            bits.append(say("top", f"{The} are the best team in baseball right now, {st}.",
+                            f"Nobody has been better: {rec}, with a {dtxt} run differential.",
+                            f"Still the team to beat at {rec}.", f"{The} hold the top spot, {st}."))
+        elif r <= 5:
+            bits.append(say("upper", f"{The} are {st}, and they look the part.",
+                            f"At {rec}, they're one of the best clubs in the game.",
+                            f"A {dtxt} run differential backs up the record.",
+                            f"{The} are a legitimate contender at {rec}."))
+        elif r >= len(clubs) - 2:
+            bits.append(say("bottom", f"It's been a long season so far: {rec}.",
+                            f"{The} have been outscored by {abs(diff)} runs." if diff < 0 else f"{rec} and sinking.",
+                            f"There isn't much to like at {rec}.", f"{The} are {st}, and it's getting late." if gp > total / 2
+                            else f"{The} are {st}, with a lot of work to do."))
+        elif not bits:
+            bits.append(say("mid", f"{The} are {rec}, {st}.", f"At {rec}, they're {st}.",
+                            f"{rec} and {st}.", f"They sit {st} at {rec}."))
+        # what's driving it
+        if rs_rank[t] <= 3:
+            bits.append(say("off", f"The offense is {inning(rs_rank[t])} in the majors in runs a game.",
+                            f"Few clubs score like they do ({inning(rs_rank[t])} in runs a game).",
+                            "The lineup carries them."))
+        elif ra_rank[t] <= 3:
+            bits.append(say("pit", f"The pitching has allowed the {'fewest' if ra_rank[t] == 1 else inning(ra_rank[t]) + '-fewest'} "
+                                   "runs in the majors.",
+                            "Run prevention is the calling card.", "The pitching staff is doing the heavy lifting."))
+        elif rs_rank[t] >= len(clubs) - 2:
+            bits.append(say("offbad", "The offense has been one of the worst in baseball.",
+                            "They can't score: the lineup is near the bottom of the majors.",
+                            "Runs have been hard to come by."))
+        elif ra_rank[t] >= len(clubs) - 2:
+            bits.append(say("pitbad", "The pitching has been a problem, among the worst in the majors.",
+                            "They've given up runs in bunches.", "Keeping runs off the board has been the struggle."))
+        # luck: the record against the run differential
+        exp = round(v["pyth"] * gp)
+        if v["w"] - exp >= 3:
+            bits.append(say("lucky", f"They've won {N._num(v['w'] - exp)} more games than their run differential says they "
+                                     "should; some regression may be coming.",
+                            f"The record is ahead of the run differential, which points to about {exp} wins.",
+                            "Close games have gone their way more than you'd expect."))
+        elif exp - v["w"] >= 3:
+            bits.append(say("unlucky", f"The run differential says they should have about {exp} wins; better days may "
+                                       "be ahead.",
+                            f"They've been unlucky: {N._num(exp - v['w'])} fewer wins than the runs say.",
+                            "They've lost more close games than they deserve."))
+        # a streak
+        run = 0
+        for won in reversed(v["form"]):
+            if won == v["form"][-1]:
+                run += 1
+            else:
+                break
+        if run >= 5:
+            bits.append(say("streak" + str(v["form"][-1]), (f"They've won {N._num(run)} straight." if v["form"][-1] else
+                                                             f"They've lost {N._num(run)} in a row."),
+                            (f"The winning streak is at {N._num(run)}." if v["form"][-1] else
+                             f"The losing streak is at {N._num(run)}.")))
+        # a key player hurt
+        key = max((k for k in hurt if (on.get(k) or (x.db.team_at(placed[k]) if k in placed else None)) == t
+                   and x.value(k) >= 0.6), key=x.value, default=None) if hurt else None
+        if key is not None and len(bits) < 4:
+            wks = max(1, round(hurt[key] / 7))
+            bits.append(say("hurt", f"{x.name(key)} is out for about {N._num(wks)} week{'s' if wks != 1 else ''}.",
+                            f"They'll be without {x.name(key)} for roughly {N._num(wks)} week{'s' if wks != 1 else ''}.",
+                            f"Losing {x.name(key)} for about {N._num(wks)} week{'s' if wks != 1 else ''} hurts."))
+        # his week: the club's best this week (the backup about a week back against today), when there's room
+        if len(bits) < 3 and wk_lines:
+            best = wk_lines.get(t)
+            if best:
+                bits.append(say("wk", *best))
+        # what's next
+        nxt = next_game(x, t, today)
+        if nxt and len(bits) < 4 and r <= 12:
+            opp = nxt["away"] if nxt["home"] == t else nxt["home"]
+            run_ = [g for g in x.save["games"] if not g["played"] and {g["home"], g["away"]} == {t, opp}
+                    and g["day"] - nxt["day"] < 5]
+            if now[opp]["rank"] <= 10:
+                n_ = len(run_)
+                bits.append(say("next", (f"Next up: {N._num(n_)} games with the {x.club(opp)}" if n_ > 1 else
+                                         f"Next up: a game with the {x.club(opp)}") +
+                                f" (No. {now[opp]['rank']}), a real test.",
+                                f"A big series is next, against the {x.club(opp)} (No. {now[opp]['rank']}).",
+                                f"The {x.club(opp)}, No. {now[opp]['rank']} here, come next."))
+        move = ("" if not prev else f"Last week: {prev}. ")
+        items.append((f"{r}. {x.full(t)} ({rec})", move + " ".join(bits)))
+    climb = max(clubs, key=lambda t: (week_ago[t]["rank"] - now[t]["rank"]) if week_ago else 0)
+    fall = min(clubs, key=lambda t: (week_ago[t]["rank"] - now[t]["rank"]) if week_ago else 0)
+    top = ranked[0]
+    lead = [pick(seedw, f"The {x.club(top)} are No. 1" + (" again." if week_ago and week_ago[top]["rank"] == 1 else
+                                                          ", taking over the top spot."),
+                 f"It's the {x.club(top)} at the top" + (", same as last week." if week_ago and week_ago[top]["rank"] == 1
+                                                          else ", a new No. 1."),
+                 f"The {x.club(top)} lead this week's rankings.")]
+    if week_ago:
+        up = week_ago[climb]["rank"] - now[climb]["rank"]
+        dn = now[fall]["rank"] - week_ago[fall]["rank"]
+        if up >= 3:
+            lead.append(f"The biggest climb belongs to the {x.club(climb)}, up {N._num(up)}.")
+        if dn >= 3:
+            lead.append(f"The {x.club(fall)} took the biggest fall, down {N._num(dn)}.")
+    user = c.get("user")
+    if user in now and user != top:
+        lead.append(f"The {x.club(user)} are No. {now[user]['rank']}.")
+    blocks = [("p", " ".join(lead)),
+              ("note", "Ranked by record, run differential and the last ten games."),
+              ("ol", items)]
+    head = pick(seedw + "h", f"Power Rankings: the {x.club(top)} are No. 1",
+                f"Power Rankings: {x.club(top)} on top" + (f", {x.club(climb)} on the rise" if week_ago and
+                                                          week_ago[climb]["rank"] - now[climb]["rank"] >= 3 else ""),
+                f"Power Rankings, week of {N.day(today).strftime('%B')} {N.day(today).day}")
+    return [(("Power rankings", head, "Every club, first to worst.", today, ranked, [], blocks), head,
+             f"The {x.club(top)} are No. 1.", N.WEIGHTS["trade"] * 1.3)]

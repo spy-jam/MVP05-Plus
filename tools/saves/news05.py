@@ -519,6 +519,7 @@ def read_save(data):
     ratings = _ratings(x)
     blocks = _trade_blocks(x)
     staff = _staff(x)
+    all_stars = _all_stars(x)
     placed, listed = _placed(x)
     history = _history(x, marks)
     careers = _careers(x)
@@ -527,7 +528,7 @@ def read_save(data):
         user = struct.unpack_from("<I", x, marks[len(marks) - 3] + 8)[0]
     return dict(name=name, kind=kind, records=records, games=games, trades=trades, moves=moves, hurt=hurt, blocks=blocks,
                 names=names, rosters=rosters, placed=placed, listed=listed, feed=feed, user=user, history=history,
-                careers=careers, contracts=contracts, positions=positions, born=born, ratings=ratings, staff=staff)
+                careers=careers, contracts=contracts, positions=positions, born=born, ratings=ratings, staff=staff, all_stars=all_stars)
 
 
 def _line(b):
@@ -1337,6 +1338,35 @@ def _staff(x):
             out[i] = dict(rotation=rings[0], long=rings[2] if len(rings) > 2 else [])
         except (AssertionError, struct.error, IndexError):
             continue
+    return out
+
+
+def _all_stars(x):
+    """{0 AL / 1 NL: dict(starters [(position, key)], dh key or None, pitchers [keys], reserves [keys])}: the All-Star
+    teams, roster blocks 30 (AL) and 31 (NL), as the game has them now (they change during the season: May's are
+    the leaders then). Slots 0-7 are the starters at C, 1B, 2B, SS, 3B, LF, CF and RF (checked: the AL's Mauer,
+    Teixeira, Young, Uribe, Derksen, Ramirez, Ichiro, Guerrero), the first lineup's tenth byte the DH's slot
+    (Ortiz), and the rest pitchers and reserves."""
+    import dynasty05 as DY
+    with DY._in_lib():
+        import xb2gc as X
+    try:
+        st = X._blocks(x, X.KEYX, X.SIG_X, 0x38CB)
+    except AssertionError:
+        return {}
+    out = {}
+    pos = ("C", "1B", "2B", "SS", "3B", "LF", "CF", "RF")
+    for lg, i in ((0, 30), (1, 31)):
+        try:
+            keys = list(struct.unpack_from("<25I", x, st[i] + 192))
+        except (struct.error, IndexError):
+            continue
+        ok = lambda k: k not in (0, 0xFFFFFFFF)
+        dh = x[st[i] + 9]
+        starters = [(p, keys[j]) for j, p in enumerate(pos) if ok(keys[j])]
+        used = set(range(8)) | ({dh} if dh < 25 else set())
+        rest = [keys[j] for j in range(8, 25) if j not in used and ok(keys[j])]
+        out[lg] = dict(starters=starters, dh=keys[dh] if dh < 25 and ok(keys[dh]) else None, rest=rest)
     return out
 
 
@@ -2525,7 +2555,7 @@ def build(save, db):
         db=db, stats=stats, rec=rec, leader_gb=leader_gb, wildcard=wildcard, today=today, postseason=postseason,
         series_all=series_all, race=race, off=off, user=save["user"], days=days, stories=stories,
         norms=league_norms(save["history"], db), playoff_clubs=in_playoffs, box=save.get("box") or {},
-        awards=award_races), add)
+        awards=award_races, all_star=all_star), add)
     stories.sort(key=lambda s_: -s_["score"])  # (the stories added above since the last sort)
     headlines = _spread(stories, recent=today - 10)
     results = [g for g in played if g["day"] == last_day] if last_day else []
