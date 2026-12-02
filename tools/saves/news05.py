@@ -1861,6 +1861,17 @@ def build(save, db):
     # the All-Star Game (the AL All-Stars and the NL All-Stars, teams of no club) is in the schedule from the
     # All-Star break: an exhibition, out of the standings, the scores and the matchups
     clubs = set(teams)
+    # the trades and moves the save keeps from last season carry this season's year: one dated after the newest
+    # game is last year's (the same month and day)
+    newest = max((g["day"] for g in save["games"] if g["played"]), default=None)
+    if newest is not None:
+        for ev in list(save["trades"]) + list(save["moves"]):
+            if ev["day"] > newest + 1:
+                d = day(ev["day"])
+                try:
+                    ev["day"] = (d.replace(year=d.year - 1) - DAY0).days + 1
+                except ValueError:  # (February 29th)
+                    ev["day"] = (d.replace(year=d.year - 1, day=28) - DAY0).days + 1
     all_star = [g for g in save["games"] if g["home"] not in clubs or g["away"] not in clubs]
     save["games"] = [g for g in save["games"] if g["home"] in clubs and g["away"] in clubs]
     rec = {t: save["records"][i] for i, t in enumerate(teams)}
