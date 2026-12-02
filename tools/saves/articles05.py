@@ -3953,7 +3953,8 @@ def all_star_articles(x, c):
         t = on.get(k)
         ln = x.short_line(k)
         return f"{x.name(k)}, {x.club(t)}" + (f" ({ln})" if ln else "") if t else x.name(k) + (f" ({ln})" if ln else "")
-    if not g["played"] and g["day"] - 10 <= today < g["day"]:
+    nxt = min((h["day"] for h in x.save["games"] if not h["played"]), default=None)  # (the clubs' next game)
+    if not g["played"] and today < g["day"] and (g["day"] - today <= 10 or nxt is None or nxt >= g["day"]):
         blocks = []
         count = collections.Counter(on.get(k) for lg in teams.values() for k in
                                     [k for _, k in lg["starters"]] + ([lg["dh"]] if lg["dh"] else []) + lg["rest"])
