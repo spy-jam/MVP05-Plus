@@ -1,13 +1,13 @@
 """League News articles: the longer stories behind the headlines, each on its own page (#art-<n>), written from the
 save the way a baseball site's writers would put them together: trade stories with grades, signings and call-ups,
 the trade deadline's winners and losers, its deals ranked and its superlatives, who gets a bigger role after it,
-game stories, every walk-off of a club's season, report cards, the free agent big board and each club's offseason
-preview.
+game stories, every walk-off of a club's season, report cards, the free agent big board, each club's offseason
+preview, and in the spring every club's offseason graded and the scouts' reports on who changed over the winter.
 
 Everything is the save's own numbers put into sentences: each kind of article has several ways of saying each part,
 picked by the story (the same article reads the same in every issue). An article is dict(id, kind, head, dek, day,
 teams, players, blocks); a block is ("p", text), ("h", text), ("ul", [text]), ("ol", [(title, text)]),
-("table", head, rows), ("line", game) (a line score) or ("note", text). The text is plain: the page links the
+("h3", text), ("table", head, rows), ("line", game) (a line score) or ("note", text). The text is plain: the page links the
 players' and clubs' names (news05.render).
 
 The save has no box scores (who homered, who pitched): a game story is told from the line score, the hits and
@@ -569,6 +569,11 @@ def build(save, c, add):
         if prize == "MVP" and named is not None:
             named["art"] = art["id"]
         else:
+            add(score, a[0], head, body, a[3], a[4], a[5])
+            stories[-1]["art"] = art["id"]
+    for a, head, body, score in offseason_review(x, c) + scouting_articles(x, c):
+        art = new(*a)
+        if head:
             add(score, a[0], head, body, a[3], a[4], a[5])
             stories[-1]["art"] = art["id"]
     for a, head, body, score in season_end_articles(x, c):
@@ -2474,4 +2479,572 @@ def season_end_articles(x, c):
                          [r["player"] for r in leaving[:6]] + list(winter["roster_of"].get(t, [])) +
                          [k for k, st in stats.get("bat", {}).items() if st.team == t] +
                          [k for k, st in stats.get("pit", {}).items() if st.team == t], blocks), None, None, 0))
+    return out
+
+
+# ---- the offseason in review (spring training and the season's first two weeks) -----------------------------------
+DIV_ORDER = (2, 1, 0, 5, 4, 3)  # (AL East, Central, West, then the NL's)
+REVIEW_GRADES = ((0.9, "A"), (0.6, "A-"), (0.35, "B+"), (0.15, "B"), (0.03, "B-"), (-0.1, "C+"), (-0.3, "C"),
+                 (-0.55, "C-"), (-99, "D"))
+
+
+def season_start(x):
+    """The regular season's first day and whether it's early enough for the spring's stories (spring training, or
+    the season's first two weeks), or (None, False) in the postseason"""
+    games = x.save["games"]
+    if not games or x.post:
+        return None, False
+    start = min(g["day"] for g in games)
+    newest = max((g["day"] for g in games if g["played"]), default=None)
+    return start, newest is None or newest - start <= N.SCOUT_DAYS
+
+
+def winter(x, start):
+    """What changed over the winter: dict(year (this season's), prev (last season's), bat, pit (last season's lines,
+    {key: Counter} with .team), was {key: last season's club}, now {key: his club now, or None}, records {team: (W,
+    L)}, runs {team: (scored, earned runs allowed, outs)}, trades [this winter's])"""
+    db = x.db
+    big = len(db.franchises)
+    year = N.day(start).year
+    prev = year - 1
+    bat, pit, was = {}, {}, {}
+    w, l = collections.Counter(), collections.Counter()
+    scored, er, outs = collections.Counter(), collections.Counter(), collections.Counter()
+    for k, rows in x.save["history"].items():
+        for r in rows:
+            if r["year"] != prev or r["team"] >= big or not r["stats"]:
+                continue
+            t = db.franchises[r["team"]]
+            d = bat if r["batter"] else pit
+            st = d.setdefault(k, collections.Counter())
+            st.update(r["stats"])
+            st.team = t
+            was[k] = t
+            if r["batter"]:
+                scored[t] += r["stats"].get("r", 0)
+            else:
+                w[t] += r["stats"].get("w", 0)
+                l[t] += r["stats"].get("l", 0)
+                er[t] += r["stats"].get("er", 0)
+                outs[t] += r["stats"].get("outs", 0)
+    now = {}
+    for k, i in (x.save.get("orgs") or {}).items():
+        t = db.team_at(i)
+        now[k] = x.org(t) if t else None
+    if not now:  # (an older reader: the big-league rosters)
+        now = {k: db.franchises[i] for i, ks in x.save["rosters"].items() if i < big for k in ks}
+    lo = (datetime.date(prev, 9, 15) - N.DAY0).days + 1
+    trades = [tr for tr in x.save["trades"] if lo <= tr["day"] < start]
+    return dict(year=year, prev=prev, bat=bat, pit=pit, was=was, now=now, records={t: (w[t], l[t]) for t in w},
+                runs={t: (scored[t], er[t], outs[t]) for t in db.franchises}, trades=trades)
+
+
+def prev_value(x, wt, k):
+    return N.player_value(x.db, k, wt["bat"].get(k), wt["pit"].get(k))
+
+
+def playing_time(x, wt, k):
+    """0..1: how much of a regular's playing time he had last season"""
+    b, p = wt["bat"].get(k), wt["pit"].get(k)
+    if x.is_pitcher(k):
+        if not p:
+            return 0.0
+        return min(1.0, p.get("outs", 0) / (450 if x.role(k)[0] == "SP" else 180))
+    return min(1.0, (b or {}).get("ab", 0) / 450)
+
+
+def weight(x, wt, k):
+    """what a player he is, by last season: his value, more for a regular's playing time (a few games prove little)"""
+    return prev_value(x, wt, k) * (0.2 + 0.8 * playing_time(x, wt, k))
+
+
+def prev_line(x, wt, k):
+    """ ".285 with 12 HR and 40 RBI" for last season, or "" """
+    b, p = wt["bat"].get(k), wt["pit"].get(k)
+    return x.fmt(k, b if b and b.get("ab", 0) >= 15 else None, p if p and p.get("outs", 0) >= 15 else None)
+
+
+def offseason_review(x, c):
+    """Every club's winter graded, the way a site grades the offseason as spring training ends: who each signed
+    (with the contract), traded for and lost, what it means against last season and the needs, and a grade. One
+    article, by division. [(article, head, body, score)]"""
+    start, early = season_start(x)
+    if not start or not early:
+        return []
+    wt = winter(x, start)
+    if len(wt["bat"]) < 200:  # (no last season in the history: a new dynasty)
+        return []
+    db = x.db
+    year, prev = wt["year"], wt["prev"]
+    pub = start - 1
+    clubs = list(db.franchises)
+    got_by = collections.defaultdict(dict)  # (club: {player: (from, for [players])}), this winter's trades
+    gave_by = collections.defaultdict(dict)
+    for tr in wt["trades"]:
+        a, b = tr["sides"]
+        for me, them in ((a, b), (b, a)):
+            t = x.org(me["team"])
+            for k in them["players"]:
+                got_by[t][k] = (x.org(them["team"]), me["players"])
+            for k in me["players"]:
+                gave_by[t][k] = x.org(them["team"])
+    # last season's needs (the rosters as they ended it) and the needs now, both by last season's numbers
+    prev_stats = {"bat": wt["bat"], "pit": wt["pit"]}
+    old_rosters = collections.defaultdict(list)
+    for k, t in wt["was"].items():
+        old_rosters[clubs.index(t)].append(k)
+    old = N.club_needs(dict(x.save, rosters=dict(old_rosters)), db, prev_stats)
+    new = N.club_needs(x.save, db, prev_stats)
+    norms = c.get("norms") or {}
+    clubs_info = {}
+    for t in clubs:
+        arrivals = [k for k, t2 in wt["now"].items() if t2 == t and wt["was"].get(k) not in (None, t)
+                    and (playing_time(x, wt, k) >= 0.12 or prev_value(x, wt, k) >= 0.5)]
+        departures = [k for k, t2 in wt["was"].items() if t2 == t and wt["now"].get(k) != t
+                      and (playing_time(x, wt, k) >= 0.25 or prev_value(x, wt, k) >= 0.6)]
+        arrivals.sort(key=lambda k: -prev_value(x, wt, k) * (0.5 + 0.5 * playing_time(x, wt, k)))
+        departures.sort(key=lambda k: -prev_value(x, wt, k) * (0.5 + 0.5 * playing_time(x, wt, k)))
+        roster = new["roster_of"].get(t, [])
+        info = new["info"]
+
+        def starts(k):  # (he'll be a regular: the best at his spot, or in the top five starters / four relievers)
+            if k not in info:
+                return False
+            role = info[k][0]
+            mates = sorted((q for q in roster if q in info and info[q][0] == role), key=lambda q: -info[q][2])
+            return k in mates[:5 if role == "SP" else 4 if role == "RP" else 1]
+        gain = sum(weight(x, wt, k) * (1.0 if starts(k) else 0.45) for k in arrivals)
+        # (a veteran nobody signed, 37 or older, may be retiring: half a loss)
+        loss = sum(weight(x, wt, k) * (0.5 if not wt["now"].get(k) and (x.age(k) or 0) >= 37 else 1.0)
+                   for k in departures)
+        old_needs = old["needs"](t)
+        filled = [r for r in old_needs if any(info.get(k, (None,))[0] == {"LSP": "SP", "LRP": "RP", "CL": "RP"}.get(r, r)
+                                              and starts(k) and weight(x, wt, k) >= 0.3 for k in arrivals)]
+        still = new["needs"](t)
+        score = gain - loss + 0.12 * len(filled) - 0.05 * len(still)
+        clubs_info[t] = dict(arrivals=arrivals, departures=departures, gain=gain, loss=loss, filled=filled,
+                             still=still, old_needs=old_needs, score=score, starts=starts)
+    for t, v in clubs_info.items():
+        z = v["score"]
+        if not v["arrivals"] or v["gain"] < 0.12:
+            z = min(z, -0.15)  # (a quiet winter: a C at best)
+        v["grade"] = next(g for lim, g in REVIEW_GRADES if z >= lim)
+        v["z"] = z
+    # last season's standing: the record, and where the offense and the pitching ranked
+    rs = {t: wt["runs"][t][0] / max(1, sum(wt["records"].get(t, (0, 0)))) for t in clubs}
+    era = {t: 27 * wt["runs"][t][1] / wt["runs"][t][2] if wt["runs"][t][2] else 9 for t in clubs}
+    rank_r = {t: 1 + sum(1 for o in clubs if rs[o] > rs[t]) for t in clubs}
+    rank_e = {t: 1 + sum(1 for o in clubs if era[o] < era[t]) for t in clubs}
+    recs = wt["records"]
+    games = sorted(sum(v) for v in recs.values())
+    full = games and games[0] >= 0.85 * games[-1]  # (every club's games there: a record to give)
+
+    def pos(k):
+        return db.pos(k) or x.describe(k)
+
+    def contract(k):
+        pay, years = x.pay(k)
+        if not pay or not years:
+            return ""
+        return f" ({N._num(years) if years < 10 else years} year{'s' if years != 1 else ''}, {N.money(pay * years)})"
+
+    blocks = []
+    ranked = sorted(clubs, key=lambda t: -clubs_info[t]["score"])
+    spent = sum(x.pay(k)[0] * x.pay(k)[1] for t in clubs for k in clubs_info[t]["arrivals"]
+                if k not in got_by[t] and x.pay(k)[1])
+    signed = sum(1 for t in clubs for k in clubs_info[t]["arrivals"] if k not in got_by[t])
+    best, worst = ranked[:3], [t for t in ranked[::-1] if clubs_info[t]["grade"] in ("C-", "D")][:2] or ranked[-2:][::-1]
+    the = lambda ts: listed([f"the {x.club(t)}" for t in ts])
+    intro = pick(year, f"Spring training is winding down, and the winter's moves are mostly made.",
+                 f"Opening Day is here, and with it the end of the offseason.",
+                 f"With spring training wrapping up, it's time to look back at the winter.")
+    if signed:
+        intro += pick(f"{year}s", f" Clubs signed {signed} players who were in the big leagues last season, for "
+                                  f"{N.money(spent)} in all",
+                      f" {signed} big-leaguers changed clubs as free agents, for {N.money(spent)} in all") + \
+            (f", and made {N._num(len(wt['trades']))} trade{'s' if len(wt['trades']) != 1 else ''}." if wt["trades"]
+             else ".")
+    blocks.append(("p", intro))
+    blocks.append(("p", f"{cap(the(best))} had the best offseasons; {the(worst)} had the worst."))
+    blocks.append(("p", pick(f"{year}h", "Here's every club's winter, graded: who it signed, who it traded for, who it "
+                                         "lost and what's still missing.",
+                             "Every club graded below, with its signings, trades and losses, and what it still "
+                             "needs.")))
+    best_move = {}
+    for d in DIV_ORDER:
+        teams = [t for t in clubs if int(db.teams.get(t, {}).get(5, -1)) == d]
+        if not teams:
+            continue
+        blocks.append(("h", ("American League ", "National League ")[d // 3] + N.DIVISIONS[d].split()[1]))
+        for t in sorted(teams, key=lambda t: x.full(t)):
+            v = clubs_info[t]
+            blocks.append(("h3", f"{x.full(t)}: {v['grade']}"))
+            fa = [k for k in v["arrivals"] if k not in got_by[t]]
+            lines = []
+            if fa:
+                lines.append("Signed: " + "; ".join(f"{x.name(k)}, {pos(k)}{contract(k)}" for k in fa[:6]))
+            for tr in wt["trades"]:
+                a, b = tr["sides"]
+                for me, them in ((a, b), (b, a)):
+                    if x.org(me["team"]) == t:
+                        got = ", ".join(f"{pos(k)} {x.name(k)}" for k in them["players"])
+                        gave = ", ".join(f"{pos(k)} {x.name(k)}" for k in me["players"])
+                        lines.append(f"Trade: acquired {got} from the {x.club(them['team'])} for {gave}")
+            if v["departures"]:
+                def where(k):
+                    if k in gave_by[t]:
+                        return f"traded to the {x.club(gave_by[t][k])}"
+                    if wt["now"].get(k):
+                        return f"signed with the {x.club(wt['now'][k])}"
+                    return "unsigned; may retire" if (x.age(k) or 0) >= 37 else "unsigned"
+                lines.append("Lost: " + "; ".join(f"{x.name(k)}, {pos(k)} ({where(k)})" for k in v["departures"][:5]))
+            if lines:
+                blocks.append(("ul", lines))
+            for p_ in review_paragraphs(x, wt, t, v, got_by[t], gave_by[t], full, rank_r, rank_e, norms):
+                blocks.append(("p", p_))
+            if v["arrivals"]:
+                best_move[t] = v["arrivals"][0]
+    head = pick(year, f"Grading every club's {prev}-{str(year)[2:]} offseason",
+                f"Offseason grades: how all 30 clubs did this winter")
+    players = [k for t in clubs for k in clubs_info[t]["arrivals"][:3] + clubs_info[t]["departures"][:2]]
+    body = f"{cap(the(best[:2]))} had the best winters; {the(worst[:1])} the worst."
+    return [(("Offseason review", head, "Who every club signed, traded for and lost, and a grade.", pub, best + worst,
+              players, blocks), head, body, N.WEIGHTS["trade"] * 2.2)]
+
+
+def review_paragraphs(x, wt, t, v, got, gave, full, rank_r, rank_e, norms):
+    """A club's winter in two paragraphs: what it did (its best addition, the rest, the losses), then what it means
+    (last season, the needs filled and still open, the best move)"""
+    seed = f"{wt['year']}{t}rv"
+    C = cap(x.city(t))
+    The = f"The {x.club(t)}"
+    the = "the" + The[3:]
+    arr, dep = v["arrivals"], v["departures"]
+    prev = wt["prev"]
+    out = []
+    first = []
+
+    def did(k):
+        """ "hit .285 with 12 HR and 40 RBI for the Mets last season", or "saw little big-league time" (not "for" the
+        club itself)"""
+        frm = wt["was"].get(k)
+        line = prev_line(x, wt, k)
+        for_ = f" for the {x.club(frm)}" if frm and frm != t else ""
+        if not line or playing_time(x, wt, k) < 0.15:
+            return f"saw little big-league time{for_} last season"
+        return verb_line(x, k, line + " in " + str(prev)).replace(f" in {prev}", "") + f"{for_} last season"
+
+    def where(k):
+        if k in gave:
+            return f"traded to the {x.club(gave[k])}"
+        if wt["now"].get(k):
+            return f"signed with the {x.club(wt['now'][k])}"
+        return ""
+    if arr:
+        k = arr[0]
+        w = weight(x, wt, k)
+        age = x.age(k)
+        how = "traded for" if k in got else "signed"
+        who = f"{x.describe(k)} {x.name(k)}"
+        aged = f"{an(age)} {age}-year-old {x.describe(k)}" if age else f"a {x.describe(k)}"
+        if w >= 0.35:
+            text = pick(seed, f"{The} {how} {who}, who {did(k)}.",
+                        f"{C}'s headline addition is {x.name(k)}, {aged} who {did(k)}.",
+                        f"The big move: {'trading for' if k in got else 'signing'} {x.name(k)}, {aged} who {did(k)}.")
+        elif len(arr) == 1:
+            text = pick(seed, f"Their one addition of note is {x.name(k)}, {aged} who {did(k)}.",
+                        f"{The} {how} {who}, who {did(k)}, and not much else.")
+        else:
+            text = pick(seed, f"Their top addition is {x.name(k)}, {aged} who {did(k)}.",
+                        f"{The} {how} {who}, who {did(k)}.")
+        kind = prev_kind(x, wt, k)
+        if kind:
+            text += " " + kind
+        first.append(text)
+        rest = arr[1:4]
+        if rest:
+            groups = collections.defaultdict(list)
+            for q in rest:
+                r = x.role(q)[0]
+                groups["the rotation" if r == "SP" else "the bullpen" if r == "RP" else "the lineup"].append(q)
+            bits = [f"{listed([x.name(q) for q in qs])} to {g}" for g, qs in groups.items()]
+            first.append(pick(seed + "a", f"They also added {listed(bits)}.", f"They added {listed(bits)} as well."))
+    else:
+        first.append(pick(seed, f"It was a quiet winter for {the}: no big-leaguer of note came in from another club.",
+                          f"{The} stood pat this winter.",
+                          f"{The} didn't add anyone of note from another club."))
+    if dep:
+        k = dep[0]
+        wh = where(k)
+        if weight(x, wt, k) >= 0.3 and wh:
+            first.append(pick(seed + "d", f"Losing {x.name(k)}, who {did(k)}, hurts; he {wh[0].lower() + wh[1:]}."
+                              .replace("he signed with", "he signed with").replace("he traded to", "he was traded to"),
+                              f"The big loss is {x.name(k)}, {wh}. He {did(k)}.",
+                              f"{x.name(k)} is gone, {wh}, after he {did(k)}."))
+        elif weight(x, wt, k) >= 0.3:
+            first.append(pick(seed + "d", f"{x.name(k)}, who {did(k)}, hasn't signed anywhere" +
+                              (" and may retire." if (x.age(k) or 0) >= 37 else "."),
+                              f"{x.name(k)} is still a free agent" + (f" at {x.age(k)}." if x.age(k) else ".")))
+        elif len(dep) >= 2:
+            first.append(f"They lost {listed([x.name(q) for q in dep[:3]])}.")
+        else:
+            first.append(f"{x.name(k)} is gone" + (f", {wh}." if wh else ", still unsigned."))
+    out.append(" ".join(first))
+    # what it means
+    second = []
+    w, l = wt["records"].get(t, (0, 0))
+    rr, re_ = rank_r[t], rank_e[t]
+    past = f"{an(w)} {w}-{l} season" if full and w + l else ""
+    weak = [z for z in (f"{inning(rr)} in runs scored" if rr >= 22 else "", f"{inning(re_)} in ERA" if re_ >= 22 else "")
+            if z]
+    strong = [z for z in (f"{inning(rr)} in runs scored" if rr <= 5 else "", f"{inning(re_)} in ERA" if re_ <= 5 else "")
+              if z]
+    if weak:
+        second.append(pick(seed + "p", f"Coming off {past}, when they were {listed(weak)} in the majors, they needed a lot."
+                           if past else f"They were {listed(weak)} in the majors last season; they needed a lot.",
+                           f"After {past or 'last season'} ({listed(weak)}), there was plenty to fix."))
+    elif strong and (not past or w > l):
+        second.append(pick(seed + "p", f"After {past or 'last season'} ({listed(strong)} in the majors), the job was "
+                                       "keeping it together.",
+                           f"They were {listed(strong)} in the majors last season; the core was already there."))
+    elif past:
+        second.append(pick(seed + "p", f"They went {w}-{l} last season.", f"Last season ended at {w}-{l}."))
+    nw = lambda rs: listed([NEED_WORDS.get(r, r) for r in rs])
+    if v["filled"]:
+        second.append(pick(seed + "f", f"They filled {nw(v['filled'])}, the "
+                                       f"{'biggest hole' if len(v['filled']) == 1 else 'biggest holes'} on last "
+                                       "season's roster.",
+                           f"The additions go right where they were weakest: {nw(v['filled'])}."))
+    still = [r for r in v["still"] if r not in v["filled"]][:2]
+    if still:
+        second.append(pick(seed + "s", f"Still missing: {nw(still)}.",
+                           f"{cap(nw(still))} could still use {'an upgrade' if len(still) == 1 else 'upgrades'}."
+                           if all(r in ROLE_WORDS or r == "C" for r in still) else
+                           f"{cap(nw(still))} {'is' if len(still) == 1 else 'are'} still a question.",
+                           f"The roster still has holes: {nw(still)}."))
+    elif arr:
+        second.append(pick(seed + "s", "There's no obvious hole left on the roster.",
+                           "On paper, they've covered every spot."))
+    g = v["grade"]
+    if arr and g[0] in "AB" and weight(x, wt, arr[0]) >= 0.3:
+        k = arr[0]
+        second.append(pick(seed + "b", f"The best move: {'getting' if k in got else 'signing'} {x.name(k)}.",
+                           f"{x.name(k)} is the move that makes the winter."))
+    elif g[0] in "CD" and (dep or still):
+        second.append(pick(seed + "b", "They needed to do more.", "It doesn't add up to enough.",
+                           "It's a step back on paper." if v["loss"] > v["gain"] + 0.1 else "They haven't done enough."))
+    if second:
+        out.append(" ".join(second))
+    return out
+
+
+def prev_kind(x, wt, k):
+    """A sentence on last season against his career before it ("He's coming off a career year."), or "" """
+    pit = x.is_pitcher(k)
+    big = len(x.db.franchises)
+    rate = (lambda st: 27 * st["er"] / st["outs"] if st.get("outs") else None) if pit else \
+        (lambda st: (st["h"] + 1.5 * st["hr"]) / st["ab"] if st.get("ab") else None)
+    last = (wt["pit"] if pit else wt["bat"]).get(k)
+    if not last or (last.get("outs", 0) < 120 if pit else last.get("ab", 0) < 200):
+        return ""
+    tot = collections.Counter()
+    for r in x.save["history"].get(k, []):
+        if r["year"] < wt["prev"] and r["team"] < big and r["batter"] != pit and r["stats"]:
+            tot.update(r["stats"])
+    if (tot.get("outs", 0) < 300) if pit else (tot.get("ab", 0) < 600):
+        return ""
+    now, before = rate(last), rate(tot)
+    gap = (before - now) if pit else (now - before)
+    big_gap = 0.80 if pit else 0.040
+    s = f"{k}pk"
+    if gap >= big_gap:
+        return pick(s, "He's coming off a career year.", "It was the best season he's had in a while.",
+                    "Last season was a career year; the question is whether he can repeat it.")
+    if -gap >= big_gap:
+        return pick(s, "It was an off year by his standards, so there's a bounce-back bet in it.",
+                    "His numbers were down last season; they're betting on his track record.")
+    return ""
+
+
+# ---- the scouts' reports (the season's first two weeks) ----------------------------------------------------------
+def rating_change(before, now):
+    """(contact, power): the change in each, weighted toward right-handed pitching (most of a hitter's at-bats), and
+    the side it's mostly on ("L", "R" or None)"""
+    cl, pl, cr, pr = (n - b for n, b in zip(now, before))
+    dc, dp = 0.3 * cl + 0.7 * cr, 0.3 * pl + 0.7 * pr
+    side = None
+    for d_l, d_r in ((cl, cr), (pl, pr)):
+        if abs(d_l) >= 6 and abs(d_r) <= 2:
+            side = "L"
+        elif abs(d_r) >= 6 and abs(d_l) <= 2:
+            side = "R"
+    return dc, dp, side
+
+
+def scout_text(x, k, before, now, seed, used=None):
+    """What the scouts saw in a hitter: his bat (contact) and his power, better or worse, against which pitchers,
+    and what his age says about it; then last season and the ratings"""
+    dc, dp, side = rating_change(before, now)
+    age = x.age(k)
+    bits = []
+    used = used if used is not None else set()
+
+    def pick(sd, *options):  # (a line not used yet in the article, when there's one left)
+        n = zlib.crc32(str(sd).encode())
+        order = [options[(n + i) % len(options)] for i in range(len(options))]
+        fresh = [o for o in order if o not in used and not (o.startswith("Scouts") and any(
+            b_.startswith("Scouts") for b_ in bits))]
+        out = (fresh or order)[0]
+        used.add(out)
+        return out
+    if dp >= 6:
+        bits.append(pick(seed + "p", "Scouts came away talking about his power: the ball is jumping off his bat.",
+                         "He's driving the ball with more authority than a year ago.",
+                         "There's more loft and carry in his swing; scouts expect more home runs.",
+                         "He looks stronger, and the ball is carrying.",
+                         "His bat looks quicker, and he's hitting the ball harder and farther.",
+                         "Scouts see a power bat taking shape."))
+    elif dp >= 3:
+        bits.append(pick(seed + "p", "He's showing a little more pop.", "Scouts noted a bit more power.",
+                         "The ball's coming off his bat a little harder."))
+    elif dp <= -6:
+        bits.append(pick(seed + "p", "His power isn't what it was; balls that used to carry are dying on the warning "
+                                     "track.",
+                         "Scouts saw less bat speed, and less pop with it.",
+                         "The power has slipped: he isn't driving the ball the way he did.",
+                         "He's hitting the ball softer than he did a year ago.",
+                         "The pop in his bat looks diminished."))
+    elif dp <= -3:
+        bits.append(pick(seed + "p", "He's showing a little less pop.", "Scouts noted a bit less power.",
+                         "The ball isn't coming off his bat quite as hard."))
+    if dc >= 6:
+        bits.append(pick(seed + "c", "He's squaring up more pitches with a shorter, quicker swing.",
+                         "His bat-to-ball skills look sharper; he isn't swinging through as many pitches.",
+                         "He's making more contact, and better contact.",
+                         "His approach looks more mature: he's laying off bad pitches and barreling good ones.",
+                         "He's covering the plate better and spraying the ball to all fields.",
+                         "Pitchers are having a harder time getting it past him."))
+    elif dc >= 3:
+        bits.append(pick(seed + "c", "His contact looks a touch better.", "He's putting the ball in play a bit more.",
+                         "His swing looks a little shorter."))
+    elif dc <= -6:
+        bits.append(pick(seed + "c", "He's swinging and missing more than he used to.",
+                         "His timing looks off; he isn't barreling the ball as often.",
+                         "Scouts saw a longer swing and more empty ones.",
+                         "Pitchers are getting the ball past him more often.",
+                         "He's a step behind on fastballs he used to handle."))
+    elif dc <= -3:
+        bits.append(pick(seed + "c", "His contact has slipped a little.", "He's missing a few more pitches than a year ago.",
+                         "His timing looks a step off."))
+    if len(bits) == 2 and (dc > 0) != (dp > 0):  # (one better, one worse: a trade-off)
+        bits[1] = pick(seed + "t", "The trade-off: ", "But ", "On the other hand, ") + bits[1][0].lower() + bits[1][1:]
+    if side:
+        bits.append("Most of the change is against " + ("left-handers." if side == "L" else "right-handers."))
+    up = dc + dp > 0
+    if age:
+        if up and age <= 25:
+            bits.append(pick(seed + "a", f"At {age}, it's the kind of step forward scouts hope for.",
+                             f"He's {age}; this could be the start of something.",
+                             f"It's the growth you'd expect from {an(age)} {age}-year-old.",
+                             f"At {age}, he's still getting better."))
+        elif up and age >= 33:
+            bits.append(pick(seed + "a", f"Not bad for {an(age)} {age}-year-old.",
+                             f"At {age}, he's turning back the clock.", f"He's {age} and still getting better."))
+        elif not up and age >= 33:
+            bits.append(pick(seed + "a", f"At {age}, it may be age catching up with him.",
+                             f"He's {age}, and it's starting to show.", f"Time may be catching up with him at {age}."))
+        elif not up and age <= 27:
+            bits.append(pick(seed + "a", f"It's a surprising step back for {an(age)} {age}-year-old.",
+                             f"At {age}, he should be in his prime; it bears watching.",
+                             f"For a {age}-year-old, it's a worrying sign."))
+    return " ".join(bits)
+
+
+def scouting_articles(x, c):
+    """The scouts' reports from the season's first two weeks: the hitters whose ratings changed over the winter (the
+    game's progression and regression, the save's own before and after: a backup from before the season), across the
+    league and on your club. [(article, head, body, score)]"""
+    start, early = season_start(x)
+    before, now = x.save.get("ratings_before"), x.save.get("ratings")
+    if not start or not early or not before or not now:
+        return []
+    db = x.db
+    big = len(db.franchises)
+    on = {k: db.franchises[i] for i, ks in x.save["rosters"].items() if i < big for k in ks}
+    orgs = {k: x.org(db.team_at(i)) for k, i in (x.save.get("orgs") or {}).items() if db.team_at(i)}
+    year = N.day(start).year
+    pub = max(start, min(x.today or start, start + 3))
+    changed = []
+    for k, r in now.items():
+        b = before.get(k)
+        if not b or b == r or x.is_pitcher(k):
+            continue
+        prospect = str(db.players.get(k, {}).get(43, "")) == "1"
+        if k not in on and not (prospect and k in orgs):
+            continue
+        dc, dp, side = rating_change(b, r)
+        if max(abs(dc), abs(dp)) < 3:
+            continue
+        changed.append((k, dc, dp, b, r))
+    if len(changed) < 3:
+        return []
+    wt = winter(x, start)
+
+    def item(k, b, r, seed, used):
+        t = on.get(k) or orgs.get(k)
+        title = f"{x.name(k)}, {x.club(t)}" + ("" if k in on else " (prospect)")
+        text = scout_text(x, k, b, r, seed, used)
+        line = prev_line(x, wt, k)
+        if line and playing_time(x, wt, k) >= 0.15:
+            text += f" Last season: {line}."
+        side = lambda i: f"contact {b[i]} to {r[i]}, power {b[i + 1]} to {r[i + 1]}"
+        text += f" Ratings vs. RHP: {side(2)}; vs. LHP: {side(0)}."
+        return title, text
+    weight_ = lambda z: (z[1] + z[2]) * (0.6 + x.value(z[0]))
+    risers = sorted((z for z in changed if z[1] + z[2] > 0), key=weight_, reverse=True)[:8]
+    fallers = sorted((z for z in changed if z[1] + z[2] < 0), key=weight_)[:8]
+    out = []
+    if risers or fallers:
+        used = set()
+        blocks = [("p", pick(year, "Scouts' reports from the first days of the season: the hitters who look better than a "
+                                   "year ago, and the ones who look worse.",
+                             "Every spring, some hitters show up stronger and some have lost a step. Here's what the "
+                             "scouts saw."))]
+        if risers:
+            blocks.append(("h", "Trending up"))
+            blocks.append(("ol", [item(k, b, r, f"{year}{k}", used) for k, dc, dp, b, r in risers]))
+        if fallers:
+            blocks.append(("h", "Trending down"))
+            blocks.append(("ol", [item(k, b, r, f"{year}{k}", used) for k, dc, dp, b, r in fallers]))
+        top = (risers or fallers)[0][0]
+        head = pick(year, "What the scouts saw: who looks different this season",
+                    "Scouting report: the hitters who changed over the winter")
+        body = f"{x.name(top)} leads the hitters who look better than a year ago." if risers else \
+            f"{x.name(top)} leads the hitters who look worse than a year ago."
+        players = [z[0] for z in risers + fallers]
+        out.append((("Scouting", head, "Who's hitting with more power or better contact, and who's slipped.", pub,
+                     list(dict.fromkeys(on.get(k) or orgs.get(k) for k in players)), players, blocks),
+                    head, body, N.WEIGHTS["trade"] * 1.2))
+    user = c.get("user")
+    if user in x.rec:
+        mine = sorted((z for z in changed if (on.get(z[0]) or orgs.get(z[0])) == user), key=lambda z: -(z[1] + z[2]))
+        if mine:
+            blocks = [("p", f"What the scouts see in the {x.club(user)}' hitters this season, against a year ago." if
+                       x.club(user).endswith("s") else f"What the scouts see in {x.city(user)}'s hitters this season.")]
+            used = set()
+            ups = [z for z in mine if z[1] + z[2] > 0]
+            downs = [z for z in mine if z[1] + z[2] < 0]
+            if ups:
+                blocks.append(("h", "Better"))
+                blocks.append(("ol", [item(k, b, r, f"{year}{k}u", used) for k, dc, dp, b, r in ups]))
+            if downs:
+                blocks.append(("h", "Worse"))
+                blocks.append(("ol", [item(k, b, r, f"{year}{k}u", used) for k, dc, dp, b, r in downs[::-1]]))
+            steady = [k for k in x.save["rosters"].get(list(db.franchises).index(user), []) if not x.is_pitcher(k)
+                      and k in now and k in before and k not in {z[0] for z in mine}]
+            if steady:
+                blocks.append(("p", "About the same as last year: " + listed([x.name(k) for k in steady]) + "."))
+            head = f"{x.club(user)} scouting report: who looks different"
+            out.append((("Scouting", head, "Your hitters against a year ago.", pub, [user], [z[0] for z in mine] + steady,
+                         blocks), head, f"What the scouts see in the {x.club(user)}' hitters.", N.WEIGHTS["trade"] * 1.0))
     return out

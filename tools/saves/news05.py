@@ -378,6 +378,12 @@ def with_backups(root, save):
                 moves.append(m)
     take(save)
     prev = None  # the newest backup from before the newest game: the "previous edition"
+    # the season's first weeks: the newest backup from last season (else from the spring, before the first game),
+    # for the ratings before this season's changes (the scouts' reports)
+    start = min((g["day"] for g in save["games"]), default=None)
+    early = (newest is not None and start is not None and not in_postseason(save)
+             and newest - start <= SCOUT_DAYS)
+    before = None
     week = None  # the backup nearest a week before the newest game (players of the week)
     try:
         stamps = sorted(os.listdir(base))
@@ -394,12 +400,23 @@ def with_backups(root, save):
             continue
         used += 1
         take(b)
+        if early and b["last"] < start:  # (last season's beats a spring one: the changes may come at either)
+            mine = (1 if b["last"] else 0, b["last"])
+            if before is None or mine > before[0]:
+                before = (mine, f)
         if newest and b["last"] < newest and (prev is None or b["last"] >= prev[0]):
             prev = (b["last"], f)
         if newest and WEEK_DAYS[0] <= newest - b["last"] <= WEEK_DAYS[1] and \
                 (week is None or abs(newest - b["last"] - 7) < abs(newest - week[0] - 7)):
             week = (b["last"], f)
-    out = dict(save, trades=trades, moves=moves, from_backups=used, prev=None, regular=None, week=None)
+    out = dict(save, trades=trades, moves=moves, from_backups=used, prev=None, regular=None, week=None,
+               ratings_before=None)
+    if before:
+        try:
+            with open(before[1], "rb") as fh:
+                out["ratings_before"] = read_ratings(fh.read()) or None
+        except (OSError, NewsError, struct.error):
+            pass
     if week:
         try:
             with open(week[1], "rb") as fh:
@@ -489,6 +506,8 @@ def read_save(data):
         feed.append(dict(key=k, value=a, kind=(w >> 2) & 0x3F, word=w, day=d1))
     names, hurt, contracts, (positions, born) = _players(x)
     rosters = _rosters(x)
+    orgs = _orgs(x)
+    ratings = _ratings(x)
     blocks = _trade_blocks(x)
     placed, listed = _placed(x)
     history = _history(x, marks)
@@ -498,7 +517,7 @@ def read_save(data):
         user = struct.unpack_from("<I", x, marks[len(marks) - 3] + 8)[0]
     return dict(name=name, kind=kind, records=records, games=games, trades=trades, moves=moves, hurt=hurt, blocks=blocks,
                 names=names, rosters=rosters, placed=placed, listed=listed, feed=feed, user=user, history=history,
-                careers=careers, contracts=contracts, positions=positions, born=born)
+                careers=careers, contracts=contracts, positions=positions, born=born, orgs=orgs, ratings=ratings)
 
 
 def _line(b):
@@ -1241,6 +1260,56 @@ def _rosters(x):
     return {k: [p for p in struct.unpack_from("<25I", x, st[k] + 192) if p and p != 0xFFFFFFFF] for k in range(30)}
 
 
+def _orgs(x):
+    """{player key: roster block}: where every player is, the big-league clubs' 25 (blocks 0-29) and the farm teams'
+    (32-125; the All-Star teams, 30 and 31, left out), the block a team as Database.team_at says. A player in none
+    of them is a free agent or retired (checked: 2,831 placed, last season's big-leaguers all but nine)."""
+    import dynasty05 as DY
+    with DY._in_lib():
+        import xb2gc as X
+    try:
+        st = X._blocks(x, X.KEYX, X.SIG_X, 0x38CB)
+    except AssertionError:
+        return {}
+    out = {}
+    for i in list(range(30)) + list(range(32, min(len(st), 126))):
+        for p in struct.unpack_from("<25I", x, st[i] + 192):
+            if p and p != 0xFFFFFFFF:
+                out.setdefault(p, i)
+    return out
+
+
+def _ratings(x):
+    """{player key: (contact, power vs left-handers, contact, power vs right-handers)}: the hitting ratings, tagged
+    tables 9 (vs LHP) and 10 (vs RHP), 3250 records of 16 bytes after the tag, by the player key list's record:
+    bits 0-6 contact, 7-13 power (FORMAT_NOTES 3.3; checked against the database's lhattrib/rhattrib columns 2 and
+    3, 0.84 alike, and Uribe's on the game's screen). They change between seasons, not during one."""
+    import dynasty05 as DY
+    with DY._in_lib():
+        import tablesconv as T
+    try:
+        tg = T.tags(x, T.TX)
+        start = next(a for a in range(tg[6], tg[6] + 1024, 4) if struct.unpack_from("<II", x, a) == (3250, 3250))
+        if tg[10] - tg[9] != 4 + 16 * 3250:
+            return {}
+        out = {}
+        for i in range(3250):
+            k, r = struct.unpack_from("<II", x, start + 8 + 12 * i)
+            if r >= 3250:
+                continue
+            vl = int.from_bytes(x[tg[9] + 4 + 16 * r:tg[9] + 8 + 16 * r], "little")
+            vr = int.from_bytes(x[tg[10] + 4 + 16 * r:tg[10] + 8 + 16 * r], "little")
+            out[k] = (vl & 127, (vl >> 7) & 127, vr & 127, (vr >> 7) & 127)
+        return out
+    except (StopIteration, IndexError, struct.error):
+        return {}
+
+
+def read_ratings(data):
+    """Only the hitting ratings of a save (a backup's, to compare)"""
+    return _ratings(_payload(data)[2])
+
+
 def _trade_blocks(x):
     """{franchise index 0-29: [player keys]}: each big-league club's trading block, the game's own (its Search Trading
     Blocks screen): up to three player keys, the three u32s after the first byte of the 45-byte tail that ends each
@@ -1479,6 +1548,7 @@ def race_spot(t, db, leader_gb, wildcard):
 
 
 WEEK_DAYS = (3, 14)  # players of the week: the previous edition 3 to 14 days before this one
+SCOUT_DAYS = 14  # the scouts' reports on how players changed over the winter: the season's first two weeks
 
 
 def players_of_week(save, db, stats):
@@ -1864,6 +1934,8 @@ def build(save, db):
     # the trades and moves the save keeps from last season carry this season's year: one dated after the newest
     # game is last year's (the same month and day)
     newest = max((g["day"] for g in save["games"] if g["played"]), default=None)
+    if newest is None and save["games"]:  # (spring: before the first game)
+        newest = min(g["day"] for g in save["games"]) - 1
     if newest is not None:
         for ev in list(save["trades"]) + list(save["moves"]):
             if ev["day"] > newest + 1:
@@ -3833,6 +3905,8 @@ def article_pages(news, lg, linkify, line_table, need=None):
                 out.append(f"<p>{L(b[1])}</p>")
             elif k == "h":
                 out.append(f"<h2>{L(b[1])}</h2>")
+            elif k == "h3":
+                out.append(f"<h3>{L(b[1])}</h3>")
             elif k == "ul":  # (an item may be (text, article id): a link to its story)
                 more = lambda a_: f" <a class=fs href='#{a_}'>Full story &rsaquo;</a>" if a_ else ""
                 out.append("<ul class=list>" + "".join(

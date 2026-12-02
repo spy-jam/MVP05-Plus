@@ -59,6 +59,9 @@ HMAC-SHA1s over 0x50..0x108 and 0x108..). MVP05-Plus `tools/saves/saves05.py` (`
 - 5 "rings": [cap bytes of roster-slot indices][u32 count][u32 index]. The caps vary per team and are found by
   search; the block always ends in a 45-byte tail, which fixes the chain. All-Star teams 30/31 (fresh saves)
   and team 125 allow several chains, and all of them give byte-identical output.
+- Every block's 25 keys (Xbox, MVP05-Plus): blocks 0-29 are the big-league clubs, 30-31 the All-Star teams, 32-125
+  the farm clubs in the database's art id order (`Database.team_at`). A player in none of them is a free agent or
+  retired (checked: 2,831 players placed; all but nine of last season's big-leaguers).
 - 45-byte tail: u8, 3 x u32, then 4 x (player key u32, return date u16 day number in a u32). This is the
   injured list. Copying it raw broke 21 players (they turned into free agents, with "D. Default" in their slots).
 
@@ -78,6 +81,12 @@ HMAC-SHA1s over 0x50..0x108 and 0x108..). MVP05-Plus `tools/saves/saves05.py` (`
   $100,000 (37 = $3.80M), word 4's f19 the contract's years left; f1E/f1F (injury) match the injured lists.
 - Tables 9-15: per-player packs (PackF 16 B, 4 B words, `Unk80070004_Rec` 12 B), bit-permuted from the decomp
   structs (`bitconv`, `tablesconv.PM`).
+- Tables 9 and 10 (Xbox, MVP05-Plus): each player's hitting ratings against left-handed (9) and right-handed (10)
+  pitchers, 3250 records of 16 B after the tag, by the key list's first row number. Bits 0-6 are contact and 7-13
+  power, as the database's lhattrib/rhattrib columns 2 and 3 (0.84 alike; Uribe 72/96 and 90/74 on the game's
+  screen). The same all season (April and September saves); they change between seasons. Pitch ratings, speed,
+  arm and fielding are not found yet. League News's scouting reports compare them with a backup from before the
+  season.
 - Region 16-18 (fixed 0x34288 B): Rec70004 table, 5 x 4 B word tables, 16 B `Unk80071170_Rec` table, an
   1800-entry stats keylist, PackD table (20 B).
 - Tables 18-24: 1800 x 12 B season-stat packs (PackC/PackB/Pack). Player stats show correctly in game.
