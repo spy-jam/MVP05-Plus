@@ -2805,29 +2805,46 @@ def _recap(g, win, lose, before, season, series, snap, div_of, db, user, postsea
                       f"{_inning(cb[2])} and rallied.",
                       f"It was {lsc}-{wsc} {c(lose)} in the {_inning(cb[2])} before {c(win)} came back."))
         weight += 0.1
+    hs = "s" if lh != 1 else ""
     if lh == 0:
-        text.append(f"{cap(c(lose))} didn't get a hit.")
+        text.append(v(f"{cap(c(lose))} didn't get a hit.", f"{cap(c(lose))} went hitless.",
+                      f"Not one {C(lose)} hitter reached on a hit."))
     elif wh < lh:
-        text.append(f"{cap(c(win))} won it despite being outhit {lh}-{wh}.")
+        text.append(v(f"{cap(c(win))} won it despite being outhit {lh}-{wh}.",
+                      f"{cap(c(lose))} outhit them {lh}-{wh} and still lost.",
+                      f"It wasn't the prettiest win: {c(lose)} had more hits, {lh} to {wh}.",
+                      f"{cap(c(win))} made the most of {wh} hits; {c(lose)} had {lh}."))
     elif lr == 0 and lh <= 4:
-        text.append(f"{cap(c(lose))} managed only {_num(lh)} hit{'s' if lh != 1 else ''}.")
+        text.append(v(f"{cap(c(lose))} managed only {_num(lh)} hit{hs}.", f"{cap(c(lose))} had just {_num(lh)} hit{hs}.",
+                      f"{cap(c(lose))} scratched out only {_num(lh)} hit{hs}."))
     elif wh >= 15:
-        text.append(f"{cap(c(win))} piled up {wh} hits.")
+        text.append(v(f"{cap(c(win))} piled up {wh} hits.", f"{cap(c(win))} pounded out {wh} hits.",
+                      f"The {C(win)} banged out {wh} hits.", f"{cap(c(win))} had {wh} hits on the day."))
     le = g["ae"] if lose == g["away"] else g["he"]
     if le >= 3:
-        text.append(f"{cap(c(lose))} made {_num(le)} errors.")
+        text.append(v(f"{cap(c(lose))} made {_num(le)} errors.", f"{cap(c(lose))} helped with {_num(le)} errors.",
+                      f"Sloppy defense hurt {c(lose)}: {_num(le)} errors.",
+                      f"{cap(c(lose))} kicked it around, committing {_num(le)} errors."))
     # streaks: made or ended
     ws = _streak_len(form[win]) if form[win] and form[win][-1] == "W" else 0
     lb, ln = before[lose]
     wb, wn = before[win]
     if lb == "W" and ln >= 3:
-        text.append(f"The loss snapped {poss(lose)} {_num(ln)}-game winning streak.")
+        text.append(v(f"The loss snapped {poss(lose)} {_num(ln)}-game winning streak.",
+                      f"{cap(poss(lose))} {_num(ln)}-game winning streak is over.",
+                      f"It ended a {_num(ln)}-game winning streak for {c(lose)}."))
         weight += 0.3
     elif wb == "L" and wn >= 4:
-        text.append(f"The win ended a {_num(wn)}-game skid for {c(win)}.")
+        text.append(v(f"The win ended a {_num(wn)}-game skid for {c(win)}.",
+                      f"{cap(c(win))} finally stopped a {_num(wn)}-game losing streak.",
+                      f"It snapped a {_num(wn)}-game slide for {c(win)}."))
         weight += 0.3
     elif ws >= 3:
-        text.append(f"{cap(c(win))} {'have' if c(win).startswith('the ') else 'has'} won {_num(ws)} straight.")
+        hv = "have" if c(win).startswith("the ") else "has"
+        text.append(v(f"{cap(c(win))} {hv} won {_num(ws)} straight.",
+                      f"That's {_num(ws)} wins in a row for {c(win)}.",
+                      f"{cap(c(win))} {hv} now won {_num(ws)} in a row.",
+                      f"The streak is up to {_num(ws)} for {c(win)}."))
         weight += 0.1 * ws
     # the series
     played_s = [x for x in series if x["played"] and x["day"] <= g["day"]]
@@ -2850,15 +2867,18 @@ def _recap(g, win, lose, before, season, series, snap, div_of, db, user, postsea
     elif n_all > 1:
         if k == n_all:
             if b_w == 0:
-                text.append(f"{cap(c(win))} swept the {size} series.")
+                text.append(v(f"{cap(c(win))} swept the {size} series.", f"It completed a {size} sweep for {c(win)}.",
+                              f"{cap(c(win))} finished off the sweep."))
                 weight += 0.3
             elif a_w == b_w:
-                text.append(f"The teams split the {size} series.")
+                text.append(v(f"The teams split the {size} series.", f"The {size} series ended in a split.",
+                              "They split the series."))
             else:
                 lead = win if a_w > b_w else lose
                 text.append(f"{cap(c(lead))} took the {size} series, {max(a_w, b_w)}-{min(a_w, b_w)}.")
         elif k == 1:
-            text.append(f"It was the opener of a {size} series.")
+            text.append(v(f"It was the opener of a {size} series.", f"It opened a {size} series.",
+                          f"That was Game 1 of a {size} series."))
         elif a_w == b_w:
             text.append(f"The series is tied {a_w}-{b_w}.")
         else:
