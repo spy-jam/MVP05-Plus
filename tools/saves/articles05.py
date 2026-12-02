@@ -56,8 +56,10 @@ def inning(i):
 
 
 def an(n):
-    """ "an" before 8, 11, 18, 80-89; "a" before the rest"""
-    return "an" if n in (8, 11, 18) or 80 <= n <= 89 else "a"
+    """ "an" before a number said with a vowel sound (8, 11, 18, 80-89, 8.00, 11.25 ...); "a" before the rest"""
+    lead = str(n).split(".")[0]
+    return "an" if lead.startswith("8") or lead in ("11", "18") or (len(lead) in (5, 6) and lead[:2] in ("11", "18")) \
+        else "a"
 
 
 def runs_word(n):
@@ -161,10 +163,10 @@ class Ctx:
             era = 27 * pit["er"] / pit["outs"]
             ip = f"{pit['outs'] // 3}" + (f".{pit['outs'] % 3}" if pit["outs"] % 3 else "")
             if pit.get("sv", 0) >= 5:
-                return f"{pit['sv']} saves and a {era:.2f} ERA"
+                return f"{pit['sv']} saves and {an(f'{era:.2f}')} {era:.2f} ERA"
             if pit.get("gs", 0) or pit["outs"] >= 12 * max(pit.get("g", 1), 1):
-                return f"{pit['w']}-{pit['l']} with a {era:.2f} ERA in {ip} innings"
-            return f"a {era:.2f} ERA in {pit.get('g', 0)} games"
+                return f"{pit['w']}-{pit['l']} with {an(f'{era:.2f}')} {era:.2f} ERA in {ip} innings"
+            return f"{an(f'{era:.2f}')} {era:.2f} ERA in {pit.get('g', 0)} games"
         if bat and bat.get("ab"):
             return f"{N.rate3(bat['h'] / bat['ab'])} with {bat['hr']} HR and {bat['rbi']} RBI"
         return ""
@@ -412,7 +414,7 @@ def player_paragraph(x, k, club_to, seed):
     line = x.line(k)
     desc = x.describe(k)
     art = "an" if desc[0] in "aeiou" else "a"
-    who = (f"{x.name(k)}, {art} {age}-year-old {desc}," if age else f"{x.name(k)}, {art} {desc},")
+    who = (f"{x.name(k)}, {an(age)} {age}-year-old {desc}," if age else f"{x.name(k)}, {art} {desc},")
     if line:
         s = pick(seed, f"{who} {verb_line(x, k, line)}.",
                  f"{x.name(k)} {verb_line(x, k, line)}" + (f". He's {age}." if age else "."))
@@ -577,7 +579,7 @@ def move_article(x, mv, s):
         if agg:
             if x.is_pitcher(k) and agg.get("outs"):
                 era = 27 * agg["er"] / agg["outs"]
-                blocks.append(("p", f"He had a {era:.2f} ERA in {agg['outs'] // 3} innings in the minors this season"
+                blocks.append(("p", f"He had {an(f'{era:.2f}')} {era:.2f} ERA in {agg['outs'] // 3} innings in the minors this season"
                                + (f", with {agg['so']} strikeouts." if agg.get("so") else ".")))
             elif agg.get("ab"):
                 blocks.append(("p", f"He was hitting {N.rate3(agg['h'] / agg['ab'])} with {agg['hr']} home runs and "
@@ -899,7 +901,7 @@ def game_flow(x, g, seed):
             line, pr = pick(k, f"{{T}} tied it {s} {when}.", f"{{T}} pulled even at {s} {when}.",
                             f"{{T}} answered {when} to tie it at {score[t]}."), 2
         elif before <= 0 < after and r >= 4 and when.startswith("in the ") and "late" not in when:
-            line, pr = pick(k, f"A {N._num(r)}-run {when[7:]} put {{t}} ahead {s}.",
+            line, pr = pick(k, f"{'An' if N._num(r)[0] in 'aeiou' else 'A'} {N._num(r)}-run {when[7:]} put {{t}} ahead {s}.",
                             f"{{T}} scored {N._num(r)} {when} to go ahead {s}."), 2
         elif before <= 0 < after:
             line, pr = pick(k, f"{{T}} went ahead {s} {when}" + (f" with {runs_word(r)}." if r > 1 else "."),
@@ -908,7 +910,7 @@ def game_flow(x, g, seed):
         elif r >= 3 and before > 0:
             if not opened and after >= 4:
                 line = pick(k, f"{{T}} broke it open with {N._num(r)} more {when}.",
-                            f"A {N._num(r)}-run {inning(inn)} made it {s}.")
+                            f"{'An' if N._num(r)[0] in 'aeiou' else 'A'} {N._num(r)}-run {inning(inn)} made it {s}.")
                 opened = True
             else:
                 line = pick(k, f"{{T}} added {N._num(r)} more {when} to make it {s}.",
