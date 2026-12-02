@@ -781,7 +781,7 @@ def outlook(x, k, seed=""):
                             "He's a project, but there's something to work with." if perf <= 0 else
                             "He's producing at his level, and that gets noticed.")
             return pick(sd, "He's more organizational depth than prospect.", "He's a long shot to be more than depth.",
-                        "He's a filler in the deal more than a piece of it.", "Don't expect to see him in the big leagues "
+                        "He's more of a throw-in than a centerpiece.", "Don't expect to see him in the big leagues "
                                                                                "soon.")
     if v >= 0.72:
         return pick(sd, f"He projects as {what}{soon}, and maybe more.", f"He has the look of {what} for years to come.",
@@ -1085,12 +1085,12 @@ def _trade_article(x, tr):
                 opener = (f"Coming off {an(w_)} {w_}-{l_} season, the {x.club(B)} expect to contend and wanted {area}"
                           if w_ + l_ else f"The {x.club(B)} expect to contend this season and wanted {area}")
                 fit.append(pick(seed + "f", f"{opener}; {x.last(star)} gives them {a_} {x.describe(star)} {when}.",
-                                f"The {x.club(B)} went into the season looking for {area}, and {x.last(star)} is that.",
+                                f"The {x.club(B)} went into the season looking for {area}, and {x.last(star)} fits the bill.",
                                 f"The {x.club(B)} are building to win this season, and {area} was the priority."))
             else:
                 fit.append(pick(seed + "f", f"{sit} {x.club(B)} are in the race and wanted {area} now; {x.last(star)} "
                                             f"gives them {a_} {x.describe(star)} {when}.",
-                                f"{sit} {x.club(B)} went looking for {area} {when}, and {x.last(star)} is that.",
+                                f"{sit} {x.club(B)} went looking for {area} {when}, and {x.last(star)} fits the bill.",
                                 f"{sit} {x.club(B)} are playing for this season, and {area} was the priority."))
         elif x.standing(B):
             fit.append(f"At {x.record(B)}, {x.standing(B)}, the {x.club(B)} aren't in the race, so this one looks "
@@ -1301,7 +1301,7 @@ def _deadline_articles(x, c):
             bits.append((f"At {sit}, the {x.club(t)} " if sit else f"The {x.club(t)} ") +
                         f"added {player_bit(star)}, for {cost}.")
             bits.append(pick(seed + "z", "He's a prospect, not stretch-run help, but the price was right.",
-                             "Not help for this year, but a good piece to have for less than it looks.",
+                             "Not help for this year, but a good piece to have, and he didn't cost much.",
                              "It's a deal for later, made at a fair price.",
                              "He won't help this year, but the cost was low."))
         elif racing:
@@ -2020,7 +2020,7 @@ def walkoff_articles(x, c):
             if g["ar"] == 0:
                 bits.append("a shutout")
             blurb = (cap(listed(bits)) + "." if bits else pick(g["day"], "Won it in the last at-bat.",
-                                                               "A last-inning winner.", "Walked it off in the ninth."))
+                                                               "A last-inning winner.", "Walked it off."))
             items.append((f"{len(gs) - i}. {x.club(t)} {g['hr']}, {x.club(g['away'])} {g['ar']}"
                           + (f" ({g['innings']} innings)" if g["innings"] > 9 else "")
                           + f", {N.AP_MONTHS[d.month - 1]} {d.day}", blurb))
@@ -3659,7 +3659,7 @@ def form_item(x, k, kind, used, seed):
             per = round(600 * tot["hr"] / tot["ab"])
             bits.append(say(seed + "c", f"He's a career {N.rate3(avg)} hitter who has averaged {per} home runs per "
                                         "600 at-bats.",
-                            f"He came in a career {N.rate3(avg)} hitter, with {per} home runs a 600 at-bat season.",
+                            f"He came in a career {N.rate3(avg)} hitter, averaging {per} home runs every 600 at-bats.",
                             f"His career numbers: {N.rate3(avg)}, and {per} home runs per 600 at-bats."))
         pace = round(st["hr"] * total / g)
         if st["hr"] >= 3 and pace >= 25 * total / 162:  # (25 home runs over 162 games, scaled to this season)
@@ -3680,12 +3680,12 @@ def form_item(x, k, kind, used, seed):
     unit = "innings" if pit else "at-bats"
     small, mid = (100, 250) if not pit else (40, 100) if x.role(k)[0] == "SP" else (20, 45)
     if n < small:
-        bits.append(say(seed + "s", f"It's only {n} {unit}, so it's early.", f"It's a small sample, {n} {unit}.",
-                        f"{n} {unit} is still a small sample."))
+        bits.append(say(seed + "s", f"It's only {n} {unit}, so it's early.", f"It's a small sample: {n} {unit}.",
+                        f"That's still a small sample, {n} {unit}."))
     elif n < mid:
         bits.append(say(seed + "s", f"Over {n} {unit}, it's starting to look like more than a hot streak." if up else
                         f"Over {n} {unit}, it's more than a slow start.",
-                        f"{n} {unit} in, it's no longer a small sample."))
+                        f"After {n} {unit}, it's no longer a small sample."))
     else:
         bits.append(say(seed + "s", f"With {n} {unit}, it's who he's been this season.",
                         f"Over {n} {unit}, this is no fluke." if up else f"Over {n} {unit}, it's a lost season so far."))
@@ -3697,7 +3697,7 @@ def form_item(x, k, kind, used, seed):
             if up and (k9 - ck9 >= 1.0 or cb9 - b9 >= 0.8):
                 bits.append(say(seed + "r", f"The strikeouts back it up: {k9:.1f} per nine innings, against {ck9:.1f} for "
                                             "his career." if k9 - ck9 >= 1.0 else
-                                f"He's walking fewer: {b9:.1f} per nine, against {cb9:.1f} for his career.",
+                                f"He's walking fewer hitters: {b9:.1f} per nine, against {cb9:.1f} for his career.",
                                 f"It isn't just luck: he's striking out {k9:.1f} per nine (career {ck9:.1f})."
                                 if k9 - ck9 >= 1.0 else f"His control is better: {b9:.1f} walks per nine (career {cb9:.1f})."))
             elif up:
@@ -4170,9 +4170,9 @@ def power_rankings(x, c):
                         best[st.team] = (1, (f"{x.name(k)} allowed {ers} in {ip(d['outs'])} innings this week.",
                                              f"{x.name(k)} was sharp this week, {an(f'{era:.2f}')} {era:.2f} ERA over "
                                              f"{ip(d['outs'])} innings.",
-                                             f"{x.name(k)} dealt this week: {ers} in {ip(d['outs'])} innings.",
+                                             f"{x.name(k)} was in command this week: {ers} in {ip(d['outs'])} innings.",
                                              f"On the mound, {x.name(k)} was the story: {ip(d['outs'])} innings, {ers}.",
-                                             f"{x.name(k)} shut people down this week ({era:.2f} ERA)."))
+                                             f"{x.name(k)} shut down opposing hitters this week ({era:.2f} ERA)."))
             wk_lines = {t: v_[1] for t, v_ in best.items()}
     items = []
     for t in ranked:

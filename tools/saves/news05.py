@@ -2789,7 +2789,7 @@ def _recap(g, win, lose, before, season, series, snap, div_of, db, user, postsea
         head, weight = v(f"{W} walk off in the {_inning(inn)}", f"{W} win it in the {_inning(inn)}",
                          f"Walk-off win for {W}", f"{W} walk off on {c(lose)}",
                          f"{W} walk off on {c(lose)}, {wr}-{lr}", f"{W} beat {c(lose)} in their last at-bat",
-                         f"{W} send {c(lose)} home losers, {wr}-{lr}", f"{W} end it in the {_inning(inn)} against "
+                         f"{W} win it late on {c(lose)}, {wr}-{lr}", f"{W} end it in the {_inning(inn)} against "
                          f"{c(lose)}", f"Last licks: {W} {wr}, {db.city(lose) if shared[db.city(lose)] == 1 else C(lose)} "
                          f"{lr}", f"{W} rally late, walk off {wr}-{lr}" if g["hline"][-1] >= 2 else
                          f"{W} walk off with {'an' if str(wr).startswith('8') or wr in (11, 18) else 'a'} {wr}-{lr} win"), 2.4
@@ -2838,7 +2838,7 @@ def _recap(g, win, lose, before, season, series, snap, div_of, db, user, postsea
     hs = "s" if lh != 1 else ""
     if lh == 0:
         text.append(v(f"{cap(c(lose))} didn't get a hit.", f"{cap(c(lose))} went hitless.",
-                      f"Not one {C(lose)} hitter reached on a hit."))
+                      f"Not one {C(lose)} hitter got a hit."))
     elif wh < lh:
         text.append(v(f"{cap(c(win))} won it despite being outhit {lh}-{wh}.",
                       f"{cap(c(lose))} outhit them {lh}-{wh} and still lost.",
@@ -2852,7 +2852,7 @@ def _recap(g, win, lose, before, season, series, snap, div_of, db, user, postsea
                       f"The {C(win)} banged out {wh} hits.", f"{cap(c(win))} had {wh} hits on the day."))
     le = g["ae"] if lose == g["away"] else g["he"]
     if le >= 3:
-        text.append(v(f"{cap(c(lose))} made {_num(le)} errors.", f"{cap(c(lose))} helped with {_num(le)} errors.",
+        text.append(v(f"{cap(c(lose))} made {_num(le)} errors.", f"{cap(c(lose))} hurt {'themselves' if c(lose).startswith('the ') else 'itself'} with {_num(le)} errors.",
                       f"Sloppy defense hurt {c(lose)}: {_num(le)} errors.",
                       f"{cap(c(lose))} kicked it around, committing {_num(le)} errors."))
     # streaks: made or ended
