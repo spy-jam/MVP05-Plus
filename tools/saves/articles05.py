@@ -102,6 +102,7 @@ class Ctx:
         self.at = None
         self._at_cache = {}
         self.guess = {}
+        self.trade_art = {}  # (a trade's story: {id(trade): article id})
 
     # ---- names
     def org(self, t):
@@ -528,12 +529,13 @@ def build(save, c, add):
     stories = c["stories"]
     by_trade = {id(s["trade"]): s for s in stories if s.get("trade") is not None}
     by_move = {id(s["move"]): s for s in stories if s.get("move") is not None}
+    x.trade_art = {}
     for tr in save["trades"]:
         if N.day(tr["day"]).year != x.year:  # (last season's: its story would be told with this season's numbers)
             continue
         a = trade_article(x, tr)
         if a:
-            new(*a, story=by_trade.get(id(tr)))
+            x.trade_art[id(tr)] = new(*a, story=by_trade.get(id(tr)))["id"]
     for mv in save["moves"]:
         s = by_move.get(id(mv))
         if s is None:
@@ -1185,28 +1187,76 @@ def _deadline_articles(x, c):
                  winners + losers, [k for tr, _, _ in nets for sd in tr["sides"] for k in sd["players"]], blocks), head, body.strip() or "How every club did at the deadline.",
                 N.WEIGHTS["trade"] * 2.2 * fresh))
 
-    # every deal ranked, smallest to biggest
+    # every deal ranked, the biggest first: a headline for each (the best player and where he went), the day, what
+    # each club gave up and a first impression with its reason; the smaller ones in a line each; each with its story
     ranked = sorted(nets, key=lambda z: sum(x.value(k) for sd in z[0]["sides"] for k in sd["players"]))
-    blocks = [("p", "Every deal a big-league club made in the run-up to the deadline, the biggest first, with what each "
-                    "club gave up and how long it's controlled for.")]
-    items = []
-    for i, (tr, s0, s1) in enumerate(ranked):
-        bits = []
-        for s in (s0, s1):
-            gave = listed([f"{x.db.pos(k)} {x.name(k)}".strip() + (f" (through {x.control(k)[1]})" if x.control(k)[0]
-                                                                  else " (free agent after the season)")
-                           for k in s["gave"]]) or "nothing"
-            bits.append(f"{x.club(s['team'])} give up: {gave}.")
+    ranked.reverse()
+    blocks = [("p", "Every deal a big-league club made in the run-up to the deadline, the biggest first: what each club "
+                    "gave up, how long it's controlled for and who came out ahead.")]
+
+    def when(tr):
+        d = N.day(tr["day"])
+        return f"{N.AP_MONTHS[d.month - 1]} {d.day}"
+
+    def deal_head(s0, s1):
+        """ "Jay Gibbons to the Brewers" (and the other side's best when he's close to it)"""
+        top = [(max(s["got"], key=x.value), s) for s in (s0, s1) if s["got"]]
+        top.sort(key=lambda z: -x.value(z[0]))
+        if not top:
+            return f"{x.club(s0['team'])} and {x.club(s1['team'])}"
+        k, s = top[0]
+        head = f"{x.name(k)} to the {x.club(s['team'])}"
+        if len(top) > 1 and x.value(top[1][0]) >= 0.7 * x.value(k):
+            head += f", {x.name(top[1][0])} to the {x.club(top[1][1]['team'])}"
+        return head
+
+    def impression(s0, s1):
         best = max((s0, s1), key=lambda s: s["rel"])
-        first = (f"First impression: {x.club(best['team'])} come out ahead ({best['grade']})." if best["rel"] > 0.1
-                 else "First impression: a fair deal for both sides.")
-        items.append((f"{len(ranked) - i}. {x.club(s0['team'])} and {x.club(s1['team'])}, "
-                      f"{N.AP_MONTHS[N.day(tr['day']).month - 1]} {N.day(tr['day']).day}", " ".join(bits) + " " + first))
-    items.reverse()
-    blocks.append(("ol", items[:12]))
-    if len(items) > 12:
+        other = s1 if best is s0 else s0
+        k_b = max(best["got"], key=x.value, default=None)
+        k_o = max(other["got"], key=x.value, default=None)
+        if best["rel"] <= 0.1 or k_b is None:
+            pair = [k for k in (k_b, k_o) if k is not None]
+            return ("First impression: a fair deal for both sides" +
+                    (f"; {x.name(pair[0])} and {x.name(pair[1])} are about even." if len(pair) == 2 else "."))
+        if k_o is None or x.value(k_b) >= 1.1 * x.value(k_o):
+            why = f"they got the best player in the deal, {x.name(k_b)}"
+        elif x.control(k_b)[0] > x.control(k_o)[0]:
+            why = f"{x.name(k_b)} comes with more years of club control"
+        elif (x.age(k_b) or 30) < (x.age(k_o) or 30):
+            why = f"{x.name(k_b)} is the younger player"
+        else:
+            why = f"{x.name(k_b)} fits where they are better"
+        return f"First impression: {x.club(best['team'])} come out ahead ({best['grade']}); {why}."
+
+    items, rest = [], []
+    for i, (tr, s0, s1) in enumerate(ranked):
+        art = x.trade_art.get(id(tr))
+        if i < 12:
+            bits = []
+            for s in (s0, s1):
+                gave = listed([f"{x.db.pos(k)} {x.name(k)}".strip() + (
+                    f" (through {x.control(k)[1]})" if x.control(k)[0] else " (free agent after the season)")
+                               for k in s["gave"]]) or "nothing"
+                bits.append(f"{x.club(s['team'])} give up: {gave}.")
+            items.append((f"{i + 1}. {deal_head(s0, s1)}",
+                          f"{when(tr)}: " + " ".join(bits) + " " +
+                          impression(s0, s1), art))
+        else:
+            got = [(max(s["got"], key=x.value), s) for s in (s0, s1) if s["got"]]
+            got.sort(key=lambda z: -x.value(z[0]))
+            if len(got) == 2:
+                line = (f"The {x.club(got[0][1]['team'])} get {x.name(got[0][0])} from the {x.club(got[1][1]['team'])} "
+                        f"for {x.name(got[1][0])} ({when(tr)})")
+            elif got:
+                line = f"The {x.club(got[0][1]['team'])} get {x.name(got[0][0])} ({when(tr)})"
+            else:
+                line = f"{x.club(s0['team'])} and {x.club(s1['team'])} ({when(tr)})"
+            rest.append((line, art))
+    blocks.append(("ol", items))
+    if rest:
         blocks.append(("h", "The rest"))
-        blocks.append(("ul", [t.split(". ", 1)[1] for t, _ in items[12:]]))
+        blocks.append(("ul", rest))
     head = pick(pub + 1, "The deadline's deals, ranked", "Ranking every deadline deal")
     teams = list({s["team"] for _, s0, s1 in nets for s in (s0, s1) if s["team"] in x.rec})[:6]
     out.append((("Trade deadline", head, f"All {len(ranked)} of them, the biggest first.", pub, teams,
@@ -1783,7 +1833,7 @@ def runs_vs_league(ep):
     """ERA+ 74 -> "allowed about 35% more runs than the league"; 140 -> "29% fewer" """
     pct = round(abs(100 / ep - 1) * 100)
     if pct < 5:
-        return "allowed runs at about the league's rate"
+        return "allowed runs at about the league-average rate"
     return f"allowed about {pct}% {'more' if ep < 100 else 'fewer'} runs than the league"
 
 

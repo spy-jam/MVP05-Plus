@@ -3833,11 +3833,16 @@ def article_pages(news, lg, linkify, line_table, need=None):
                 out.append(f"<p>{L(b[1])}</p>")
             elif k == "h":
                 out.append(f"<h2>{L(b[1])}</h2>")
-            elif k == "ul":
-                out.append("<ul class=list>" + "".join(f"<li>{L(x)}</li>" for x in b[1]) + "</ul>")
-            elif k == "ol":
-                out.append("<div class=items>" + "".join(f"<h3>{L(t)}</h3><p>{L(x)}</p>" for t, x in b[1]) +
-                           "</div>")
+            elif k == "ul":  # (an item may be (text, article id): a link to its story)
+                more = lambda a_: f" <a class=fs href='#{a_}'>Full story &rsaquo;</a>" if a_ else ""
+                out.append("<ul class=list>" + "".join(
+                    f"<li>{L(x[0])}{more(x[1])}</li>" if isinstance(x, tuple) else f"<li>{L(x)}</li>"
+                    for x in b[1]) + "</ul>")
+            elif k == "ol":  # (title, text) or (title, text, article id)
+                more = lambda a_: f" <a class=fs href='#{a_}'>Full story &rsaquo;</a>" if a_ else ""
+                out.append("<div class=items>" + "".join(
+                    f"<h3>{L(it[0])}</h3><p>{L(it[1])}{more(it[2] if len(it) > 2 else None)}</p>" for it in b[1]) +
+                    "</div>")
             elif k == "line":
                 out.append(line_table(b[1]))
             elif k == "note":
