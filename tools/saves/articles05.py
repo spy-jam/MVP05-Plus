@@ -436,7 +436,7 @@ def grade_blurb(x, side, other, seed, minors=False, avoid=None):
     The = f"The {x.club(t)}"  # (a plural verb after it: "The Orioles add ...")
     if g.startswith("A"):
         opts = [f"A clear win for {city}.", f"{C} did well here.", f"Hard not to like this one for {city}.",
-                f"{The} come out ahead."]
+                f"{The} come out ahead.", f"{C} got the better end of this one."]
     elif g.startswith("B"):
         if minors:
             opts = [f"A depth move for {city}, nothing that changes this season.",
@@ -448,11 +448,14 @@ def grade_blurb(x, side, other, seed, minors=False, avoid=None):
                                                    ", with an eye on next season." if star else "."),
                     f"Nothing flashy, but it makes sense for {city}.",
                     f"A reasonable deal for {city}" + (" given where they stand." if x.spot(t) else "."),
-                    f"{The} get what they wanted without overpaying."]
+                    f"{The} get what they wanted without overpaying.",
+                    f"A sensible move for {city}.", f"Fair value both ways for {city}.",
+                    f"Hard to argue with this one from {city}'s side." if not city.startswith("the ") else
+                    f"Hard to argue with this one from {x.poss(t)} side."]
     elif g.startswith("C"):
         better = bool(got and side["gave"]) and \
             max(map(x.value, side["gave"])) >= 1.25 * max(map(x.value, side["got"]))
-        opts = [f"{C} may have paid a little much.",
+        opts = [f"{C} may have paid a little much.", f"{C} gave more than they needed to.",
                 f"Hard to see what {city} gained" + (" in a race this close." if racing else "."),
                 f"{C} gave up the better player here." if better else f"{C} could have done better here.",
                 f"Not much of a return for {city}."]
