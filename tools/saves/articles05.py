@@ -3611,6 +3611,18 @@ SCOUT_LINES = {
                  "His club will have to plan around a {age}-year-old in decline.", "The end may be nearer than it "
                  "looked a year ago.", "Father Time is undefeated, and he's {age}.", "Expect a smaller role for a "
                  "player his age."),
+    # (a hitter coming off a big year who looks a little worse: not a decline, a step back to expect)
+    "both down soft": (
+        "Scouts saw a bat that's a hair slower than a year ago, and a few more empty swings.",
+        "The contact isn't quite as loud as it was, and he's missing a few more pitches.",
+        "A couple of scouts thought the bat looked a tick slower this spring.",
+        "He hasn't looked quite as sharp at the plate, with a little less thump and a few more whiffs.",
+        "Evaluators noticed some softer contact and a few more swings and misses; nothing alarming yet."),
+    "old down good": ("Expect him to take a step back, but at {age} he's still a productive bat.",
+                      "Some regression after a big year is normal at {age}.",
+                      "A small step back at {age} would still leave him a good hitter.",
+                      "He's {age}, so a dip is no surprise, but he's coming off a big year.",
+                      "Don't expect a repeat at {age}, but don't count him out either."),
     "young down": ("It's a surprising step back for {an} {age}-year-old.", "At {age}, he should be in his prime; it "
                    "bears watching.", "For {an} {age}-year-old, it's a worrying sign.", "He's only {age}, which makes it "
                    "hard to explain.", "A {age}-year-old shouldn't be going backward.", "It may be a blip; he's only "
@@ -3618,9 +3630,10 @@ SCOUT_LINES = {
 }
 
 
-def scout_text(x, k, before, now, seed, used=None):
+def scout_text(x, k, before, now, seed, used=None, good=False):
     """What the scouts saw in a hitter: his bat (contact) and his power, better or worse, against which pitchers,
-    and what his age says about it, in words (SCOUT_LINES; each line once an article while there are others)"""
+    and what his age says about it, in words (SCOUT_LINES; each line once an article while there are others). A hitter
+    who was `good` last season and looks worse gets the gentler lines: a step back to expect, not a decline"""
     dc, dp, side = rating_change(before, now)
     age = x.age(k)
     bits = []
@@ -3646,11 +3659,15 @@ def scout_text(x, k, before, now, seed, used=None):
               "power down" if dp <= -3 else None)
     c_case = ("contact up big" if dc >= 6 else "contact up" if dc >= 3 else "contact down big" if dc <= -6 else
               "contact down" if dc <= -3 else None)
+    soft = good and dc + dp < 0
+    if soft:  # (a big year behind him: no "decline", no "smaller role")
+        p_case = {"power down big": "power down"}.get(p_case, p_case)
+        c_case = {"contact down big": "contact down"}.get(c_case, c_case)
     fresh = lambda case: any(o not in used for o in SCOUT_LINES[case])
     if dp >= 4 and dc >= 4 and fresh("both up"):
         bits.append(say("both up", seed + "b"))
-    elif dp <= -4 and dc <= -4 and fresh("both down"):
-        bits.append(say("both down", seed + "b"))
+    elif dp <= -4 and dc <= -4 and fresh("both down soft" if soft else "both down"):
+        bits.append(say("both down soft" if soft else "both down", seed + "b"))
     else:  # (one at a time; and once the lines for both are used up, rather than repeat one)
         cases = [z for z in (p_case, c_case) if z]
         if abs(dc) > abs(dp):
@@ -3665,6 +3682,8 @@ def scout_text(x, k, before, now, seed, used=None):
     if age:
         case = ("young up" if up and age <= 25 else "old up" if up and age >= 33 else "old down" if not up and age >= 33
                 else "young down" if not up and age <= 27 else None)
+        if soft and case == "old down":
+            case += " good"
         if case:
             bits.append(say(case, seed + "a", optional=True))
     return " ".join(b for b in bits if b)
@@ -3703,11 +3722,12 @@ def scouting_articles(x, c):
     def item(k, b, r, seed, used):
         t = on.get(k) or orgs.get(k)
         title = f"{x.name(k)}, {x.club(t)}" + ("" if k in on else " (prospect)")
-        text = scout_text(x, k, b, r, seed, used)
         line = prev_line(x, wt, k)
-        if line and playing_time(x, wt, k) >= 0.15:
-            pl = x.plus(wt["bat"].get(k), False, wt["prev"])
-            text += f" Last season: {line}" + (f", an OPS+ of {pl}." if pl else ".")
+        shown = bool(line) and playing_time(x, wt, k) >= 0.15
+        pl = x.plus(wt["bat"].get(k), False, wt["prev"]) if shown else None
+        text = scout_text(x, k, b, r, seed, used, good=bool(pl and pl >= 120))
+        if shown:
+            text += f" Last season: {line}" + (f", {an(pl)} {pl} OPS+." if pl else ".")
         return title, text
     weight_ = lambda z: (z[1] + z[2]) * (0.6 + x.value(z[0]))
     risers = sorted((z for z in changed if z[1] + z[2] > 0), key=weight_, reverse=True)[:8]
@@ -3808,7 +3828,7 @@ def form_item(x, k, kind, used, seed):
     else:
         sl = x.slash(st)
         bits.append(f"He's hitting {sl or N.rate3(st['h'] / st['ab'])} with {st['hr']} home runs and {st['rbi']} RBI"
-                    + (f", an OPS+ of {pl}." if pl else "."))
+                    + (f", {an(pl)} {pl} OPS+." if pl else "."))
     # against his career and last season
     if pit:
         era = 27 * st["er"] / st["outs"]
@@ -3846,7 +3866,7 @@ def form_item(x, k, kind, used, seed):
                 b2.team = x.db.franchises[last[-1]["team"]]
                 lpl = x.plus(b2, False, x.year - 1)
                 bits.append(f"Last season he hit {x.slash(b2) or N.rate3(b2['h'] / b2['ab'])} with {b2['hr']} home runs"
-                            + (f", an OPS+ of {lpl}." if lpl else "."))
+                            + (f", {an(lpl)} {lpl} OPS+." if lpl else "."))
     # the sample
     n = st["outs"] // 3 if pit else st["ab"]
     unit = "innings" if pit else "at-bats"
