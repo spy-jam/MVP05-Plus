@@ -461,10 +461,11 @@ def grade_blurb(x, side, other, seed, minors=False, avoid=None):
                 f"{C} gave up a lot more than they got."]
     # (the line with every name taken out: the other side's line can't be the same but for the names)
     shape = lambda z: re.sub(r"\b[A-Z][a-z.']*(?: [A-Z][a-z.']*)*\b", "", z)
+    avoid = {shape(a) for a in ([avoid] if isinstance(avoid, str) else avoid or ())}
     i = zlib.crc32(str(seed).encode()) % len(opts)
     for j in range(len(opts)):
         o = opts[(i + j) % len(opts)]
-        if avoid is None or shape(o) != shape(avoid):
+        if shape(o) not in avoid:
             return o
     return opts[i]
 
@@ -866,11 +867,12 @@ def deadline_articles(x, c):
 
     # each busy club's deals ranked (the four busiest with three or more)
     for t in sorted((t for t in per if len(per[t]) >= 3), key=lambda t: -len(per[t]))[:4]:
-        items = []
+        items, used = [], []
         for i, (tr, s) in enumerate(sorted(per[t], key=lambda z: z[1]["rel"])):
             got, gave = deal_words(s)
+            used.append(grade_blurb(x, s, None, f"{tr['day']}{t}", avoid=used))
             items.append((f"{len(per[t]) - i}. {got or 'nothing'} for {gave or 'nothing'} ({s['grade']})",
-                          " ".join([grade_blurb(x, s, None, f"{tr['day']}{t}")] +
+                          " ".join([used[-1]] +
                                    grade_reasons(x, s, not any(x.in_majors(k) for k in s["got"] + s["gave"]),
                                                  f"{tr['day']}{t}"))))
         head = f"Ranking {x.poss(t)} {N._num(len(per[t]))} deadline deals"
