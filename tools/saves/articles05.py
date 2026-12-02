@@ -15,6 +15,7 @@ errors, the streaks, the series and the standings, with what each club's best pl
 it, never as what they did in that game."""
 import collections
 import datetime
+import re
 import zlib
 
 import news05 as N
@@ -423,33 +424,50 @@ def player_paragraph(x, k, club_to, seed):
     return s + " " + x.control_text(k)
 
 
-def grade_blurb(x, side, other, seed, minors=False):
+def grade_blurb(x, side, other, seed, minors=False, avoid=None):
+    """A line on a club's grade; never the same line (but for the club's name) as `avoid`, the other side's"""
     t = side["team"]
     g = side["grade"]
     got = sorted(side["got"], key=x.value, reverse=True)
     star = got[0] if got else None
     racing = x.contending(t) and not minors
-    C = cap(x.city(t))
+    city = x.city(t)
+    C = cap(city)
+    The = f"The {x.club(t)}"  # (a plural verb after it: "The Orioles add ...")
     if g.startswith("A"):
-        return pick(seed, f"A clear win for {x.city(t)}" + (f": {x.name(star)} is the best player in the deal." if star
-                                                           else "."),
-                    f"{C} did well here" + (f", getting {x.name(star)} without giving up much that "
-                                            f"{'helps them now' if racing else 'they needed'}." if star else "."),
-                    f"Hard not to like this one for {x.city(t)}.")
-    if g.startswith("B"):
+        opts = [f"A clear win for {city}" + (f": {x.name(star)} is the best player in the deal." if star else "."),
+                f"{C} did well here" + (f", getting {x.name(star)} without giving up much that "
+                                        f"{'helps them now' if racing else 'they needed'}." if star else "."),
+                f"Hard not to like this one for {city}.",
+                f"{The} come out ahead" + (f", and {x.name(star)} is why." if star else ".")]
+    elif g.startswith("B"):
         if minors:
-            return pick(seed, f"A depth move for {x.city(t)}, nothing that changes this season.",
-                        f"Nothing flashy, but it makes sense for {x.city(t)}.",
-                        f"A fair swap of minor leaguers for {x.city(t)}.")
-        return pick(seed, f"A fair price for {x.city(t)}" + (", and a useful piece for the stretch." if racing else
-                                                             ", with an eye on next season." if star else "."),
-                    f"Nothing flashy, but it makes sense for {x.city(t)}.",
-                    f"A reasonable deal for {x.city(t)}" + (" given where they stand." if x.spot(t) else "."))
-    if g.startswith("C"):
-        return pick(seed, f"{C} may have paid a little much.",
-                    f"Hard to see what {x.city(t)} gained" + (" in a race this close." if racing else "."),
-                    f"{C} gave up the better player here.")
-    return pick(seed, f"A tough one to defend for {x.city(t)}.", f"{C} lost this one on paper.")
+            opts = [f"A depth move for {city}, nothing that changes this season.",
+                    f"Nothing flashy, but it makes sense for {city}.",
+                    f"A fair swap of minor leaguers for {city}.",
+                    f"{The} add some farm depth" + (f" in {x.name(star)}." if star else ".")]
+        else:
+            opts = [f"A fair price for {city}" + (", and a useful piece for the stretch." if racing else
+                                                   ", with an eye on next season." if star else "."),
+                    f"Nothing flashy, but it makes sense for {city}.",
+                    f"A reasonable deal for {city}" + (" given where they stand." if x.spot(t) else "."),
+                    f"{The} get what they wanted" + (f" in {x.name(star)}" if star else "") + " without overpaying."]
+    elif g.startswith("C"):
+        opts = [f"{C} may have paid a little much.",
+                f"Hard to see what {city} gained" + (" in a race this close." if racing else "."),
+                f"{C} gave up the better player here.",
+                f"Not much of a return for {city}."]
+    else:
+        opts = [f"A tough one to defend for {city}.", f"{C} lost this one on paper.",
+                f"{C} gave up a lot more than they got."]
+    # (the line with every name taken out: the other side's line can't be the same but for the names)
+    shape = lambda z: re.sub(r"\b[A-Z][a-z.']*(?: [A-Z][a-z.']*)*\b", "", z)
+    i = zlib.crc32(str(seed).encode()) % len(opts)
+    for j in range(len(opts)):
+        o = opts[(i + j) % len(opts)]
+        if avoid is None or shape(o) != shape(avoid):
+            return o
+    return opts[i]
 
 
 def trade_article(x, tr):
@@ -532,10 +550,12 @@ def trade_article(x, tr):
         blocks.append(("p", " ".join(fit)))
     if big:
         blocks.append(("h", "Grades"))
-        blocks.append(("ol", [(f"{x.club(side['team'])}: {side['grade']}",
-                               grade_blurb(x, side, other, seed + str(side["team"]), minors))
-                              for side, other in ((buyer, seller), (seller, buyer))
-                              if x.org(side["team"]) in x.rec or side["got"]]))
+        items, said = [], None
+        for side, other in ((buyer, seller), (seller, buyer)):
+            if x.org(side["team"]) in x.rec or side["got"]:
+                said = grade_blurb(x, side, other, seed + str(side["team"]), minors, avoid=said)
+                items.append((f"{x.club(side['team'])}: {side['grade']}", said))
+        blocks.append(("ol", items))
     teams = [B, S]
     return ("Trade", head, dek, tr["day"], teams, buyer["got"] + seller["got"], blocks)
 
