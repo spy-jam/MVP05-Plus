@@ -1237,7 +1237,9 @@ def season_end_articles(x, c):
         board = fas[:25]
         blocks = [("p", "The best players who can become free agents this winter: six big-league seasons or more and "
                         "a contract that runs out after this one. Each comes with a contract projection and the clubs "
-                        "that look like the best fits.")]
+                        "that look like the best fits."),
+                  ("p", "Some of them will re-sign with their clubs before free agency opens, and there's no telling "
+                        "which until the winter plays out.")]
         items = []
         # a club fits where it's below the league at his spot (a rotation or a bullpen can take two; a position, one)
         taken = collections.Counter()
@@ -1342,6 +1344,7 @@ def season_end_articles(x, c):
             leaving = fa_by.get(t, [])
             if leaving:
                 blocks.append(("h", "Who could leave"))
+                blocks.append(("p", "Free agents after the season, unless the club re-signs them first."))
                 blocks.append(("ul", [f"{x.name(r['player'])}, {x.describe(r['player'])}, {r['age']}"
                                       + (f": {x.line(r['player'])}" if x.line(r["player"]) else "")
                                       for r in leaving[:6]]))
