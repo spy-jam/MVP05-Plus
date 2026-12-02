@@ -1235,11 +1235,8 @@ def season_end_articles(x, c):
                                                 for i, ks in x.save["rosters"].items()}), x.db, stats)
     if (stretch or post) and len(fas) >= 5:
         board = fas[:25]
-        blocks = [("p", "The best players who can become free agents this winter: six big-league seasons or more and "
-                        "a contract that runs out after this one. Each comes with a contract projection and the clubs "
-                        "that look like the best fits."),
-                  ("p", "Some of them will re-sign with their clubs before free agency opens, and there's no telling "
-                        "which until the winter plays out.")]
+        blocks = [("p", "The best players who can become free agents this winter, with contract projections and best "
+                        "fits. Some may re-sign first.")]
         items = []
         # a club fits where it's below the league at his spot (a rotation or a bullpen can take two; a position, one)
         taken = collections.Counter()
