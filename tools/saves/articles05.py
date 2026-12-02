@@ -2153,11 +2153,8 @@ def era_word(ep):
 
 
 def runs_vs_league(ep):
-    """ERA+ 74 -> "allowed about 35% more runs than the league"; 140 -> "29% fewer" """
-    pct = round(abs(100 / ep - 1) * 100)
-    if pct < 5:
-        return "allowed runs at about the league-average rate"
-    return f"allowed about {pct}% {'more' if ep < 100 else 'fewer'} runs than the league"
+    """ERA+ 74 -> "posted a 74 ERA+" (the number itself, not a percent of the league)"""
+    return f"posted {an(ep)} {ep} ERA+"
 
 
 def need_lines(x, t, needs, leaving, retiring, norm, cn=None):
@@ -2203,7 +2200,7 @@ def need_lines(x, t, needs, leaving, retiring, norm, cn=None):
         if not second:
             return first + ("" if first.endswith(".") else ".")
         if strong and not first.endswith("."):
-            return f"{first}, but {second[0].lower() + second[1:] if not second.startswith(tuple('ABCDEFGHIJKLMNOPQRSTUVWXYZ')) or second.split()[0] in ('There', 'No', 'Nobody') else second}"
+            return f"{first}, but {second[0].lower() + second[1:] if not second.startswith(tuple('ABCDEFGHIJKLMNOPQRSTUVWXYZ')) or second.split()[0] in ('There', 'No', 'Nobody', 'Most', 'Keeping', 'The', 'Their', 'It', 'Nothing', 'Next', 'Whoever', 'Even', 'Only') else second}"
         return (first if first.endswith(".") else first + ".") + " " + cap(second)
     for r in needs:
         seed = f"{t}{r}"
@@ -2238,19 +2235,19 @@ def need_lines(x, t, needs, leaving, retiring, norm, cn=None):
                 if again:
                     first = f"The outfield as a whole was {'below' if plus < 100 else 'above'} average at the plate"
                 elif plus <= 95:
-                    first = pick(seed, f"Their {pl} hit {d}% below the league average.",
-                                 f"{The} got {d}% less offense than an average club out of their {pl}.",
+                    first = pick(seed, f"Their {pl} combined for {an(plus)} {plus} OPS+.",
+                                 f"{The} got {an(plus)} {plus} OPS+ out of their {pl}.",
                                  f"Their {pl} were {'well ' if d >= 15 else ''}below average at the plate, "
-                                 f"{d}% under the league.",
-                                 f"It was one of their weak spots: {d}% below league-average hitting.")
+                                 f"{an(plus)} {plus} OPS+.",
+                                 f"It was one of their weak spots: {an(plus)} {plus} OPS+.")
                 elif plus < 105:
                     first = pick(seed, f"Their {pl} were about league average at the plate.",
                                  "The position was close to average for them.",
                                  f"Their {pl} hit about like the league did.",
                                  "Middle of the pack at the plate this year.")
                 else:
-                    first = pick(seed, f"Their {pl} hit {d}% better than the league",
-                                 f"It was a strength this year, {d}% above league-average hitting",
+                    first = pick(seed, f"Their {pl} combined for {an(plus)} {plus} OPS+",
+                                 f"It was a strength this year, {an(plus)} {plus} OPS+",
                                  f"Their {pl} were {'among the best in the league' if d >= 30 else 'better than most'}")
             if gone:
                 k = gone[0]["player"]
@@ -2516,12 +2513,12 @@ def award_articles(x, c):
             blocks.append(("p", line))
             if ep:
                 d = abs(ep - 100)
-                blocks.append(("p", (pick(seed + "e", f"That's {d}% better than the league at the plate.",
-                                          f"He was {d}% better than a league-average hitter.",
-                                          f"By OPS+, he was {d}% better than the league.",
-                                          f"Adjusted for the league, he hit {d}% better than average.")
+                blocks.append(("p", (pick(seed + "e", f"That's {an(ep)} {ep} OPS+.",
+                                          f"He finished with {an(ep)} {ep} OPS+.",
+                                          f"Measured against the league, that's {an(ep)} {ep} OPS+.",
+                                          f"It adds up to {an(ep)} {ep} OPS+, {era_word(ep)} by any measure.")
                                      if not pit else
-                                     f"He {runs_vs_league(ep)}, {era_word(ep)} by any measure.")
+                                     f"He {runs_vs_league(ep)}, {era_word(ep)} by any measure.")  # (a 526 ERA+, ...)
                                if ep >= 100 else ""))
                 if not blocks[-1][1]:
                     blocks.pop()
