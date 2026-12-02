@@ -3517,11 +3517,12 @@ def scout_text(x, k, before, now, seed, used=None):
               "power down" if dp <= -3 else None)
     c_case = ("contact up big" if dc >= 6 else "contact up" if dc >= 3 else "contact down big" if dc <= -6 else
               "contact down" if dc <= -3 else None)
-    if dp >= 4 and dc >= 4:
+    fresh = lambda case: any(o not in used for o in SCOUT_LINES[case])
+    if dp >= 4 and dc >= 4 and fresh("both up"):
         bits.append(say("both up", seed + "b"))
-    elif dp <= -4 and dc <= -4:
+    elif dp <= -4 and dc <= -4 and fresh("both down"):
         bits.append(say("both down", seed + "b"))
-    else:
+    else:  # (one at a time; and once the lines for both are used up, rather than repeat one)
         cases = [z for z in (p_case, c_case) if z]
         if abs(dc) > abs(dp):
             cases.reverse()
@@ -3530,7 +3531,7 @@ def scout_text(x, k, before, now, seed, used=None):
         if len(bits) == 2 and ("up" in cases[0]) != ("up" in cases[1]):  # (one better, one worse: a trade-off)
             bits[1] = say("but", seed + "t") + bits[1][0].lower() + bits[1][1:]
     if side:
-        bits.append(say(side, seed + "s"))
+        bits.append(say(side, seed + "s", optional=True))
     up = dc + dp > 0
     if age:
         case = ("young up" if up and age <= 25 else "old up" if up and age >= 33 else "old down" if not up and age >= 33
