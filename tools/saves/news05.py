@@ -2263,6 +2263,49 @@ def build(save, db):
             body = f"{who(k)} was assigned to {db.named(to)}."
         add(score, "Roster move", head, body, mv["day"], [to], [k], sub)
         stories[-1]["move"] = mv
+        stories[-1]["from_"] = before if before is not NEW else None
+
+    stats = season_stats(save, db)
+    hurt_keys = {h["player"] for h in save["hurt"]}
+    POS_AT = {"C": "catcher", "1B": "first base", "2B": "second base", "3B": "third base", "SS": "shortstop",
+              "OF": "the outfield", "DH": "designated hitter"}
+    IN_AT = lambda at: ("in " if at == "the outfield" else "at ") + at
+
+    def fill_in(k, t, days):
+        """who takes his place: a call-up by his club since he got hurt (a hitter for a hitter, an arm for an arm),
+        else (a hitter) the teammate at his position with the most at-bats; a sentence, and the player, or ("", None)"""
+        pit = db.pos(k) in ("RHP", "LHP")
+        since = today - min(days, 15) if today else 0
+        ups = [s_ for s_ in stories if s_["sub"] == "Call-up" and s_["raw_teams"][:1] == [t] and s_["day"] >= since
+               and s_["players"] and (db.pos(s_["players"][0]) in ("RHP", "LHP")) == pit]
+        if ups:
+            m = max(ups, key=lambda s_: db.importance(s_["players"][0]))["players"][0]
+            fr_ = next((s_.get("from_") for s_ in ups if s_["players"][0] == m), None)
+            frm = f" from {db.farm(fr_)}" if fr_ is not None and fr_ not in rec and db.farm(fr_) else ""
+            return _pick(f"{k}{t}fill", f"The {db.club(t)} called up {db.name(m)}{frm} to take his spot.",
+                    f"{db.name(m)} comes up{frm} to fill in.",
+                    f"His roster spot goes to {db.name(m)}, called up{frm}.",
+                    f"To replace him, the {db.club(t)} brought up {db.name(m)}{frm}."), m
+        if pit or t not in rec:
+            return "", None
+        p_ = db.pos(k)
+        idx = teams.index(t) if t in teams else None
+        mates = [q for q in (save["rosters"].get(idx, []) if idx is not None else []) if q != k and q not in hurt_keys
+                 and db.pos(q) == p_]
+        if not mates or p_ not in POS_AT:
+            return "", None
+        ab = lambda q: (stats or {}).get("bat", {}).get(q, {}).get("ab", 0)
+        top_ = max([ab(k)] + [ab(q) for q in mates])
+        if p_ == "OF":  # (three outfielders play every day: the fill-in is the fourth, off the bench)
+            mates = [q for q in mates if ab(q) < 0.75 * top_ or not top_]
+        if not mates:
+            return "", None
+        m = max(mates, key=ab)
+        at = POS_AT[p_]
+        return _pick(f"{k}{t}fill", f"{db.name(m)} should get the at-bats {IN_AT(at)} while he's out.",
+                f"His absence opens the door for {db.name(m)} {IN_AT(at)}.",
+                f"Expect {db.name(m)} to see more time {IN_AT(at)}.",
+                f"{db.name(m)} is the next man up {IN_AT(at)}."), m
 
     for h in save["hurt"]:
         k, days = h["player"], h["days"]
@@ -2284,7 +2327,8 @@ def build(save, db):
                f"for the rest of the season ({_out_for(days)})") if rest_of_year else _out_for(days)
         where = f" ({db.tag(t)})" if t else ""
         short_out = f"for {span}" if rest_of_year else _out_for(days)
-        head = (f"{db.club(t)} lose {last(k)} {short_out if rest_of_year else 'for ' + short_out}" if big_club and imp > 0.5
+        head = (f"{last(k)} day-to-day" if days <= 3 and not rest_of_year else
+                f"{db.club(t)} lose {last(k)} {short_out if rest_of_year else 'for ' + short_out}" if big_club and imp > 0.5
                 else f"{last(k)} out {short_out}")
         if h["kind"] == 49:  # a suspension, not an injury
             body = f"{who(k)}{where} is suspended, {_out_for(days)} left."
@@ -2293,9 +2337,14 @@ def build(save, db):
             continue
         body = (f"{who(k)}{where} is out" + (f" with {kind}" if kind else "") + f" {out}" +
                 (f", expected back around {back.strftime('%B')} {back.day}." if back and not rest_of_year else "."))
-        if kind and big_club and imp > 0.5:  # (the headline names it: "Padres lose Park to a torn rotator cuff")
+        if kind and big_club and imp > 0.5 and days > 3:  # (the headline names it: "Padres lose Park to a torn rotator cuff")
             head = f"{db.club(t)} lose {last(k)} to {kind}" + (" for the season" if rest_of_year else "")
-        add(score, "Injury", head, body, today, [t] if t else [], [k])
+        repl = None
+        if big_club and imp > 0.35 and days >= 10 and not (postseason and db.org_of.get(t, t) not in in_playoffs):
+            line_, repl = fill_in(k, t, days)
+            if line_:
+                body += " " + line_
+        add(score, "Injury", head, body, today, [t] if t else [], [k] + ([repl] if repl is not None else []))
         stories[-1].update(days=days, big_club=big_club)
 
     # healed but still on an injured list (his club hasn't activated him yet): in the report, not a headline; the
@@ -2457,7 +2506,6 @@ def build(save, db):
             add(WEIGHTS["trade_talk"] * db.importance(k) * (1.3 if b.get("fa") else 1), "Trade talk",
                 f"{last(k)} on the {db.city(t)} trading block", body, today, [t] + b["fits"][:2], [k])
     stories.sort(key=lambda s: -s["score"])
-    stats = season_stats(save, db)
     near, reached = milestones(save, db, stats)
     lists = all_time(save, db)
     climb = climbing(save, db, lists)
