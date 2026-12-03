@@ -1,4 +1,26 @@
-# MVP05-Plus Beta 3.4
+# MVP05-Plus Beta 3.5
+
+## New in 3.5
+- **League News stories:** the big stories now have their own pages, linked from the headlines, the recaps, the transactions and the team pages, with an *All stories* page:
+  - **Trades:** a story for each deal, with what each club gets, the players' numbers on the day of the trade, why the deal makes sense for each club and a grade for each side.
+  - **Trade deadline:** the winners and losers, every deal ranked with each club's grade, superlatives, each busy club's deals ranked, and the young players who get a bigger role.
+  - **Game stories:** how the game went from the line score (who scored first, the lead changes, comebacks, walk-offs), streaks, the series and the standings.
+  - **Power rankings:** every club each week, first to worst, with last week's rank, why they're up or down, their strength and weak spot, and the player carrying them.
+  - **Offseason grades** (in the spring): every club's winter graded, who it signed and what the contract looks like next to what analysts expected, who it traded for and lost, and the needs still open.
+  - **Scouting reports** (the first two weeks): which hitters look different from last season, as the scouts saw it.
+  - **Who's excelling, who's struggling:** players well above or below their career and last season, with OPS+ and ERA+.
+  - **Team defense:** every club's outs above average and errors.
+  - **All-Star Game:** the rosters before the game, and the game's story after.
+  - **Walk-offs:** every walk-off for the clubs with the most.
+  - **Late in the season:** report cards for your club, the free agent big board, and an offseason preview for every club.
+  - **Awards:** the MVP, Cy Young and Rookie of the Year in each league, each with its own story.
+- **League News, the stretch run:** a pennant race section with magic and elimination numbers, clinched and eliminated stories, series to watch, on-pace leaders, players of the week and postseason series previews.
+- **League News, injuries:** who's filling in for an injured regular, and "day-to-day" for a short injury.
+- **League News, other changes:**
+  - OPS+ and ERA+ throughout.
+  - The trading block shows each player's numbers.
+  - The minors' injuries fold away under *Show*.
+  - Club names in stories link to their pages.
 
 ## New in 3.4
 - **Trade deadline in League News:** from mid-June to the July 31 deadline, the buyers and where they stand in the race, with what each needs (a position, SP, RP or CP, left-handed or right-handed...), the sellers and their top trade chips, every club's trading block (the game's own) with the clubs interested in each player, a few veterans and expiring contracts on losing clubs who could be on the move, trade talk in the headlines, and the big-league deals as they happen. A week past the deadline it wraps up the deadline's deals.

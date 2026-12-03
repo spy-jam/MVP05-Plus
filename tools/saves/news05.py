@@ -2272,40 +2272,48 @@ def build(save, db):
     IN_AT = lambda at: ("in " if at == "the outfield" else "at ") + at
 
     def fill_in(k, t, days):
-        """who takes his place: a call-up by his club since he got hurt (a hitter for a hitter, an arm for an arm),
-        else (a hitter) the teammate at his position with the most at-bats; a sentence, and the player, or ("", None)"""
+        """who takes his place: for a hitter, the teammate at his position with the most at-bats (the backup usually
+        gets the time); and a call-up by his club since he got hurt (a hitter for a hitter, an arm for an arm), as the
+        roster move. A sentence or two, and the players named"""
         pit = db.pos(k) in ("RHP", "LHP")
+        out_, named_ = [], []
+        backup = None
+        if not pit and t in rec:
+            p_ = db.pos(k)
+            idx = teams.index(t) if t in teams else None
+            mates = [q for q in (save["rosters"].get(idx, []) if idx is not None else []) if q != k
+                     and q not in hurt_keys and db.pos(q) == p_]
+            ab = lambda q: (stats or {}).get("bat", {}).get(q, {}).get("ab", 0)
+            top_ = max([ab(k)] + [ab(q) for q in mates]) if mates else 0
+            if p_ == "OF":  # (three outfielders play every day: the fill-in is the fourth, off the bench)
+                mates = [q for q in mates if ab(q) < 0.75 * top_ or not top_]
+            if mates and p_ in POS_AT:
+                backup = max(mates, key=ab)
+                at = POS_AT[p_]
+                out_.append(_pick(f"{k}{t}fill", f"{db.name(backup)} should get the at-bats {IN_AT(at)} while he's out.",
+                                  f"His absence opens the door for {db.name(backup)} {IN_AT(at)}.",
+                                  f"Expect {db.name(backup)} to see more time {IN_AT(at)}.",
+                                  f"{db.name(backup)} is the next man up {IN_AT(at)}."))
+                named_.append(backup)
         since = today - min(days, 15) if today else 0
         ups = [s_ for s_ in stories if s_["sub"] == "Call-up" and s_["raw_teams"][:1] == [t] and s_["day"] >= since
-               and s_["players"] and (db.pos(s_["players"][0]) in ("RHP", "LHP")) == pit]
+               and s_["players"] and (db.pos(s_["players"][0]) in ("RHP", "LHP")) == pit
+               and s_["players"][0] != backup]
         if ups:
             m = max(ups, key=lambda s_: db.importance(s_["players"][0]))["players"][0]
             fr_ = next((s_.get("from_") for s_ in ups if s_["players"][0] == m), None)
             frm = f" from {db.farm(fr_)}" if fr_ is not None and fr_ not in rec and db.farm(fr_) else ""
-            return _pick(f"{k}{t}fill", f"The {db.club(t)} called up {db.name(m)}{frm} to take his spot.",
-                    f"{db.name(m)} comes up{frm} to fill in.",
-                    f"His roster spot goes to {db.name(m)}, called up{frm}.",
-                    f"To replace him, the {db.club(t)} brought up {db.name(m)}{frm}."), m
-        if pit or t not in rec:
-            return "", None
-        p_ = db.pos(k)
-        idx = teams.index(t) if t in teams else None
-        mates = [q for q in (save["rosters"].get(idx, []) if idx is not None else []) if q != k and q not in hurt_keys
-                 and db.pos(q) == p_]
-        if not mates or p_ not in POS_AT:
-            return "", None
-        ab = lambda q: (stats or {}).get("bat", {}).get(q, {}).get("ab", 0)
-        top_ = max([ab(k)] + [ab(q) for q in mates])
-        if p_ == "OF":  # (three outfielders play every day: the fill-in is the fourth, off the bench)
-            mates = [q for q in mates if ab(q) < 0.75 * top_ or not top_]
-        if not mates:
-            return "", None
-        m = max(mates, key=ab)
-        at = POS_AT[p_]
-        return _pick(f"{k}{t}fill", f"{db.name(m)} should get the at-bats {IN_AT(at)} while he's out.",
-                f"His absence opens the door for {db.name(m)} {IN_AT(at)}.",
-                f"Expect {db.name(m)} to see more time {IN_AT(at)}.",
-                f"{db.name(m)} is the next man up {IN_AT(at)}."), m
+            out_.append(_pick(f"{k}{t}up",
+                              *((f"The {db.club(t)} called up {db.name(m)}{frm} for the roster spot.",
+                                 f"{db.name(m)} comes up{frm} to fill out the bench.",
+                                 f"His roster spot goes to {db.name(m)}, called up{frm}.")
+                                if out_ else
+                                (f"The {db.club(t)} called up {db.name(m)}{frm} to take his spot.",
+                                 f"{db.name(m)} comes up{frm} to fill in.",
+                                 f"His roster spot goes to {db.name(m)}, called up{frm}.",
+                                 f"To replace him, the {db.club(t)} brought up {db.name(m)}{frm}."))))
+            named_.append(m)
+        return " ".join(out_), named_
 
     for h in save["hurt"]:
         k, days = h["player"], h["days"]
@@ -2344,7 +2352,7 @@ def build(save, db):
             line_, repl = fill_in(k, t, days)
             if line_:
                 body += " " + line_
-        add(score, "Injury", head, body, today, [t] if t else [], [k] + ([repl] if repl is not None else []))
+        add(score, "Injury", head, body, today, [t] if t else [], [k] + list(repl or []))
         stories[-1].update(days=days, big_club=big_club)
 
     # healed but still on an injured list (his club hasn't activated him yet): in the report, not a headline; the
