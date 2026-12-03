@@ -4062,7 +4062,7 @@ def article_pages(news, lg, linkify, line_table, need=None):
     short = lambda d: f"{AP_MONTHS[d.month - 1]} {d.day}, {d.year}"
     out = []
     for a in arts:
-        L = lambda text: linkify(text, a["players"], a["teams"])
+        L = lambda text: linkify(text, a["players"], list(db.franchises))  # (every club's full name links to its page)
         big = next((t for t in a["teams"] if t in db.franchises), None)
         out.append(f"<div class=teampage id={a['id']}><a class=back href='#top'>&lsaquo; Back to the front page</a>"
                    f"<div class=mod><div class='mb art'><div class=arthead>{lg(big, True) if big else ''}<div>"
