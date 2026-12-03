@@ -4869,6 +4869,10 @@ def power_rankings(x, c):
                 f"Power Rankings: the {x.club(top)} lead the way" + (
                     f"; the {x.club(fall)} tumble" if week_ago and now[fall]["rank"] - week_ago[fall]["rank"] >= 5
                     else ""),
-                f"Power Rankings: all 30 clubs, the {x.club(top)} first")
+                f"Power Rankings: the {x.club(top)} set the pace",
+                f"Power Rankings: nobody's catching the {x.club(top)}" if week_ago and week_ago[top]["rank"] == 1
+                else f"Power Rankings: a new No. 1 in the {x.club(top)}",
+                f"Power Rankings: {x.club(top)} still the team to beat" if week_ago and week_ago[top]["rank"] == 1
+                else f"Power Rankings: {x.club(top)} take over the top spot")
     return [(("Power rankings", head, "Every club, first to worst.", today, ranked, [], blocks), head,
              f"The {x.club(top)} are No. 1.", N.WEIGHTS["trade"] * 1.3)]
