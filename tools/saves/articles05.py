@@ -334,7 +334,15 @@ class Ctx:
         self._career[k] = out
         return out
 
-    def career_note(self, k, seed="", short=False):
+    SHORT_NOTES = {"best": ("the best season of his career", "a career best", "his best year yet", "his finest year"),
+                   "career year": ("a career year", "the best year of his career", "a season above anything he'd done"),
+                   "worst": ("the worst season of his career", "a career-worst year", "his worst year yet",
+                             "a year to forget"),
+                   "down": ("an off year by his standards", "a down year for him", "below his usual standard"),
+                   "norm": ("right in line with his track record", "about what he always does",
+                            "a typical year for him", "much like his usual year")}
+
+    def career_note(self, k, seed="", short=False, used=None):
         """A sentence on how his season compares with his career ("It's the best season of his career.", "That's
         well off his career .820 OPS."), or a clause for a list (short: "a career year"); "" when nothing to say"""
         c = self.career(k)
@@ -342,11 +350,19 @@ class Ctx:
             return ""
         kind, pit = c["kind"], c["pitcher"]
         norm = f"{c['before']:.2f} ERA" if pit else f"{N.rate3(c['before'])} OPS"
-        if short:
-            return {"best": "the best season of his career", "career year": "a career year",
-                    "worst": "the worst season of his career", "down": "an off year by his standards",
-                    "bounce": f"a bounce-back year after a rough {c['last_year']}",
-                    "norm": "right in line with his track record"}[kind]
+        if short:  # (used: the notes said already in this list, so the same words don't repeat)
+            if kind == "bounce":
+                opts = (f"a bounce-back year after a rough {c['last_year']}", f"back on track after a rough {c['last_year']}",
+                        f"a rebound from a poor {c['last_year']}")
+            else:
+                opts = self.SHORT_NOTES[kind]
+            if used is None:
+                return opts[0]
+            i = zlib.crc32(f"{seed}{k}".encode()) % len(opts)
+            o = next((opts[(i + j) % len(opts)] for j in range(len(opts)) if opts[(i + j) % len(opts)] not in used),
+                     opts[i])
+            used.add(o)
+            return o
         sd = f"{seed}{k}c"
         if pit:
             came, his = f"he came in with a career {c['before']:.2f} ERA", f"his career {c['before']:.2f} ERA"
@@ -1379,6 +1395,13 @@ def grade_reasons(x, side, minors, seed):
             tips.append((0, f"{peek(star)} {fa_words(star, ' after the season')}, so he's a rental."))
     elif x.contending(t) is False and after >= 3 and a_star and a_star <= 26:
         tips.append((1, f"At {a_star}, {peek(star)} fits a club {x.standing(t) or 'building for later'}."))
+    if lost is not None and after_l == 0 and after >= 1:  # (they gave up a rental for a player they keep)
+        tips.append((-1 if bad else 1, pick(seed + "rn", f"Still, {peek(lost)} {fa_words(lost, ' after the season')}, and "
+                                                         f"{peek(star)} is theirs through {fa}.",
+                                            f"{peek(lost)} could have walked after the season anyway; {peek(star)} is "
+                                            f"under club control through {fa}.")))
+        if bad:  # (said ahead of the other things that went against them)
+            tips.insert(0, tips.pop())
     ahead = outlook(x, star, seed) if not racing else ""
     want = 1 if good else -1 if bad else 0
     tip = next((z for z in tips if z[0] == want), None) or next((z for z in tips if z[0] == 0), None) or \
@@ -1576,6 +1599,18 @@ def _trade_article(x, tr):
                                             f"gives them {a_} {x.describe(star)} {when}.",
                                 f"{sit} {x.club(B)} went looking for {area} {when}, and {x.last(star)} fits the bill.",
                                 f"{sit} {x.club(B)} are playing for this season, and {area} was the priority."))
+        elif x.control(star)[0] == 0:  # (a rental to a club out of the race, or one whose place isn't known)
+            st_ = f" ({x.record(B)}, {x.standing(B)})" if x.standing(B) else ""
+            fit.append(pick(seed + "f", f"{x.last(star)} can become a free agent after the season, so this is a move for "
+                                        f"now; the {x.club(B)}{st_} would need a strong finish for it to pay off.",
+                            f"It's a short-term move for the {x.club(B)}{st_}: {x.last(star)} is signed only through "
+                            "this season, unless they keep him.",
+                            f"The {x.club(B)}{st_} get {x.last(star)} for the rest of the season; after that, he can "
+                            "become a free agent.") if st_ else
+                       pick(seed + "f", f"For the {x.club(B)}, it's a move for this season; {x.last(star)} can become a "
+                                        "free agent when it's over.",
+                            f"{x.last(star)} is signed only through this season, so the {x.club(B)} are buying "
+                            "for now."))
         elif x.standing(B):
             fit.append(pick(seed + "f", f"At {x.record(B)}, {x.standing(B)}, the {x.club(B)} are out of it, so this one "
                                         "looks ahead to next season.",
@@ -3913,11 +3948,13 @@ def season_end_articles(x, c):
                                          "market this winter:",
                                          "Their contracts are up after the season:",
                                          "Unless they sign again, these players can walk this winter.")))
+                said_ = set()
+                notes_ = {r["player"]: x.career_note(r["player"], f"{t}{x.year}", short=True, used=said_)
+                          for r in leaving[:6]}
                 blocks.append(("ul", [f"{x.name(r['player'])}, {x.describe(r['player'])}, {r['age']}"
                                       + (f": {x.line(r['player'])}" if x.line(r["player"]) and not
                                          x.line(r["player"]).startswith(".000 with no homers") else "")
-                                      + (f", {x.career_note(r['player'], short=True)}"
-                                         if x.career_note(r["player"], short=True) else "")
+                                      + (f", {notes_[r['player']]}" if notes_[r["player"]] else "")
                                       for r in leaving[:6]]))
             if ret_by.get(t):
                 blocks.append(("h", "Retirement watch"))
@@ -5369,7 +5406,9 @@ def form_articles(x, c):
     head = head or "Who's struggling this season"
     players = [k for _, k, _ in top_up + top_down]
     teams = list(dict.fromkeys(club(k) for k in players))
-    body = (f"{x.name(up[0][1])} is having " + (x.career_note(up[0][1], short=True) or "a breakout season") + "."
+    note_ = x.career_note(up[0][1], short=True)
+    body = (f"{x.name(up[0][1])} is having " + (note_ if note_ and x.career(up[0][1])["kind"] in ("best", "career year", "bounce")
+                                                 else "a breakout season") + "."
             if top_up else f"{x.name(top_down[0][1])} is struggling.")
     return [(("Form", head, "Career years and off years so far, against past seasons, and what the scouts see.", pub, teams,
               players, blocks), head, body, N.WEIGHTS["trade"] * 1.1)]
