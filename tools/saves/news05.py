@@ -3132,6 +3132,10 @@ td a{color:#000}
 .match{padding:4px 0;border-bottom:1px solid #ddd}.match:last-child{border:0}
 .list{list-style:none;margin:0;padding:0}.list li{padding:4px 0;border-bottom:1px solid #ddd}
 .list li:last-child{border:0}
+.grades{margin:2px 0 4px}.gr{display:inline-block;margin:0 8px 4px 0;padding:2px 8px 2px 2px;border-radius:3px;
+background:#fff;border:1px solid #ccc;font:12px Arial,Helvetica,sans-serif;color:#333}
+.gr b{display:inline-block;min-width:22px;text-align:center;padding:1px 4px;margin-right:4px;border-radius:2px;color:#fff;
+background:#777}.gA b{background:#1f7a32}.gB b{background:#3d6fb4}.gC b{background:#b8860b}.gD b,.gF b{background:#b22222}
 details.minors{margin-top:6px;border-top:1px solid #ddd}
 details.minors summary{cursor:pointer;list-style:none;padding:5px 0;font-weight:bold}
 details.minors summary::-webkit-details-marker{display:none}
@@ -4084,8 +4088,12 @@ def article_pages(news, lg, linkify, line_table, need=None):
                     for x in b[1]) + "</ul>")
             elif k == "ol":  # (title, text) or (title, text, article id)
                 more = lambda a_: f" <a class=fs href='#{a_}'>Full story &rsaquo;</a>" if a_ else ""
+                def badges(gs):  # (each club's grade, colored by the letter)
+                    return "<div class=grades>" + "".join(
+                        f"<span class='gr g{e(g[0])}'><b>{e(g)}</b> {e(c)}</span>" for c, g in gs) + "</div>" if gs else ""
                 out.append("<div class=items>" + "".join(
-                    f"<h3>{L(it[0])}</h3><p>{L(it[1])}{more(it[2] if len(it) > 2 else None)}</p>" for it in b[1]) +
+                    f"<h3>{L(it[0])}</h3>{badges(it[3] if len(it) > 3 else None)}"
+                    f"<p>{L(it[1])}{more(it[2] if len(it) > 2 else None)}</p>" for it in b[1]) +
                     "</div>")
             elif k == "line":
                 out.append(line_table(b[1]))

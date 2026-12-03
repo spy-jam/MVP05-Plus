@@ -1476,8 +1476,11 @@ def _deadline_articles(x, c):
         k_o = max(other["got"], key=x.value, default=None)
         if best["rel"] <= 0.1 or k_b is None:
             pair = [k for k in (k_b, k_o) if k is not None]
-            return ("First impression: a fair deal for both sides" +
-                    (f"; {x.name(pair[0])} and {x.name(pair[1])} are about even." if len(pair) == 2 else "."))
+            sd_ = zlib.crc32(f"{s0['team']}{s1['team']}{len(s0['got'])}".encode())
+            lead_ = ("First impression: a fair deal for both sides", "First impression: nobody got fleeced here",
+                     "First impression: about as even as these get", "First impression: a fair swap",
+                     "First impression: hard to pick a winner")[sd_ % 5]
+            return (lead_ + (f"; {x.name(pair[0])} and {x.name(pair[1])} are about even." if len(pair) == 2 else "."))
         if k_o is None or x.value(k_b) >= 1.1 * x.value(k_o):
             why = f"they got the best player in the deal, {x.name(k_b)}"
         elif x.control(k_b)[0] > x.control(k_o)[0]:
@@ -1486,7 +1489,13 @@ def _deadline_articles(x, c):
             why = f"{x.name(k_b)} is the younger player"
         else:
             why = f"{x.name(k_b)} fits where they are better"
-        return f"First impression: {x.club(best['team'])} come out ahead ({best['grade']}); {why}."
+        sd_ = zlib.crc32(f"{best['team']}{other['team']}{len(best['got'])}".encode())
+        lead_ = (f"First impression: {x.club(best['team'])} come out ahead",
+                 f"First impression: the edge goes to the {x.club(best['team'])}",
+                 f"First impression: advantage {x.club(best['team'])}",
+                 f"First impression: the {x.club(best['team'])} did better here",
+                 f"First impression: the {x.club(best['team'])} win this one")[sd_ % 5]
+        return f"{lead_}; {why}."
 
     items, rest = [], []
     for i, (tr, s0, s1) in enumerate(ranked):
@@ -1500,7 +1509,8 @@ def _deadline_articles(x, c):
                 bits.append(f"{x.club(s['team'])} give up: {gave}.")
             items.append((f"{i + 1}. {deal_head(s0, s1)}",
                           f"{when(tr)}: " + " ".join(bits) + " " +
-                          impression(s0, s1), art))
+                          impression(s0, s1), art,
+                          [(x.club(sd["team"]), sd["grade"]) for sd in (s0, s1) if sd.get("grade")]))  # (badges)
         else:
             got = [(max(s["got"], key=x.value), s) for s in (s0, s1) if s["got"]]
             got.sort(key=lambda z: -x.value(z[0]))
@@ -4559,7 +4569,9 @@ def power_rankings(x, c):
                             f"The class of the league at {rec}, {lw}-{ll_} in their last ten.",
                             f"Everyone else is chasing them: {rec}, {st}.",
                             f"No. 1 again, and it isn't close." if prev == 1 else f"New at No. 1, at {rec}.",
-                            f"{rec} and {lw}-{ll_} over the last ten; the top spot is theirs."))
+                            f"{rec} and {lw}-{ll_} over the last ten; the top spot is theirs.",
+                            f"Until somebody knocks them off, it's the {x.club(t)} and everyone else.",
+                            f"The standard everyone's measured against: {rec}."))
         elif lw >= 7 or lw <= 3:
             bits.append(say("hot" if lw >= 7 else "cold",
                             *((f"They're {lw}-{ll_} in their last ten" + (f", outscoring opponents {lf}-{la}."
@@ -4569,7 +4581,9 @@ def power_rankings(x, c):
                                f"Playing their best ball right now, {lw}-{ll_} over the last ten.",
                                f"{lw}-{ll_} in their last ten games; something's working.",
                                f"The last ten went well: {lw}-{ll_}.",
-                               f"They've been rolling lately ({lw}-{ll_} in the last ten).") if lw >= 7 else
+                               f"They've been rolling lately ({lw}-{ll_} in the last ten).",
+                               f"Few clubs are playing better: {lw}-{ll_} in the last ten.",
+                               f"The momentum is real, {lw}-{ll_} in their last ten.") if lw >= 7 else
                               (f"They're {lw}-{ll_} in their last ten, outscored {la}-{lf}." if la > lf else
                                f"They're {lw}-{ll_} in their last ten.",
                                f"Cold lately: {lw}-{ll_} over the last ten.",
@@ -4577,7 +4591,9 @@ def power_rankings(x, c):
                                f"A rough stretch: {lw}-{ll_} in the last ten.",
                                f"Wins have been hard to find: {lw}-{ll_} over the last ten.",
                                f"The last ten games ({lw}-{ll_}) are cause for concern.",
-                               f"They've stalled, going {lw}-{ll_} in their last ten."))))
+                               f"They've stalled, going {lw}-{ll_} in their last ten.",
+                               f"Something has to change: {lw}-{ll_} in the last ten.",
+                               f"It's been a grind lately, {lw}-{ll_} over the last ten."))))
         else:
             bits.append(say("mid", f"{The} are {rec}, {st}.", f"At {rec}, they're {st}.", f"They sit {st} at {rec}.",
                             f"Holding steady at No. {r}." if prev == r else f"About where they were, {rec} and {st}.",
@@ -4770,6 +4786,31 @@ def power_rankings(x, c):
                              (f"They keep winning the close ones ({ow}-{len(one) - ow} in one-run games)."
                               if ow * 2 > len(one) else
                               f"They can't win a close one: {ow}-{len(one) - ow} in one-run games.")))
+        # (a big run differential, either way)
+        if not extra and gpn >= 15 and abs(diff) >= 2 * gpn ** 0.5 * 3:
+            best_d = max(clubs, key=lambda o: now[o]["rs"] - now[o]["ra"])
+            worst_d = min(clubs, key=lambda o: now[o]["rs"] - now[o]["ra"])
+            if t == best_d:
+                extra.append(say("dbest", f"Their {dtxt} run differential is the best in baseball.",
+                                 f"No one has outscored opponents by more ({dtxt}).",
+                                 f"At {dtxt}, the run differential backs up the record."))
+            elif t == worst_d:
+                extra.append(say("dworst", f"Their {dtxt} run differential is the worst in baseball.",
+                                 f"No one has been outscored by more ({dtxt}).",
+                                 f"A {dtxt} run differential says this isn't a fluke."))
+        # (what's next: a long homestand or road trip, or a big series with a club near them)
+        ng = next_game(x, t, today)
+        if not extra and ng and not ng["played"]:
+            opp = ng["away"] if ng["home"] == t else ng["home"]
+            home = ng["home"] == t
+            if opp in now and abs(now[opp]["rank"] - r) <= 3:
+                extra.append(say("next", f"Next up: the {x.club(opp)} (No. {now[opp]['rank']}), "
+                                         f"{'at home' if home else 'on the road'}.",
+                                 (f"A good test is next: {'the ' + x.club(opp) + ' come to town' if home else 'a trip to face the ' + x.club(opp)}"
+                                  f", ranked No. {now[opp]['rank']}.") if now[opp]["rank"] < r else
+                                 f"A winnable series is next, {'home' if home else 'on the road'} against the "
+                                 f"No. {now[opp]['rank']} {x.club(opp)}.",
+                                 f"They see the {x.club(opp)}, No. {now[opp]['rank']}, next."))
         if wk_lines.get(t) and len(extra) < 2 and wk_who.get(t) not in (u["hitter"], u["starter"]):  # (the week's best)
             extra.insert(0 if not extra else 1, say("wk", *wk_lines[t]))
         if extra:
@@ -4804,13 +4845,24 @@ def power_rankings(x, c):
                              f"It was a rough week for the {x.club(fall)}, who slid {N._num(dn)} spots."))
     user = c.get("user")
     if user in now and user != top:
-        lead.append(f"The {x.club(user)} are No. {now[user]['rank']}.")
+        ur = now[user]["rank"]
+        lead.append(pick(seedw + "u", f"The {x.club(user)} are No. {ur}.",
+                         f"The {x.club(user)} come in at No. {ur}.",
+                         f"Look for the {x.club(user)} at No. {ur}.",
+                         f"The {x.club(user)} check in at No. {ur}" +
+                         (f", {'up' if week_ago[user]['rank'] > ur else 'down'} from {week_ago[user]['rank']}."
+                          if week_ago and week_ago[user]["rank"] != ur else ".")))
     blocks = [("p", " ".join(lead)),
               ("note", "Ranked by record, run differential and the last ten games."),
               ("ol", items)]
     head = pick(seedw + "h", f"Power Rankings: the {x.club(top)} are No. 1",
                 f"Power Rankings: {x.club(top)} on top" + (f", {x.club(climb)} on the rise" if week_ago and
                                                           week_ago[climb]["rank"] - now[climb]["rank"] >= 3 else ""),
-                f"Power Rankings, week of {N.day(today).strftime('%B')} {N.day(today).day}")
+                f"Power Rankings, week of {N.day(today).strftime('%B')} {N.day(today).day}",
+                f"Power Rankings: who's hot, who's not, and the {x.club(top)} at No. 1",
+                f"Power Rankings: the {x.club(top)} lead the way" + (
+                    f"; the {x.club(fall)} tumble" if week_ago and now[fall]["rank"] - week_ago[fall]["rank"] >= 5
+                    else ""),
+                f"Power Rankings: all 30 clubs, the {x.club(top)} first")
     return [(("Power rankings", head, "Every club, first to worst.", today, ranked, [], blocks), head,
              f"The {x.club(top)} are No. 1.", N.WEIGHTS["trade"] * 1.3)]
