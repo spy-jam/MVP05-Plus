@@ -2559,7 +2559,7 @@ def game_articles(x, c):
             first = sentences[0].rstrip(".") + "."
             flow = game_flow(x, g, seed)
             # (the recap's how-they-came-back is in the story already when it's told from the line score)
-            box_ = c.get("box", {}).get((g["day"], g["home"], g["away"]))
+            box_ = c.get("box", {}).get(N.game_key(g))
             told_end = bool(box_) and any(kp["kind"] == "walkoff" for kp in key_plays(x, box_, g, win, lose))
             rest = ". ".join(z for z in sentences[1:]
                              if (not flow or ("before coming back" not in z and "came back" not in z)) and
@@ -2568,7 +2568,7 @@ def game_articles(x, c):
             blocks.append(("p", f"{dateline} -- {first}"))
             if flow:
                 blocks.append(("p", flow))
-            box = c.get("box", {}).get((g["day"], g["home"], g["away"]))
+            box = c.get("box", {}).get(N.game_key(g))
             star = None
             if box:
                 paras, star = box_paragraphs(x, box, win, lose, seed, g)
@@ -4511,7 +4511,8 @@ def recent_game(x, boxes, k, up, seed):
         return ""
     pit = x.is_pitcher(k)
     games = []
-    for (d, h, a), bx in boxes.items():
+    for key_, bx in boxes.items():
+        d, h, a = key_[:3]
         if not x.today - 7 <= d <= x.today:
             continue
         for t, rows in bx["pit" if pit else "bat"].items():
