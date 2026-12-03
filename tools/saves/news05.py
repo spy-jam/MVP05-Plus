@@ -3391,7 +3391,7 @@ function showPlayer(k){var el=document.getElementById('playerpage'),p=PD[k],h=[]
   t.push(rates(tot,full)+'<td></td></tr>');}
  t.push('</table>'+(p.b&&!full?"<p class=date>BB, SO, OBP, SLG, OPS and OPS+ are kept for the seasons played in this dynasty only.</p>":"")+'</div></div>');h.push(t.join(''));
  if(p.gl&&p.gl.length){var hd=p.b?['AB','R','H','RBI','HR','BB','SO']:['IP','H','R','ER','BB','SO',''];
-  h.push("<div class=mod><div class=mh>Game log</div><div class=mb><table><tr><th style=\"text-align:left\">Date</th><th style=\"text-align:left\">Opp</th><th style=\"text-align:left\">Result</th>"+hd.map(function(x){return '<th>'+x+'</th>';}).join('')+"</tr>");
+  h.push("<div class=mod><div class=mh>Game log</div><div class=mb><table><tr><th style='text-align:left'>Date</th><th style='text-align:left'>Opp</th><th style='text-align:left'>Result</th>"+hd.map(function(x){return '<th>'+x+'</th>';}).join('')+"</tr>");
   p.gl.forEach(function(r){h.push('<tr>'+r.map(function(c,i){return '<td'+(i<3?' style="text-align:left"':'')+'>'+c+'</td>';}).join('')+'</tr>');});
   h.push("</table><p class=date>The games with a box score, newest first.</p></div></div>");}
  if(p.news.length){h.push("<div class=mod><div class=mh>In the news</div><div class=mb><ul class=heads>");
