@@ -4871,7 +4871,7 @@ def power_rankings(x, c):
                     else ""),
                 f"Power Rankings: the {x.club(top)} set the pace",
                 f"Power Rankings: nobody's catching the {x.club(top)}" if week_ago and week_ago[top]["rank"] == 1
-                else f"Power Rankings: a new No. 1 in the {x.club(top)}",
+                else f"Power Rankings: {x.club(top)} take the top spot",
                 f"Power Rankings: {x.club(top)} still the team to beat" if week_ago and week_ago[top]["rank"] == 1
                 else f"Power Rankings: {x.club(top)} take over the top spot")
     return [(("Power rankings", head, "Every club, first to worst.", today, ranked, [], blocks), head,
