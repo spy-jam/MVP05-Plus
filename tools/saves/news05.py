@@ -2579,6 +2579,7 @@ def build(save, db):
                 big_shapes.add(sh)
                 return o
         return opts[start]
+    big_n = len(stories)
     for (d_, h_, a_), bx in (save.get("box") or {}).items():
         if d_ < recent:
             continue
@@ -2732,6 +2733,18 @@ def build(save, db):
                     if not won_:
                         body = body[:-1] + f", but the {C} lost {hi}-{lo}."
                 add(1.0 + 0.1 * so + (0.8 if cg_sho else 0), "Big game", head, body, d_, [t, other], [k])
+    for st_ in stories[big_n:]:  # (a big game counts for more in a race, and most in the postseason)
+        if st_["kind"] != "Big game":
+            continue
+        t1, t2 = st_["raw_teams"][:2]
+        st_["score"] *= max(contention(t1), contention(t2))
+        if postseason:
+            sr = next((z for z in series_all if {z["top"], z["other"]} == {t1, t2}), None)
+            if sr:
+                n_ = sum(1 for g_ in sr["games"] if g_["played"] and g_["day"] <= st_["day"])
+                where_ = f"Game {n_} of the {sr['name']}" if n_ else f"the {sr['name']}"
+                st_["body"] = st_["body"][:-1] + f" in {where_}." if st_["body"].endswith(".") else st_["body"]
+                st_["score"] *= 1.4
     stories.sort(key=lambda s: -s["score"])
     near, reached = milestones(save, db, stats)
     lists = all_time(save, db)
@@ -3344,7 +3357,7 @@ a.fs{font:bold 10px Tahoma,sans-serif;color:#c60;white-space:nowrap}
 .boxes{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;margin-bottom:10px}
 table.box{width:100%;background:#fff;border:1px solid #bbb;font-size:10px}table.box td,table.box th{padding:2px 4px;text-align:center;border:0}
 table.box td:first-child,table.box th:first-child{text-align:left;white-space:nowrap}table.box th{background:#dcdcdc}
-table.box .tot td{border-top:1px solid #bbb;font-weight:bold}
+table.box .tot td{border-top:1px solid #bbb;font-weight:bold}.boxnote{margin:3px 0 0;font-size:10px}
 @media (max-width:640px){.boxes{grid-template-columns:1fr}}.art ul.list li{font:12px/1.5 Georgia,serif}
 .art table.line{width:auto;background:#fff;border:1px solid #bbb;margin:0 0 10px}
 .art table.line td{border:0;padding:2px 5px;text-align:center}.art table.line td:first-child{text-align:left;min-width:62px}
@@ -3596,11 +3609,21 @@ def box_html(bx, db, lg, PL):
     for t in (bx["away"], bx["home"]):
         rows = bx["bat"].get(t, [])
         tot = [sum(r[i] for r in rows) for i in range(1, 8)]
-        h.append(f"<table class=box><tr><th>{lg(t)}{e(db.club(t))}</th><th>AB</th><th>R</th><th>H</th>"
+        cell = (f"<table class=box><tr><th>{lg(t)}{e(db.club(t))}</th><th>AB</th><th>R</th><th>H</th>"
                  "<th>RBI</th><th>HR</th><th>BB</th><th>SO</th></tr>" + "".join(
                      f"<tr><td>{who(r, t)}</td>" + "".join(f"<td>{v}</td>" for v in r[1:8]) + "</tr>"
                      for r in rows) + "<tr class=tot><td>Totals</td>" +
                  "".join(f"<td>{v}</td>" for v in tot) + "</tr></table>")
+        notes = []  # (under the table, as in a newspaper's box: 2B, 3B, HR, SB, E)
+        for lab, i in (("2B", 8), ("3B", 9), ("HR", 5), ("SB", 10)):
+            got = [(r[0], r[i]) for r in rows if len(r) > i and r[i]]
+            if got:
+                notes.append(f"<b>{lab}</b>: " + ", ".join(PL(k) + (f" {n}" if n > 1 else "") for k, n in got))
+        errs = [(k, n) for k, n in (bx.get("err") or {}).get(t, []) if n]
+        if errs:
+            notes.append("<b>E</b>: " + ", ".join(PL(k) + (f" {n}" if n > 1 else "") for k, n in errs))
+        h.append("<div>" + cell + ("<p class='date boxnote'>" + "; ".join(notes) + ".</p>" if notes else "") +
+                 "</div>")
     for t in (bx["away"], bx["home"]):
         rows = bx["pit"].get(t, [])
         h.append(f"<table class=box><tr><th>{e(db.club(t))} pitching</th><th>IP</th><th>H</th><th>R</th>"
@@ -4268,7 +4291,7 @@ def render(news):
                "document.getElementById('issues').innerHTML=h;})();</script>")
     out.append(f"<script>{SCRIPT}function show(t){{var r=document.getElementById('t'+t);if(!r)return;"
                f"var p=r.closest('.pane');if(p)pick(+p.id[1],+p.id[2]);}}pick({first[0]},{first[1]});"
-               "function route(){var h=location.hash.slice(1),t=h.indexOf('team-')==0||h.indexOf('sched-')==0||h.indexOf('preview-')==0||h.indexOf('art-')==0?document.getElementById(h):null;"
+               "function route(){var h=location.hash.slice(1),t=h.indexOf('team-')==0||h.indexOf('sched-')==0||h.indexOf('preview-')==0||h.indexOf('art-')==0||h.indexOf('box-')==0?document.getElementById(h):null;"
                "if(h.indexOf('p-')==0)t=showPlayer(h.slice(2));if(h.indexOf('ty-')==0)t=showTeamYear(h.slice(3));if(['stats','transactions','milestones','alltime','awards','farm','power','playoffs','stories'].indexOf(h)>=0)t=document.getElementById(h);"
                "document.querySelectorAll('.teampage').forEach(function(p){p.style.display=p==t?'block':'none'});"
                "document.querySelector('.cols').style.display=t?'none':'flex';if(t){window.scrollTo(0,0);return;}"
@@ -5439,6 +5462,8 @@ def live_boxes(root, save, db):
                                                        pit={home: b["pit"][0], away: b["pit"][1]},
                                                        order={home: b["order"][0], away: b["order"][1]},
                                                        source="game")
+                    if "err" in b:  # (each fielder's errors: [[player, errors]])
+                        out[(g["day"], home, away)]["err"] = {home: b["err"][0], away: b["err"][1]}
                     break
         except (KeyError, TypeError, ValueError, IndexError):
             continue
@@ -5526,6 +5551,8 @@ def read_boxes(root, save):
             key = (int(b["day"]), int(b["home"]), int(b["away"]))
             b["bat"] = {int(t): rows for t, rows in b.get("bat", {}).items()}
             b["pit"] = {int(t): rows for t, rows in b.get("pit", {}).items()}
+            if "err" in b:
+                b["err"] = {int(t): rows for t, rows in b["err"].items()}
         except (KeyError, TypeError, ValueError):
             continue
         out[key] = b

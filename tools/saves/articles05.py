@@ -2166,7 +2166,94 @@ def rare_lines(x, box, win, lose, seed):
     return out, who_, pit_done
 
 
-def box_paragraphs(x, box, win, lose, seed):
+def pen_lines(x, box, g, win, lose, seed):
+    """What the pitchers' order and the line score say together (the game's own box: runs allowed by each pitcher):
+    a starter who left with a lead the bullpen gave away, a reliever who couldn't hold one, a bullpen that didn't
+    allow a run; and the errors behind unearned runs. [sentences]"""
+    out = []
+    num = N._num
+    pk = lambda tag, *o: o[zlib.crc32(f"{seed}{tag}".encode()) % len(o)]
+    if g is None or box.get("source") != "game":
+        return out
+    hl, al = list(g.get("hline") or []), list(g.get("aline") or [])
+    if not hl or not al:
+        return out
+    for t in (win, lose):
+        rows = box["pit"].get(t, [])
+        if not rows or any(r[3] is None for r in rows):
+            continue
+        home = t == g["home"]
+        mine, theirs = (hl, al) if home else (al, hl)
+        c0, told = 0, False
+        start_lead = None
+        for j, r in enumerate(rows):
+            k, outs, runs = r[0], r[1], r[3]
+            c1 = c0 + outs
+            e_, x_ = c0 // 3, c1 // 3
+            clean = c0 % 3 == 0 and (c1 % 3 == 0 or j == len(rows) - 1) and sum(theirs[e_:x_ + (c1 % 3 > 0)]) == runs
+            if clean and x_ > e_:
+                own_in = sum(mine[:e_]) if home else sum(mine[:e_ + 1])
+                opp_in = sum(theirs[:e_])
+                own_out = sum(mine[:x_ - 1]) if home else sum(mine[:x_])
+                opp_out = sum(theirs[:x_])
+                if j == 0:
+                    start_lead = (own_out, opp_out, x_) if own_out > opp_out else None
+                elif own_in > opp_in and own_out <= opp_out and not told and e_ >= 5:
+                    sc = f"{own_in}-{opp_in}"
+                    nm = x.name(k)
+                    lost = "tie" if own_out == opp_out else "lead"
+                    s_ = pk(f"bl{k}", f"{nm} couldn't hold {an(sc)} {sc} lead in the {inning(e_ + 1)}.",
+                            f"{nm} came on with {an(sc)} {sc} lead in the {inning(e_ + 1)} and gave it up.",
+                            f"The {x.club(t)} led {sc} until {nm} came on in the {inning(e_ + 1)}.")
+                    if start_lead and start_lead[2] <= e_:
+                        sn = x.name(rows[0][0])
+                        s_ = pk(f"sl{k}", f"{sn} left with {an(start_lead[0])} {start_lead[0]}-{start_lead[1]} lead, "
+                                f"but {nm} couldn't hold it in the {inning(e_ + 1)}.",
+                                f"{sn} handed the bullpen {an(start_lead[0])} {start_lead[0]}-{start_lead[1]} lead; "
+                                f"{nm} gave it up in the {inning(e_ + 1)}.")
+                    out.append(s_)
+                    told = True
+            c0 = c1
+        pen = rows[1:]
+        pouts = sum(r[1] for r in pen)
+        if t == win and pen and pouts >= 6 and not any(r[3] for r in pen) and not told:
+            names = listed([x.name(r[0]) for r in pen])
+            ins = f"{num(pouts // 3) if not pouts % 3 else ip(pouts)} inning{'s' if pouts != 3 else ''}"
+            out.append(pk("pen", f"The {x.club(t)} bullpen didn't allow a run over the last {ins}" +
+                          (f": {names}." if len(pen) <= 3 else "."),
+                          f"{names} combined for {ins} of scoreless relief." if len(pen) > 1 else
+                          f"{names} finished with {ins} of scoreless relief.",
+                          f"From there the bullpen took over, {ins} without a run" + (f" from {names}." if len(pen) <= 3
+                                                                                       else ".")))
+    for t in (lose, win):  # (errors, and the unearned runs they cost)
+        errs = [(k, n) for k, n in (box.get("err") or {}).get(t, []) if n]
+        if not errs:
+            continue
+        ue = sum((r[3] or 0) - (r[4] or 0) for r in box["pit"].get(t, []))
+        ne = sum(n for _, n in errs)
+        if not ue and ne < 2:
+            continue
+        who_ = (f"{POS_WORD.get(x.db.pos(errs[0][0]), '')} {x.name(errs[0][0])}".strip() if len(errs) == 1 else
+                listed([x.name(k) for k, _ in errs]))
+        made = f"{num(ne)} error{'s' if ne > 1 else ''}"
+        by = (f", {'both' if ne == 2 else 'all'} by {who_}" if len(errs) == 1 and ne > 1 else
+              f", by {who_}" if len(errs) == 1 else f" ({who_})")
+        ues = "a run was unearned" if ue == 1 else f"{num(ue)} runs were unearned"
+        uer = "an unearned run" if ue == 1 else f"{num(ue)} unearned runs"
+        if ue:
+            o = [f"The {x.club(t)} made {made}{by}, and {ues}.",
+                 f"Sloppy defense cost the {x.club(t)}: {made} and {uer}."]
+            if len(errs) == 1:
+                o.append(f"{'An error' if ne == 1 else cap(made)} by {who_} led to {uer}.")
+                o.append(f"{'An error' if ne == 1 else cap(made)} by {who_} cost the {x.club(t)} {uer}.")
+            out.append(pk(f"e{t}", *o))
+        else:
+            out.append(pk(f"e{t}", f"The {x.club(t)} made {made}{by}.",
+                          f"The {x.club(t)} were charged with {made}{by}."))
+    return out
+
+
+def box_paragraphs(x, box, win, lose, seed, g=None):
     """What the box score says: the winners' best at the plate, the losers' best, the starters, the decisions; and
     the star of the game ([text], star player or None)"""
     out = []
@@ -2257,6 +2344,9 @@ def box_paragraphs(x, box, win, lose, seed):
             stars.append((pit_score(r) - 10, k))
     if lines:
         out.append(" ".join(cap(l) + "." for l in lines))
+    extra = pen_lines(x, box, g, win, lose, seed)
+    if extra:
+        out.append(" ".join(extra))
     nm = lambda k: x.last(k) if k in named else x.name(k)
     bits = []
     if "W" in dec and dec["W"] not in told:
@@ -2356,7 +2446,7 @@ def game_articles(x, c):
             box = c.get("box", {}).get((g["day"], g["home"], g["away"]))
             star = None
             if box:
-                paras, star = box_paragraphs(x, box, win, lose, seed)
+                paras, star = box_paragraphs(x, box, win, lose, seed, g)
                 blocks += [("p", t) for t in paras]
             if rest:
                 blocks.append(("p", rest if rest.endswith(".") else rest + "."))
@@ -4288,6 +4378,68 @@ def season_length(x, t):
     return x.stats.get("games", {}).get(t, 0) + x.left.get(t, 0)
 
 
+def recent_game(x, boxes, k, up, seed):
+    """A game from the last week that fits the story, said after his season line: his best (excelling), or his
+    worst, or a sign of life (struggling): "Most recently, he went 3-for-4 with two home runs against the Tigers on
+    Tuesday." "" without one"""
+    if not boxes or not x.today:
+        return ""
+    pit = x.is_pitcher(k)
+    games = []
+    for (d, h, a), bx in boxes.items():
+        if not x.today - 7 <= d <= x.today:
+            continue
+        for t, rows in bx["pit" if pit else "bat"].items():
+            r = next((r for r in rows if r[0] == k), None)
+            if r is not None:
+                games.append((d, h if t == a else a, r))
+    if not games:
+        return ""
+    if pit:
+        good = lambda r: r[1] >= 18 and (r[3] if r[3] is not None else r[4]) <= 2 or (r[1] <= 6 and not r[4] and len(r) > 7 and r[7] == "S")
+        bad = lambda r: (r[3] if r[3] is not None else r[4]) >= 5
+        score = lambda r: pit_score(r)
+    else:
+        good = lambda r: r[3] >= 3 or r[5] or r[4] >= 3
+        bad = lambda r: r[1] >= 4 and not r[3]
+        score = bat_score
+    pk = lambda tag, *o: o[zlib.crc32(f"{seed}{tag}".encode()) % len(o)]
+
+    def when(d):
+        dt = N.day(d)
+        return dt.strftime("%A") if x.today - d <= 5 else f"{N.AP_MONTHS[dt.month - 1]} {dt.day}"
+
+    def said(d, opp, r):
+        w = pit_words(x, r, seed, opp) if pit else bat_words(x, r, seed)
+        nm = x.name(k)
+        w = ("he" + w[len(nm):]) if w.startswith(nm + " ") else w
+        if w.startswith(nm + "'"):
+            return ""
+        if not pit and r[1] >= 4 and not r[3]:  # (an 0-fer: the strikeouts, if many)
+            w = f"he went 0-for-{r[1]}" + (f" with {N._num(r[7])} strikeouts" if r[7] >= 2 else "")
+        return f"{w} against the {x.club(opp)} on {when(d)}"
+    if up:
+        best = [z for z in games if good(z[2])]
+        if not best:
+            return ""
+        d, opp, r = max(best, key=lambda z: (score(z[2]), z[0]))
+        w = said(d, opp, r)
+        return pk("u", f" Most recently, {w}.", f" It hasn't let up: {w}.", f" The latest example: {w}.",
+                  f" Just this week, {w}.") if w else ""
+    rough = [z for z in games if bad(z[2])]
+    life = [z for z in games if good(z[2])]
+    if life and (not rough or max(z[0] for z in life) > max(z[0] for z in rough)):
+        d, opp, r = max(life, key=lambda z: z[0])
+        w = said(d, opp, r)
+        return pk("l", f" There are signs of life: {w}.", f" Maybe it's turning: {w}.",
+                  f" One good sign: {w}.") if w else ""
+    if rough:
+        d, opp, r = max(rough, key=lambda z: z[0])
+        w = said(d, opp, r)
+        return pk("d", f" It hasn't gotten better: {w}.", f" The latest: {w}.", f" Most recently, {w}.") if w else ""
+    return ""
+
+
 def form_item(x, k, kind, used, seed):
     """(title, text): his season so far against his career and last season, what the sample size says, and what his
     ratings (hitters) or his strikeouts and walks (pitchers) say about whether it lasts"""
@@ -4508,12 +4660,23 @@ def form_articles(x, c):
                          "and whether it should last." if early_ else
                          "The players well above and well below what their careers say they are, and whether it "
                          "should last."))]
+    boxes = c.get("box") or {}
+
+    def with_recent(item, k, up_):
+        tail = recent_game(x, boxes, k, up_, f"{k}{x.today}")
+        if not tail:
+            return item
+        if isinstance(item, tuple):
+            return item[:-1] + (item[-1] + tail,)
+        return item + tail
     if top_up:
         blocks.append(("h", "Excelling"))
-        blocks.append(("ol", [form_item(x, k, kind, used, f"{k}{x.year}u") for _, k, kind in top_up]))
+        blocks.append(("ol", [with_recent(form_item(x, k, kind, used, f"{k}{x.year}u"), k, True)
+                              for _, k, kind in top_up]))
     if top_down:
         blocks.append(("h", "Struggling"))
-        blocks.append(("ol", [form_item(x, k, kind, used, f"{k}{x.year}d") for _, k, kind in top_down]))
+        blocks.append(("ol", [with_recent(form_item(x, k, kind, used, f"{k}{x.year}d"), k, False)
+                              for _, k, kind in top_down]))
     head = ("Hot starts and slow starts" if early_ else "Who's excelling, who's struggling") + \
         f": {x.name(up[0][1])} leads the way" if top_up else ""
     head = head or "Who's struggling this season"

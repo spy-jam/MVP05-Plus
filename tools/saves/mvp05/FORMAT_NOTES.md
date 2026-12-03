@@ -265,7 +265,9 @@ who did what in a game. League News reads box scores from `<game>/league news/bo
   up, the last one seen with 9+ innings is kept, newest first, in `league news/box scores/live.json` (200 kept).
   `news05.live_boxes` matches each to a game of the save by roster keys (which club is which), the line score and
   the runs, so a quit or exhibition game never shows; `gather_boxes` merges saves-difference boxes, the kept
-  snapshot `<sid>-last.json` and live boxes (live wins: it has the batting order) into `<sid>.json`. A box is used only
+  snapshot `<sid>-last.json` and live boxes (live wins: it has the batting order) into `<sid>.json`. Stat 2 (4 bytes) is fielding: putouts (bits 0-10, about the outs: not
+  checked closely), errors (bits 11-16: each fielder's add up to the line score's E, 3 games), assists (17 on, not
+  checked); the reader keeps the errors (`err`: [[player, errors]] a side). A box is used only
   when its runs add up to its game's score in the save being read (a game replayed from an older save, or boxes
   from a save since loaded over, never show; the file keeps them, and a fresh box that fits replaces a stale one).
 - The PC version's layout, from tywiggins's BoxScoreExtractor v2.1 (2007; its .NET code read, not run): the box

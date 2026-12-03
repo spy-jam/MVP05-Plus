@@ -213,6 +213,8 @@ XB_PITCHERS, XB_ORDER, XB_ROSTER, XB_STATS = 0x84, 0x104, 0x234, 0x74C
 XB_PIT = {"g": (0, 8), "ip": (8, 8), "thirds": (17, 2), "w": (19, 6), "l": (25, 6), "r": (32, 8), "er": (40, 8),
           "gs": (64, 6), "cg": (70, 6)}  # stat 0
 XB_GAME = {"g": (0, 8), "sb": (8, 8), "cs": (16, 7), "r": (23, 8)}  # stat 1 (4 bytes)
+XB_FIELD = {"po": (0, 11), "e": (11, 6), "a": (17, 15)}  # stat 2 (4 bytes): fielding; the errors add up to the
+# line score's (3 games), the putouts to about the outs (a few over: not checked), the assists not checked
 XB_PIT_SPLIT = {"bb": (0, 7), "so": (14, 7), "1b": (32, 8), "2b": (40, 8), "3b": (48, 4), "hr": (52, 7),
                 "bf": (69, 11)}  # stats 3 and 4: a pitcher's line against each side (added together)
 XB_BAT_SPLIT = {"hr": (0, 7), "rbi": (7, 8), "1b": (15, 8), "2b": (23, 8), "3b": (31, 8), "so": (39, 8),
@@ -256,7 +258,7 @@ def xbox_box_at(read, t):
     """xbox_box from the home club's block at RAM offset t, reading RAM with read(offset, length) -> bytes (the
     whole RAM in a capture; the running game's, a piece at a time, in boxwatch05)"""
     u32 = lambda off: struct.unpack("<I", read(off, 4))[0]
-    out = dict(bat=[], pit=[], order=[], line=[], roster=[])
+    out = dict(bat=[], pit=[], order=[], line=[], roster=[], err=[])
     for t in (t, t + XB_TEAM_GAP):
         team = read(t, XB_STATS + 0x400)
         if team[XB_STATS:XB_STATS + 11] != b"IG Stat DB\x00":
@@ -309,6 +311,8 @@ def xbox_box_at(read, t):
         first = [k for k, _ in order if k in bat]
         out["bat"].append([bat[k] for k in first] + [r for k, r in bat.items() if k not in first])
         out["pit"].append([pit[k] for k in pitched if k in pit] + [r for k, r in pit.items() if k not in pitched])
+        out["err"].append([[k, _bits(stats[2][j], XB_FIELD["e"])] for j, k in enumerate(roster)
+                           if k and _bits(stats[2][j], XB_FIELD["e"])])
         out["order"].append(order)
         out["line"].append(line)
         out["roster"].append(roster)

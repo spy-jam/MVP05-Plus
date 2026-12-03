@@ -17,6 +17,7 @@
 - **League News, the stretch run:** a pennant race section with magic and elimination numbers, clinched and eliminated stories, series to watch, on-pace leaders, players of the week and postseason series previews.
 - **League News, box scores:** every game gets a box score page, with each hitter's and pitcher's line. Games you play are read by the Launcher while the game runs (box scores on by default in the Launcher options). Simulated games get theirs when you save after a single game day; days simulated together don't get them.
 - **League News, from the box scores:** stars of the game under each recap, "Big game" headlines (multi-homer games, shutouts, 12-strikeout starts, cycles, no-hitters and perfect games by name, a position player pitching and the like), game stories that name who did what, and a game log on player pages.
+- **League News, more from the game's box score:** who made each error and the unearned runs it cost, a bullpen that couldn't hold a lead (or didn't allow a run), the doubles, triples, steals and errors under each box score, a standout or rough recent game in the excelling and struggling story, and big games count for more in a race or the postseason.
 - **League News, injuries:** who's filling in for an injured regular, and "day-to-day" for a short injury.
 - **League News, other changes:**
   - OPS+ and ERA+ throughout.
