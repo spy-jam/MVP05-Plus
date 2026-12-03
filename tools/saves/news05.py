@@ -4298,6 +4298,7 @@ def box_html(bx, db, lg, PL):
 
 
 SUFFIXES = {"Jr.", "Jr", "Sr.", "Sr", "II", "III", "IV"}
+PARTICLES = {"Lo", "De", "Del", "Della", "La", "Le", "Van", "Von", "Da", "Di", "Du", "St.", "Mac"}
 
 
 def surname(n):
@@ -4305,6 +4306,8 @@ def surname(n):
     w = (n or "").split()
     while len(w) > 1 and w[-1] in SUFFIXES:
         w.pop()
+    if len(w) > 2 and w[-2] in PARTICLES:  # ("Paul Lo Duca" -> "Lo Duca")
+        return f"{w[-2]} {w[-1]}"
     return w[-1] if w else ""
 
 
