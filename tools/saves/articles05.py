@@ -4865,7 +4865,7 @@ def power_rankings(x, c):
                 f"Power Rankings: {x.club(top)} on top" + (f", {x.club(climb)} on the rise" if week_ago and
                                                           week_ago[climb]["rank"] - now[climb]["rank"] >= 3 else ""),
                 f"Power Rankings, week of {N.day(today).strftime('%B')} {N.day(today).day}",
-                f"Power Rankings: who's hot, who's not, and the {x.club(top)} at No. 1",
+                "Power Rankings: who's hot and who's not",
                 f"Power Rankings: the {x.club(top)} lead the way" + (
                     f"; the {x.club(fall)} tumble" if week_ago and now[fall]["rank"] - week_ago[fall]["rank"] >= 5
                     else ""),
