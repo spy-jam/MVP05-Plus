@@ -1740,16 +1740,91 @@ def read_ledger(root, save):
         return dict(months=led.get("months") or {}, honors=led.get("honors") or [],
                     predictions=led.get("predictions") or {}, form=led.get("form") or {},
                     seasons=led.get("seasons") or {}, trades=led.get("trades") or [], names=led.get("names") or {},
-                    fa_picks=led.get("fa_picks") or {},
+                    fa_picks=led.get("fa_picks") or {}, contracts=led.get("contracts") or {},
+                    contracts_seen=led.get("contracts_seen") or [0, 0],
                     path=path)
     except (OSError, ValueError, AttributeError):
         return dict(months={}, honors=[], predictions={}, path=path)
 
 
+def deal_kind(old, team, svc, years=2):
+    """what a new deal is, against his last one (old: its club, and the seasons left on it now) and his club now:
+    "signed" (with a new club as a free agent), "re-signed" (his own club, once his deal was up and he could leave),
+    "extended" (his own club, with years left on his deal or before he could leave), "renewed" (a one-year deal
+    before free agency: arbitration and the like)"""
+    old_team, left = old
+    if old_team is not None and team != old_team:
+        return "signed"
+    if left >= 1:
+        return "extended"
+    if svc >= FREE_AGENT_SEASONS:
+        return "re-signed"
+    return "renewed" if years <= 1 else "extended"
+
+
+def record_contracts(led, save, db):
+    """Each player's contracts as League News sees them, kept for good (led["contracts"] {player: [deal]}; a deal:
+    season (its first), team, pay, years (its length, counting that season), kind (deal_kind; None: already running
+    when League News first saw it, years then the seasons left), day (when it was seen)). A deal is new when its pay
+    changes or it runs longer than the old one would; a trade keeps the deal. True when anything changed"""
+    cts = save.get("contracts") or {}
+    games = save.get("games") or []
+    if not cts or not games:
+        return False
+    year = day(min(g["day"] for g in games)).year
+    played = [g["day"] for g in games if g["played"]]
+    today = max(played) if played else min(g["day"] for g in games) - 1
+    mark = led.setdefault("contracts_seen", [0, 0])
+    if [year, today] < mark:  # (an older save than one already read: nothing it says is new)
+        return False
+    big = len(db.franchises)
+    club = {}
+    for i, ks in save["rosters"].items():
+        for k in ks:
+            if i < big:
+                club[k] = db.franchises[i]
+            else:  # (a farm team's: its parent club's)
+                club.setdefault(k, db.org_of.get(db.team_at(i), db.team_at(i)))
+    store = led.setdefault("contracts", {})
+    before = save.get("contracts_before") or {}
+    changed = False
+    for k, (pay, years) in cts.items():
+        t = club.get(k)
+        if t is None or not years:
+            continue
+        deals = store.get(str(k))
+        if deals:
+            last = deals[-1]
+            left = last["years"] - (year - last["season"])  # (the seasons the last deal has left this season)
+            if pay == last["pay"] and years <= max(left, 0) + 1:  # (the same deal, a season or a trade on)
+                if last.get("now", last["team"]) != t:
+                    last["now"] = t  # (traded: the deal goes with him)
+                    changed = True
+                continue
+            kind = deal_kind((last.get("now", last["team"]), left), t, service_seasons(save, db, k), years)
+        elif k in before and before[k] != (pay, years) and not (before[k][0] == pay and years == before[k][1] - 1):
+            # (first seen, with last season's backup to compare: a deal made this winter)
+            kind = deal_kind((t, before[k][1] - 1), t, service_seasons(save, db, k), years)
+        else:
+            kind = None
+        store.setdefault(str(k), []).append(dict(season=year, team=t, pay=pay, years=years, kind=kind, day=today))
+        changed = True
+    led["contracts_seen"] = [year, today]
+    return changed
+
+
+def deals_of(led, k):
+    """his deals as the ledger has them, oldest first: [dict(season, team, pay, years, kind, day)]"""
+    return list(((led or {}).get("contracts") or {}).get(str(k), []))
+
+
 def update_ledger(root, save, db):
     """this save's season lines into the ledger as its month's newest (a month's lines are replaced by a later
-    save's from the same month, and never by an earlier one); the ledger, for players_of_month"""
+    save's from the same month, and never by an earlier one), and its contracts (record_contracts); the ledger, for
+    players_of_month"""
     led = read_ledger(root, save)
+    if record_contracts(led, save, db):
+        _write_ledger(led)
     stats = season_stats(save, db)
     played = [g["day"] for g in save["games"] if g["played"]]
     if stats and played and not stats.get("last_season") and not in_postseason(save):
@@ -1888,6 +1963,7 @@ def _write_ledger(led):
             json.dump({"months": led["months"], "honors": led["honors"], "predictions": led.get("predictions") or {},
                        "seasons": led.get("seasons") or {}, "trades": led.get("trades") or [],
                        "names": led.get("names") or {}, "fa_picks": led.get("fa_picks") or {},
+                       "contracts": led.get("contracts") or {}, "contracts_seen": led.get("contracts_seen") or [0, 0],
                        "form": {d_: v for d_, v in (led.get("form") or {}).items()
                                 if int(d_) >= max(map(int, led.get("form") or {0: 0})) - 120}}, f)
         os.replace(led["path"] + ".part", led["path"])
@@ -4159,6 +4235,7 @@ function showPlayer(k){var el=document.getElementById('playerpage'),p=PD[k],h=[]
   p.gl.forEach(function(r){h.push('<tr>'+r.map(function(c,i){return '<td'+(i<3?' style="text-align:left"':'')+'>'+c+'</td>';}).join('')+'</tr>');});
   h.push("</table><p class=date>The games with a box score, newest first.</p></div></div>");}
  if(p.ps){h.push("<div class=mod><div class=mh>Postseason</div><div class=mb><p>"+p.ps+"</p><p class=date>His postseason games with a box score, every year League News has kept.</p></div></div>");}
+ if(p.ct&&p.ct.length){h.push("<div class=mod><div class=mh>Contracts</div><div class=mb><ul class=heads>"+p.ct.map(function(x){return '<li>'+x+'</li>';}).join('')+"</ul><p class=date>The deals League News has seen him sign.</p></div></div>");}
  if(p.hn&&p.hn.length){h.push("<div class=mod><div class=mh>Honors</div><div class=mb><ul class=heads>"+p.hn.map(function(x){return '<li>'+x+'</li>';}).join('')+"</ul></div></div>");}
  if(p.news.length){h.push("<div class=mod><div class=mh>In the news</div><div class=mb><ul class=heads>");
   p.news.forEach(function(n){h.push("<li><span class=kind>"+esc(n[1])+"</span> <span class=date>"+n[0]+"</span><b>"+esc(n[2])+"</b><p>"+esc(n[3])+"</p></li>");});
@@ -5389,6 +5466,25 @@ def player_data(news, keys):
             money = f"${pay / 1e6:.2f}M" if pay >= 1_000_000 else f"${pay // 1000}K"
             bio.append(f"Contract: {money} a year, {years} year{'s' if years > 1 else ''} left (through "
                        f"{now + years - 1})")
+        deals_ = []  # (his contracts as League News has seen them, newest first: deals_of)
+        for d_ in reversed(deals_of(news.get("archive"), k)):
+            money_ = f"${d_['pay'] / 1e6:.2f}M" if d_["pay"] >= 1_000_000 else f"${d_['pay'] // 1000}K"
+            club_ = db.club(d_["team"]) if d_["team"] in db.franchises else ""
+            thru_ = d_["season"] + d_["years"] - 1
+            if d_["kind"] is None:
+                deals_.append(f"{d_['season']}: {money_} a year" + (f" with the {club_}" if club_ else "") +
+                              f" through {thru_} (already signed)" +
+                              (f"; traded to the {db.club(d_['now'])}" if d_.get("now") in db.franchises else ""))
+                continue
+            what_ = {"extended": "extension", "re-signed": "re-signed", "signed": "signed",
+                     "renewed": "one-year deal"}[d_["kind"]]
+            yrs_ = f"{d_['years']} year{'s' if d_['years'] != 1 else ''}"
+            deals_.append(f"{d_['season']}: " + (
+                f"signed with the {club_}, {yrs_} at {money_} a year" if d_["kind"] == "signed" else
+                f"re-signed with the {club_}, {yrs_} at {money_} a year" if d_["kind"] == "re-signed" else
+                f"{yrs_} extension with the {club_}, {money_} a year" if d_["kind"] == "extended" else
+                f"one-year deal with the {club_}, {money_}") + (f" (through {thru_})" if d_["years"] > 1 else "")
+                + (f"; traded to the {db.club(d_['now'])}" if d_.get("now") and d_["now"] in db.franchises else ""))
         status = []
         for st in news["injuries"]:
             if k in st["players"]:
@@ -5400,7 +5496,7 @@ def player_data(news, keys):
         out[f"{k:x}"] = dict(n=news["names"].get(k) or db.name(k) or "?", pos=db.pos(k) or ("Pitcher" if not hitter else ""),
                              t=db.franchises.index(team) if team in db.franchises else -1, b=int(hitter),
                              bio=" &middot; ".join(bio), rows=cells, news=about.get(k, []), status=status,
-                             gl=logs.get((k, "bat" if hitter else "pit"), []), hn=honors_of.get(k, []),
+                             gl=logs.get((k, "bat" if hitter else "pit"), []), hn=honors_of.get(k, []), ct=deals_,
                              ps=post_line.get(k, ""),
                              f=f"{db.full(farm)}, {db.level(farm)}" if farm else "", **_career_bits(news, k, hitter))
         ph = photo_of(db, k)

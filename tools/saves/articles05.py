@@ -57,6 +57,11 @@ def inning(i):
     return INNING_WORDS[i - 1] if 1 <= i <= 9 else N._ord(i)
 
 
+def his_(he):
+    """ "his", or "<name>'s" when the sentence names him """
+    return "his" if he == "He" else f"{he}'s"
+
+
 def fa_words(seed, after=""):
     """ "can become a free agent" / "will be eligible for free agency", the same for the same seed"""
     return pick(f"{seed}fa", f"can become a free agent{after}", f"will be eligible for free agency{after}")
@@ -365,7 +370,10 @@ class Ctx:
         kind, pit = c["kind"], c["pitcher"]
         norm = f"{c['before']:.2f} ERA" if pit else f"{N.rate3(c['before'])} OPS"
         if short:  # (used: the notes said already in this list, so the same words don't repeat)
-            if kind in ("best", "career year") and c.get("rough"):
+            if kind in ("best", "career year") and c.get("rough") and self.deal_began(k, c["last_year"]):
+                b_ = self.deal_began(k, c["last_year"])
+                opts = (f"a turnaround after a rough first year of {b_}", f"a big rebound from a rough first year of {b_}")
+            elif kind in ("best", "career year") and c.get("rough"):
                 opts = (f"a turnaround after a rough {c['last_year']}", f"a big rebound from a rough {c['last_year']}",
                         f"a strong answer to a rough {c['last_year']}")
             elif kind == "bounce":
@@ -388,6 +396,14 @@ class Ctx:
             came, his = f"he came in a career {avg} hitter", f"his career {avg} average"
         if kind in ("best", "career year") and c.get("rough"):  # (a turnaround: a rough last season, a big one now)
             ly = c["last_year"]
+            began = self.deal_began(k, ly)
+            if began:  # (the rough year was a new deal's first)
+                last_ = f"{c['last']:.2f} ERA" if pit else f"{N.rate3(c['last'])} average"
+                return pick(sd, f"It's quite a turnaround from a rough first year of {began} in {ly}"
+                                + (f" ({last_})." if pit else "."),
+                            f"After a rough first year of {began}, he's having " +
+                            ("the best season of his career." if kind == "best" else "a career year."),
+                            f"The first year of {began} was a rough one ({last_} in {ly}); this one has been anything but.")
             last_ = f"{c['last']:.2f} ERA" if pit else f"{N.rate3(c['last'])} average"
             return pick(sd, f"It's quite a turnaround from a rough {ly}" + (f" ({last_})." if pit else "."),
                         f"After a rough {ly}, he's having " + ("the best season of his career." if kind == "best" else
@@ -442,8 +458,57 @@ class Ctx:
         after = max(years - 1 if years else 0, N.FREE_AGENT_SEASONS - svc, 0)
         return after, self.year + after
 
+    DEAL_WORDS = {"extended": "extension", "re-signed": "deal", "signed": "deal"}
+
+    def deal(self, k):
+        """his current deal as the ledger saw it start (N.record_contracts), when it's a real one: dict(season, team,
+        pay, years, kind, day, n (which season of it this is), word ("extension", "deal")), else None"""
+        deals = N.deals_of(self.save.get("ledger"), k)
+        if not deals:
+            return None
+        d = dict(deals[-1])
+        pay, years = self.pay(k)
+        if d["kind"] not in self.DEAL_WORDS or d["pay"] != pay or d["years"] < 2:
+            return None
+        d["n"] = self.year - d["season"] + 1
+        if not 1 <= d["n"] <= d["years"]:
+            return None
+        d["word"] = self.DEAL_WORDS[d["kind"]]
+        return d
+
+    def deal_began(self, k, year):
+        """ "his extension" / "his new deal" / "his deal with the Royals" when a deal of his began that season, else "" """
+        for d in N.deals_of(self.save.get("ledger"), k):
+            if d["season"] == year and d["kind"] in self.DEAL_WORDS and d["years"] >= 2:
+                return ("his extension" if d["kind"] == "extended" else "his new deal" if d["kind"] == "re-signed"
+                        else f"his deal with the {self.club(d['team'])}")
+        return ""
+
+    def deal_text(self, k, he="He"):
+        """ "He's in the second year of a three-year extension, earning $1.5M this season." or "" """
+        d = self.deal(k)
+        if not d:
+            return ""
+        money = N.money(d["pay"])
+        n, yrs = d["n"], d["years"]
+        what = f"{N._num(yrs)}-year {d['word']}" + (f" he signed with the {self.club(d['team'])}"
+                                                    if d["kind"] == "signed" else "")
+        when = "first" if n == 1 else "final" if n == yrs else N.ORD_WORDS[n] if n < len(N.ORD_WORDS) else N._ord(n)
+        end = d["season"] + yrs - 1
+        return pick(f"{k}dl", f"{he}'s in the {when} year of {an(yrs)} {what}, at {money} a season.",
+                    f"{he}'s earning {money} in the {when} year of {an(yrs)} {what}" +
+                    ("." if n == yrs else f" that runs through {end}."),
+                    f"This is the {when} year of {his_(he)} {what}" + (f" ({money} a season)." if money else "."))
+
     def control_text(self, k, he="He"):
         """ "He's in the last year of his deal and can become a free agent after the season." """
+        dt = self.deal_text(k, he)
+        if dt:  # (the deal's story, then when he can leave)
+            after, fa = self.control(k)
+            if after == 0:
+                return dt + f" He {fa_words(k, ' after the season')}."
+            return dt + (f" He can't become a free agent until after {fa}."
+                         if self.service(k) < N.FREE_AGENT_SEASONS and fa > self.year + self.pay(k)[1] - 1 else "")
         pay, years = self.pay(k)
         svc = self.service(k)
         after, fa = self.control(k)
@@ -3763,7 +3828,7 @@ def award_articles(x, c):
                                    ("He's a little below", "He finished a little below"), ("He's running", "He ran"),
                                    ("he's having the", "he had the"), ("he's having a", "he had a"),
                                    ("he's never been", "he'd never been"), ("he's well ahead", "he finished well ahead"),
-                                   ("is a memory", "was a memory")):
+                                   ("is a memory", "was a memory"), ("has been anything but", "was anything but")):
                         note = note.replace(a_, b_)
                     car.append(note)
                 if svc >= 2:

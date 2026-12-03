@@ -288,8 +288,12 @@ who did what in a game. League News reads box scores from `<game>/league news/bo
   regular season's backup), postseason [series: name, round, league, top, other, wins, winner, mvp], champion,
   runner_up, champion_roster, awards {league: {prize: [player, club, why]}}, feats (the big games' heads), injuries
   (big-league, 15 days or more)}), "trades" (every one seen) "names" (each archived player's name, for when the
-  database no longer has him) and "fa_picks" ({year: {player: the club the free agent board picked}}, graded once
-  he signs). League News' History page and the team pages' Through the years read it, and its
+  database no longer has him) "fa_picks" ({year: {player: the club the free agent board picked}}, graded once
+  he signs) and "contracts" ({player: [deal]}, `record_contracts`: each deal's first season, club, pay, years and kind
+  ("signed", "re-signed", "extended", "renewed"; null for one already running when League News first saw it), and
+  "now" when a trade moved it). A deal is new when the pay changes or it runs longer than the old one would; the save
+  itself keeps only the current pay and the years left. "contracts_seen" is the newest [season, day] read, so an
+  older save never rewrites it. League News' History page and the team pages' Through the years read it, and its
   callbacks (division-title runs, repeat award winners, postseason rematches). The second game of a doubleheader is keyed (day, home, away, 2) and stored with
   `dh: 2`. A box is used only
   when its runs add up to its game's score in the save being read (a game replayed from an older save, or boxes
