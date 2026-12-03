@@ -988,6 +988,7 @@ def gui(root):
             ttk.Button(f, text=text, command=lambda v=v: (how.update(move=v), win.destroy())).grid(
                 row=3, column=i, padx=(0, 6), sticky="w")
         ttk.Button(f, text="Cancel", command=win.destroy).grid(row=3, column=2, sticky="e")
+        centre(win)
         win.wait_window()
         if "move" not in how:
             return
@@ -1164,10 +1165,7 @@ def import_window(parent, root, tk, ttk, on_close=None, start=None):
             on_close()
     ttk.Button(bar, text="Close", command=close).pack(side="right")
     win.protocol("WM_DELETE_WINDOW", close)
-    win.update_idletasks()  # centred over the Launcher
-    x = w.winfo_rootx() + (w.winfo_width() - win.winfo_width()) // 2
-    y = w.winfo_rooty() + (w.winfo_height() - win.winfo_height()) // 3
-    win.geometry(f"+{max(x, 0)}+{max(y, 0)}")
+    centre(win)
 
 
 def save_kind(data):
@@ -1274,11 +1272,7 @@ def choose_card_save(parent, tk, ttk, found, prompt="There's more than one MVP 2
         win.destroy()
     ttk.Button(f, text="Use this one", command=ok).grid(sticky="e")
     lb.bind("<Double-Button-1>", ok)
-    win.update_idletasks()  # centred over the Launcher, not in the screen's corner
-    w = parent.winfo_toplevel()
-    x = w.winfo_rootx() + (w.winfo_width() - win.winfo_reqwidth()) // 2
-    y = w.winfo_rooty() + (w.winfo_height() - win.winfo_reqheight()) // 3
-    win.geometry(f"+{max(x, 0)}+{max(y, 0)}")
+    centre(win)
     win.grab_set()
     win.wait_window()
     return out.get("v")
@@ -2003,6 +1997,7 @@ def choose_one(frm, tk, ttk, title, text, options):
     bar.grid(row=2, column=0, sticky="e", pady=(12, 0))
     ttk.Button(bar, text="Cancel", command=w.destroy).pack(side="right")
     ttk.Button(bar, text="OK", command=ok).pack(side="right", padx=6)
+    centre(w)
     w.grab_set()
     w.wait_window()
     return got[0]
@@ -2458,10 +2453,7 @@ def tweaks_window(parent, root, tk, ttk, group="Graphics"):
     ttk.Button(bar, text="Close", command=win.destroy).pack(side="right")
     ttk.Button(bar, text="Save", command=save).pack(side="right", padx=6)
     ttk.Button(bar, text="MVP 05 Default", command=defaults).pack(side="left")
-    win.update_idletasks()  # centred over the Launcher
-    x = w.winfo_rootx() + (w.winfo_width() - win.winfo_width()) // 2
-    y = w.winfo_rooty() + (w.winfo_height() - win.winfo_height()) // 3
-    win.geometry(f"+{max(x, 0)}+{max(y, 0)}")
+    centre(win)
 
 
 def settings_tab(tabs, root, tk, ttk):
@@ -3101,6 +3093,7 @@ def make_schedule(parent, root, tk, ttk, on_saved):
     regen.configure(command=regenerate)
     save.configure(command=do_save)
     make()
+    centre(win)
 
 
 def _checkbox_images(tk):
@@ -3302,9 +3295,7 @@ def mods_tab(tabs, root, tk, ttk):
         ttk.Button(bar_, text="OK", command=ok).pack(side="right", padx=6)
         entry.bind("<Return>", ok)
         win.bind("<Escape>", lambda e: win.destroy())
-        win.update_idletasks()
-        win.geometry(f"+{w.winfo_rootx() + (w.winfo_width() - win.winfo_width()) // 2}"
-                     f"+{w.winfo_rooty() + (w.winfo_height() - win.winfo_height()) // 3}")
+        centre(win)
         entry.focus_set()
         entry.select_range(0, "end")
         win.grab_set()
@@ -3383,6 +3374,7 @@ def mods_tab(tabs, root, tk, ttk):
         bar.grid(row=43, column=0, columnspan=2, sticky="e", pady=(12, 0))
         ttk.Button(bar, text="Cancel", command=win.destroy).pack(side="right")
         ttk.Button(bar, text="Add the mod", command=ok).pack(side="right", padx=6)
+        centre(win)
         win.wait_window()
         return result if result else None
 
@@ -3483,9 +3475,7 @@ def mods_tab(tabs, root, tk, ttk):
         ttk.Button(f, text="OK", command=win.destroy).grid(row=2, column=0, columnspan=2, sticky="e", pady=(10, 0))
         win.bind("<Return>", lambda e: win.destroy())
         win.bind("<Escape>", lambda e: win.destroy())
-        win.update_idletasks()
-        win.geometry(f"+{w.winfo_rootx() + (w.winfo_width() - win.winfo_width()) // 2}"
-                     f"+{w.winfo_rooty() + (w.winfo_height() - win.winfo_height()) // 4}")
+        centre(win)
         win.grab_set()
 
     def pick_folder():
@@ -4194,17 +4184,8 @@ def update_window(w, root, tk, ttk, info):
         threading.Thread(target=work, daemon=True).start()
     go.configure(command=start)
 
-    # in the middle of the Launcher's window, or of the screen when the window isn't up yet (the check when the
-    # Launcher opens can finish first): it had opened at the screen's top left
-    win.withdraw()
-    win.update_idletasks()
-    ww, wh = win.winfo_reqwidth(), win.winfo_reqheight()
-    if w.winfo_viewable() and w.winfo_width() > 1:
-        x = w.winfo_rootx() + (w.winfo_width() - ww) // 2
-        y = w.winfo_rooty() + (w.winfo_height() - wh) // 2
-    else:
-        x, y = (win.winfo_screenwidth() - ww) // 2, (win.winfo_screenheight() - wh) // 2
-    win.geometry(f"+{max(x, 0)}+{max(y, 0)}")
+    win.withdraw()  # (shown once it's placed: in the screen's middle)
+    centre(win)
     win.deiconify()
 
 
@@ -4350,6 +4331,14 @@ def news_only(root, folder):
     else:
         import webbrowser
         webbrowser.open("file://" + os.path.abspath(out))
+
+
+def centre(win):
+    """a pop-up in the middle of the screen (it opens in the screen's top left otherwise)"""
+    win.update_idletasks()
+    ww, wh = win.winfo_reqwidth(), win.winfo_reqheight()
+    x, y = (win.winfo_screenwidth() - ww) // 2, (win.winfo_screenheight() - wh) // 2
+    win.geometry(f"+{max(x, 0)}+{max(y, 0)}")
 
 
 def main():
