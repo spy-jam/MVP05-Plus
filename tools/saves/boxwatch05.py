@@ -89,6 +89,9 @@ def keep(root, box):
     except (OSError, ValueError):
         games = []
     box = dict(box, seen=time.strftime("%Y-%m-%d %H:%M:%S"))
+    same = [g for g in games if g.get("line") == box["line"] and g.get("roster") == box["roster"]]
+    if same and len(same[0].get("moments") or []) > len(box.get("moments") or []):
+        box["moments"] = same[0]["moments"]  # (the same game kept again, from a look that started later)
     games = [box] + [g for g in games if g.get("line") != box["line"] or g.get("roster") != box["roster"]]
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path + ".part", "w", encoding="utf-8") as f:
@@ -102,6 +105,58 @@ def finished(box):
     return box and max(len(box["line"][0]), len(box["line"][1])) >= 9 and any(box["bat"][0]) and any(box["bat"][1])
 
 
+class Moments:
+    """The scoring plays of the game being watched, from one look at its box score to the next: when a club's runs
+    go up, the inning (the line score), the score before and after, and the hitter whose RBI went up with them (his
+    hit: home run, triple, double, single; a walk; a sacrifice fly; an out), when it's one hitter. Each look is set
+    against the one before only, so nothing is counted twice; a run with no RBI yet waits a look for it (the game
+    writes the two a moment apart), then stands with no hitter (an error, a wild pitch). Started late (the Launcher
+    opened mid-game), it has the plays from then on."""
+
+    def __init__(self):
+        self.prev, self.events, self.waiting = None, [], None
+
+    def see(self, box):
+        if self.prev is None or not same_game(self.prev, box):
+            self.prev, self.events, self.waiting = box, [], None
+            return
+        prev, self.prev = self.prev, box
+        runs = lambda b, s: sum(b["line"][s])
+        rows = lambda b, s: {r[0]: r for r in b["bat"][s]}
+        for s in (0, 1):  # (the home club's side first: it bats in the bottom)
+            before, after = rows(prev, s), rows(box, s)
+            movers = [k for k, r in after.items() if k in before and r[4] > before[k][4]]
+            gained = runs(box, s) - runs(prev, s)
+            if gained <= 0:
+                if self.waiting and self.waiting["side"] == s and len(movers) == 1:  # (the RBI, a look late)
+                    self.waiting.update(self._who(before[movers[0]], after[movers[0]]))
+                self.waiting = None if self.waiting and self.waiting["side"] == s else self.waiting
+                continue
+            inn = max((i for i, (x, y) in enumerate(zip(prev["line"][s] + [0] * 30, box["line"][s]))
+                       if y != x), default=len(box["line"][s]) - 1)
+            ev = dict(inn=inn, side=s, runs=gained, before=[runs(prev, 0), runs(prev, 1)],
+                      after=[runs(box, 0), runs(box, 1)], batter=None, what=None, rbi=0)
+            if len(movers) == 1:
+                ev.update(self._who(before[movers[0]], after[movers[0]]))
+                self.waiting = None
+            elif not movers:
+                self.waiting = ev
+            self.events.append(ev)
+
+    @staticmethod
+    def _who(a, b):
+        """the hitter's play, from his line before and after: [k, AB, R, H, RBI, HR, BB, SO, 2B, 3B, SB]"""
+        d = [y - x for x, y in zip(a, b)]
+        what = ("hr" if d[5] > 0 else "3b" if len(d) > 9 and d[9] > 0 else "2b" if len(d) > 8 and d[8] > 0 else
+                "1b" if d[3] > 0 else "bb" if d[6] > 0 else "out" if d[1] > 0 else "sf")
+        return dict(batter=b[0], what=what, rbi=d[4])
+
+    def of(self, box):
+        """the plays seen for this box's game ([] for another game)"""
+        return list(self.events) if self.prev is not None and same_game(self.prev, box) or \
+            (self.prev is not None and same_game(box, self.prev)) else []
+
+
 def same_game(a, b):
     """b is a later look at a's game: the same clubs, and no inning's runs gone down"""
     if a["roster"] != b["roster"]:
@@ -113,6 +168,7 @@ def watch(root, running=lambda: True, every=4.0, say=lambda s: None):
     """Until running() says the game's gone: each `every` seconds, the box score in memory; when one leaves (or
     the game ends with one up), the last seen is kept"""
     ram, where, last = None, None, None
+    plays = Moments()
     while running():
         try:
             if ram is None:
@@ -124,16 +180,17 @@ def watch(root, running=lambda: True, every=4.0, say=lambda s: None):
             ram, box = None, None
         if box and last is not None and not same_game(last, box) and finished(last):
             try:  # (another game in its place: a simulated day goes by a game at a time, never leaving the screen)
-                keep(root, last)
+                keep(root, dict(last, moments=plays.of(last)))
                 say("box score kept")
             except OSError:
                 pass
         if box:
+            plays.see(box)
             last = box
         elif last is not None:
             if finished(last):
                 try:
-                    keep(root, last)
+                    keep(root, dict(last, moments=plays.of(last)))
                     say("box score kept")
                 except OSError:
                     pass
@@ -141,7 +198,7 @@ def watch(root, running=lambda: True, every=4.0, say=lambda s: None):
         time.sleep(every)
     if last is not None and finished(last):
         try:
-            keep(root, last)
+            keep(root, dict(last, moments=plays.of(last)))
         except OSError:
             pass
     if ram:

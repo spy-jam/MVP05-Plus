@@ -66,6 +66,8 @@ def an(n):
     """ "an" before a number said with a vowel sound (8, 11, 18, 80-89, 8.00, eight, eleven ...); "a" before the rest"""
     t = str(n).lstrip("+")
     if t[:1].isalpha():
+        if t.startswith(("RBI", "ERA", "MVP", "NL ", "AL ", "SS", "LF", "RF", "LHP", "RHP")):  # (said letter by letter)
+            return "an"
         return "an" if t[0].lower() in "aeio" else "a"
     lead = t.split(".")[0].split("-")[0]
     return "an" if lead.startswith("8") or lead in ("11", "18") or (len(lead) in (5, 6) and lead[:2] in ("11", "18")) \
@@ -1944,7 +1946,7 @@ def bat_words(x, r, sd="", second=False):
         f" and scored {num(runs)} times"
     drove = (f" and drove in {num(rbi)}" if rbi >= 2 else "")
     opts = [f"{n} went {line}" + (f" with {listed(with_)}" if with_ else "") +
-            ((("," + scored) if len(with_) == 2 else scored) if len(with_) < 3 else "")]
+            ((("," + scored) if len(with_) == 2 and scored else scored) if len(with_) < 3 else "")]
     if h >= 2 and with_:
         opts.append(f"{n} was {line}" + f" with {listed(with_)}")
     if hr >= 2:
@@ -2166,6 +2168,81 @@ def rare_lines(x, box, win, lose, seed):
     return out, who_, pit_done
 
 
+PLAY_WORDS = {"hr": "homer", "3b": "triple", "2b": "double", "1b": "single", "bb": "walk", "sf": "sacrifice fly",
+              "out": "groundout"}
+
+
+def play_words(m):
+    """ "two-run homer", "grand slam", "RBI single", "bases-loaded walk" """
+    w, rbi = m.get("what"), m.get("rbi") or 0
+    if w == "hr":
+        return "grand slam" if rbi == 4 else "solo homer" if rbi <= 1 else f"{N._num(rbi)}-run homer"
+    if w == "bb":
+        return "bases-loaded walk"
+    if w == "sf":
+        return "sacrifice fly"
+    if w in PLAY_WORDS:
+        return (f"{N._num(rbi)}-run {PLAY_WORDS[w]}" if rbi > 1 else f"RBI {PLAY_WORDS[w]}")
+    return ""
+
+
+def key_plays(x, box, g, win, lose):
+    """From the scoring plays the Launcher saw (box["moments"]): the walk-off, the hit that put the winners ahead for
+    good (sixth inning on), a grand slam. [dict(kind, m, words)], the biggest first; [] without the plays"""
+    ms = [m for m in box.get("moments") or [] if m.get("batter")]
+    if not ms or g is None:
+        return []
+    out = []
+    home_won = win == g["home"]
+    margin = lambda sc, t: (sc[0] - sc[1]) if t == g["home"] else (sc[1] - sc[0])
+    last = ms[-1]
+    walk = (home_won and last["team"] == win and last["inn"] >= 8 and margin(last["after"], win) > 0 >=
+            margin(last["before"], win) and last["after"][0] == g["hr"] and last["after"][1] == g["ar"])
+    if walk:
+        out.append(dict(kind="walkoff", m=last, words=play_words(last)))
+    else:
+        flips = [m for m in ms if m["team"] == win and margin(m["after"], win) > 0 >= margin(m["before"], win)]
+        later = ms[ms.index(flips[-1]) + 1:] if flips else []
+        if flips and flips[-1]["inn"] >= 5 and all(margin(m["after"], win) > 0 for m in later):
+            out.append(dict(kind="ahead", m=flips[-1], words=play_words(flips[-1])))
+    for m in ms:
+        if m.get("what") == "hr" and m.get("rbi") == 4 and not any(o["m"] is m for o in out):
+            out.append(dict(kind="slam", m=m, words="grand slam"))
+    return out
+
+
+def play_lines(x, box, g, win, lose, seed):
+    """The key plays in words: "Juan Uribe's two-run homer in the bottom of the ninth won it." [sentences], players"""
+    out, who_ = [], set()
+    pk = lambda tag, *o: o[zlib.crc32(f"{seed}{tag}".encode()) % len(o)]
+    for kp in key_plays(x, box, g, win, lose):
+        m, w = kp["m"], kp["words"]
+        n, C = x.name(m["batter"]), x.club(m["team"])
+        half = ("bottom" if m["side"] == 0 else "top") + f" of the {inning(m['inn'] + 1)}"
+        down = -((m["before"][0] - m["before"][1]) if m["team"] == g["home"] else (m["before"][1] - m["before"][0]))
+        if kp["kind"] == "walkoff":
+            o = ([f"{n}'s walk-off {w} in the {half} won it.", f"{n} ended it with {an(w)} {w} in the {half}.",
+                  f"{n} won it with {an(w)} {w} in the {half}."] if w else
+                 [f"{n} drove in the winning run in the {half}."])
+            if w and m["what"] == "hr":
+                o.append(f"{n} sent everyone home with {an(w)} {w} in the {half}.")
+            if down > 0 and w:
+                o.append(f"Down {down} in the {half}, the {C} won it on {n}'s {w}.")
+            out.append(pk("wo", *o))
+        elif kp["kind"] == "ahead":
+            inn = inning(m["inn"] + 1)
+            o = ([f"{n}'s {w} in the {inn} put the {C} ahead for good.",
+                  f"{n} gave the {C} the lead for good with {an(w)} {w} in the {inn}.",
+                  f"The go-ahead run came on {n}'s {w} in the {inn}."] if w else
+                 [f"{n} drove in the go-ahead run in the {inn}."])
+            out.append(pk("ga", *o))
+        else:
+            out.append(pk(f"gs{m['batter']}", f"{n} hit a grand slam in the {inning(m['inn'] + 1)}.",
+                          f"{n} cleared the bases with a grand slam in the {inning(m['inn'] + 1)}."))
+        who_.add(m["batter"])
+    return out, who_
+
+
 def pen_lines(x, box, g, win, lose, seed):
     """What the pitchers' order and the line score say together (the game's own box: runs allowed by each pitcher):
     a starter who left with a lead the bullpen gave away, a reliever who couldn't hold one, a bullpen that didn't
@@ -2305,10 +2382,11 @@ def box_paragraphs(x, box, win, lose, seed, g=None):
     stars = []
     named = set()  # (players named already: the last name after that)
     rare, covered, pit_told = rare_lines(x, box, win, lose, seed)
-    if rare:
-        out.append(" ".join(rare))
-        named |= covered | pit_told
-        stars += [(99, k) for k in covered]
+    plays, clutch = play_lines(x, box, g, win, lose, seed)
+    if rare or plays:
+        out.append(" ".join(plays + rare))
+        named |= covered | pit_told | clutch
+        stars += [(99, k) for k in covered] + [(50, k) for k in clutch]
     hot = sorted((r for r in bw if (r[3] >= 2 or r[5] or r[4] >= 2) and r[0] not in covered), key=bat_score,
                  reverse=True)[:2]
     verbs = []  # (the verb each hitter's line used: "went", "homered" ... the next one says it another way)
@@ -2481,8 +2559,12 @@ def game_articles(x, c):
             first = sentences[0].rstrip(".") + "."
             flow = game_flow(x, g, seed)
             # (the recap's how-they-came-back is in the story already when it's told from the line score)
+            box_ = c.get("box", {}).get((g["day"], g["home"], g["away"]))
+            told_end = bool(box_) and any(kp["kind"] == "walkoff" for kp in key_plays(x, box_, g, win, lose))
             rest = ". ".join(z for z in sentences[1:]
-                             if not flow or ("before coming back" not in z and "came back" not in z)).strip()
+                             if (not flow or ("before coming back" not in z and "came back" not in z)) and
+                             not (told_end and (z.rstrip(".").endswith((" won it", " ended it")) or
+                                                "drove in the winning run" in z))).strip()
             blocks.append(("p", f"{dateline} -- {first}"))
             if flow:
                 blocks.append(("p", flow))

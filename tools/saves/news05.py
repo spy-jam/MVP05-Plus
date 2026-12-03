@@ -2587,6 +2587,21 @@ def build(save, db):
         if not g:
             continue
         won = h_ if g["hr"] > g["ar"] else a_
+        ms_ = [m_ for m_ in bx.get("moments") or [] if m_.get("batter")]
+        if ms_:  # (the plays the Launcher saw: a walk-off hit, a grand slam)
+            import articles05 as A5
+            lost_ = a_ if won == h_ else h_
+            hi, lo = max(g["hr"], g["ar"]), min(g["hr"], g["ar"])
+            for m_ in ms_:
+                if m_.get("what") == "hr" and m_.get("rbi") == 4:
+                    t_ = h_ if m_["side"] == 0 else a_
+                    k, L, C = m_["batter"], last(m_["batter"]), db.club(t_)
+                    head = fresh(f"{k}{d_}gs", L, f"{L}'s grand slam powers {C}" if t_ == won else
+                                 f"{L} hits a grand slam in {C} loss", f"Grand slam for {L}")
+                    body = (f"{who(k, False)} hit a grand slam in the {A5.inning(m_['inn'] + 1)}" +
+                            (f", and the {C} beat the {db.club(lost_ if t_ == won else won)} {hi}-{lo}." if t_ == won
+                             else f", but the {C} lost {hi}-{lo}."))
+                    add(1.3, "Big game", head, body, d_, [h_, a_], [k])
         for t, rows in bx["bat"].items():
             other = a_ if t == h_ else h_
             for r in rows:
@@ -2859,6 +2874,23 @@ def build(save, db):
     # the ones with no story of their own (the deadline's winners and losers, the free agent board ...)
     days = recaps(save["games"], db, save["user"], postseason)
     import articles05
+    for _, rcs_ in days:  # (a walk-off the Launcher saw: the recap names who won it, in its own story, not a new one)
+        for rc_ in rcs_:
+            g_ = rc_["game"]
+            bx_ = (save.get("box") or {}).get((g_["day"], g_["home"], g_["away"]))
+            kp_ = articles05.key_plays(None, bx_, g_, rc_["win"], rc_["lose"]) if bx_ else []
+            if kp_ and kp_[0]["kind"] == "walkoff":
+                m_ = kp_[0]["m"]
+                L_, w_ = last(m_["batter"]), kp_[0]["words"]
+                parts_ = re.split(r"(?<!\bSt)(?<!\b[A-Z])\. ", rc_["body"].rstrip(), maxsplit=1)
+                rc_["body"] = parts_[0].rstrip(".") + ". " + (_pick(f"{m_['batter']}{g_['day']}wo",
+                                                                   f"{names.get(m_['batter']) or db.name(m_['batter'])}'s {w_} won it.",
+                                                                   f"{L_}'s {w_} ended it.") if w_ else
+                                                             f"{L_} drove in the winning run.") + \
+                    (" " + parts_[1] if len(parts_) > 1 else "")
+                if m_["what"] == "hr":
+                    rc_["head"] = _pick(f"{m_['batter']}{g_['day']}wh", f"{L_}'s walk-off homer lifts {db.club(rc_['win'])}",
+                                        f"{L_} homers to end it", f"{L_}'s homer wins it for {db.club(rc_['win'])}")
     articles = articles05.build(save, dict(
         db=db, stats=stats, rec=rec, leader_gb=leader_gb, wildcard=wildcard, today=today, postseason=postseason,
         series_all=series_all, race=race, off=off, user=save["user"], days=days, stories=stories,
@@ -5466,6 +5498,9 @@ def live_boxes(root, save, db):
                         out[(g["day"], home, away)]["err"] = {home: b["err"][0], away: b["err"][1]}
                     if "pen" in b:  # (each pitcher: [player, inning in, inning out, his club's lead when he left])
                         out[(g["day"], home, away)]["pen"] = {home: b["pen"][0], away: b["pen"][1]}
+                    if b.get("moments"):  # (the scoring plays the Launcher saw: boxwatch05.Moments)
+                        out[(g["day"], home, away)]["moments"] = [
+                            dict(m_, team=home if m_["side"] == 0 else away) for m_ in b["moments"]]
                     break
         except (KeyError, TypeError, ValueError, IndexError):
             continue

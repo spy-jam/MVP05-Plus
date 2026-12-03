@@ -274,7 +274,13 @@ who did what in a game. League News reads box scores from `<game>/league news/bo
   walk at bit 23. The pitchers' entries (+0x84) hold, after the key, the inning he came in, the inning he left (0:
   finished) and his club's lead as he left, a byte each (`pen`: exact blown leads, mid-inning changes too). No pitch
   counts anywhere in the block. The watcher keeps a box when another game takes its place (a simulated day) as well
-  as when it leaves memory. A box is used only
+  as when it leaves memory. While you play, the watcher also sets each look at the box against the one before
+  (`boxwatch05.Moments`): when a club's runs go up, the inning, the score before and after, and the one hitter whose
+  RBI went up (his play from his line: HR, 3B, 2B, 1B, walk, sacrifice fly, out); a run with no RBI waits one look for
+  it, then stands with no hitter. Each look is compared only with the one before, so a play is never counted twice; a
+  watcher started mid-game has the plays from then on. Kept with the box as `moments`; League News reads the walk-off
+  hit, the hit that put the winners ahead for good (sixth inning on) and grand slams from them. Simulated games go by
+  too fast for it. A box is used only
   when its runs add up to its game's score in the save being read (a game replayed from an older save, or boxes
   from a save since loaded over, never show; the file keeps them, and a fresh box that fits replaces a stale one).
 - The PC version's layout, from tywiggins's BoxScoreExtractor v2.1 (2007; its .NET code read, not run): the box
