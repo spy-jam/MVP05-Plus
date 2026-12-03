@@ -34,6 +34,18 @@ player format and put in the 05 dynasty's draft pool. To work out first:
 - **Translation:** 06 and 05 ratings and looks don't line up one to one; each needs a rule (and how many players
   the pool takes).
 
+## Box scores: runners, outs and the count (to look into)
+The Launcher already reads the box score of the game you're playing and notes each scoring play (`boxwatch05.Moments`,
+FORMAT_NOTES 3.12). Where the game keeps the runners on base, the outs and the count isn't decoded. With them, each
+scoring play could carry the outs and runners ("a two-out RBI single", "with the bases loaded"), and each club its
+runners left on base. Needs captures with Capture-Memory.cmd mid-game, paused between pitches, the situation in the
+label, each different in runners, outs and count:
+1. `empty-0out-0-0`: nobody on, no outs, 0-0.
+2. `on1-1out-1-0`: a runner on first only, one out, 1-0.
+3. `on13-2out-2-2`: runners on first and third, two outs, 2-2.
+4. `loaded-1out-3-1`: bases loaded, one out, 3-1.
+Not wanted: pitch counts (the game's don't behave like real ones).
+
 ## Also open
 - **GameCube dynasty converter (Beta 2.5, untested against real saves here):** history merged by overlap rather than by
   year (`postconv.hist_merge`; FORMAT_NOTES 3.6). Tested on made-up rows only: the reference saves weren't on hand,
