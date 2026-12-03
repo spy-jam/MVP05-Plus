@@ -3713,7 +3713,8 @@ def _recap(g, win, lose, before, season, series, snap, div_of, db, user, postsea
                          f"{W} survive {wr}-{lr} shootout"), 1.4
     elif margin == 1:
         head, weight = v(f"{W} edge {c(lose)}, {wr}-{lr}", f"{W} nip {c(lose)}, {wr}-{lr}",
-                         f"{W} slip past {c(lose)}", f"{W} hold off {c(lose)}, {wr}-{lr}"), 1.3
+                         f"{W} slip past {c(lose)}", f"{W} hold off {c(lose)}, {wr}-{lr}" if not (down or walkoff) else
+                         f"{W} get by {c(lose)}, {wr}-{lr}"), 1.3
     elif margin >= 5:
         head, weight = v(f"{W} roll past {c(lose)}", f"{W} cruise past {c(lose)}, {wr}-{lr}",
                          f"{W} breeze by {c(lose)}", f"{W} handle {c(lose)}, {wr}-{lr}"), 1.0
@@ -3728,6 +3729,9 @@ def _recap(g, win, lose, before, season, series, snap, div_of, db, user, postsea
             v("routed", "rolled over", "pounded", "crushed"))
     if margin == 1:
         verb = v("beat", "edged", "held off", "slipped past")
+    if walkoff or down:  # (the winners came from even or behind: nothing to "hold off")
+        verb = (v("beat", "edged", "rallied past") if margin == 1 else v("beat", "topped", "rallied past")) if down \
+            else v("beat", "edged", "slipped past") if margin == 1 else v("beat", "topped", "got past")
     text = [f"The {db.full(win)} {verb} the {db.full(lose)} {wr}-{lr} {where} on {when}"
             + (f" in {inn} innings" if inn > 9 and not walkoff else "")
             + (f", winning it in the bottom of the {_inning(inn)}" if walkoff else "") + "."]

@@ -1239,7 +1239,7 @@ def grade_blurb(x, side, other, seed, minors=False, avoid=None):
     elif g.startswith("C"):
         better = bool(got and side["gave"]) and \
             max(map(x.value, side["gave"])) >= 1.25 * max(map(x.value, side["got"]))
-        opts = [f"{C} may have paid a little much.", f"{C} gave more than they needed to.",
+        opts = [f"{C} may have paid a little too much.", f"{C} gave more than they needed to.",
                 f"Hard to see what {city} gained" + (" in a race this close." if racing else "."),
                 f"{C} gave up the better player here." if better else f"{C} could have done better here.",
                 f"Not much of a return for {city}."]
@@ -1899,7 +1899,8 @@ def _deadline_articles(x, c):
             bits.append(pick(seed, (f"At {sit}, the {x.club(t)} are in the race, " if sit else
                                     f"The {x.club(t)} are in the race, ") + f"but they gave up {player_bit(lost)}.",
                              f"The {x.club(t)}" + (f" ({sit})" if sit else "") + f" parted with {player_bit(lost)}.",
-                             f"The {x.club(t)}" + (f" ({sit})" if sit else "") + f" let {player_bit(lost)} go."))
+                             f"The {x.club(t)}" + (f" ({sit})" if sit else "") + f" let {player_bit(lost)}" +
+                             ("," if "," in player_bit(lost) else "") + " go."))
             bits.append(pick(seed + "b", f"What came back, {back}, doesn't help much this season.",
                              f"{cap(back)} is a thin return for a team trying to win now.",
                              f"In return: {back}. That's not the help a contender needs."))
@@ -1988,7 +1989,13 @@ def _deadline_articles(x, c):
             lead_ = ("First impression: a fair deal for both sides", "First impression: nobody got fleeced here",
                      "First impression: about as even as these get", "First impression: a fair swap",
                      "First impression: hard to pick a winner")[sd_ % 5]
-            return (lead_ + (f"; {x.name(pair[0])} and {x.name(pair[1])} are about even." if len(pair) == 2 else "."))
+            if len(pair) < 2:
+                return lead_ + "."
+            a_, b_ = x.name(pair[0]), x.name(pair[1])
+            tail = (f"{a_} and {b_} are about even", f"{a_} and {b_} are similar players right now",
+                    f"neither {a_} nor {b_} stands out over the other", f"{a_} and {b_} grade out about the same")
+            tail = [z for z in tail if not ("even" in lead_ and "even" in z)]
+            return f"{lead_}; {tail[(sd_ // 5) % len(tail)]}."
         if k_o is None or x.value(k_b) >= 1.1 * x.value(k_o):
             why = f"they got the best player in the deal, {x.name(k_b)}"
         elif x.control(k_b)[0] > x.control(k_o)[0]:
@@ -3085,8 +3092,8 @@ def game_articles(x, c):
             v0 = zlib.crc32(f"{seed}nx".encode()) % 3
             ups = [u for u in (next_line(x, t, g, v0 + i) for i, t in enumerate((win, lose))) if u]
             if ups:  # (the same game next for both, in a series: once)
-                blocks.append(("h", "Up next" if not ups[0].startswith("Next time") else "Next"))
                 ng_w, ng_l = next_game(x, win, g["day"]), next_game(x, lose, g["day"])
+                blocks.append(("h", "Next" if (ng_w or ng_l or {}).get("played") else "Up next"))
                 if len(ups) == 2 and ng_w is ng_l and ng_w and not ng_w["played"] and \
                         (ng_w["home"], ng_w["away"]) == (g["home"], g["away"]):
                     d_ = N.day(ng_w["day"])
@@ -3095,7 +3102,7 @@ def game_articles(x, c):
                                 f"The two play again on {wd}.")]
                 elif len(ups) == 2 and ng_w is ng_l:
                     ups = ups[:1]
-                elif len(ups) == 2 and ng_w and ng_l and ng_w["day"] == ng_l["day"] and not ng_w["played"]:
+                elif len(ups) == 2 and ng_w and ng_l and ng_w["day"] == ng_l["day"]:
                     wd = N.day(ng_w["day"]).strftime("%A")  # (both on the same day: the day said once)
                     ups[1] = ups[1].replace(f"On {wd}, the ", "The ").replace(f" on {wd}.", " that day.")
                 blocks.append(("p", " ".join(ups)))
@@ -3188,7 +3195,7 @@ def walkoff_articles(x, c):
         dek = pick(f"{t}wd", "Every one, in order.", "The last swings, one by one.",
                    "How each one ended, from the first to the latest.")
         out.append((("Walk-offs", head, dek, gs[-1]["day"], [t], [], blocks), head,
-                    f"The {x.club(t)} have {len(gs)} walk-off wins this season.", score))
+                    f"The {x.club(t)} have {N._num(len(gs))} walk-off wins this season.", score))
     return out
 
 
@@ -5070,7 +5077,7 @@ def recent_game(x, boxes, k, up, seed):
             return ""
         if not pit and r[1] >= 4 and not r[3]:  # (an 0-fer: the strikeouts, if many)
             w = f"he went 0-for-{r[1]}" + (f" with {N._num(r[7])} strikeouts" if r[7] >= 2 else "")
-        return f"{w} against the {x.club(opp)} on {when(d)}"
+        return f"{w} on {when(d)}" if x.club(opp) in w else f"{w} against the {x.club(opp)} on {when(d)}"
     if up:
         best = [z for z in games if good(z[2])]
         if not best:
@@ -5078,7 +5085,7 @@ def recent_game(x, boxes, k, up, seed):
         d, opp, r = max(best, key=lambda z: (score(z[2]), z[0]))
         w = said(d, opp, r)
         return pk("u", f" Most recently, {w}.", f" It hasn't let up: {w}.", f" The latest example: {w}.",
-                  f" Just this week, {w}.") if w else ""
+                  f" Just this week, {w}." if x.today - d <= 5 else f" Most recently, {w}.") if w else ""
     rough = [z for z in games if bad(z[2])]
     life = [z for z in games if good(z[2])]
     if life and (not rough or max(z[0] for z in life) > max(z[0] for z in rough)):
@@ -5879,7 +5886,7 @@ def power_rankings(x, c):
                             f"Holding steady at No. {r}." if prev == r else f"About where they were, {rec} and {st}.",
                             f"{lw}-{ll_} in their last ten, {st}.",
                             f"Treading water: {rec}, {lw}-{ll_} over the last ten." if lw in (4, 5, 6) and abs(v["w"] - v["l"]) <= 3 else
-                            f"{rec}, {st}.",
+                            f"They're {st} at {rec}.",
                             f"A quiet week ({ww}-{wl}) leaves them {st}." if ww + wl else f"At {rec}, they're {st}.",
                             f"Not much movement: {rec}, {st}."))
         # 2. the strength: the best of offense, rotation and bullpen, with its numbers and who's carrying it
