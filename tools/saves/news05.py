@@ -1937,7 +1937,7 @@ def deadline_watch(save, db, today, rec, leader_gb, wildcard, runs, team_of, sto
         # where he stands: "AL East Leader", "Wild Card Leader", or games back of the nearer of the two
         spot = race_spot(t, db, leader_gb, wildcard)
         row = dict(team=t, w=rec[t][0], l=rec[t][1], gb=g_, spot=spot)
-        if g_ <= max(3, 0.12 * n):
+        if g_ <= max(4, 0.12 * n):
             row["needs"] = needs(t)
             buyers.append(row)
         elif g_ >= max(6, 0.2 * n):
@@ -2339,8 +2339,18 @@ def build(save, db):
                 f"{db.club(t)} lose {last(k)} {short_out if rest_of_year else 'for ' + short_out}" if big_club and imp > 0.5
                 else f"{last(k)} out {short_out}")
         if h["kind"] == 49:  # a suspension, not an injury
-            body = f"{who(k)}{where} is suspended, {_out_for(days)} left."
-            add(score * 0.6, "Suspension", f"{last(k)} suspended", body, today, [t] if t else [], [k])
+            left_ = _out_for(days)
+            back_ = day(today + days) if today and days > 3 else None
+            ret = f"{back_.strftime('%B')} {back_.day}" if back_ else ""
+            body = _pick(f"{k}{today}sus",
+                         f"{who(k)}{where} is suspended, with {left_} left to serve" + (
+                             f"; he can return around {ret}." if ret else "."),
+                         f"{who(k)}{where} is serving a suspension and can return around {ret}." if ret else
+                         f"{who(k)}{where} is serving a suspension with {left_} to go.",
+                         f"{who(k)}{where} has {left_} left on a suspension" + (
+                             f" and is due back around {ret}." if ret else "."))
+            add(score * 0.6, "Suspension", _pick(f"{k}{today}sh", f"{last(k)} suspended",
+                                                 f"{last(k)} serving suspension"), body, today, [t] if t else [], [k])
             stories[-1].update(days=days, big_club=big_club)
             continue
         body = (f"{who(k)}{where} is out" + (f" with {kind}" if kind else "") + f" {out}" +
@@ -2515,6 +2525,30 @@ def build(save, db):
                 f"{last(k)} on the {db.city(t)} trading block", body, today, [t] + b["fits"][:2], [k])
     # the box scores' big days: a hitter's or a pitcher's game worth a headline of its own (the last few days)
     recent = max((g["day"] for g in played), default=0) - 3
+    big_shapes = set()  # (the headline shapes used: "Two homers, five RBI for #" once)
+    big_bodies = []  # (which way each body was said: the next one another way)
+
+    def rotate(seed_, *opts):
+        start = opts.index(_pick(seed_, *opts))
+        for j in range(len(opts)):
+            i_ = (start + j) % len(opts)
+            if (len(opts), i_) not in big_bodies[-(len(opts) - 1):]:
+                big_bodies.append((len(opts), i_))
+                return opts[i_]
+        return opts[start]
+
+    def fresh(seed_, name_, *opts):
+        """the first of opts (from the seed's) not shaped like one used already"""
+        n_ = len(opts)
+        start = opts.index(_pick(seed_, *opts))
+        for j in range(n_):
+            o = opts[(start + j) % n_]
+            sh = re.sub(r"\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d+)\b", "#",
+                        o.replace(name_, "@"))
+            if sh not in big_shapes:
+                big_shapes.add(sh)
+                return o
+        return opts[start]
     for (d_, h_, a_), bx in (save.get("box") or {}).items():
         if d_ < recent:
             continue
@@ -2529,22 +2563,41 @@ def build(save, db):
                 big = hr >= 3 or (hr >= 2 and rbi >= 4) or rbi >= 6 or h >= 5
                 if not big:
                     continue
-                res = "win" if t == won else "loss"
-                head = _pick(f"{k}{d_}big",
-                             *([f"{last(k)} hits three homers"] if hr >= 3 else []),
-                             *([f"{last(k)} homers twice, drives in {_num(rbi)}",
-                                f"{last(k)}'s two homers power {db.club(t)}" if t == won else
-                                f"{last(k)} homers twice in {db.club(t)} loss"] if hr == 2 and rbi >= 4 else []),
-                             *([f"{last(k)} drives in {_num(rbi)}", f"{last(k)} piles up {_num(rbi)} RBI"]
+                hi, lo = max(g["hr"], g["ar"]), min(g["hr"], g["ar"])
+                sc = f"{hi}-{lo}"
+                C, O = db.club(t), db.club(other)
+                L = last(k)
+                head = fresh(f"{k}{d_}big", last(k),
+                             *([f"{L} hits three homers", f"{L}'s three-homer night", f"{L} goes deep three times",
+                                f"Three homers for {L}"] if hr >= 3 else []),
+                             *([f"{L} homers twice, drives in {_num(rbi)}",
+                                f"{L}'s two homers power {C}" if t == won else f"{L} homers twice in {C} loss",
+                                f"{L} goes deep twice" + (f" as {C} top {db.city(other)}" if t == won else ""),
+                                f"Two homers, {_num(rbi)} RBI for {L}"] if hr == 2 and rbi >= 4 else []),
+                             *([f"{L} drives in {_num(rbi)}", f"{L} piles up {_num(rbi)} RBI",
+                                f"{L} knocks in {_num(rbi)}" + (f" for {C}" if t == won else "")]
                                if rbi >= 6 else []),
-                             *([f"{last(k)} collects {_num(h)} hits", f"{_num(h).capitalize()} hits for {last(k)}"]
+                             *([f"{L} collects {_num(h)} hits", f"{_num(h).capitalize()} hits for {L}",
+                                f"{L}'s {_num(h)}-hit day" + (f" lifts {C}" if t == won else "")]
                                if h >= 5 else []))
-                poss_ = f"the {db.club(t)}'" if db.club(t).endswith(("s", "Sox")) else f"the {db.club(t)}'s"
-                body = (f"{who(k, False)} went {h}-for-{ab}" +
-                        (f" with {_num(hr)} home run{'s' if hr != 1 else ''}" if hr else "") +
-                        ((" and " if hr else " with ") + f"{_num(rbi)} RBI" if rbi else "") + f" in {poss_} {res}")
-                body += f", {max(g['hr'], g['ar'])}-{min(g['hr'], g['ar'])} {'over' if t == won else 'to'} the " \
-                        f"{db.club(other)}."
+                poss_ = f"the {C}'" if C.endswith(("s", "Sox")) else f"the {C}'s"
+                stuff = ([f"{_num(hr)} home run{'s' if hr != 1 else ''}"] if hr else []) + \
+                    ([f"{_num(rbi)} RBI" if rbi != 1 else "an RBI"] if rbi else [])
+                line_ = f"{h}-for-{ab}" + (" with " + " and ".join(stuff) if stuff else "")
+                who_ = who(k, False)
+                if t == won:
+                    body = rotate(f"{k}{d_}bb",
+                                 f"{who_} went {line_} in {poss_} {sc} win over the {O}.",
+                                 f"{who_} went {line_} as the {C} beat the {O}, {sc}.",
+                                 f"The {C} beat the {O} {sc} behind {who_}, who went {line_}.",
+                                 f"{who_} was {line_}, and the {C} beat the {O} {sc}.")
+                else:
+                    body = rotate(f"{k}{d_}bb",
+                                 f"{who_} went {line_}, but the {C} lost to the {O}, {sc}.",
+                                 f"{who_} went {line_} in {poss_} {sc} loss to the {O}.",
+                                 f"Even {who_}'s {line_} day wasn't enough; the {O} beat the {C}, {sc}."
+                                 .replace(f"{line_} day", f"{h}-for-{ab} day"),
+                                 f"{who_} did all he could, going {line_}, but the {O} won {sc}.")
                 add(0.9 + 0.3 * (hr + rbi / 3), "Big game", head, body, d_, [t, other], [k])
         for t, rows in bx["pit"].items():
             other = a_ if t == h_ else h_
@@ -2555,24 +2608,43 @@ def build(save, db):
                 big = so >= 12 or cg_sho or (outs >= 27 and h is not None and h <= 3)
                 if not big:
                     continue
-                head = _pick(f"{k}{d_}pit",
+                head = fresh(f"{k}{d_}pit", last(k),
                              *([f"{last(k)} blanks {db.city(other)}", f"{last(k)} throws a shutout",
-                                f"{last(k)} goes the distance in a shutout"] if cg_sho else []),
-                             *([f"{last(k)} strikes out {_num(so)}", f"{last(k)} fans {_num(so)}"] if so >= 12 else []),
+                                f"{last(k)} goes the distance in a shutout", f"{last(k)} shuts down {db.city(other)}",
+                                f"Nine scoreless from {last(k)}"] if cg_sho else []),
+                             *([f"{last(k)} strikes out {_num(so)}", f"{last(k)} fans {_num(so)}",
+                                f"{_num(so).capitalize()} strikeouts for {last(k)}",
+                                f"{last(k)} overpowers {db.city(other)}" if (runs if runs is not None else er) <= 2
+                                else f"{last(k)} piles up {_num(so)} strikeouts"] if so >= 12 else []),
                              *([f"{last(k)} allows {_num(h)} hit{'s' if h != 1 else ''} in a complete game"]
                                if outs >= 27 and h is not None and h <= 3 else []))
-                inn_ = _num(outs // 3) + (f" {outs % 3}/3" if outs % 3 else "")
+                inn_ = _num(outs // 3) if not outs % 3 else f"{outs // 3} {outs % 3}/3"
                 hits_ = "" if h is None else f"{_num(h)} hit{'s' if h != 1 else ''}"
+                O, C = db.club(other), db.club(t)
+                won_ = t == (h_ if g["hr"] > g["ar"] else a_)
+                hi, lo = max(g["hr"], g["ar"]), min(g["hr"], g["ar"])
+                who_ = who(k, False)
+                ks_ = "" if so < 5 else _pick(f"{k}{d_}pk", f", striking out {_num(so)}", f" and struck out {_num(so)}"
+                                              if cg_sho else f", striking out {_num(so)}", f", with {_num(so)} strikeouts")
                 if cg_sho:
-                    body = f"{who(k, False)} shut out the {db.club(other)}" + (f" on {hits_}" if hits_ else "")
+                    body = rotate(f"{k}{d_}pb", f"{who_} shut out the {O}" + (f" on {hits_}" if hits_ else "") + ks_ + ".",
+                                 f"{who_} went the distance in a {hi}-0 shutout of the {O}" +
+                                 (f", allowing {hits_}" if hits_ else "") + ks_.replace(" and struck", ", striking")
+                                 .replace("struck out", "striking out") + ".",
+                                 f"{who_} blanked the {O}" + (f" on {hits_}" if hits_ else "") + ks_ +
+                                 ("," if ks_ else "") + f" as the {C} won {hi}-0.")
                 elif outs >= 27:
-                    body = (f"{who(k, False)} went the distance against the {db.club(other)}, allowing "
-                            f"{_num(runs_)} run{'s' if runs_ != 1 else ''}" + (f" on {hits_}" if hits_ else ""))
+                    body = (f"{who_} went the distance against the {O}, allowing {_num(runs_)} "
+                            f"run{'s' if runs_ != 1 else ''}" + (f" on {hits_}" if hits_ else "") +
+                            ks_.replace(" and struck", ", striking").replace("struck out", "striking out") +
+                            ("." if not won_ else f", in a {hi}-{lo} win."))
                 else:
-                    body = (f"{who(k, False)} worked {inn_} innings against the {db.club(other)}, allowing "
+                    body = (f"{who_} struck out {_num(so)} in {inn_} innings against the {O}, allowing "
                             f"{_num(runs_) if runs_ else 'no'} run{'s' if runs_ != 1 else ''}" +
-                            (f" on {hits_}" if hits_ else ""))
-                body += (f", striking out {_num(so)}." if so >= 5 else ".")
+                            (f" on {hits_}" if hits_ else "") + ("." if not won_ else _pick(
+                                f"{k}{d_}pw", f", as the {C} won {hi}-{lo}.", f", in a {hi}-{lo} {C} win.", ".")))
+                    if not won_:
+                        body = body[:-1] + f", but the {C} lost {hi}-{lo}."
                 add(1.0 + 0.1 * so + (0.8 if cg_sho else 0), "Big game", head, body, d_, [t, other], [k])
     stories.sort(key=lambda s: -s["score"])
     near, reached = milestones(save, db, stats)
@@ -3003,7 +3075,7 @@ def _recap(g, win, lose, before, season, series, snap, div_of, db, user, postsea
                       f"Not one {C(lose)} hitter got a hit."))
     elif wh < lh:
         text.append(v(f"{cap(c(win))} won it despite being outhit {lh}-{wh}.",
-                      f"{cap(c(lose))} outhit them {lh}-{wh} and still lost.",
+                      f"{cap(c(lose))} outhit {c(win)} {lh}-{wh} and still lost.",
                       f"It wasn't the prettiest win: {c(lose)} had more hits, {lh} to {wh}.",
                       f"{cap(c(win))} made the most of {wh} hits; {c(lose)} had {lh}."))
     elif lr == 0 and lh <= 4:
@@ -3098,13 +3170,32 @@ def _recap(g, win, lose, before, season, series, snap, div_of, db, user, postsea
             gb = ((snap[top][0] - snap[t][0]) + (snap[t][1] - snap[top][1])) / 2
             tied = gb == 0 and sum(1 for m in mates if ((snap[top][0] - snap[m][0]) + (snap[m][1] - snap[top][1])) == 0) > 1
             spot = ("tied for first" if tied else "in first") if gb == 0 else _back(gb)
-            bits.append(f"the {C(t)} ({snap[t][0]}-{snap[t][1]}) are {spot} in the {DIVISIONS[dv]}"
-                        if 0 <= dv < 6 else "")
+            bits.append((t, f"{snap[t][0]}-{snap[t][1]}", spot, DIVISIONS[dv]) if 0 <= dv < 6 else None)
             if gb <= 2:
                 weight += 0.25
         bits = [b for b in bits if b]
-        if bits:
-            text.append(cap("; ".join(bits)) + ".")
+        if len(bits) == 2:
+            (t1, r1, s1, d1), (t2, r2, s2, d2) = bits
+            short = lambda sp: "first" if sp == "in first" else sp
+            opts = [f"The {C(t1)} ({r1}) are {s1} in the {d1}; the {C(t2)} ({r2}) are {s2} in the {d2}.",
+                    f"The {C(t1)} improved to {r1}, {short(s1)} in the {d1}; the {C(t2)} fell to {r2}, "
+                    f"{short(s2)} in the {d2}.",
+                    f"At {r1}, the {C(t1)} are {s1} in the {d1}. The {C(t2)} ({r2}) are {s2} in the {d2}."]
+            if s1 == s2 == "in first":
+                opts.append(f"Both lead their divisions: the {C(t1)} ({r1}) in the {d1}, the {C(t2)} ({r2}) in the "
+                            f"{d2}." if d1 != d2 else opts[0])
+            if d1 == d2 and s1 == s2 == "tied for first":
+                opts = [f"The {C(t1)} ({r1}) and {C(t2)} ({r2}) share first place in the {d1}.",
+                        f"The {C(t1)} ({r1}) and {C(t2)} ({r2}) are tied for first in the {d1}."]
+            elif d1 == d2 and s1 == s2:
+                opts = [f"In the {d1}, the {C(t1)} ({r1}) and {C(t2)} ({r2}) are both {s1}.",
+                        f"The {C(t1)} ({r1}) and {C(t2)} ({r2}) are both {s1} in the {d1}."]
+            elif d1 == d2 and s1 != "in first" and s2 != "in first":
+                opts.append(f"In the {d1}, the {C(t1)} ({r1}) are {s1} and the {C(t2)} ({r2}) {s2}.")
+            text.append(v(*opts))
+        elif bits:
+            t1, r1, s1, d1 = bits[0]
+            text.append(f"The {C(t1)} ({r1}) are {s1} in the {d1}.")
     if user is not None and user in (win, lose):
         weight += 2.0
     # (the same club opening sentences back to back: "Minnesota ... Minnesota ...": the second by its nickname, when
