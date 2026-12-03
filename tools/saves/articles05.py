@@ -317,11 +317,14 @@ class Ctx:
             gap = (before - now) if pit else (now - before)  # (> 0: better than his career)
             big_gap, small = (0.80, 0.35) if pit else (0.040, 0.015)
             kind = None
-            if len(full) >= 2 and all(better(now, v) for v in full.values()) and gap > small:
+            # (a best or worst season needs a few full ones to beat and most of a season's sample of its own: a hot
+            # or cold month against three full seasons says "career year" or "off year", not "best" or "worst")
+            solid = now_s.get("outs", 0) >= 120 if pit else now_s.get("ab", 0) >= 200
+            if len(full) >= 3 and solid and all(better(now, v) for v in full.values()) and gap > small:
                 kind = "best"
             elif gap >= big_gap:
                 kind = "career year"
-            elif len(full) >= 2 and all(better(v, now) for v in full.values()) and -gap > small:
+            elif len(full) >= 3 and solid and all(better(v, now) for v in full.values()) and -gap > small:
                 kind = "worst"
             elif -gap >= (1.0 if pit else big_gap):
                 kind = "down"
@@ -329,16 +332,22 @@ class Ctx:
                 kind = "bounce"
             elif abs(gap) <= small:
                 kind = "norm"
+            elif gap > 0:  # (between his norm and a career year, either way)
+                kind = "up"
+            else:
+                kind = "dip"
             out = dict(kind=kind, pitcher=pit, now=now, before=before, last=last, last_year=last_year,
                        seasons=len(years), avg=tot["h"] / tot["ab"] if not pit and tot.get("ab") else None)
         self._career[k] = out
         return out
 
     SHORT_NOTES = {"best": ("the best season of his career", "a career best", "his best year yet", "his finest year"),
-                   "career year": ("a career year", "the best year of his career", "a season above anything he'd done"),
+                   "career year": ("a career year", "well above his career norms", "a big step up from his usual"),
                    "worst": ("the worst season of his career", "a career-worst year", "his worst year yet",
                              "a year to forget"),
                    "down": ("an off year by his standards", "a down year for him", "below his usual standard"),
+                   "up": ("a bit better than his usual", "a step up from his norm", "a little ahead of his career pace"),
+                   "dip": ("a little below his usual", "a slight dip for him", "a bit off his norm"),
                    "norm": ("right in line with his track record", "about what he always does",
                             "a typical year for him", "much like his usual year")}
 
@@ -392,6 +401,12 @@ class Ctx:
                         f"After a down {c['last_year']}, he's back to his career norm.",
                         f"The {c['last_year']} slump looks like the exception.",
                         f"He's put a rough {c['last_year']} behind him.")
+        if kind == "up":
+            return pick(sd, f"He's been a bit better than {his}.", f"It's a small step up from {his}.",
+                        "He's running a little ahead of his career norms.", "He's been slightly better than usual.")
+        if kind == "dip":
+            return pick(sd, f"He's a little below {his}.", "It's a slight dip from his usual level.",
+                        "He's been a touch off his normal pace.", f"He's running a bit behind {his}.")
         return pick(sd, "It's right in line with his track record.", "He's been his normal self.",
                     f"That's about what {his} says he is.", "He's been exactly what he's always been.",
                     "No surprises: it's a typical year for him.", "He's been as steady as ever.")
@@ -3727,7 +3742,8 @@ def award_articles(x, c):
                                    ("He hasn't been", "He wasn't"), ("He's fallen short", "He fell short"),
                                    ("He hasn't found", "He never found"), ("He's bounced back", "He bounced back"),
                                    ("he's back to", "he got back to"), ("looks like", "looked like"), ("He's put", "He put"),
-                                   ("He's been", "He was"), ("it's a typical", "it was a typical"), ("That's ", "That was ")):
+                                   ("He's been", "He was"), ("it's a typical", "it was a typical"), ("That's ", "That was "),
+                                   ("He's a little below", "He finished a little below"), ("He's running", "He ran")):
                         note = note.replace(a_, b_)
                     car.append(note)
                 if svc >= 2:
