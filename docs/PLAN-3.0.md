@@ -52,8 +52,8 @@ Not wanted: pitch counts (the game's don't behave like real ones).
   build League News.
 - **Faster opening on phones:** an issue opens in about 0.35 s on a PC and 1.5 s on a slow phone, mostly laying out
   its hidden pages (30 team pages, every article and box score). Building those pages only when opened would cut it.
-- **Season errors per player:** the game's box scores have each fielder's errors; a season's worth needs most games
-  read, so the defense story still counts errors by club.
+- **Season errors per player:** the defense story lists your club's errors by fielder once two of three of its games
+  have box scores; league-wide fielder errors would need most games read.
 
 ## Also open
 - **GameCube dynasty converter (Beta 2.5, untested against real saves here):** history merged by overlap rather than by

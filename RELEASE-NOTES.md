@@ -23,8 +23,10 @@
 - **League News, races:** the expanded standings show each club's chances to win its division and make the postseason, and the magic and elimination numbers; late in the season, stories count down a leader's magic number.
 - **League News, more stories:** Players of the Month, players back from injury, hitting streaks and scoreless-innings streaks, your club's weekly notebook, Series MVPs, and preseason picks that get graded when the season's over. Player pages list each player's Player and Pitcher of the Week and Month honors.
 - **League News, dynasty history:** League News keeps what the game lets go of: each season's final standings, postseason results and champions, award winners, Series MVPs, big games, long injuries and every trade. A new History page shows it all, team pages show a club's seasons through the years, player pages list awards and titles, and stories call back to it ("their third straight division title", "a rematch of the 2008 ALDS").
-- **League News, fixes:** doubleheaders keep both games' box scores; a game gets one headline instead of several; possessives follow one style ("Giles'").
-- **League News, injuries:** who's filling in for an injured regular, and "day-to-day" for a short injury.
+- **League News, follow-ups:** trade stories add how each player has done since the deal, and a year later a "deal revisited" story says who won it. The free agent board's picks get graded once the players sign. Report cards name each player's best game, scouting reports add a recent game, call-up stories tell the player's first games, and the defense story lists your club's errors by fielder once most of its games have box scores.
+- **League News, more from the box scores:** power rankings add playoff chances and the next probable starter; award races note Player of the Month honors; milestone stories give the game the player reached it in; the walk-offs story names who drove in the winning run; series previews list the probable starters and the clubs' past postseason meetings; player pages show postseason lines.
+- **League News, fixes:** doubleheaders keep both games' box scores; a game gets one headline instead of several; possessives follow one style ("Giles'"); last names skip "Jr." ("Armas", not "Jr.").
+- **League News, injuries:** who's filling in for an injured regular (from the lineups when there are box scores), and "day-to-day" for a short injury.
 - **League News, other changes:**
   - OPS+ and ERA+ throughout.
   - The trading block shows each player's numbers.

@@ -1740,6 +1740,7 @@ def read_ledger(root, save):
         return dict(months=led.get("months") or {}, honors=led.get("honors") or [],
                     predictions=led.get("predictions") or {}, form=led.get("form") or {},
                     seasons=led.get("seasons") or {}, trades=led.get("trades") or [], names=led.get("names") or {},
+                    fa_picks=led.get("fa_picks") or {},
                     path=path)
     except (OSError, ValueError, AttributeError):
         return dict(months={}, honors=[], predictions={}, path=path)
@@ -1825,7 +1826,8 @@ def archive_season(save, news):
                 if s_.get("series") and s_.get("mvp")}
         for sr in news.get("playoffs") or []:
             e_ = dict(name=sr["name"], round=sr["round"], league=sr.get("league"), top=sr["top"], other=sr["other"],
-                      wins={str(t): n for t, n in sr["wins"].items()}, winner=sr.get("winner"))
+                      wins={str(t): n for t, n in sr["wins"].items()}, winner=sr.get("winner"),
+                      games=[list(game_key(g)) for g in sr["games"] if g["played"]])
             old = next((o for o in sea.get("postseason", []) if o["name"] == e_["name"] and {o["top"], o["other"]} ==
                         {e_["top"], e_["other"]}), None)
             if old and old.get("mvp"):
@@ -1885,7 +1887,7 @@ def _write_ledger(led):
         with open(led["path"] + ".part", "w", encoding="utf-8") as f:
             json.dump({"months": led["months"], "honors": led["honors"], "predictions": led.get("predictions") or {},
                        "seasons": led.get("seasons") or {}, "trades": led.get("trades") or [],
-                       "names": led.get("names") or {},
+                       "names": led.get("names") or {}, "fa_picks": led.get("fa_picks") or {},
                        "form": {d_: v for d_, v in (led.get("form") or {}).items()
                                 if int(d_) >= max(map(int, led.get("form") or {0: 0})) - 120}}, f)
         os.replace(led["path"] + ".part", led["path"])
@@ -2383,7 +2385,7 @@ def build(save, db):
 
     def last(k):
         n = names.get(k) or db.name(k) or "?"
-        return n.split()[-1]
+        return surname(n)
 
     def listed(keys):
         w = [who(k) for k in keys]
@@ -2584,7 +2586,18 @@ def build(save, db):
             top_ = max([ab(k)] + [ab(q) for q in mates]) if mates else 0
             if p_ == "OF":  # (three outfielders play every day: the fill-in is the fourth, off the bench)
                 mates = [q for q in mates if ab(q) < 0.75 * top_ or not top_]
-            if mates and p_ in POS_AT:
+            seen_ = lineup_fill(save, k, t, today) if today else None
+            if seen_ and p_ in POS_AT:  # (the lineups say who's played there since: no guessing)
+                q_, n_, of_, pos_word = seen_
+                backup = q_
+                out_.append(_pick(f"{k}{t}fillx",
+                                  f"{who(q_, False)} has started {'all ' + _num(of_) if n_ == of_ else _num(n_) + ' of the ' + _num(of_)} "
+                                  f"games at {pos_word} since he went down.",
+                                  f"Since he got hurt, {who(q_, False)} has made {_num(n_)} of the {_num(of_)} starts at {pos_word}."
+                                  if n_ != of_ else f"Since he got hurt, every start at {pos_word} has gone to {who(q_, False)}.",
+                                  f"{who(q_, False)} has taken over at {pos_word}, starting {_num(n_)} of {_num(of_)} games."))
+                named_.append(q_)
+            elif mates and p_ in POS_AT:
                 backup = max(mates, key=ab)
                 at = POS_AT[p_]
                 out_.append(_pick(f"{k}{t}fill", f"{who(backup, False)} should get the at-bats {IN_AT(at)} while he's out.",
@@ -3216,8 +3229,17 @@ def build(save, db):
         for k, t, label, m in reached:
             side, stat, _, marks, _ = next(x_ for x_ in MILESTONES if x_[2] == label)
             if prev_car[side].get(k, {}).get(stat, 0) < m:
+                at = milestone_game(save, k, t, side, stat, prev_car[side].get(k, {}).get(stat, 0), m)
+                when_ = ""
+                if at:
+                    g_, opp_ = at
+                    d_ = day(g_["day"])
+                    when_ = _pick(f"{k}{m}mg", f" It came {d_.strftime('%A')} against the {db.club(opp_)}.",
+                                  f" He got there {d_.strftime('%A')}, {'at home' if g_['home'] == t else 'on the road'} "
+                                  f"against the {db.club(opp_)}.", f" The {_ordinal_word(m, label)} came against the "
+                                  f"{db.club(opp_)} on {AP_MONTHS[d_.month - 1]} {d_.day}.")
                 add((0.6 + m / marks[-1]) * WEIGHTS["milestone"], "Milestone", f"{last(k)} reaches {m:,} {label}",
-                    f"{who(k)} of the {db.full(t)} reached {m:,} career {label}.", last_day, [t], [k])
+                    f"{who(k)} of the {db.full(t)} reached {m:,} career {label}." + when_, last_day, [t], [k])
         # a retired great passed on an all-time list since the previous edition
         on = {k: db.franchises[i] for i, ks in save["rosters"].items() if i < len(db.franchises) for k in ks}
         for side, stat, label, marks, _ in MILESTONES:
@@ -3319,10 +3341,17 @@ def build(save, db):
                               "to beat") if over else
                         _pick(sd_, f"{last(k)} leads the {lgn} {prize} race", f"{last(k)} out front in the {lgn} {prize} "
                               "race", f"{lgn} {prize} watch: {last(k)} on top", f"{last(k)} the {lgn} {prize} favorite"))
+                mo_ = [h_ for h_ in (save.get("ledger") or {}).get("honors") or [] if h_["kind"] == "month" and
+                       str(h_["until"]).startswith(str((stats or {}).get("year"))) and k in (h_.get("hitter"), h_.get("pitcher"))]
+                hon_ = ""
+                if mo_:
+                    ms_ = [datetime.date(2000, int(str(h_["until"])[5:7]), 1).strftime("%B") for h_ in mo_]
+                    hon_ = (f" He was the {lgn}'s {'pitcher' if k == mo_[0].get('pitcher') else 'player'} of the month "
+                            f"for {' and '.join(ms_)}.")
                 add(WEIGHTS["award_race"], "Award race", head,
                     _pick(sd_ + "b", f"{who(k)} of the {db.full(t)}: {why}. {who(k2, False)} ({db.club(t2)}) is next.",
                           f"{who(k)} of the {db.full(t)} sets the pace ({why}), with {who(k2, False)} "
-                          f"({db.club(t2)}) his closest challenger."), today, [t], [k])
+                          f"({db.club(t2)}) his closest challenger.") + hon_, today, [t], [k])
         contract = []
         for k, x in list(stats["bat"].items()) + list(stats["pit"].items()):
             if k not in team_of or db.org_of.get(team_of[k], team_of[k]) not in rec:
@@ -3380,7 +3409,7 @@ def build(save, db):
     articles = articles05.build(save, dict(
         db=db, stats=stats, rec=rec, leader_gb=leader_gb, wildcard=wildcard, today=today, postseason=postseason,
         series_all=series_all, race=race, off=off, user=save["user"], days=days, stories=stories,
-        norms=league_norms(save["history"], db), playoff_clubs=in_playoffs, box=save.get("box") or {},
+        norms=league_norms(save["history"], db), playoff_clubs=in_playoffs, box=save.get("box") or {}, odds=odds,
         awards=award_races, all_star=all_star), add)
     stories.sort(key=lambda s_: -s_["score"])  # (the stories added above since the last sort)
     # one game, one headline: when a game has several stories (a rout, a cycle, a shutout ...), the biggest leads and
@@ -4125,6 +4154,7 @@ function showPlayer(k){var el=document.getElementById('playerpage'),p=PD[k],h=[]
   h.push("<div class=mod><div class=mh>Game log</div><div class=mb><table><tr><th style='text-align:left'>Date</th><th style='text-align:left'>Opp</th><th style='text-align:left'>Result</th>"+hd.map(function(x){return '<th>'+x+'</th>';}).join('')+"</tr>");
   p.gl.forEach(function(r){h.push('<tr>'+r.map(function(c,i){return '<td'+(i<3?' style="text-align:left"':'')+'>'+c+'</td>';}).join('')+'</tr>');});
   h.push("</table><p class=date>The games with a box score, newest first.</p></div></div>");}
+ if(p.ps){h.push("<div class=mod><div class=mh>Postseason</div><div class=mb><p>"+p.ps+"</p><p class=date>His postseason games with a box score, every year League News has kept.</p></div></div>");}
  if(p.hn&&p.hn.length){h.push("<div class=mod><div class=mh>Honors</div><div class=mb><ul class=heads>"+p.hn.map(function(x){return '<li>'+x+'</li>';}).join('')+"</ul></div></div>");}
  if(p.news.length){h.push("<div class=mod><div class=mh>In the news</div><div class=mb><ul class=heads>");
   p.news.forEach(function(n){h.push("<li><span class=kind>"+esc(n[1])+"</span> <span class=date>"+n[0]+"</span><b>"+esc(n[2])+"</b><p>"+esc(n[3])+"</p></li>");});
@@ -4181,11 +4211,21 @@ def box_html(bx, db, lg, PL):
     return "".join(h)
 
 
+SUFFIXES = {"Jr.", "Jr", "Sr.", "Sr", "II", "III", "IV"}
+
+
+def surname(n):
+    """the last name, past a suffix: "Tony Armas Jr." -> "Armas" """
+    w = (n or "").split()
+    while len(w) > 1 and w[-1] in SUFFIXES:
+        w.pop()
+    return w[-1] if w else ""
+
+
 def box_stars(bx, PL, pn):
     """ "Uribe 3-4, HR, 3 RBI · Greinke 9 IP, 3 R, W": the game's best hitter and pitcher, short"""
     def last_name(k):
-        n_ = pn(k) or ""
-        return n_.split(" ", 1)[1] if " " in n_ else n_
+        return surname(pn(k) or "")
     bats = [r for rows in bx["bat"].values() for r in rows]
     pits = [r for rows in bx["pit"].values() for r in rows]
     out = []
@@ -5236,6 +5276,40 @@ def player_data(news, keys):
             big_.append((k_, f"World Series champion, {y_}"))
         for k_, txt_ in big_:
             honors_of[k_].insert(0, txt_)
+    # each player's postseason career, from the box scores of every postseason game League News has (the archive's
+    # series' games, and this postseason's)
+    post_keys = {tuple(gk) for v_ in ((news.get("archive") or {}).get("seasons") or {}).values()
+                 for x_ in v_.get("postseason") or [] for gk in x_.get("games") or []}
+    post_keys |= {game_key(g) for sr in news.get("playoffs") or [] for g in sr["games"] if g["played"]}
+    pb, pp_ = collections.defaultdict(lambda: [0] * 8), collections.defaultdict(lambda: [0] * 6)
+    for gk in post_keys:
+        bx = (news.get("box") or {}).get(gk)
+        if not bx:
+            continue
+        for rows in bx["bat"].values():
+            for r in rows:
+                v = pb[r[0]]
+                v[0] += 1
+                for i in range(1, 8):
+                    v[i] += r[i]
+        for rows in bx["pit"].values():
+            for r in rows:
+                v = pp_[r[0]]
+                v[0] += 1
+                v[1] += r[1]
+                v[2] += r[4]
+                v[3] += r[6]
+                v[4] += 1 if len(r) > 7 and r[7] == "W" else 0
+                v[5] += 1 if len(r) > 7 and r[7] == "L" else 0
+    post_line = {}
+    for k, v in pb.items():
+        if v[1]:
+            post_line[k] = (f"{v[0]} game{'s' if v[0] != 1 else ''}: {v[3]}-for-{v[1]} ({rate3(v[3] / v[1])}), "
+                            f"{v[5]} HR, {v[4]} RBI, {v[2]} runs")
+    for k, v in pp_.items():
+        if v[1]:
+            post_line[k] = (f"{v[0]} game{'s' if v[0] != 1 else ''}: {v[4]}-{v[5]}, {27 * v[2] / v[1]:.2f} ERA in "
+                            f"{v[1] // 3}{' ' + str(v[1] % 3) + '/3' if v[1] % 3 else ''} innings, {v[3]} strikeouts")
     logs = collections.defaultdict(list)
     games_ = {game_key(g): g for g in news["games"] if g.get("played")}
     for key_, bx in sorted((news.get("box") or {}).items(), key=lambda kv: -kv[0][0]):
@@ -5323,6 +5397,7 @@ def player_data(news, keys):
                              t=db.franchises.index(team) if team in db.franchises else -1, b=int(hitter),
                              bio=" &middot; ".join(bio), rows=cells, news=about.get(k, []), status=status,
                              gl=logs.get((k, "bat" if hitter else "pit"), []), hn=honors_of.get(k, []),
+                             ps=post_line.get(k, ""),
                              f=f"{db.full(farm)}, {db.level(farm)}" if farm else "", **_career_bits(news, k, hitter))
         ph = photo_of(db, k)
         if ph is not None and news.get("faces_url") is not None:
@@ -5727,6 +5802,27 @@ def preview_pages(news, lg, TM, PL=None):
                     f"The season series was tied {wa}-{wb}{thru}." if wa == wb else
                     f"The {e(db.club(a if wa > wb else b))} won the season series {max(wa, wb)}-{min(wa, wb)}{thru}.")
             out.append(f"<p>{line}</p>")
+        past = []  # (the two clubs' postseason meetings before, from League News' archive)
+        for y_, v_ in sorted(((news.get("archive") or {}).get("seasons") or {}).items(), reverse=True):
+            if str(y_) == str((news.get("stats") or {}).get("year")):
+                continue
+            for x_ in v_.get("postseason") or []:
+                if {x_["top"], x_["other"]} == {a, b} and x_.get("winner"):
+                    w_ = x_["winner"]
+                    l_ = b if w_ == a else a
+                    past.append(f"{y_} {x_['name']}: the {e(db.club(w_))}, {x_['wins'].get(str(w_), 0)}-"
+                                f"{x_['wins'].get(str(l_), 0)}")
+        if past:
+            out.append("<p>" + ("They've met in the postseason before: " if len(past) > 1 else
+                                "They met in the postseason before: ") + "; ".join(past) + ".</p>")
+        nxt = next((g for g in sr["games"] if not g["played"]), None)
+        pr = (news.get("probables") or {}).get(game_key(nxt)) if nxt else None
+        if pr:
+            n_ = sr["games"].index(nxt) + 1
+            sp_ = lambda t: (PLn(pr[t]) + (f" ({e(news['prob_line'][pr[t]])})" if pr[t] in (news.get("prob_line") or {}) else "")
+                             if t in pr else "TBD")
+            out.append(f"<p>Game {n_} probables: {sp_(nxt['away'])} for the {e(db.club(nxt['away']))}, "
+                       f"{sp_(nxt['home'])} for the {e(db.club(nxt['home']))}.</p>")
         out.append(f"<p class=date>Best of {sr['best']}: {e(series_line(sr, db.club))}. "
                    f"<a href='#ser-{i}'>Every game &rsaquo;</a></p></div></div><div class=pair>")
         for t, x in ((a, A), (b, B)):
@@ -6311,6 +6407,73 @@ def series_mvp(sr, boxes, winner):
 
 ORD_WORDS = ("", "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth",
              "11th", "12th", "13th", "14th", "15th", "16th")
+
+
+POS_PLACE = {1: "catcher", 2: "first base", 3: "second base", 4: "third base", 5: "shortstop", 6: "left field",
+             7: "center field", 8: "right field", 9: "designated hitter"}
+
+
+def lineup_fill(save, k, t, today, days=10):
+    """Who has started in a hurt player's place, from the batting orders of his club's games since he last played
+    (the game's own box scores have them): the spot he played most in his last games before, and the teammate who's
+    started there most since. (player, starts there, games since, "first base"), or None without two such games"""
+    boxes = save.get("box") or {}
+    games = sorted((g for g in save["games"] if g["played"] and today - days <= g["day"] <= today
+                    and t in (g["home"], g["away"])), key=lambda g: (g["day"], g.get("dh", 1)))
+    orders = []
+    for g in games:
+        o = ((boxes.get(game_key(g)) or {}).get("order") or {}).get(t)
+        orders.append(dict(o) if o else None)
+    played = [i for i, o in enumerate(orders) if o and k in o]
+    after = [o for o in orders[(played[-1] + 1 if played else 0):] if o is not None]
+    if not played or len(after) < 2 or any(k in o for o in after):
+        return None
+    spot = collections.Counter(orders[i][k] for i in played).most_common(1)[0][0]
+    if spot not in POS_PLACE:
+        return None
+    who_ = collections.Counter(q for o in after for q, p in o.items() if p == spot)
+    if not who_:
+        return None
+    q, n = who_.most_common(1)[0]
+    return q, n, len(after), POS_PLACE[spot]
+
+
+def _ordinal_word(m, label):
+    """ "400th homer", "3,000th hit", "300th win" """
+    one = {"home runs": "homer", "hits": "hit", "RBIs": "RBI", "stolen bases": "steal", "wins": "win", "saves": "save",
+           "strikeouts": "strikeout"}.get(label, label)
+    return f"{m:,}th {one}"
+
+
+def milestone_game(save, k, t, side, stat, before, mark):
+    """The game in which a player reached a career mark, from his club's box scores since the previous edition: his
+    career count then (before), and each game's in order until it reaches the mark. (game, opponent), or None when a
+    game in between has no box score (no guessing)"""
+    boxes = save.get("box") or {}
+    since = max((g["day"] for g in (save.get("prev") or {}).get("games", []) if g["played"]), default=None)
+    if since is None:
+        return None
+    games = sorted((g for g in save["games"] if g["played"] and g["day"] > since and t in (g["home"], g["away"])),
+                   key=lambda g: (g["day"], g.get("dh", 1)))
+    n = before
+    for g in games:
+        bx = boxes.get(game_key(g))
+        if bx is None:
+            return None
+        if side == "bat":
+            r = next((r for r in bx["bat"].get(t, []) if r[0] == k), None)
+            i = {"hr": 5, "h": 3, "rbi": 4, "sb": 10}.get(stat)
+            if r and i is not None and len(r) <= i:  # (a box from the saves: no steals in it)
+                return None
+            n += (r[i] if r and i is not None and len(r) > i else 0)
+        else:
+            r = next((r for r in bx["pit"].get(t, []) if r[0] == k), None)
+            if r:
+                n += (1 if stat == "w" and len(r) > 7 and r[7] == "W" else 1 if stat == "sv" and len(r) > 7 and
+                      r[7] == "S" else r[6] if stat == "so" else 0)
+        if n >= mark:
+            return g, (g["away"] if g["home"] == t else g["home"])
+    return None
 
 
 def game_key(g):

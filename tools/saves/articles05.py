@@ -138,7 +138,7 @@ class Ctx:
         return self.names.get(k) or self.db.name(k) or "an unnamed player"
 
     def last(self, k):
-        return self.name(k).split()[-1]
+        return N.surname(self.name(k))
 
     def who(self, k):
         p = self.db.pos(k)
@@ -166,6 +166,17 @@ class Ctx:
         live = self.stats["bat"].get(k) or self.stats["pit"].get(k)
         c.team = getattr(live, "team", None)
         return c
+
+    def club_of(self, k):
+        """the club whose roster he's on now (its big-league club for a farm team's), or None"""
+        if "_club_of" not in self.__dict__:
+            self._club_of = {q: self.org(self.db.franchises[i]) if i < len(self.db.franchises) else None
+                             for i, ks in self.save["rosters"].items() for q in ks}
+            for i, ks in self.save["rosters"].items():  # (a farm team's: its parent club)
+                if i >= len(self.db.franchises):
+                    for q in ks:
+                        self._club_of.setdefault(q, None)
+        return self._club_of.get(k)
 
     def freeze(self, snap):
         """tell stories with a trade's snapshot (None: today's numbers again)"""
@@ -716,7 +727,8 @@ def build(save, c, add):
             add(score, a[0], head, body, a[3], a[4], a[5])
             stories[-1]["art"] = art["id"]
     for a, head, body, score in offseason_review(x, c) + scouting_articles(x, c) + form_articles(x, c) + \
-            defense_articles(x, c) + power_rankings(x, c) + notebook_articles(x, c) + prediction_articles(x, c):
+            defense_articles(x, c) + power_rankings(x, c) + notebook_articles(x, c) + prediction_articles(x, c) + \
+            revisit_articles(x, c) + fa_picks_articles(x, c):
         art = new(*a)
         if head:
             add(score, a[0], head, body, a[3], a[4], a[5])
@@ -841,6 +853,130 @@ def prediction_articles(x, c):
                      [int(p["divisions"][d][0]) for d in p["divisions"] if 0 <= int(d) < 6], [], blocks), head,
                     f"We called {N._num(hits)} of six division winners.", N.WEIGHTS["week"]))
     return out
+
+
+# ---- last season's deals, a year on ------------------------------------------------------------------------------------
+def season_runs(x, c, k):
+    """what a player gave his club this season, in runs over a replacement-level one: a hitter's by his OPS+ and his
+    plate appearances, a pitcher's by the runs he kept off the board against a replacement ERA (a quarter over the
+    league's). 0 for a season spent in the minors"""
+    norms = c.get("norms") or {}
+    year = x.stats.get("year")
+    total = 0.0
+    bt, pt = x.stats["bat"].get(k), x.stats["pit"].get(k)
+    if bt and bt.get("ab"):
+        norm = norms.get((year, int(x.db.teams.get(bt.team, {}).get(4, 0))))
+        op = N.ops_plus(bt, norm)
+        pa = bt["ab"] + bt.get("bb", 0) + bt.get("sf", 0)
+        if op is not None:
+            total += max(0.0, (op - 75) / 100 * pa * 0.11)
+    if pt and pt.get("outs"):
+        norm = norms.get((year, int(x.db.teams.get(pt.team, {}).get(4, 0))))
+        if norm and norm.get("era"):
+            total += max(0.0, norm["era"] * 1.25 * pt["outs"] / 27 - pt["er"])
+    return total
+
+
+def revisit_articles(x, c):
+    """When a season's over: last season's biggest trades between big-league clubs (League News' archive keeps every
+    one), judged by what each side's players did this season. [(article, head, body, score)]"""
+    led = x.save.get("ledger") or {}
+    if not (x.post or x.final) or not led.get("trades") or not x.stats:
+        return []
+    year = x.stats.get("year")
+    names = led.get("names") or {}
+    nm = lambda k: x.db.name(k) or (x.save.get("names") or {}).get(k) or names.get(str(k)) or "?"
+    deals = []
+    for t_ in led["trades"]:
+        if N.day(t_["day"]).year != year - 1 or len(t_["sides"]) != 2:
+            continue
+        if not all(sd["team"] in x.db.franchises for sd in t_["sides"]):
+            continue
+        val = lambda ks: sum(season_runs(x, c, k) for k in ks)
+        a_, b_ = t_["sides"]  # (each side lists the players it gave up)
+        got_a, got_b = val(b_["players"]), val(a_["players"])
+        if got_a + got_b <= 0:
+            continue
+        deals.append((got_a + got_b, t_, got_a, got_b))
+    if not deals:
+        return []
+    deals.sort(key=lambda z: -z[0])
+    blocks = [("p", pick(f"{year}rv", f"A year on from the {year - 1} trades, here's how the biggest ones look now, by "
+                         f"what each side's players did in {year}.",
+                         f"Every trade looks different a season later. The {year - 1} deals that mattered most, and who "
+                         f"came out ahead in {year}."))]
+    items, winners = [], collections.Counter()
+    for _, t_, got_a, got_b in deals[:6]:
+        a_, b_ = t_["sides"]
+        A, B = x.club(a_["team"]), x.club(b_["team"])
+
+        def line(k):
+            bt, pt = x.stats["bat"].get(k), x.stats["pit"].get(k)
+            if x.is_pitcher(k) and pt and pt.get("outs"):
+                return f"{nm(k)} ({x.fmt(k, None, pt) or 'barely pitched'})"
+            if bt and bt.get("ab"):
+                return f"{nm(k)} ({x.fmt(k, bt, None)})"
+            return f"{nm(k)} (didn't play in the majors)"
+        tilt = (got_a - got_b) / (got_a + got_b)  # (-1 .. 1: each side's share of what the deal produced)
+        verdict = (pick(f"{t_['day']}vd", f"Advantage: the {A}.", f"The {A} won this one.", f"So far, it's the {A}'.")
+                   if tilt > 0.25 else
+                   pick(f"{t_['day']}vd", f"Advantage: the {B}.", f"The {B} won this one.", f"So far, it's the {B}'.")
+                   if tilt < -0.25 else pick(f"{t_['day']}vd", "Call it even.", "Too close to call.",
+                                            "Neither side can complain."))
+        if abs(tilt) > 0.25:
+            winners[A if tilt > 0 else B] += 1
+        when = f"{N.AP_MONTHS[N.day(t_['day']).month - 1]} {N.day(t_['day']).day}, {year - 1}"
+        items.append((f"{A} and {B}, {when}",
+                       f"The {A} got " + ", ".join(line(k) for k in b_["players"]) + f"; the {B} got " +
+                       (", ".join(line(k) for k in a_["players"]) or "nothing of note") + f". {verdict}"))
+    blocks.append(("ol", items))
+    head = pick(f"{year}rvh", f"One year later: the {year - 1} trades revisited", f"Looking back at the {year - 1} deals",
+                f"Who won the {year - 1} trades?")
+    top = winners.most_common(1)
+    body = (f"The {top[0][0]} come out of the {year - 1} deals best." if top else
+            f"A year on, the {year - 1} trades look about even.")
+    return [(("Revisited", head, "Last season's biggest trades, judged by this season.", x.today, [], [], blocks),
+             head, body, N.WEIGHTS["trade"] * 0.9)]
+
+
+def fa_picks_articles(x, c):
+    """In the spring after a free agent class: where League News said each of its big board would sign, against where
+    each did (the club he's on now). [(article, head, body, score)]"""
+    led = x.save.get("ledger") or {}
+    start, early = season_start(x)
+    if not start or not early or x.post:
+        return []
+    year = N.day(start).year
+    picks = (led.get("fa_picks") or {}).get(str(year - 1))
+    if not picks:
+        return []
+    names = led.get("names") or {}
+    nm = lambda k: x.db.name(k) or (x.save.get("names") or {}).get(k) or names.get(str(k)) or "?"
+    right, rows = 0, []
+    for ks, p in sorted(picks.items(), key=lambda kv: kv[1]["rank"]):
+        k = int(ks)
+        now = x.club_of(k)
+        said = p["pick"]
+        if now is None:
+            rows.append(f"{nm(k)}: we said {'he would stay with the ' + x.club(said) if said == p['was'] else 'the ' + x.club(said)}; "
+                        "he isn't on a big-league roster.")
+            continue
+        ok = now == said
+        right += ok
+        rows.append(f"{nm(k)}: we said {'he would stay with the ' + x.club(said) if said == p['was'] else 'the ' + x.club(said)}; "
+                    + (pick(ks + "ok", "right.", "nailed it.", "that's where he is.") if ok else
+                       f"he's with the {x.club(now)}" + (", where he was" if now == p["was"] else "") + "."))
+    n = len(rows)
+    if not n:
+        return []
+    nn = (lambda v: str(v)) if n > 9 else N._num
+    blocks = [("p", f"Last winter we predicted where each of the top {n} free agents would sign. We got {nn(right)} "
+                    f"of {nn(n)} right." + (" Not bad." if right >= n * 0.6 else " The market had other ideas."
+                                                  if right <= n * 0.3 else "")), ("ul", rows)]
+    head = pick(f"{year}fap", f"Grading our free agent picks: {right} of {n}", f"Where the free agents went, and "
+                "where we said they would")
+    return [(("Free agents", head, "Last winter's predictions against where the players signed.", start, [], [], blocks),
+             head, f"We had {nn(right)} of {nn(n)} free agents right.", N.WEIGHTS["trade"] * 0.7)]
 
 
 # ---- your club's notebook (a week at a time) ------------------------------------------------------------------------
@@ -1267,10 +1403,64 @@ def trade_article(x, tr):
     if snap:
         x.freeze(snap)
     try:
-        return _trade_article_dated(x, tr)
+        art = _trade_article_dated(x, tr)
     finally:
         if snap:
             x.freeze(None)
+    if art and snap and not snap.get("preseason"):
+        since = since_trade(x, tr, snap)
+        if since:
+            art[6].append(("h", "Since the deal"))
+            art[6].append(("p", " ".join(since)))
+    return art
+
+
+def since_trade(x, tr, snap):
+    """How the players in a deal have done since it, from their lines then (the trade's snapshot) and now: once
+    it's ten days old, each with 20 at-bats or five innings since. [sentences], the biggest names first"""
+    if not x.today or x.today - tr["day"] < 10 or snap.get("year") != x.stats.get("year"):
+        return []
+    out = []
+    keys = sorted({k for sd in tr["sides"] for k in sd["players"]}, key=x.value, reverse=True)
+    turn = zlib.crc32(str(tr["day"]).encode()) % 3
+
+    def pick(seed_, *o):  # (each player's line said a different way from the one before)
+        return o[(turn + len(out)) % len(o)]
+    for k in keys[:4]:
+        now_b, now_p = x.stats["bat"].get(k), x.stats["pit"].get(k)
+        then_b, then_p = snap["bat"].get(str(k)) or {}, snap["pit"].get(str(k)) or {}
+        team = x.club_of(k)
+        if team is None:
+            continue
+        seed = f"{tr['day']}{k}st"
+        if x.is_pitcher(k) and now_p:
+            d = collections.Counter(now_p)
+            d.subtract(then_p)
+            if d["outs"] < 15:
+                continue
+            era = 27 * d["er"] / d["outs"]
+            rec = f"{d['w']}-{d['l']}, " if d["w"] or d["l"] else ""
+            sv = f", {N._num(d['sv'])} save{'s' if d['sv'] != 1 else ''}" if d["sv"] else ""
+            out.append(pick(seed, f"Since the trade, {x.name(k)} has {an(f'{era:.2f}')} {era:.2f} ERA in {ip(d['outs'])} "
+                                  f"innings ({rec}{N._num(d['so'])} strikeouts{sv}) for the {x.club(team)}.",
+                            f"{x.name(k)} has pitched to {an(f'{era:.2f}')} {era:.2f} ERA over {ip(d['outs'])} innings for "
+                            f"the {x.club(team)}" + (f" ({rec.rstrip(', ')}{sv})" if rec or sv else "") + ".",
+                            f"For the {x.club(team)}, {x.name(k)} has {'been sharp' if era < 3.5 else 'held his own' if era < 4.6 else 'struggled'}: "
+                            f"{era:.2f} ERA in {ip(d['outs'])} innings.").replace("(, ", "(").replace(" ()", ""))
+        elif now_b:
+            d = collections.Counter(now_b)
+            d.subtract(then_b)
+            if d["ab"] < 20:
+                continue
+            avg = N.rate3(d["h"] / d["ab"])
+            extra = ", ".join(z for z in ((f"{d['hr']} HR" if d["hr"] else ""), (f"{d['rbi']} RBI" if d["rbi"] else "")) if z)
+            out.append(pick(seed, f"Since the trade, {x.name(k)} is hitting {avg} ({d['h']}-for-{d['ab']})" +
+                                  (f" with {extra.replace(', ', ' and ')}" if extra else "") + f" for the {x.club(team)}.",
+                            f"{x.name(k)} has hit {avg} for the {x.club(team)} since the deal, {d['h']}-for-{d['ab']}" +
+                            (f", {extra}" if extra else "") + ".",
+                            f"With the {x.club(team)}, {x.name(k)} is {d['h']}-for-{d['ab']} ({avg})" +
+                            (f", {extra}" if extra else "") + "."))
+    return out
 
 
 def _trade_article_dated(x, tr):
@@ -1484,10 +1674,66 @@ def move_article(x, mv, s):
         key = "LSP" if role == "SP" and hand == "L" else role
         if role and (role in need or key in need):
             blocks.append(("p", f"He fills a need: {NEED_WORDS.get(role, role)} has been {x.poss(org)} weakest spot."))
+        first = first_games(x, k, mv["day"], seed)
+        if first:
+            blocks.append(("p", first))
         if x.contending(org):
             blocks.append(("p", f"The {x.club(org)}{x.paren(org)} are {x.standing(org)}."))
         return ("Call-up", s["head"], "", mv["day"], [org], [k], blocks)
     return None
+
+
+def first_games(x, k, since, seed):
+    """A called-up player's first big-league games since the call, from the box scores: his first game, and his
+    line since once there are a few. "" without a box with him in it"""
+    pit = x.is_pitcher(k)
+    games = []
+    for key_, bx in (x.c.get("box") or {}).items():
+        if key_[0] < since or (x.today and key_[0] > x.today):
+            continue
+        for t, rows in bx["pit" if pit else "bat"].items():
+            r = next((r for r in rows if r[0] == k), None)
+            if r is not None:
+                games.append((key_[0], key_[3] if len(key_) > 3 else 1, key_[1] if key_[2] == t else key_[2], r))
+    if not games:
+        return ""
+    games.sort(key=lambda z: z[:2])
+    d, _, opp, r = games[0]
+    dt = N.day(d)
+    when = f"{N.AP_MONTHS[dt.month - 1]} {dt.day}"
+    nm = x.name(k)
+    w = pit_words(x, r, seed, opp) if pit else bat_words(x, r, seed)
+    w = w[len(nm) + 1:] if w.startswith(nm + " ") else ""
+    if not w and not pit:
+        w = f"went 0-for-{r[1]}" if r[1] else "came off the bench" if not r[1] else ""
+    if not w:
+        w = f"pitched {ip(r[1])} inning{'s' if r[1] != 3 else ''}" if r[1] else ""
+    if not w:
+        return ""
+    vs = "" if x.club(opp) in w else f" against the {x.club(opp)}"
+    big = len(x.db.franchises)
+    debut = not any(r_["team"] < big and r_["stats"] for r_ in x.save["history"].get(k, []) if r_["year"] < x.year) \
+        and games[0][0] - since <= 10
+    out = pick(seed + "fg", f"In his big-league debut, {when}{vs}, he {w}.", f"His debut came {when}{vs}: he {w}.",
+               f"In his first big-league game, {when}{vs}, he {w}.") if debut else \
+        pick(seed + "fg", f"In his first game since the call-up, {when}{vs}, he {w}.",
+             f"In his first game back up, {when}{vs}, he {w}.")
+    if len(games) >= 4:
+        if pit:
+            outs = sum(z[3][1] for z in games)
+            er = sum(z[3][4] for z in games)
+            if outs >= 9:
+                era = 27 * er / outs
+                out += f" In {N._num(len(games))} games since the call, he has {an(f'{era:.2f}')} {era:.2f} ERA over {ip(outs)} innings."
+        else:
+            ab = sum(z[3][1] for z in games)
+            h = sum(z[3][3] for z in games)
+            hr = sum(z[3][5] for z in games)
+            if ab >= 10:
+                out += pick(seed + "fs", f" Since the call, he's {h}-for-{ab} ({N.rate3(h / ab)})",
+                            f" Over {N._num(len(games))} games he's hitting {N.rate3(h / ab)} ({h}-for-{ab})") + \
+                       (f" with {N._num(hr)} home run{'s' if hr != 1 else ''}." if hr else ".")
+    return out
 
 
 # ---- the trade deadline -----------------------------------------------------------------------------------------
@@ -2919,6 +3165,14 @@ def walkoff_articles(x, c):
                              f"Sent the {opp} home losers.", "A one-run win, decided in the final at-bat."
                              if g["hr"] - g["ar"] == 1 else "The winning runs came in their final at-bat.",
                              f"Beat the {opp} with the last swing.")
+            bx_ = (c.get("box") or {}).get(N.game_key(g))
+            kp_ = [k_ for k_ in key_plays(x, bx_, g, t, g["away"]) if k_["kind"] == "walkoff"] if bx_ else []
+            if kp_:  # (the Launcher saw it: who won it, and how)
+                m_ = kp_[0]["m"]
+                w_ = kp_[0]["words"]
+                hit_ = (f"{x.name(m_['batter'])}'s {w_} won it" if w_ else f"{x.name(m_['batter'])} drove in the winner")
+                blurb = (blurb.rstrip(".") + f"; {hit_[0].lower() + hit_[1:] if hit_.startswith(('RBI',)) else hit_}."
+                         if len(blurb) < 45 else f"{hit_}" + (f" in the {inning(inn)}." if inn > 9 else "."))
             items.append((f"{i + 1}. {N.AP_MONTHS[d.month - 1]} {d.day}: {x.club(t)} {g['hr']}, {opp} {g['ar']}"
                           + (f" ({inn} innings)" if inn > 9 else ""), blurb))
         lead = len(gs) == top and sum(1 for v in walk.values() if len(v) == top) == 1
@@ -3568,6 +3822,12 @@ def season_end_articles(x, c):
                     (f"; {why}." if why else ".") if pred is None or pred == x.org(t) else
                     f"Prediction: {x.club(pred)}.")
             items.append((f"{i + 1}. {x.name(k)}", text))
+            led_ = x.save.get("ledger")  # (the pick, kept to be graded once the winter's done: fa_picks_articles)
+            if led_ is not None:
+                fp = led_.setdefault("fa_picks", {}).setdefault(str(x.year), {})
+                if str(k) not in fp:
+                    fp[str(k)] = dict(was=x.org(t), pick=pred if pred is not None else x.org(t), rank=i + 1)
+                    led_["dirty"] = True
         blocks.append(("ol", items))
         head = pick(x.year, f"Top {len(board)} free agents of the {x.year}-{str(x.year + 1)[2:]} offseason",
                     f"The free agent big board: the top {len(board)}")
@@ -3607,7 +3867,8 @@ def season_end_articles(x, c):
                 text = ((f"{ln_[:1].upper() + ln_[1:]}, {an(plus)} {plus} {'ERA+' if pit else 'OPS+'}. ") if ln_ else
                         f"{an(plus).capitalize()} {plus} {'ERA+' if pit else 'OPS+'}. ") + \
                        (standout(x, k, pit, plus) + " " if standout(x, k, pit, plus) else "") + \
-                       (x.career_note(k, "rc") + " " if x.career_note(k, "rc") else "") + status
+                       (x.career_note(k, "rc") + " " if x.career_note(k, "rc") else "") + \
+                       best_game(x, c.get("box") or {}, k, pit, f"{k}{x.year}bg") + status
                 blocks.append(("h", f"{x.name(k)}, {x.describe(k)}: {g}"))
                 blocks.append(("p", text))
             head = f"{x.club(user)} report cards: grading the {x.year} season"
@@ -4667,6 +4928,7 @@ def scouting_articles(x, c):
         text = scout_text(x, k, b, r, seed, used, good=bool(pl and pl >= 120))
         if shown:
             text += f" Last season: {line}" + (f", {an(pl)} {pl} OPS+." if pl else ".")
+        text += recent_game(x, c.get("box") or {}, k, any(z[0] == k and z[1] + z[2] > 0 for z in changed), seed)
         return title, text
     weight_ = lambda z: (z[1] + z[2]) * (0.6 + x.value(z[0]))
     risers = sorted((z for z in changed if z[1] + z[2] > 0), key=weight_, reverse=True)[:8]
@@ -4732,6 +4994,40 @@ def season_length(x, t):
     """a club's games this season: played and left"""
     t = x.org(t)
     return x.stats.get("games", {}).get(t, 0) + x.left.get(t, 0)
+
+
+def best_game(x, boxes, k, pit, seed):
+    """His best game of the season from the box scores (a big one only: three hits or a homer and three RBI; seven
+    innings and a run or none), told with a space after it: "His best night: July 3 against the Tigers, 4-for-5 with
+    two home runs. " (or "")"""
+    year = x.year
+    best = None
+    for key_, bx in boxes.items():
+        d = key_[0]
+        if N.day(d).year != year:
+            continue
+        for t, rows in bx["pit" if pit else "bat"].items():
+            r = next((r for r in rows if r[0] == k), None)
+            if r is None:
+                continue
+            score = pit_score(r) if pit else bat_score(r)
+            big = (r[1] >= 21 and (r[3] if r[3] is not None else r[4]) <= 1) if pit else (r[3] >= 3 or r[5] and r[4] >= 3)
+            if big and (best is None or score > best[0]):
+                best = (score, d, key_[1] if key_[2] == t else key_[2], r)
+    if not best:
+        return ""
+    _, d, opp, r = best
+    dt = N.day(d)
+    words = pit_words(x, r, seed, opp) if pit else bat_words(x, r, seed)
+    nm = x.name(k)
+    words = words[len(nm) + 1:] if words.startswith(nm + " ") else None
+    if not words:
+        return ""
+    when = f"{N.AP_MONTHS[dt.month - 1]} {dt.day}"
+    vs = "" if x.club(opp) in words else f" against the {x.club(opp)}"
+    return pick(seed, f"His best game: {when}{vs}, when he {words}. ",
+                f"The high point came {when}{vs}: he {words}. ",
+                f"Best of all, on {when}{vs}, he {words}. ")
 
 
 def recent_game(x, boxes, k, up, seed):
@@ -5109,6 +5405,25 @@ def team_defense(x):
     return out
 
 
+def fielder_errors(x, c, t):
+    """Your club's errors by fielder, from this season's box scores, once they cover most of its games (20 or more,
+    and two of three): (games with box scores, games played, [(player, errors)] the most first) or None"""
+    if t not in x.rec:
+        return None
+    gp = x.stats.get("games", {}).get(t, 0)
+    n, e = 0, collections.Counter()
+    for key_, bx in (c.get("box") or {}).items():
+        if t not in key_[1:3] or N.day(key_[0]).year != x.year or "err" not in bx or (x.today and key_[0] > x.today):
+            continue
+        n += 1
+        for k, m in bx["err"].get(t, []):
+            if m:
+                e[k] += m
+    if n < 20 or n < 0.67 * gp or not e:
+        return None
+    return n, gp, sorted(e.items(), key=lambda z: (-z[1], x.name(z[0])))
+
+
 def defense_articles(x, c):
     """Every club's defense ranked: outs above average, the rate of balls in play turned into outs and the errors,
     with a line on the best, the worst and your club. One article an edition, from a fifth of the season on."""
@@ -5156,6 +5471,13 @@ def defense_articles(x, c):
         v = d[user]
         blocks.append(("p", f"The {x.club(user)} rank {inning(r) if r <= 9 else N._ord(r)}, "
                             f"{'+' if v['oaa'] > 0 else ''}{v['oaa']} outs above average with {v['e']} errors."))
+    fe = fielder_errors(x, c, user)
+    if fe:
+        n, gp, rows = fe
+        cover = "every game" if n >= gp else f"{N._num(n)} of their {N._num(gp)} games"
+        who_ = listed([f"{x.name(k)} ({e_})" for k, e_ in rows[:5]])
+        blocks.append(("p", pick(seed + "fe", f"{cap(x.poss(user))} errors by fielder, from the box scores of {cover}: {who_}.",
+                                 f"Who's made {x.poss(user)} errors (the box scores of {cover}): {who_}.")))
     blocks.append(("note", f"Outs above average: the outs a defense made on balls in play (outs that weren't "
                            f"strikeouts) against what the league's rate ({round(100 * lg)}%) would have made on the same "
                            "number; home runs count as balls in play."))
@@ -5309,6 +5631,9 @@ def power_rankings(x, c):
     clubs = list(x.rec)
     games = sorted((g for g in x.save["games"] if g["played"] and g["home"] in x.rec and g["away"] in x.rec),
                    key=lambda g: g["day"])
+    upcoming_ = sorted((g for g in x.save["games"] if not g["played"]), key=lambda g: (g["day"], g.get("dh", 1)))
+    probs = N.probable_pitchers(x.save, c.get("box") or {}, upcoming_[:60], {h["player"] for h in x.save.get("hurt", [])},
+                                ahead=1)
     total = max((season_length(x, t) for t in clubs), default=162) or 162
     played_n = collections.Counter()
     for g in games:
@@ -5766,11 +6091,21 @@ def power_rankings(x, c):
                                  f"A winnable series is next, {'home' if home else 'on the road'} against the "
                                  f"No. {now[opp]['rank']} {x.club(opp)}.",
                                  f"They see the {x.club(opp)}, No. {now[opp]['rank']}, next."))
+        od = (c.get("odds") or {}).get(t)
+        if od and gpn >= 0.5 * total and 8 <= od[1] <= 92 and len(extra) < 2:  # (a race still open: its chances)
+            extra.append(say("odds", f"Their postseason chances: about {od[1]:.0f}%.",
+                             f"The simulations give them {an(round(od[1]))} {od[1]:.0f}% shot at October.",
+                             f"Play the rest of the season out a few hundred times and they make it {od[1]:.0f}% of the "
+                             "time."))
+        if ng and not ng["played"] and extra and extra[-1].startswith(("Next up", "A good test", "A winnable", "They see")):
+            pp = probs.get(N.game_key(ng), {})
+            if t in pp:
+                extra[-1] = extra[-1][:-1] + f", with {x.name(pp[t])} lined up for the opener."
         if wk_lines.get(t) and len(extra) < 2 and wk_who.get(t) not in (u["hitter"], u["starter"]):  # (the week's best)
             extra.insert(0 if not extra else 1, say("wk", *wk_lines[t]))
         if extra:
             bits.append(extra[0])
-        move = ("" if not prev else f"Last week: {prev}. ")
+        move = ("" if not prev or f"No. {prev}" in " ".join(bits) else f"Last week: {prev}. ")
         items.append((f"{r}. {x.full(t)} ({rec})", move + " ".join(bits)))
     climb = max(clubs, key=lambda t: (week_ago[t]["rank"] - now[t]["rank"]) if week_ago else 0)
     fall = min(clubs, key=lambda t: (week_ago[t]["rank"] - now[t]["rank"]) if week_ago else 0)
