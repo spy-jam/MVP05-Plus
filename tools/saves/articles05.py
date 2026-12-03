@@ -716,7 +716,7 @@ def build(save, c, add):
             add(score, a[0], head, body, a[3], a[4], a[5])
             stories[-1]["art"] = art["id"]
     for a, head, body, score in offseason_review(x, c) + scouting_articles(x, c) + form_articles(x, c) + \
-            defense_articles(x, c) + power_rankings(x, c):
+            defense_articles(x, c) + power_rankings(x, c) + notebook_articles(x, c):
         art = new(*a)
         if head:
             add(score, a[0], head, body, a[3], a[4], a[5])
@@ -738,6 +738,122 @@ def build(save, c, add):
     arts = [a for a in arts if a["blocks"]]
     arts.sort(key=lambda a: -a["day"])
     return arts
+
+
+# ---- your club's notebook (a week at a time) ------------------------------------------------------------------------
+def notebook_articles(x, c):
+    """Your club's week: its record and where it stands, who's hot and who's cold (this season's lines against the
+    backup about a week back), its moves and injuries, and the week ahead with the probable starters. Once a week of
+    the season (the first edition in a new week: none if the previous edition was in the same one); the regular
+    season. [(article, head, body, score)]"""
+    t = c.get("user")
+    start, early = season_start(x)
+    if t is None or not start or x.post or x.final or not x.today or x.today - start < 6:
+        return []
+    wk = (x.today - start) // 7
+    prev = x.save.get("prev")
+    if prev:
+        pd_ = max((g["day"] for g in prev["games"] if g["played"]), default=None)
+        if pd_ and pd_ >= start and (pd_ - start) // 7 == wk:
+            return []
+    since = x.today - 7
+    mine = [g for g in x.save["games"] if g["played"] and since < g["day"] <= x.today and t in (g["home"], g["away"])]
+    if not mine:
+        return []
+    num, C = N._num, x.club(t)
+    w = sum(1 for g in mine if (g["hr"] > g["ar"]) == (g["home"] == t))
+    l = len(mine) - w
+    rs = sum(g["hr"] if g["home"] == t else g["ar"] for g in mine)
+    ra = sum(g["ar"] if g["home"] == t else g["hr"] for g in mine)
+    seed = f"{t}{wk}nb"
+    spot = x.standing(t) if hasattr(x, "standing") else ""
+    first = pick(seed + "a", f"The {C} went {w}-{l} this week, outscoring opponents {rs}-{ra}." if rs > ra else
+                 f"The {C} went {w}-{l} this week, outscored {ra}-{rs}." if ra > rs else
+                 f"The {C} went {w}-{l} this week, with {rs} runs scored and {ra} allowed.",
+                 f"A {w}-{l} week for the {C}, who scored {rs} and allowed {ra}.")
+    if spot:
+        first += f" At {x.record(t)}, they're {spot}."
+    blocks = [("p", first)]
+    # who's hot and cold: this season's lines against the week's backup
+    then_save = x.save.get("week") or prev
+    hot, cold = [], []
+    if then_save and c.get("stats"):
+        then = N.season_stats(then_save, x.db) or {}
+        now = c["stats"]
+        if then.get("year") == now.get("year"):
+            for k, st in now.get("bat", {}).items():
+                if st.team != t:
+                    continue
+                d = collections.Counter(st)
+                d.subtract(then.get("bat", {}).get(k, {}))
+                pa = d["ab"] + d["bb"] + d.get("sf", 0)
+                if pa < 12 or not d["ab"]:
+                    continue
+                ops = (d["h"] + d["bb"]) / pa + d["tb"] / d["ab"]
+                line = f"{d['h']}-for-{d['ab']}" + (f", {num(d['hr'])} homer{'s' if d['hr'] != 1 else ''}"
+                                                    if d["hr"] else "") + (f", {d['rbi']} RBI" if d["rbi"] else "")
+                hot.append((ops, k, line))
+            for k, st in now.get("pit", {}).items():
+                if st.team != t:
+                    continue
+                d = collections.Counter(st)
+                d.subtract(then.get("pit", {}).get(k, {}))
+                if d["outs"] >= 15:
+                    era = 27 * d["er"] / d["outs"]
+                    line = (f"{d['w']}-{d['l']}, " if d["w"] or d["l"] else "") + \
+                        f"{ip(d['outs'])} innings, {num(d['er'])} earned run{'s' if d['er'] != 1 else ''}"
+                    cold.append((era, k, line))
+    hot.sort(reverse=True)
+    lines = []
+    if hot:
+        lines += [f"{x.name(k)}: {line}" for _, k, line in hot[:2] if _ >= 0.850]
+    if cold:
+        best_p = min(cold)
+        if best_p[0] <= 3.0:
+            lines.append(f"{x.name(best_p[1])}: {best_p[2]}")
+    if lines:
+        blocks.append(("h", "Hot"))
+        blocks.append(("ul", lines))
+    slump = [z for z in hot if z[0] < 0.500]
+    if slump:
+        _, k, line = min(slump)
+        blocks.append(("h", "Cold"))
+        blocks.append(("p", pick(seed + "c", f"{x.name(k)} went {line} and is looking for a spark.",
+                                 f"A quiet week for {x.name(k)}: {line}.", f"{x.name(k)} struggled: {line}.")))
+    # moves and injuries this week
+    news_ = [s_ for s_ in c.get("stories", []) if s_["kind"] in ("Trade", "Roster move", "Injury", "Return", "Suspension")
+             and x.org(t) in s_.get("teams", []) and s_["day"] > since]
+    if news_:
+        blocks.append(("h", "Moves and injuries"))
+        blocks.append(("ul", [s_["head"] for s_ in sorted(news_, key=lambda s_: -s_["day"])[:6]]))
+    # the week ahead
+    ahead = sorted((g for g in x.save["games"] if not g["played"] and t in (g["home"], g["away"])
+                    and g["day"] <= x.today + 8), key=lambda g: (g["day"], g.get("dh", 1)))
+    if ahead:
+        series, cur = [], None
+        for g in ahead:
+            opp = g["away"] if g["home"] == t else g["home"]
+            if cur and cur[0] == opp and cur[1] == (g["home"] == t):
+                cur[2] += 1
+            else:
+                cur = [opp, g["home"] == t, 1, g["day"]]
+                series.append(cur)
+        bits = [f"{'vs. the ' + x.club(opp) if home else 'at ' + x.city(opp)} ({x.record(opp)}, {num(n)} "
+                f"game{'s' if n > 1 else ''})"
+                for opp, home, n, _ in series[:4]]
+        txt = "Next: " + "; ".join(bits) + "."
+        up = [g for g in ahead][:3]
+        pp = N.probable_pitchers(x.save, c.get("box") or {}, up, {h["player"] for h in x.save.get("hurt", [])})
+        starters = [x.name(pp[N.game_key(g)][t]) for g in up if t in pp.get(N.game_key(g), {})]
+        if starters:
+            txt += f" Lined up to start: {listed(starters)}."
+        blocks.append(("h", "The week ahead"))
+        blocks.append(("p", txt))
+    head = pick(seed + "h", f"{C} notebook: a {w}-{l} week", f"{C} notebook, week {wk + 1}",
+                f"Inside the {C}: {w}-{l} this week")
+    body = first
+    return [(("Notebook", head, "Your club's week: results, who's hot, moves and what's next.", x.today, [t],
+              [k for _, k, _ in hot[:2]], blocks), head, body, N.WEIGHTS["week"] * 1.2)]
 
 
 # ---- a trade -------------------------------------------------------------------------------------------------------

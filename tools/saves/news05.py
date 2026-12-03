@@ -2969,6 +2969,8 @@ def build(save, db):
         if st_["kind"] != "Big game":
             continue
         t1, t2 = st_["raw_teams"][:2]
+        st_.setdefault("game", next((g_ for g_ in played if g_["day"] == st_["day"] and {g_["home"], g_["away"]} ==
+                                     {t1, t2}), None))
         st_["score"] *= max(contention(t1), contention(t2))
         if postseason:
             sr = next((z for z in series_all if {z["top"], z["other"]} == {t1, t2}), None)
@@ -3133,6 +3135,19 @@ def build(save, db):
         norms=league_norms(save["history"], db), playoff_clubs=in_playoffs, box=save.get("box") or {},
         awards=award_races, all_star=all_star), add)
     stories.sort(key=lambda s_: -s_["score"])  # (the stories added above since the last sort)
+    # one game, one headline: when a game has several stories (a rout, a cycle, a shutout ...), the biggest leads and
+    # the rest drop well down (still in the news, under their own heads)
+    best_of = {}
+    for st_ in stories:
+        g_ = st_.get("game")
+        if g_ is not None and st_["kind"] in ("Big game", "No-hitter", "Marathon", "Rout"):
+            if id(g_) not in best_of or st_["score"] > best_of[id(g_)]["score"]:
+                best_of[id(g_)] = st_
+    for st_ in stories:
+        g_ = st_.get("game")
+        if g_ is not None and st_["kind"] in ("Big game", "No-hitter", "Marathon", "Rout") and best_of.get(id(g_)) is not st_:
+            st_["score"] *= 0.35
+    stories.sort(key=lambda s_: -s_["score"])
     headlines = _spread(stories, recent=today - 10)
     results = [g for g in played if g["day"] == last_day] if last_day else []
     tomorrow = [g for g in upcoming if g["day"] == next_day] if next_day else []
@@ -3942,6 +3957,15 @@ def box_stars(bx, PL, pn):
     return " &middot; ".join(out)
 
 
+_POSS_S = re.compile(r"\b([A-Z][A-Za-z.\-]*s)('|&#x27;|&#39;)s\b")
+
+
+def ap_possessives(page):
+    """AP style for a name ending in s: "Giles'", not "Giles's" (everywhere on the page: the player data's text too;
+    nothing in the scripts' code is a capitalized word ending in s's)"""
+    return _POSS_S.sub(r"\1\2", page)
+
+
 def render(news):
     db = news["db"]
     e = html.escape
@@ -4607,7 +4631,7 @@ def render(news):
                "document.querySelectorAll('table.stats th[data-def]').forEach(function(th){sortT(th);});route();</script>")
     out.append("</body></html>")
     logos = "".join(f".{c}{{background-image:url({u})}}" for v in used.values() if v for c, u in [v])
-    return "".join(out).replace("</style>", logos + "</style>", 1)
+    return ap_possessives("".join(out).replace("</style>", logos + "</style>", 1))
 
 
 def _or_dash(v, dash="&ndash;"):
@@ -4637,6 +4661,14 @@ def team_pages(news, lg, gid, PL, TM, story):
                        f"<p>Last 10: {row['last10']} &middot; Streak: {row['streak'] or '&ndash;'} &middot; "
                        f"Home {row['home']} &middot; Road {row['road']}</p><p>Runs: {row['rs']} scored, {row['ra']} allowed "
                        f"({row['rs'] - row['ra']:+d})</p>".replace("(-", "(&minus;"))
+            if row.get("odds"):
+                dv_, po_ = row["odds"]
+                fmt_ = lambda v: "&gt;99%" if 99.5 < v < 100 else "&lt;1%" if 0 < v < 0.5 else f"{v:.0f}%"
+                me_ = ("clinched" if row.get("magic") == 0 else f"magic number {row['magic']}" if row.get("magic")
+                       else "eliminated" if row.get("elim") == 0 else f"elimination number {row['elim']}"
+                       if row.get("elim") is not None else "")
+                out.append(f"<p>Chances: {fmt_(dv_)} to win the division, {fmt_(po_)} to make the postseason"
+                           + (f" &middot; {me_}" if me_ else "") + "</p>")
             pw = next((r for r in news.get("power", []) if r["team"] == t), None)
             if pw:
                 out.append(f"<p>Power ranking: <a href='#power'>No. {pw['rank']}</a> {_move(pw)}</p>")
@@ -4677,7 +4709,8 @@ def team_pages(news, lg, gid, PL, TM, story):
             opp = g["away"] if home else g["home"]
             us, them = (g["hr"], g["ar"]) if home else (g["ar"], g["hr"])
             score = f"{us}-{them}" + (f" ({g['innings']})" if g["innings"] > 9 else "")
-            link = f"<a href='#{gid(g)}'>{score}</a>" if gid(g) in recapped else score
+            link = (f"<a href='#box-{gid(g)}'>{score}</a>" if game_key(g) in (news.get("box") or {}) and gid(g) in recapped
+                    else f"<a href='#{gid(g)}'>{score}</a>" if gid(g) in recapped else score)
             out.append(f"<tr><td>{short_day(g['day'])}</td><td>{'vs.' if home else 'at'} {lg(opp)}"
                        f"<a href='#team-{db.franchises.index(opp)}'>{e(db.club(opp))}</a></td>"
                        f"<td class={'w' if us > them else 'l'}>{'W' if us > them else 'L'}</td><td>{link}</td></tr>")
@@ -4689,8 +4722,12 @@ def team_pages(news, lg, gid, PL, TM, story):
         for g in coming:
             home = g["home"] == t
             opp = g["away"] if home else g["home"]
+            pr_ = (news.get("probables") or {}).get(game_key(g)) or {}
+            sp_ = (" <span class=date>" + " vs. ".join(
+                (names.get(pr_[x]) or db.name(pr_[x]) or "?").split(" ", 1)[-1] if x in pr_ else "TBD"
+                for x in (t, opp)) + "</span>") if pr_ else ""
             out.append(f"<tr><td>{day(g['day']).strftime('%a')} {short_day(g['day'])}</td><td>{'vs.' if home else 'at'} "
-                       f"{lg(opp)}<a href='#team-{db.franchises.index(opp)}'>{e(db.club(opp))}</a></td>"
+                       f"{lg(opp)}<a href='#team-{db.franchises.index(opp)}'>{e(db.club(opp))}</a>{sp_}</td>"
                        f"<td>{news_record(news, opp)}</td></tr>")
         if not coming:
             out.append("<tr><td>Nothing on the schedule.</td></tr>")
