@@ -4513,32 +4513,79 @@ def power_rankings(x, c):
         lf, la = u["l10"]
         # 1. form: the last ten (and the move in the rankings)
         if moved >= 3:
-            bits.append(say("up", f"Up {N._num(moved)} spots on {an(lw)} {lw}-{ll_} run over their last ten" +
-                                  (f", outscoring opponents {lf}-{la}." if lf > la else "."),
-                            f"They climb {N._num(moved)} after going {lw}-{ll_} in their last ten.",
-                            f"A {lw}-{ll_} stretch moves them up {N._num(moved)} places."))
+            m_ = N._num(moved)
+            if lw >= 6:
+                bits.append(say("up", f"Up {m_} spots on {an(lw)} {lw}-{ll_} run over their last ten" +
+                                      (f", outscoring opponents {lf}-{la}." if lf > la else "."),
+                                f"They climb {m_} after going {lw}-{ll_} in their last ten.",
+                                f"{cap(an(lw))} {lw}-{ll_} stretch moves them up {m_} places.",
+                                f"Up from No. {prev}, thanks to {an(lw)} {lw}-{ll_} run.",
+                                f"A big week: {ww}-{wl}, and up {m_} spots." if ww > wl + 1 else
+                                f"Up {m_} spots; the {lw}-{ll_} run over their last ten did it.",
+                                f"Moving the right way: {lw}-{ll_} in their last ten, up {m_}.",
+                                f"{cap(m_)} spots higher than last week after {an(lw)} {lw}-{ll_} run.",
+                                f"{cap(an(lw))} {lw}-{ll_} run lifts them {m_} spots."))
+            else:  # (a so-so run: they rose because others fell)
+                bits.append(say("upmeh", f"Up {m_} to No. {r}, more from others' slides than their own {lw}-{ll_} run.",
+                                f"They move up {m_} at {lw}-{ll_} over the last ten, mostly because others fell.",
+                                f"Up {m_} spots, though {lw}-{ll_} in the last ten is nothing special.",
+                                f"{cap(an(lw))} {lw}-{ll_} run is enough to climb {m_} this week.",
+                                f"They rise {m_} spots by holding steady ({lw}-{ll_}) while others stumbled."))
         elif moved <= -3:
             bits.append(say("down", f"Down {N._num(-moved)} after {an(lw)} {lw}-{ll_} run over their last ten, outscored "
                                     f"{la}-{lf}." if la > lf else f"Down {N._num(-moved)} after going {lw}-{ll_} in "
                                                                   "their last ten.",
-                            f"A {lw}-{ll_} stretch drops them {N._num(-moved)} spots.",
-                            f"They slip {N._num(-moved)} places on {an(lw)} {lw}-{ll_} run."))
+                            f"{cap(an(lw))} {lw}-{ll_} stretch drops them {N._num(-moved)} spots.",
+                            f"They slip {N._num(-moved)} places on {an(lw)} {lw}-{ll_} run.",
+                            f"Down from No. {prev} after going {lw}-{ll_} in their last ten.",
+                            f"A rough week ({ww}-{wl}) costs them {N._num(-moved)} spots." if wl > ww else
+                            f"They fall {N._num(-moved)} spots; {lw}-{ll_} over the last ten won't cut it.",
+                            f"Heading the wrong way: {lw}-{ll_} in their last ten, down {N._num(-moved)}.",
+                            f"{N._num(-moved).capitalize()} spots lower than last week after {an(lw)} {lw}-{ll_} run.",
+                            f"{cap(an(lw))} {lw}-{ll_} skid knocks them down {N._num(-moved)}." if lw <= 4 else
+                            f"Others passed them: down {N._num(-moved)} despite going {lw}-{ll_}."))
+            if lw >= 5:  # (not a bad run: others passed them)
+                bits[-1] = say("downmeh", f"Down {N._num(-moved)} despite going {lw}-{ll_}; others passed them.",
+                               f"They didn't play badly ({lw}-{ll_} in the last ten), but others played better: down "
+                               f"{N._num(-moved)}.",
+                               f"{lw}-{ll_} over the last ten, and still down {N._num(-moved)} as the clubs below got hot.",
+                               f"Down {N._num(-moved)} to No. {r}, more from the clubs around them than their own play.")
         elif r == 1:
             bits.append(say("top", f"{The} are the best team in baseball, {st}, with a {dtxt} run differential.",
                             f"Nobody has been better: {rec}, and {lw}-{ll_} over the last ten.",
-                            f"Still the team to beat, {st}."))
+                            f"Still the team to beat, {st}.",
+                            f"Nobody is close: {rec}, a {dtxt} run differential." if diff > 0 else
+                            f"Still on top at {rec}.",
+                            f"The class of the league at {rec}, {lw}-{ll_} in their last ten.",
+                            f"Everyone else is chasing them: {rec}, {st}.",
+                            f"No. 1 again, and it isn't close." if prev == 1 else f"New at No. 1, at {rec}.",
+                            f"{rec} and {lw}-{ll_} over the last ten; the top spot is theirs."))
         elif lw >= 7 or lw <= 3:
             bits.append(say("hot" if lw >= 7 else "cold",
                             *((f"They're {lw}-{ll_} in their last ten" + (f", outscoring opponents {lf}-{la}."
                                                                           if lf > la else "."),
                                f"Hot lately: {lw}-{ll_} over the last ten.",
-                               f"Winners of {N._num(lw)} of their last ten.") if lw >= 7 else
+                               f"Winners of {N._num(lw)} of their last ten.",
+                               f"Playing their best ball right now, {lw}-{ll_} over the last ten.",
+                               f"{lw}-{ll_} in their last ten games; something's working.",
+                               f"The last ten went well: {lw}-{ll_}.",
+                               f"They've been rolling lately ({lw}-{ll_} in the last ten).") if lw >= 7 else
                               (f"They're {lw}-{ll_} in their last ten, outscored {la}-{lf}." if la > lf else
                                f"They're {lw}-{ll_} in their last ten.",
                                f"Cold lately: {lw}-{ll_} over the last ten.",
-                               f"Just {N._num(lw)} win{'s' if lw != 1 else ''} in their last ten."))))
+                               f"Just {N._num(lw)} win{'s' if lw != 1 else ''} in their last ten.",
+                               f"A rough stretch: {lw}-{ll_} in the last ten.",
+                               f"Wins have been hard to find: {lw}-{ll_} over the last ten.",
+                               f"The last ten games ({lw}-{ll_}) are cause for concern.",
+                               f"They've stalled, going {lw}-{ll_} in their last ten."))))
         else:
-            bits.append(say("mid", f"{The} are {rec}, {st}.", f"At {rec}, they're {st}.", f"They sit {st} at {rec}."))
+            bits.append(say("mid", f"{The} are {rec}, {st}.", f"At {rec}, they're {st}.", f"They sit {st} at {rec}.",
+                            f"Holding steady at No. {r}." if prev == r else f"About where they were, {rec} and {st}.",
+                            f"{lw}-{ll_} in their last ten, {st}.",
+                            f"Treading water: {rec}, {lw}-{ll_} over the last ten." if lw in (4, 5, 6) and abs(v["w"] - v["l"]) <= 3 else
+                            f"{rec}, {st}.",
+                            f"A quiet week ({ww}-{wl}) leaves them {st}." if ww + wl else f"At {rec}, they're {st}.",
+                            f"Not much movement: {rec}, {st}."))
         # 2. the strength: the best of offense, rotation and bullpen, with its numbers and who's carrying it
         best_u = min(("off", u["off_rank"]), ("rot", u["rot_rank"]), ("pen", u["pen_rank"]), key=lambda z: z[1])
         worst_u = max(("off", u["off_rank"]), ("rot", u["rot_rank"]), ("pen", u["pen_rank"]), key=lambda z: z[1])
@@ -4552,20 +4599,48 @@ def power_rankings(x, c):
                                 f"They score {u['rpg']:.1f} runs a game ({rk(u['off_rank'])} in the majors)"
                                 + (f", with {hl} leading the way." if hl else "."),
                                 (f"{hl} anchors a lineup that's {rk(u['off_rank'])} in runs." if hl else
-                                 f"The lineup is {rk(u['off_rank'])} in the majors in runs.")))
+                                 f"The lineup is {rk(u['off_rank'])} in the majors in runs."),
+                                f"They can hit: {u['rpg']:.1f} runs a game, {rk(u['off_rank'])} in the majors.",
+                                (f"{hl} leads an offense that's {rk(u['off_rank'])} in runs." if hl else
+                                 f"Only {N._num(u['off_rank'] - 1)} clubs score more." if u['off_rank'] > 2 else
+                                 "Nobody else scores like this but one club." if u['off_rank'] == 2 else
+                                 "Nobody scores more."),
+                                *([f"Pitchers don't enjoy this lineup ({u['rpg']:.1f} runs a game, "
+                                   f"{rk(u['off_rank'])})" + (f"; {hl} is the main reason." if hl else "."),
+                                   f"Runs come easily: {u['rpg']:.1f} a game" +
+                                   (f", with {hl} in the middle of it." if hl else f", {rk(u['off_rank'])}.")]
+                                  if u['off_rank'] <= 6 else
+                                  [f"The lineup does its part ({u['rpg']:.1f} runs a game, {rk(u['off_rank'])})"
+                                   + (f", led by {hl}." if hl else ".")])))
             elif best_u[0] == "rot":
                 bits.append(say("s_rot", f"The rotation carries them: {an(u['rot_era'])} {u['rot_era']:.2f} ERA, {rk(u['rot_rank'])} in "
                                          "the majors" + (f", with {al} at the front." if al else "."),
                                 f"Starting pitching is the strength ({u['rot_era']:.2f} ERA, {rk(u['rot_rank'])})"
                                 + (f", led by {al}." if al else "."),
                                 (f"{al} leads a rotation that's {rk(u['rot_rank'])} in ERA." if al else
-                                 f"The rotation is {rk(u['rot_rank'])} in ERA.")))
+                                 f"The rotation is {rk(u['rot_rank'])} in ERA."),
+                                f"The starters keep them in games ({u['rot_era']:.2f} ERA, {rk(u['rot_rank'])})"
+                                + (f", none more than {al}." if al else "."),
+                                f"It starts with the rotation, {rk(u['rot_rank'])} in the majors at {u['rot_era']:.2f}"
+                                + (f"; {al} has been the ace." if al else "."),
+                                (f"{al} sets the tone for a staff that's {rk(u['rot_rank'])} in starters' ERA." if al
+                                 else f"Their starters rank {rk(u['rot_rank'])} in ERA."),
+                                f"Pitching wins here: the rotation's {u['rot_era']:.2f} ERA is {rk(u['rot_rank'])}"
+                                + (f", with {al} leading it." if al else ".")))
             else:
                 bits.append(say("s_pen", f"The bullpen has been the difference: {an(u['pen_era'])} {u['pen_era']:.2f} ERA, "
                                          f"{rk(u['pen_rank'])} in the majors.",
                                 f"They win the late innings; the bullpen's {u['pen_era']:.2f} ERA is "
                                 f"{rk(u['pen_rank'])} in the majors.",
-                                f"Relief pitching is the strength ({u['pen_era']:.2f} ERA, {rk(u['pen_rank'])})."))
+                                f"Relief pitching is the strength ({u['pen_era']:.2f} ERA, {rk(u['pen_rank'])}).",
+                                f"Leads are safe with this bullpen: {an(u['pen_era'])} {u['pen_era']:.2f} ERA, "
+                                f"{rk(u['pen_rank'])}.",
+                                f"The relievers have been lights-out ({u['pen_era']:.2f} ERA, {rk(u['pen_rank'])})."
+                                if u['pen_rank'] <= 5 else
+                                f"The relievers have done their job ({u['pen_era']:.2f} ERA, {rk(u['pen_rank'])}).",
+                                f"Get them a lead after six and it usually holds; the pen is {rk(u['pen_rank'])} "
+                                f"in ERA.",
+                                f"The bullpen ({u['pen_era']:.2f} ERA) ranks {rk(u['pen_rank'])} in the majors."))
         elif hl or al:
             star = hl if (u["hitter_v"] >= u["starter_v"] and hl) or not al else al
             nm_, ln_ = star.split(" (")[0], star.split(" (")[1][:-1]
@@ -4574,7 +4649,11 @@ def power_rankings(x, c):
                             f"{nm_} ({ln_}) is holding up his end.",
                             f"Don't blame {nm_} ({ln_}).",
                             f"{nm_} ({ln_}) deserves better than this.",
-                            f"The one constant: {star}."))
+                            f"The one constant: {star}.",
+                            f"It isn't {nm_}'s fault ({ln_}).",
+                            f"{nm_} ({ln_}) has kept them afloat.",
+                            f"At least {nm_} is producing ({ln_}).",
+                            f"{nm_} ({ln_}) is doing all he can."))
         # 3. the weakness: the worst unit when it's among the majors' worst, else a hole at a position
         if worst_u[1] >= 20 and worst_u[0] != best_u[0]:
             if worst_u[0] == "off":
@@ -4582,19 +4661,34 @@ def power_rankings(x, c):
                                          "the majors.",
                                 f"The lineup holds them back ({u['rpg']:.1f} runs a game, {rk(u['off_rank'])}).",
                                 f"They don't hit enough; only {N._num(len(clubs) - u['off_rank'])} clubs score fewer runs."
-                                if len(clubs) - u['off_rank'] != 1 else "They don't hit enough; only one club scores fewer runs.",
-                                f"Runs are hard to come by: {u['rpg']:.1f} a game, {rk(u['off_rank'])}."))
+                                if len(clubs) - u['off_rank'] > 1 else "They don't hit enough; only one club scores fewer runs."
+                                if len(clubs) - u['off_rank'] == 1 else "They don't hit enough; nobody scores fewer runs.",
+                                f"Runs are hard to come by: {u['rpg']:.1f} a game, {rk(u['off_rank'])}.",
+                                f"The bats have gone quiet: {u['rpg']:.1f} runs a game, {rk(u['off_rank'])}.",
+                                f"They need more offense ({u['rpg']:.1f} runs a game, {rk(u['off_rank'])}).",
+                                f"Their pitchers don't get much support: {u['rpg']:.1f} runs a game.",
+                                f"The lineup ranks {rk(u['off_rank'])} in runs, and it's costing them."))
             elif worst_u[0] == "rot":
                 bits.append(say("w_rot", f"The rotation is the concern: {an(u['rot_era'])} {u['rot_era']:.2f} ERA, {rk(u['rot_rank'])} in "
                                          "the majors.",
                                 f"Starting pitching holds them back ({u['rot_era']:.2f} ERA, {rk(u['rot_rank'])}).",
-                                f"The starters have struggled, with {an(u['rot_era'])} {u['rot_era']:.2f} ERA."))
+                                f"The starters have struggled, with {an(u['rot_era'])} {u['rot_era']:.2f} ERA.",
+                                f"Too many early holes: the rotation's {u['rot_era']:.2f} ERA is {rk(u['rot_rank'])}.",
+                                f"They need more from the starters ({u['rot_era']:.2f} ERA, {rk(u['rot_rank'])}).",
+                                f"The rotation hasn't held up its end, {rk(u['rot_rank'])} in ERA at "
+                                f"{u['rot_era']:.2f}.",
+                                f"Starting pitching is the issue: {u['rot_era']:.2f} ERA, {rk(u['rot_rank'])}."))
             else:
                 bits.append(say("w_pen", f"The bullpen is the weak link: {an(u['pen_era'])} {u['pen_era']:.2f} ERA, "
                                          f"{rk(u['pen_rank'])} in the majors.",
                                 f"Late leads aren't safe; the bullpen has {an(u['pen_era'])} {u['pen_era']:.2f} ERA "
                                 f"({rk(u['pen_rank'])}).",
-                                f"Relief has been a problem ({u['pen_era']:.2f} ERA, {rk(u['pen_rank'])})."))
+                                f"Relief has been a problem ({u['pen_era']:.2f} ERA, {rk(u['pen_rank'])}).",
+                                f"The late innings are an adventure: {an(u['pen_era'])} {u['pen_era']:.2f} bullpen ERA, "
+                                f"{rk(u['pen_rank'])}.",
+                                f"They need bullpen help ({u['pen_era']:.2f} ERA, {rk(u['pen_rank'])}).",
+                                f"Too many games have slipped away late; the pen's ERA is {u['pen_era']:.2f}.",
+                                f"The relievers rank {rk(u['pen_rank'])} in ERA, and it shows."))
         elif u["hole"]:
             role_, k_ = u["hole"]
             ln = x.short_line(k_) if k_ is not None else ""
@@ -4603,6 +4697,14 @@ def power_rankings(x, c):
                             f"The weak spot is {NEED_WORDS.get(role_, role_)}"
                             + (f", where {x.name(k_)} is at {ln}." if ln else "."),
                             f"They could use help at {NEED_WORDS.get(role_, role_)}"
+                            + (f" ({x.name(k_)}: {ln})." if ln else "."),
+                            f"{cap(NEED_WORDS.get(role_, role_))} is the spot to upgrade"
+                            + (f"; {x.name(k_)} is at {ln}." if ln else "."),
+                            f"If they make a move, look at {NEED_WORDS.get(role_, role_)}"
+                            + (f" ({x.name(k_)}: {ln})." if ln else "."),
+                            f"The lineup's weak link is at {NEED_WORDS.get(role_, role_)}"
+                            + (f", where {x.name(k_)} is at {ln}." if ln else "."),
+                            f"{cap(NEED_WORDS.get(role_, role_))} hasn't produced"
                             + (f" ({x.name(k_)}: {ln})." if ln else ".")))
         # 4. one more thing, if there's room: luck, a streak, a key player hurt, what's next
         gpn = v["w"] + v["l"]
@@ -4612,12 +4714,19 @@ def power_rankings(x, c):
             extra.append(say("lucky", f"The record is {N._num(v['w'] - exp)} wins better than the run differential "
                                       "says; some regression may be coming.",
                              f"They've won more close games than you'd expect, and the run differential ({dtxt}) "
-                             "says it may not last."))
+                             "says it may not last.",
+                             f"The run differential ({dtxt}) points to about {exp} wins, not {v['w']}.",
+                             f"Some of this is luck: they've won {N._num(v['w'] - exp)} more than their runs say they "
+                             "should have.",
+                             f"Their {dtxt} run differential doesn't match the record; expect some give-back."))
         elif exp - v["w"] >= 3:
             extra.append(say("unlucky", f"The run differential ({dtxt}) says they should have about {exp} wins; better "
                                         "days may be ahead.",
                              f"They've been unlucky in close games: {N._num(exp - v['w'])} fewer wins than the runs "
-                             "say."))
+                             "say.",
+                             f"They're better than the record: the run differential ({dtxt}) says about {exp} wins.",
+                             f"The close games haven't gone their way; the runs say {exp} wins, not {v['w']}.",
+                             f"Better luck should come; their {dtxt} run differential deserves more wins."))
         run = 0
         for won in reversed(v["form"]):
             if won == v["form"][-1]:
@@ -4627,13 +4736,40 @@ def power_rankings(x, c):
         if run >= 5:
             extra.append(say("streak" + str(v["form"][-1]), f"They've won {N._num(run)} straight." if v["form"][-1] else
                              f"They've lost {N._num(run)} in a row.", f"The {'winning' if v['form'][-1] else 'losing'} "
-                                                                       f"streak is at {N._num(run)}."))
+                                                                       f"streak is at {N._num(run)}.",
+                             f"{N._num(run).capitalize()} straight wins and counting." if v["form"][-1] else
+                             f"{N._num(run).capitalize()} straight losses and counting.",
+                             f"They haven't lost in {N._num(run)} games." if v["form"][-1] else
+                             f"They haven't won in {N._num(run)} games."))
         key = max((k for k in hurt if (on.get(k) or (x.db.team_at(placed[k]) if k in placed else None)) == t
                    and x.value(k) >= 0.6), key=x.value, default=None) if hurt else None
         if key is not None:
             wks = max(1, round(hurt[key] / 7))
             extra.append(say("hurt", f"{x.name(key)} is out for about {N._num(wks)} week{'s' if wks != 1 else ''}.",
-                             f"They'll be without {x.name(key)} for roughly {N._num(wks)} week{'s' if wks != 1 else ''}."))
+                             f"They'll be without {x.name(key)} for roughly {N._num(wks)} week{'s' if wks != 1 else ''}.",
+                             f"Losing {x.name(key)} (about {N._num(wks)} week{'s' if wks != 1 else ''}) won't help.",
+                             f"{x.name(key)}'s injury, about {N._num(wks)} week{'s' if wks != 1 else ''}, is a blow."))
+        mine = [g for g in games if t in (g["home"], g["away"])]
+        hw = sum(1 for g in mine if g["home"] == t and g["hr"] > g["ar"])
+        hl_ = sum(1 for g in mine if g["home"] == t and g["hr"] < g["ar"])
+        aw, al_ = v["w"] - hw, v["l"] - hl_
+        if not extra and hw + hl_ >= 10 and aw + al_ >= 10 and abs(hw / (hw + hl_) - aw / (aw + al_)) >= 0.25:
+            better_home = hw / (hw + hl_) > aw / (aw + al_)
+            extra.append(say("split", f"They're {hw}-{hl_} at home and {aw}-{al_} on the road.",
+                             (f"Home has been good to them ({hw}-{hl_}); the road ({aw}-{al_}), not so much."
+                              if better_home else
+                              f"Oddly, they're better away ({aw}-{al_}) than at home ({hw}-{hl_})."),
+                             (f"A {aw}-{al_} road record is holding them back." if better_home else
+                              f"A {hw}-{hl_} home record is holding them back.")))
+        one = [g for g in mine if abs(g["hr"] - g["ar"]) == 1]
+        ow = sum(1 for g in one if (g["hr"] > g["ar"]) == (g["home"] == t))
+        if not extra and len(one) >= 8 and (ow >= 0.7 * len(one) or ow <= 0.3 * len(one)):
+            extra.append(say("onerun", f"They're {ow}-{len(one) - ow} in one-run games.",
+                             f"One-run games have gone {'their' if ow * 2 > len(one) else 'against them'}: "
+                             f"{ow}-{len(one) - ow}.",
+                             (f"They keep winning the close ones ({ow}-{len(one) - ow} in one-run games)."
+                              if ow * 2 > len(one) else
+                              f"They can't win a close one: {ow}-{len(one) - ow} in one-run games.")))
         if wk_lines.get(t) and len(extra) < 2 and wk_who.get(t) not in (u["hitter"], u["starter"]):  # (the week's best)
             extra.insert(0 if not extra else 1, say("wk", *wk_lines[t]))
         if extra:
@@ -4647,14 +4783,25 @@ def power_rankings(x, c):
                                                           ", taking over the top spot."),
                  f"It's the {x.club(top)} at the top" + (", same as last week." if week_ago and week_ago[top]["rank"] == 1
                                                           else ", a new No. 1."),
-                 f"The {x.club(top)} lead this week's rankings.")]
+                 f"The {x.club(top)} lead this week's rankings.",
+                 f"No change at the top: the {x.club(top)} are still No. 1." if week_ago and week_ago[top]["rank"] == 1
+                 else f"There's a new No. 1: the {x.club(top)}.",
+                 f"The {x.club(top)} hold the top spot" + (" for another week." if week_ago and
+                                                           week_ago[top]["rank"] == 1 else "."),
+                 f"First place in the rankings goes to the {x.club(top)}.")]
     if week_ago:
         up = week_ago[climb]["rank"] - now[climb]["rank"]
         dn = now[fall]["rank"] - week_ago[fall]["rank"]
         if up >= 3:
-            lead.append(f"The biggest climb belongs to the {x.club(climb)}, up {N._num(up)}.")
+            lead.append(pick(seedw + "c", f"The biggest climb belongs to the {x.club(climb)}, up {N._num(up)}.",
+                             f"The {x.club(climb)} made the biggest jump, {N._num(up)} spots.",
+                             f"No one rose further than the {x.club(climb)} ({N._num(up)} spots).",
+                             f"The {x.club(climb)} are the week's big movers, up {N._num(up)}."))
         if dn >= 3:
-            lead.append(f"The {x.club(fall)} took the biggest fall, down {N._num(dn)}.")
+            lead.append(pick(seedw + "f", f"The {x.club(fall)} took the biggest fall, down {N._num(dn)}.",
+                             f"The {x.club(fall)} dropped the most, {N._num(dn)} spots.",
+                             f"Nobody fell further than the {x.club(fall)}, down {N._num(dn)}.",
+                             f"It was a rough week for the {x.club(fall)}, who slid {N._num(dn)} spots."))
     user = c.get("user")
     if user in now and user != top:
         lead.append(f"The {x.club(user)} are No. {now[user]['rank']}.")
