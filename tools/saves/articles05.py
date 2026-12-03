@@ -306,20 +306,22 @@ class Ctx:
             tot.update(st)
         rate = (lambda st: 27 * st["er"] / st["outs"] if st.get("outs") else None) if pit else \
             (lambda st: (st["h"] + 1.5 * st["hr"]) / st["ab"] if st.get("ab") else None)
-        enough = (lambda st: st.get("outs", 0) >= 150) if pit else (lambda st: st.get("ab", 0) >= 100)
-        if now_s and (now_s.get("outs", 0) >= 45 if pit else now_s.get("ab", 0) >= 60) and \
-                (tot.get("outs", 0) >= 240 if pit else tot.get("ab", 0) >= 300):
+        # (a reliever's seasons are short: 20 innings is a full one, and his career counts from 50 innings)
+        pen = pit and now_s and now_s.get("g") and now_s.get("outs", 0) / now_s["g"] < 6
+        enough = (lambda st: st.get("outs", 0) >= (60 if pen else 150)) if pit else (lambda st: st.get("ab", 0) >= 100)
+        if now_s and (now_s.get("outs", 0) >= (36 if pen else 45) if pit else now_s.get("ab", 0) >= 60) and \
+                (tot.get("outs", 0) >= (150 if pen else 240) if pit else tot.get("ab", 0) >= 300):
             now, before = rate(now_s), rate(tot)
             full = {y: rate(st) for y, st in years.items() if enough(st)}
             last_year = max(years) if years else None
             last = rate(years[last_year]) if last_year and enough(years[last_year]) else None
             better = (lambda a, b: a < b) if pit else (lambda a, b: a > b)  # (a better than b)
             gap = (before - now) if pit else (now - before)  # (> 0: better than his career)
-            big_gap, small = (0.80, 0.35) if pit else (0.040, 0.015)
+            big_gap, small = ((1.00, 0.50) if pen else (0.80, 0.35)) if pit else (0.040, 0.015)
             kind = None
             # (a best or worst season needs a few full ones to beat and most of a season's sample of its own: a hot
             # or cold month against three full seasons says "career year" or "off year", not "best" or "worst")
-            solid = now_s.get("outs", 0) >= 120 if pit else now_s.get("ab", 0) >= 200
+            solid = now_s.get("outs", 0) >= (90 if pen else 120) if pit else now_s.get("ab", 0) >= 200
             if len(full) >= 3 and solid and all(better(now, v) for v in full.values()) and gap > small:
                 kind = "best"
             elif gap >= big_gap:
@@ -336,7 +338,10 @@ class Ctx:
                 kind = "up"
             else:
                 kind = "dip"
-            out = dict(kind=kind, pitcher=pit, now=now, before=before, last=last, last_year=last_year,
+            # (last season was a rough one: a good season now is a turnaround, said with it)
+            rough = last is not None and last_year == self.year - 1 and \
+                ((last - before) if pit else (before - last)) >= big_gap
+            out = dict(kind=kind, pitcher=pit, now=now, before=before, last=last, last_year=last_year, rough=rough,
                        seasons=len(years), avg=tot["h"] / tot["ab"] if not pit and tot.get("ab") else None)
         self._career[k] = out
         return out
@@ -360,7 +365,10 @@ class Ctx:
         kind, pit = c["kind"], c["pitcher"]
         norm = f"{c['before']:.2f} ERA" if pit else f"{N.rate3(c['before'])} OPS"
         if short:  # (used: the notes said already in this list, so the same words don't repeat)
-            if kind == "bounce":
+            if kind in ("best", "career year") and c.get("rough"):
+                opts = (f"a turnaround after a rough {c['last_year']}", f"a big rebound from a rough {c['last_year']}",
+                        f"a strong answer to a rough {c['last_year']}")
+            elif kind == "bounce":
                 opts = (f"a bounce-back year after a rough {c['last_year']}", f"back on track after a rough {c['last_year']}",
                         f"a rebound from a poor {c['last_year']}")
             else:
@@ -378,6 +386,15 @@ class Ctx:
         else:
             avg = N.rate3(c["avg"])
             came, his = f"he came in a career {avg} hitter", f"his career {avg} average"
+        if kind in ("best", "career year") and c.get("rough"):  # (a turnaround: a rough last season, a big one now)
+            ly = c["last_year"]
+            last_ = f"{c['last']:.2f} ERA" if pit else f"{N.rate3(c['last'])} average"
+            return pick(sd, f"It's quite a turnaround from a rough {ly}" + (f" ({last_})." if pit else "."),
+                        f"After a rough {ly}, he's having " + ("the best season of his career." if kind == "best" else
+                                                              "a career year."),
+                        f"He's put a rough {ly} well behind him" + (f": that {last_} is a memory." if pit else "."),
+                        f"A year after a {ly} to forget, " + ("he's never been better." if kind == "best" else
+                                                              f"he's well ahead of {his}."))
         if kind == "best":
             return pick(sd, "It's the best season of his career.", "He's never been better.",
                         f"He's having a career-best season, well ahead of {his}.",
@@ -3743,7 +3760,10 @@ def award_articles(x, c):
                                    ("He hasn't found", "He never found"), ("He's bounced back", "He bounced back"),
                                    ("he's back to", "he got back to"), ("looks like", "looked like"), ("He's put", "He put"),
                                    ("He's been", "He was"), ("it's a typical", "it was a typical"), ("That's ", "That was "),
-                                   ("He's a little below", "He finished a little below"), ("He's running", "He ran")):
+                                   ("He's a little below", "He finished a little below"), ("He's running", "He ran"),
+                                   ("he's having the", "he had the"), ("he's having a", "he had a"),
+                                   ("he's never been", "he'd never been"), ("he's well ahead", "he finished well ahead"),
+                                   ("is a memory", "was a memory")):
                         note = note.replace(a_, b_)
                     car.append(note)
                 if svc >= 2:
