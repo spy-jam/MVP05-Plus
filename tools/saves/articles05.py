@@ -2210,8 +2210,9 @@ def bat_words(x, r, sd="", second=False):
                      f" on {num(h)} hits" if h >= 2 else ""),
                  f"{n} had {num(rbi)} RBI" + (f" on {num(h)} hit{'s' if h != 1 else ''}" if h else "")]
     elif h == 2 and not hr:
-        opts += [f"{n} had two hits" + (f", {listed(extra)} among them" if extra and len(extra) == 1 else "") + (
-                     f", and {rbis}" if rbi else ""),
+        among = extra and len(extra) == 1
+        opts += [f"{n} had two hits" + (f", {listed(extra)} among them" if among else "") + (
+                     (f", and {rbis}" if among else f" and {rbis}") if rbi else ""),
                  f"{n} had a two-hit game" + (f" with {rbis}" if rbi else ""),
                  f"{n} had a pair of hits" + (f" and {rbis}" if rbi else "")]
         if second:
@@ -2839,8 +2840,19 @@ def game_articles(x, c):
             ups = [u for u in (next_line(x, t, g, v0 + i) for i, t in enumerate((win, lose))) if u]
             if ups:  # (the same game next for both, in a series: once)
                 blocks.append(("h", "Up next" if not ups[0].startswith("Next time") else "Next"))
-                blocks.append(("p", " ".join(ups[:1] if len(ups) == 2 and next_game(x, win, g["day"]) is
-                                             next_game(x, lose, g["day"]) else ups)))
+                ng_w, ng_l = next_game(x, win, g["day"]), next_game(x, lose, g["day"])
+                if len(ups) == 2 and ng_w is ng_l and ng_w and not ng_w["played"] and \
+                        (ng_w["home"], ng_w["away"]) == (g["home"], g["away"]):
+                    d_ = N.day(ng_w["day"])
+                    wd = d_.strftime("%A")
+                    ups = [pick(seed + "sc", f"The series continues on {wd}.", f"The teams meet again on {wd}.",
+                                f"The two play again on {wd}.")]
+                elif len(ups) == 2 and ng_w is ng_l:
+                    ups = ups[:1]
+                elif len(ups) == 2 and ng_w and ng_l and ng_w["day"] == ng_l["day"] and not ng_w["played"]:
+                    wd = N.day(ng_w["day"]).strftime("%A")  # (both on the same day: the day said once)
+                    ups[1] = ups[1].replace(f"On {wd}, the ", "The ").replace(f" on {wd}.", " that day.")
+                blocks.append(("p", " ".join(ups)))
             players = []
             if box:
                 blocks.append(("box", box))

@@ -22,6 +22,7 @@
 - **League News, probable pitchers:** Matchups, team pages and your club's notebook show who's lined up to start, from each club's five-man rotation in its recent box scores (an injured starter is skipped).
 - **League News, races:** the expanded standings show each club's chances to win its division and make the postseason, and the magic and elimination numbers; late in the season, stories count down a leader's magic number.
 - **League News, more stories:** Players of the Month, players back from injury, hitting streaks and scoreless-innings streaks, your club's weekly notebook, Series MVPs, and preseason picks that get graded when the season's over. Player pages list each player's Player and Pitcher of the Week and Month honors.
+- **League News, dynasty history:** League News keeps what the game lets go of: each season's final standings, postseason results and champions, award winners, Series MVPs, big games, long injuries and every trade. A new History page shows it all, team pages show a club's seasons through the years, player pages list awards and titles, and stories call back to it ("their third straight division title", "a rematch of the 2008 ALDS").
 - **League News, fixes:** doubleheaders keep both games' box scores; a game gets one headline instead of several; possessives follow one style ("Giles'").
 - **League News, injuries:** who's filling in for an injured regular, and "day-to-day" for a short injury.
 - **League News, other changes:**
