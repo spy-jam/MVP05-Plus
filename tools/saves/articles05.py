@@ -865,18 +865,18 @@ def grade_blurb(x, side, other, seed, minors=False, avoid=None):
                 f"{The} come out ahead.", f"{C} got the better end of this one."]
     elif g.startswith("B"):
         if minors:
-            opts = [f"A depth move for {city}, nothing that changes this season.",
+            opts = [f"It's a depth move for {city}, nothing that changes this season.",
                     f"Nothing flashy, but it makes sense for {city}.",
-                    f"A fair swap of minor leaguers for {city}.",
+                    f"Minor leaguers for minor leaguers, at a fair price for {city}.",
                     f"{The} add some farm depth."]
         else:
-            opts = [f"A fair price for {city}" + ((", and a useful piece for the stretch." if x.trade_day is None else
-                                                   f", and a useful piece {x.when_words(x.trade_day)}.") if racing else
-                                                   ", with an eye on next season." if star else "."),
+            opts = [f"{C} paid a fair price" + ((" and got a useful piece for the stretch." if x.trade_day is None else
+                                                 f" and got a useful piece {x.when_words(x.trade_day)}.") if racing else
+                                                ", with an eye on next season." if star else "."),
                     f"Nothing flashy, but it makes sense for {city}.",
-                    f"A reasonable deal for {city}" + (" given where they stand." if x.spot(t) else "."),
+                    f"It's a reasonable deal for {city}" + (" given where they stand." if x.spot(t) else "."),
                     f"{The} get what they wanted without overpaying.",
-                    f"A sensible move for {city}.", f"Fair value both ways for {city}.",
+                    f"It's a sensible move for {city}.", f"Fair value both ways for {city}.",
                     f"Hard to argue with this one from {city}'s side." if not city.startswith("the ") else
                     f"Hard to argue with this one from {x.poss(t)} side."]
     elif g.startswith("C"):
@@ -887,7 +887,7 @@ def grade_blurb(x, side, other, seed, minors=False, avoid=None):
                 f"{C} gave up the better player here." if better else f"{C} could have done better here.",
                 f"Not much of a return for {city}."]
     else:
-        opts = [f"A tough one to defend for {city}.", f"{C} lost this one on paper.",
+        opts = [f"This one is tough to defend for {city}.", f"{C} lost this one on paper.",
                 f"{C} gave up a lot more than they got."]
     # (the line with every name taken out: the other side's line can't be the same but for the names)
     shape = lambda z: re.sub(r"\b[A-Z][a-z.']*(?: [A-Z][a-z.']*)*\b", "", z)
@@ -2178,9 +2178,52 @@ def pen_lines(x, box, g, win, lose, seed):
     hl, al = list(g.get("hline") or []), list(g.get("aline") or [])
     if not hl or not al:
         return out
+    lead_words = lambda n: f"{'a one' if n == 1 else 'a ' + num(n)}-run lead"
     for t in (win, lose):
         rows = box["pit"].get(t, [])
         if not rows or any(r[3] is None for r in rows):
+            continue
+        pen_ = (box.get("pen") or {}).get(t)
+        if pen_ and len(pen_) == len(rows) and [p_[0] for p_ in pen_] == [r[0] for r in rows]:
+            # (the game's own record of each change: the inning, and the lead when he left; exact, mid-inning too)
+            final = (g["hr"] - g["ar"]) if t == g["home"] else (g["ar"] - g["hr"])
+            told = False
+            for j in range(1, len(pen_)):
+                k, came, left, _ = pen_[j]
+                lead_in = pen_[j - 1][3]
+                lead_out = pen_[j][3] if left else final
+                if lead_in > 0 and lead_out <= 0 and not told:
+                    nm, inn = x.name(k), inning(came + 1)
+                    save_sit = came >= 6 and lead_in <= 3
+                    lost = "tied" if lead_out == 0 else "behind"
+                    o = [f"{nm} came on with {lead_words(lead_in)} in the {inn} and couldn't hold it.",
+                         f"{nm} couldn't protect {lead_words(lead_in)} in the {inn}.",
+                         f"The {x.club(t)} led by {num(lead_in)} when {nm} came on in the {inn}; he left with them "
+                         f"{lost}." if left else f"The {x.club(t)} led by {num(lead_in)} when {nm} came on in the {inn}."]
+                    if save_sit:
+                        o += [f"{nm} blew the save in the {inn}, giving up {lead_words(lead_in)}.",
+                              f"{nm} blew a save chance in the {inn}."]
+                    s_ = pk(f"bl{k}", *o)
+                    if pen_[0][3] > 0 and all(p_[3] > 0 for p_ in pen_[:j]):  # (the starter left it in front)
+                        sn, lw = x.name(rows[0][0]), lead_words(pen_[0][3])
+                        if j == 1:
+                            s_ = pk(f"sl{k}", f"{sn} left with {lw}, but {nm} couldn't hold it in the {inn}.",
+                                    f"{sn} handed the bullpen {lw}, and {nm} gave it up in the {inn}.",
+                                    *([f"{sn} left with {lw}, but {nm} blew the save in the {inn}."] if save_sit
+                                      else []))
+                        else:
+                            s_ = f"{sn} left with {lw}. " + s_
+                    out.append(s_)
+                    told = True
+            pen = rows[1:]
+            pouts = sum(r[1] for r in pen)
+            if t == win and pen and pouts >= 6 and not any(r[3] for r in pen) and not told:
+                names = listed([x.name(r[0]) for r in pen])
+                ins = f"{num(pouts // 3) if not pouts % 3 else ip(pouts)} inning{'s' if pouts != 3 else ''}"
+                out.append(pk("pen", f"The {x.club(t)} bullpen didn't allow a run over the last {ins}" +
+                              (f": {names}." if len(pen) <= 3 else "."),
+                              f"{names} combined for {ins} of scoreless relief." if len(pen) > 1 else
+                              f"{names} finished with {ins} of scoreless relief."))
             continue
         home = t == g["home"]
         mine, theirs = (hl, al) if home else (al, hl)

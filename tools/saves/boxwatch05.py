@@ -102,6 +102,13 @@ def finished(box):
     return box and max(len(box["line"][0]), len(box["line"][1])) >= 9 and any(box["bat"][0]) and any(box["bat"][1])
 
 
+def same_game(a, b):
+    """b is a later look at a's game: the same clubs, and no inning's runs gone down"""
+    if a["roster"] != b["roster"]:
+        return False
+    return all(y >= x for la, lb in zip(a["line"], b["line"]) for x, y in zip(la, lb))
+
+
 def watch(root, running=lambda: True, every=4.0, say=lambda s: None):
     """Until running() says the game's gone: each `every` seconds, the box score in memory; when one leaves (or
     the game ends with one up), the last seen is kept"""
@@ -115,6 +122,12 @@ def watch(root, running=lambda: True, every=4.0, say=lambda s: None):
             if ram:
                 ram.close()
             ram, box = None, None
+        if box and last is not None and not same_game(last, box) and finished(last):
+            try:  # (another game in its place: a simulated day goes by a game at a time, never leaving the screen)
+                keep(root, last)
+                say("box score kept")
+            except OSError:
+                pass
         if box:
             last = box
         elif last is not None:

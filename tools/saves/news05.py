@@ -2290,10 +2290,10 @@ def build(save, db):
             if mates and p_ in POS_AT:
                 backup = max(mates, key=ab)
                 at = POS_AT[p_]
-                out_.append(_pick(f"{k}{t}fill", f"{db.name(backup)} should get the at-bats {IN_AT(at)} while he's out.",
-                                  f"His absence opens the door for {db.name(backup)} {IN_AT(at)}.",
-                                  f"Expect {db.name(backup)} to see more time {IN_AT(at)}.",
-                                  f"{db.name(backup)} is the next man up {IN_AT(at)}."))
+                out_.append(_pick(f"{k}{t}fill", f"{who(backup, False)} should get the at-bats {IN_AT(at)} while he's out.",
+                                  f"His absence opens the door for {who(backup, False)} {IN_AT(at)}.",
+                                  f"Expect {who(backup, False)} to see more time {IN_AT(at)}.",
+                                  f"{who(backup, False)} is the next man up {IN_AT(at)}."))
                 named_.append(backup)
         since = today - min(days, 15) if today else 0
         ups = [s_ for s_ in stories if s_["sub"] == "Call-up" and s_["raw_teams"][:1] == [t] and s_["day"] >= since
@@ -2304,14 +2304,14 @@ def build(save, db):
             fr_ = next((s_.get("from_") for s_ in ups if s_["players"][0] == m), None)
             frm = f" from {db.farm(fr_)}" if fr_ is not None and fr_ not in rec and db.farm(fr_) else ""
             out_.append(_pick(f"{k}{t}up",
-                              *((f"The {db.club(t)} called up {db.name(m)}{frm} for the roster spot.",
-                                 f"{db.name(m)} comes up{frm} to fill out the bench.",
-                                 f"His roster spot goes to {db.name(m)}, called up{frm}.")
+                              *((f"The {db.club(t)} called up {who(m, False)}{frm} for the roster spot.",
+                                 f"{who(m, False)} comes up{frm} to fill out the bench.",
+                                 f"His roster spot goes to {who(m, False)}, called up{frm}.")
                                 if out_ else
-                                (f"The {db.club(t)} called up {db.name(m)}{frm} to take his spot.",
-                                 f"{db.name(m)} comes up{frm} to fill in.",
-                                 f"His roster spot goes to {db.name(m)}, called up{frm}.",
-                                 f"To replace him, the {db.club(t)} brought up {db.name(m)}{frm}."))))
+                                (f"The {db.club(t)} called up {who(m, False)}{frm} to take his spot.",
+                                 f"{who(m, False)} comes up{frm} to fill in.",
+                                 f"His roster spot goes to {who(m, False)}, called up{frm}.",
+                                 f"To replace him, the {db.club(t)} brought up {who(m, False)}{frm}."))))
             named_.append(m)
         return " ".join(out_), named_
 
@@ -5464,6 +5464,8 @@ def live_boxes(root, save, db):
                                                        source="game")
                     if "err" in b:  # (each fielder's errors: [[player, errors]])
                         out[(g["day"], home, away)]["err"] = {home: b["err"][0], away: b["err"][1]}
+                    if "pen" in b:  # (each pitcher: [player, inning in, inning out, his club's lead when he left])
+                        out[(g["day"], home, away)]["pen"] = {home: b["pen"][0], away: b["pen"][1]}
                     break
         except (KeyError, TypeError, ValueError, IndexError):
             continue
@@ -5551,8 +5553,9 @@ def read_boxes(root, save):
             key = (int(b["day"]), int(b["home"]), int(b["away"]))
             b["bat"] = {int(t): rows for t, rows in b.get("bat", {}).items()}
             b["pit"] = {int(t): rows for t, rows in b.get("pit", {}).items()}
-            if "err" in b:
-                b["err"] = {int(t): rows for t, rows in b["err"].items()}
+            for f_ in ("err", "pen"):
+                if f_ in b:
+                    b[f_] = {int(t): rows for t, rows in b[f_].items()}
         except (KeyError, TypeError, ValueError):
             continue
         out[key] = b

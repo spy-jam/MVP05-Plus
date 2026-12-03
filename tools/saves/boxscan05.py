@@ -211,16 +211,23 @@ def pc_layout(mem, games=()):
 XB_TEAM_GAP = 0xE4C
 XB_PITCHERS, XB_ORDER, XB_ROSTER, XB_STATS = 0x84, 0x104, 0x234, 0x74C
 XB_PIT = {"g": (0, 8), "ip": (8, 8), "thirds": (17, 2), "w": (19, 6), "l": (25, 6), "r": (32, 8), "er": (40, 8),
-          "gs": (64, 6), "cg": (70, 6)}  # stat 0
+          "sv": (48, 7), "gs": (64, 6), "cg": (70, 6)}  # stat 0 (the saves: checked against the save's)
 XB_GAME = {"g": (0, 8), "sb": (8, 8), "cs": (16, 7), "r": (23, 8)}  # stat 1 (4 bytes)
 XB_FIELD = {"po": (0, 11), "e": (11, 6), "a": (17, 15)}  # stat 2 (4 bytes): fielding; the errors add up to the
 # line score's (3 games), the putouts to about the outs (a few over: not checked), the assists not checked
-XB_PIT_SPLIT = {"bb": (0, 7), "so": (14, 7), "1b": (32, 8), "2b": (40, 8), "3b": (48, 4), "hr": (52, 7),
-                "bf": (69, 11)}  # stats 3 and 4: a pitcher's line against each side (added together)
-XB_BAT_SPLIT = {"hr": (0, 7), "rbi": (7, 8), "1b": (15, 8), "2b": (23, 8), "3b": (31, 8), "so": (39, 8),
-                "bb": (47, 8), "x55": (55, 8), "x63": (63, 8), "x71": (71, 7), "bb2": (78, 7), "pa": (85, 11)}
+XB_PIT_SPLIT = {"bb": (0, 7), "so": (14, 7), "bb2": (23, 7), "1b": (32, 8), "2b": (40, 8), "3b": (48, 4), "hr": (52, 7),
+                "bf": (69, 11)}  # stats 3 and 4: a pitcher's line against each side (added together); each adds up to
+# the other club's hitters' (bb2 their bb2), 4 games
+XB_BAT_SPLIT = {"hr": (0, 7), "rbi": (7, 8), "1b": (15, 8), "2b": (23, 8), "3b": (32, 7), "so": (39, 8),
+                "bb": (47, 8), "x55": (55, 8), "sf": (64, 7), "x71": (71, 7), "bb2": (78, 7), "pa": (85, 11)}
 # stats 5 and 6: a batter's line against each hand of pitcher (added together); bb2 another walk the save counts as
-# one (intentional, or hit by pitch); x55, x63, x71 not seen yet (sacrifices?): taken out of the plate appearances
+# one (intentional, or hit by pitch); sf the sacrifice flies; x55 part of the at-bats (reached on an error, it seems:
+# never more than the other club's errors), x71 not seen yet (sacrifice bunts?): out of the at-bats. Checked against
+# a whole season (the second set of seven stats is the season so far, refreshed for a game you play): every hitter's
+# hits, total bases, at-bats, walks, sacrifice flies, runs, steals; every pitcher's wins, losses, outs, earned runs,
+# games, saves. (The third set and the two "IG Career DB" ones are other seasons and careers: the saves have those.)
+# The pitchers' entries (+0x84) after the key: the inning he came in (0 the first), the inning he left (0 when he
+# finished), and his club's lead when he left (signed; the next pitcher's lead coming in), a byte each
 
 
 def _bits(v, f):
@@ -281,12 +288,14 @@ def xbox_box_at(read, t):
             k = struct.unpack_from("<I", team, XB_ORDER + 12 * j)[0]
             if k:
                 order.append((k, team[XB_ORDER + 12 * j + 8]))
-        pitched = []
+        pitched, pen = [], []
         for j in range(16):
             k = struct.unpack_from("<I", team, XB_PITCHERS + 8 * j)[0]
             if not k:
                 break
             pitched.append(k)
+            came, left, lead = struct.unpack_from("<BBb", team, XB_PITCHERS + 8 * j + 4)
+            pen.append([k, came, left, lead])
         line = list(team[0:30])
         while len(line) > 9 and not line[-1]:
             line.pop()
@@ -298,22 +307,24 @@ def xbox_box_at(read, t):
             if b["pa"]:
                 h = b["1b"] + b["2b"] + b["3b"] + b["hr"]
                 walks = b["bb"] + b["bb2"]
-                ab = b["pa"] - walks - b["x55"] - b["x63"] - b["x71"]
+                ab = b["pa"] - walks - b["x55"] - b["sf"] - b["x71"]
                 bat[k] = [k, ab, _bits(stats[1][j], XB_GAME["r"]), h, b["rbi"], b["hr"], walks, b["so"],
                           b["2b"], b["3b"], _bits(stats[1][j], XB_GAME["sb"])]
             p0 = stats[0][j]
             if _bits(p0, XB_PIT["g"]):
                 q = {f: _bits(stats[3][j], at) + _bits(stats[4][j], at) for f, at in XB_PIT_SPLIT.items()}
-                dec = "W" if _bits(p0, XB_PIT["w"]) else "L" if _bits(p0, XB_PIT["l"]) else ""
+                dec = "W" if _bits(p0, XB_PIT["w"]) else "L" if _bits(p0, XB_PIT["l"]) else \
+                    "S" if _bits(p0, XB_PIT["sv"]) else ""
                 pit[k] = [k, 3 * _bits(p0, XB_PIT["ip"]) + _bits(p0, XB_PIT["thirds"]),
                           q["1b"] + q["2b"] + q["3b"] + q["hr"], _bits(p0, XB_PIT["r"]), _bits(p0, XB_PIT["er"]),
-                          q["bb"], q["so"], dec]
+                          q["bb"] + q["bb2"], q["so"], dec]
         first = [k for k, _ in order if k in bat]
         out["bat"].append([bat[k] for k in first] + [r for k, r in bat.items() if k not in first])
         out["pit"].append([pit[k] for k in pitched if k in pit] + [r for k, r in pit.items() if k not in pitched])
         out["err"].append([[k, _bits(stats[2][j], XB_FIELD["e"])] for j, k in enumerate(roster)
                            if k and _bits(stats[2][j], XB_FIELD["e"])])
         out["order"].append(order)
+        out.setdefault("pen", []).append(pen)
         out["line"].append(line)
         out["roster"].append(roster)
     return out

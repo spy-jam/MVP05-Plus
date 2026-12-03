@@ -267,7 +267,14 @@ who did what in a game. League News reads box scores from `<game>/league news/bo
   the runs, so a quit or exhibition game never shows; `gather_boxes` merges saves-difference boxes, the kept
   snapshot `<sid>-last.json` and live boxes (live wins: it has the batting order) into `<sid>.json`. Stat 2 (4 bytes) is fielding: putouts (bits 0-10, about the outs: not
   checked closely), errors (bits 11-16: each fielder's add up to the line score's E, 3 games), assists (17 on, not
-  checked); the reader keeps the errors (`err`: [[player, errors]] a side). A box is used only
+  checked); the reader keeps the errors (`err`: [[player, errors]] a side). There are three sets of the seven stats (then two
+  "IG Career DB"): the game, the season so far (every field checked against the save's season totals: that fixed the
+  triples, at bit 32, and the sacrifice flies, bit 64; the season set is refreshed only for a game you play) and
+  another season. The pitching record has the saves at bit 48 (the reader marks an "S"); the pitcher splits a second
+  walk at bit 23. The pitchers' entries (+0x84) hold, after the key, the inning he came in, the inning he left (0:
+  finished) and his club's lead as he left, a byte each (`pen`: exact blown leads, mid-inning changes too). No pitch
+  counts anywhere in the block. The watcher keeps a box when another game takes its place (a simulated day) as well
+  as when it leaves memory. A box is used only
   when its runs add up to its game's score in the save being read (a game replayed from an older save, or boxes
   from a save since loaded over, never show; the file keeps them, and a fresh box that fits replaces a stale one).
 - The PC version's layout, from tywiggins's BoxScoreExtractor v2.1 (2007; its .NET code read, not run): the box
