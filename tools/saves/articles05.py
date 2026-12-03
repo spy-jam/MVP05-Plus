@@ -199,11 +199,11 @@ class Ctx:
         """ ".285 with 12 HR and 40 RBI", "8-5 with a 3.45 ERA in 98 innings", "21 saves and a 2.80 ERA", or "" """
         if self.is_pitcher(k) and pit and pit.get("outs"):
             era = 27 * pit["er"] / pit["outs"]
-            ip = f"{pit['outs'] // 3}" + (f".{pit['outs'] % 3}" if pit["outs"] % 3 else "")
+            inn_ = ip(pit["outs"])  # ("4 1/3")
             if pit.get("sv", 0) >= 5:
                 return f"{pit['sv']} saves and {an(f'{era:.2f}')} {era:.2f} ERA"
             if pit.get("gs", 0) or pit["outs"] >= 12 * max(pit.get("g", 1), 1):
-                return f"{pit['w']}-{pit['l']} with {an(f'{era:.2f}')} {era:.2f} ERA in {ip} innings"
+                return f"{pit['w']}-{pit['l']} with {an(f'{era:.2f}')} {era:.2f} ERA in {inn_} inning{'s' if pit['outs'] != 3 else ''}"
             return f"{an(f'{era:.2f}')} {era:.2f} ERA in {pit.get('g', 0)} games"
         if bat and bat.get("ab"):
             return f"{N.rate3(bat['h'] / bat['ab'])} with {bat['hr']} HR and {bat['rbi']} RBI"
@@ -775,7 +775,7 @@ def outlook(x, k, seed=""):
             if age >= 26:
                 return pick(sd, f"At {age}, time is running short for him to become more than depth.",
                             "He's still in the minors at that age; the window is closing.",
-                            f"At {age}, he's more of a fill-in than a future piece.")
+                            "At this point, he's more of a fill-in than a future piece.")
             if score >= 3:
                 return pick(sd, f"He's one of the better prospects in the deal and could be {what}{soon}.",
                             f"He's a real prospect; {what}{soon} isn't a stretch.",
@@ -1091,6 +1091,9 @@ def _trade_article(x, tr):
         lead = pick(seed + "s", "At the time of the deal, ", "Where they stand: ", "")
         verb = "were" if lead.startswith("At the time") else "are"
         bits = [f"{x.standing_rec(t)} {verb} {x.standing(t)}" for t in (B, S) if x.org(t) in x.rec and x.standing(t)]
+        if len(bits) == 2 and x.standing(B) == x.standing(S) and "wild card" in x.standing(B):  # (the same words twice)
+            bits = [f"{x.standing_rec(B)} and {x.standing_rec(S)[4:] if x.standing_rec(S).startswith('the ') else x.standing_rec(S)} "
+                    f"{verb} both {x.standing(B).replace('the wild card race', 'their wild card races')}"]
         if bits:
             blocks.append(("p", cap(lead + "; ".join(bits) + ".")))
     for side in (buyer, seller):
@@ -1132,13 +1135,15 @@ def _trade_article(x, tr):
                                 f"The {x.club(B)} went into the season looking for {area}, and {x.last(star)} fits the bill.",
                                 f"The {x.club(B)} are building to win this season, and {area} was the priority."))
             else:
-                fit.append(pick(seed + "f", f"{sit} {x.club(B)} are in the race and wanted {area} now; {x.last(star)} "
+                fit.append(pick(seed + "f", f"{sit} {x.club(B)} are contending and wanted {area} now; {x.last(star)} "
                                             f"gives them {a_} {x.describe(star)} {when}.",
                                 f"{sit} {x.club(B)} went looking for {area} {when}, and {x.last(star)} fits the bill.",
                                 f"{sit} {x.club(B)} are playing for this season, and {area} was the priority."))
         elif x.standing(B):
-            fit.append(f"At {x.record(B)}, {x.standing(B)}, the {x.club(B)} aren't in the race, so this one looks "
-                       "ahead to next season.")
+            fit.append(pick(seed + "f", f"At {x.record(B)}, {x.standing(B)}, the {x.club(B)} are out of it, so this one "
+                                        "looks ahead to next season.",
+                            f"The {x.club(B)} ({x.record(B)}) are {x.standing(B)} and building for next year.",
+                            f"This one is about next season for the {x.club(B)}, {x.record(B)} and {x.standing(B)}."))
         else:
             fit.append(f"For the {x.club(B)}, this one looks ahead more than it helps now.")
         if need:
@@ -1371,7 +1376,10 @@ def _deadline_articles(x, c):
                              f"{player_bit(star)}.",
                              f"Looking ahead, the {x.club(t)} turned {cost} into {player_bit(star)}."))
             if after >= 2:
-                bits.append(f"{x.name(star)} is under club control through {fa}, which is what a seller wants.")
+                bits.append(pick(seed + "c", f"{x.last(star)} is under club control through {fa}, which is what a "
+                                             "seller wants.",
+                                 f"They control {x.last(star)} through {fa}.",
+                                 f"With {x.last(star)} signed up through {fa}, the payoff can wait."))
             bits.append(pick(seed + "z", "A good haul for a club looking ahead.", "That's how a seller does it.",
                              "They come out of the deadline better set up for next year."))
         if rest:
@@ -1608,8 +1616,14 @@ def _deadline_articles(x, c):
                                                  f"{tr['day']}{t}"))))
         head = f"Ranking {x.poss(t)} {N._num(len(per[t]))} deadline deals"
         out.append((("Trade deadline", head, "From worst to best.", pub, [t], [k for tr, _ in per[t] for sd in tr["sides"] for k in sd["players"]], [
-            ("p", f"The {x.full(t)}{x.paren(t)} were among the busiest clubs at the deadline. Here are their deals, "
-                  "from worst to best.")] + [("ol", items)]), head,
+            ("p", pick(f"{x.year}{t}busy",
+                       f"The {x.full(t)}{x.paren(t)} were among the busiest clubs at the deadline. Here are their deals, "
+                       "from worst to best.",
+                       f"Few clubs dealt more than the {x.full(t)}{x.paren(t)}. Their deals, from worst to best:",
+                       f"The {x.full(t)}{x.paren(t)} kept the phones busy. How their {N._num(len(per[t]))} deals "
+                       "rank, worst first:",
+                       f"Nobody can accuse the {x.full(t)}{x.paren(t)} of sitting still. Their deals, from worst "
+                       "to best:"))] + [("ol", items)]), head,
             f"The {x.club(t)} made {N._num(len(per[t]))} deals. How they rank.", N.WEIGHTS["trade"] * 0.6 * fresh))
 
     # bigger roles: the sellers' next men up, and the call-ups since the deadline
@@ -1643,8 +1657,13 @@ def _deadline_articles(x, c):
             seen.add(m)
             age = x.age(m)
             blocks.append(("h", f"{x.name(m)}, {x.club(t)}"))
-            blocks.append(("p", f"With {x.name(k)} gone, {x.name(m)}" + (f", {age}," if age else "") +
-                           f" should get {what}. " + (f"He {verb_line(x, m, x.line(m, suffix=False), present=True)}. ".replace("He is ", "He's ")
+            ag_ = f", {age}," if age else ""
+            blocks.append(("p", pick(f"{t}{m}nx", f"With {x.name(k)} gone, {x.name(m)}{ag_} should get {what}. ",
+                                     f"{x.name(m)}{ag_} is the likely replacement for {x.name(k)} and should get {what}. ",
+                                     f"{x.name(k)}'s departure opens the door for {x.name(m)}{ag_[:-1] if ag_ else ''}"
+                                     f", who should get {what}. ",
+                                     f"Trading {x.name(k)} clears the way for {x.name(m)}{ag_}"
+                                     f" to get {what}. ") + (f"He {verb_line(x, m, x.line(m, suffix=False), present=True)}. ".replace("He is ", "He's ")
                                                       if x.line(m, suffix=False) else "") +
                            x.control_text(m)))
         if calls:
@@ -1793,7 +1812,7 @@ def game_flow(x, g, seed):
         elif last_one and before < 0 and after < 0:
             line = pick(k, f"{{T}} scored {runs_word(r)} {when}, but it wasn't enough.",
                         f"{{T}} made it interesting with {runs_word(r)} {when}, but fell short.",
-                        f"{{T}} rallied for {runs_word(r)} {when}; it came up short.")
+                        f"{{T}} rallied for {runs_word(r)} {when}, but came up short.")
         elif before > 0:  # (a run or two more for the club ahead)
             line = pick(k, f"{{T}} added {runs_word(r)} {when} to make it {s}.", f"{{T}} made it {s} {when}.",
                         f"{{T}} stretched it to {s} {when}.")
@@ -1840,9 +1859,14 @@ def game_flow(x, g, seed):
         prev = t
     if min(g["ar"], g["hr"]) == 0:
         out.append(pick(seed + "z", f"{cap(x.city(loser))} never scored.",
-                        f"{cap(x.city(loser))} never got on the board.", f"{cap(x.city(loser))} was shut out.",
+                        f"{cap(x.city(loser))} never got on the board.", f"{cap(x.city(loser))} {'were' if x.city(loser).startswith('the ') else 'was'} shut out.",
                         f"{cap(x.poss(loser))} bats were silent all game.".replace("the ", "The ", 1)
                         if x.poss(loser).startswith("the ") else f"{cap(x.poss(loser))} bats were silent all game."))
+    for i_ in range(1, len(out)):  # (the same club opening two sentences in a row: "They" the second time)
+        for t_ in (g["home"], g["away"]):
+            nm_ = cap(x.city(t_)) + " "
+            if out[i_ - 1].startswith(nm_) and out[i_].startswith(nm_) and out[i_][len(nm_):][:1].islower():
+                out[i_] = "They " + out[i_][len(nm_):]
     return " ".join(out)
 
 
@@ -2608,7 +2632,19 @@ def award_articles(x, c):
                 car.append(f"It was his first full season in the big leagues" + (f", at {age}." if age else "."))
             else:
                 svc = x.service(k)
-                if note:
+                if note:  # (the season's over: the past tense)
+                    for a_, b_ in (("It's been ", "It was "), ("It's ", "It was "), ("He's never been", "He'd never been"),
+                                   ("He's having a", "He had a"), ("He's playing at a level he's never",
+                                                                   "He played at a level he'd never"),
+                                   ("It tops anything he's done", "It topped anything he'd done"),
+                                   ("That's a career year", "It was a career year"), ("He's well ahead", "He finished well ahead"),
+                                   ("He's outdoing", "He outdid"), ("This is the year everything is clicking",
+                                                                    "It was the year everything clicked"),
+                                   ("He hasn't been", "He wasn't"), ("He's fallen short", "He fell short"),
+                                   ("He hasn't found", "He never found"), ("He's bounced back", "He bounced back"),
+                                   ("he's back to", "he got back to"), ("looks like", "looked like"), ("He's put", "He put"),
+                                   ("He's been", "He was"), ("it's a typical", "it was a typical"), ("That's ", "That was ")):
+                        note = note.replace(a_, b_)
                     car.append(note)
                 if svc >= 2:
                     car.append(f"It was his {inning(svc)} big-league season" + (f"; he's {age}." if age else "."))
@@ -2621,8 +2657,8 @@ def award_articles(x, c):
                 blocks.append(("h", "The race"))
                 blocks.append(("p", pick(seed + "r", "He finished ahead of ", "The runners-up: ",
                                          "Also in the running: ", "He beat out ") +
-                               listed([f"{x.name(q)} of the {x.club(qt)}" + (f" ({x.short_line(q)})" if i == 0 and
-                                                                             x.short_line(q) else "")
+                               listed([f"{x.name(q)}" + (", also of the" if i and qt == behind[0][1] else " of the") +
+                                       f" {x.club(qt)}" + (f" ({x.short_line(q)})" if i == 0 and x.short_line(q) else "")
                                        for i, (q, qt, qw) in enumerate(behind)]) + "."))
             short_t = {"MVP": "MVP", "Cy Young": "Cy Young", "Rookie": "Rookie of the Year"}[prize]
             head = pick(seed + "h", f"{name} is the {lga} {short_t}" if prize != "Cy Young" else

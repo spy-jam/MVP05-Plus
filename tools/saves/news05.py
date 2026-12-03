@@ -2990,7 +2990,27 @@ def _recap(g, win, lose, before, season, series, snap, div_of, db, user, postsea
             text.append(cap("; ".join(bits)) + ".")
     if user is not None and user in (win, lose):
         weight += 2.0
-    return dict(game=g, win=win, lose=lose, head=head, body=" ".join(text), weight=weight, gotd=False,
+    # (the same club opening sentences back to back: "Minnesota ... Minnesota ...": the second by its nickname, when
+    # its verb reads the same for a plural)
+    sents = [z for t_ in text for z in re.split(r"(?<=\.) (?=[A-Z])", t_)]
+    prev_ = None
+    for i_, z in enumerate(sents):
+        who_ = next((t_ for t_ in (win, lose) if z.startswith(cap(c(t_)) + " ")), None)
+        if who_ is not None and who_ == prev_ and not c(who_).startswith("the "):
+            verb_ = z[len(cap(c(who_))) + 1:].split(" ")[0]
+            if verb_.endswith("ed") or verb_ in ("won", "had", "took", "made", "got", "went", "hit", "beat", "scored",
+                                                 "piled", "pounded", "scratched", "managed", "kicked", "swept", "split",
+                                                 "finished", "completed"):
+                nxt_ = sents[i_ + 1] if i_ + 1 < len(sents) else ""
+                sents[i_] = ("They " if nxt_.startswith(f"The {C(who_)}") else f"The {C(who_)} ") + z[len(cap(c(who_))) + 1:]
+                who_ = None
+        prev_ = who_
+    for i_ in range(len(sents) - 1):  # ("The Cubs finished off the sweep. The Cubs (3-0) are ...": "They" first)
+        for t_ in (win, lose):
+            nm_ = f"The {C(t_)} "
+            if sents[i_].startswith(nm_) and sents[i_ + 1].startswith(nm_) and "(" not in sents[i_][:len(nm_) + 2]:
+                sents[i_] = "They " + sents[i_][len(nm_):]
+    return dict(game=g, win=win, lose=lose, head=head, body=" ".join(sents), weight=weight, gotd=False,
                 mine=user in (win, lose))
 
 
