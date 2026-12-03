@@ -227,31 +227,50 @@ Raising the cap means a bigger slot array somewhere else (the object's fields ru
 in place), every indexed read and both counts changed to match, and a save screen list that scrolls past four; only
 changing the compare at 0x28ED42 would let the game try to save with no free slot.
 
-### 3.12 Box scores (MVP05-Plus, research open)
+### 3.12 Box scores (MVP05-Plus)
 The save keeps each game's line score (runs by inning, hits, errors: 3.4) and each player's season totals (3.6), not
-who did what in a game. League News reads box scores from `<game>/league news/box scores/<save folder>.json` when
-one is there (`news05.read_boxes`): `{"games": [{"day", "home", "away", "bat": {team: [[player, AB, R, H, RBI, HR,
-BB, SO]]}, "pit": {team: [[player, outs, H, R, ER, BB, SO, "W"|"L"|"S"|""]]}}]}`, the starter first. Nothing
-writes that file yet.
-- The plan: find in the running game's memory where each player's season stats are, then have the launcher read
-  them each time the game's date moves on; one day's change is each player's line for that day's game, simulated
-  ones too. The user's own game may also leave its box score screen's data in memory.
+who did what in a game. League News reads box scores from `<game>/league news/box scores/<save folder>.json`
+(`news05.read_boxes`): `{"games": [{"day", "home", "away", "bat": {team: [[player, AB, R, H, RBI, HR, BB, SO]]},
+"pit": {team: [[player, outs, H, R, ER, BB, SO, "W"|"L"|"S"|""]]}}]}`, the starter first.
+- **From the saves** (`news05.boxes_from_saves`, `gather_boxes`): two saves of a dynasty a game day apart give
+  every player's line for that day's games, simulated ones too: his season line in the newer less the older's.
+  Checked on two real days (26 games): every game's players add up to its line score, and the user's game matches
+  the game's own box score screen exactly. The saves don't keep the batting order (League News lists the hitters by
+  plate appearances), a pitcher's hits and runs allowed (None; earned runs are kept) or a pitcher's order (by outs).
+  The older save is the game's backup from before the newest game (it backs up the saves when it starts) or League
+  News' own snapshot of the last save it read (`box scores/<folder>-last.json`: this season's lines and game days);
+  each new box is added to the file, so they pile up a game day at a time. Days simulated together get none.
+- **From memory** (a capture on the box score screen, Xbox build; `boxscan05.py --box <capture>`, `xbox_box`): two
+  team blocks 0xE4C apart in the 64 MB RAM, the HOME club first (the PC version has the away club first), found by
+  their "IG Stat DB" objects (`xbox_blocks`); there only while the box score screen is up. In a block: the line score
+  a byte an inning (+0); the pitchers in the order they pitched (+0x84, 8 bytes: key, then 4); the batting order
+  (+0x104, 9 x 12 bytes: key, 4 bytes, the position: 1 C, 2 1B, 3 2B, 4 3B, 5 SS, 6 LF, 7 CF, 8 RF, 9 DH); the
+  roster (+0x234, 25 x 0x34: the key, then 02 for a player who played and his innings at each position); then the
+  "IG Stat DB" objects from +0x74C (and "IG Career DB"), each with a pointer 32 bytes past its name (an Xbox
+  address: 0x80000000 + the RAM offset) to one stat for the 25 roster players in roster order, 12 or 4 bytes each
+  (the heap block's size 12 bytes before it: 25 records). The first seven are the game, bit fields (bit, width):
+  - 0, a pitcher's game: G (0, 8), whole innings (8, 8), thirds (17, 2), W (19, 6), L (25, 6), R (32, 8), ER (40, 8),
+    GS (64, 6), CG (70, 6).
+  - 1 (4 bytes), everyone who played: G (0, 8), SB (8, 8), CS (16, 7), R (23, 8).
+  - 3 and 4, a pitcher's line against each side (added): BB (0, 7), SO (14, 7), 1B (32, 8), 2B (40, 8), 3B (48, 4),
+    HR (52, 7), batters faced (69, 11).
+  - 5 and 6, a hitter's line against each hand of pitcher (added): HR (0, 7), RBI (7, 8), 1B (15, 8), 2B (23, 8),
+    3B (31, 8), SO (39, 8), BB (47, 8), unseen (55, 8), (63, 8), (71, 8) (hit by pitch, sacrifices?), plate
+    appearances (85, 11); AB = PA - BB - the unseen ones.
+  - The later objects are season lines and splits (games at bits 0-7 of a 4-byte one), not needed for a box.
+  Checked on one game (Royals at Rangers, July 31, 2007): every hitter's and pitcher's line matches the save.
+  Saves and the unseen fields need a game that has them. Reading it live needs the Launcher or the game to look while
+  the box score screen is up (not done yet).
 - The PC version's layout, from tywiggins's BoxScoreExtractor v2.1 (2007; its .NET code read, not run): the box
-  score hangs off EA's heap block named "attrib.dat" (found by scanning for the "EAGL64" allocator header and
-  walking its block list), the block's data 60 bytes after the name, the game's state 0x231420 into it. There:
-  line scores a byte an inning (away +0x15A44, home +0x16890), runs, hits, errors (+0x15AC5/6, +0x16911/2),
-  lineups (a count at +0x15C74 / +0x16AC0, then u32 player keys), 25 box lines a side (12 bytes, bit fields 8, 9,
-  2, 6, 6, 8, 8, 7, 7, then 6, 6, 6, 6 from byte 8: away +0x176D0, home +0x19B00), pitchers' lines after, 60-byte
-  player entries (the name from byte 20) and the at-bat history in 28-byte records, result codes 0 not completed,
-  1 reached on an error, 2 fouled out, 3 flied out, 4 grounded out, 5 fielder's choice, 6 double play, 8-11 single
-  to home run, 12 walk, 13 intentional walk, 14 hit by pitch, 15 strikeout, 16 sacrifice; positions 0 P, 1 C ...
-  9 DH. The Xbox build is the same game and compiler: `boxscan05.py` looks for the same anchors in a capture and
-  checks the line scores at those offsets against the save's games.
+  score hangs off EA's heap block named "attrib.dat", the game's state 0x231420 into it: line scores away
+  +0x15A44, home +0x16890 (the Xbox build's team blocks have the same 0xE4C gap), 25 box lines a side (12 bytes,
+  bit fields 8, 9, 2, 6, 6, 8, 8, 7, 7, then 6, 6, 6, 6 from byte 8), the at-bat history in 28-byte records,
+  result codes 0 not completed, 1 reached on an error, 2 fouled out, 3 flied out, 4 grounded out, 5 fielder's choice,
+  6 double play, 8-11 single to home run, 12 walk, 13 intentional walk, 14 hit by pitch, 15 strikeout, 16 sacrifice.
+  The Xbox build's offsets from "attrib.dat" don't match: it's found by the stat objects instead.
 - `memdump05.py` (`Capture-Memory.cmd`) copies MVP05.exe's emulated RAM and the newest save into one zip, read
-  only. Captures to make, in one dynasty: "before" (season screen, just saved), "boxscore" (your game's box score
-  screen), "after" (season screen after that day, saved), "simday" (one more day simulated, saved).
-- `boxscan05.py` searches a capture for the save's own numbers: the player key tables, the batting and pitching
-  records' field offsets and stride, then the byte fields; tested on a planted layout, not yet on a real capture.
+  only. Captures: "before" (season screen, just saved), "boxscore" (your game's box score screen), "after" (season
+  screen after that day, saved), "simday" (one more day simulated, saved).
 
 ## 4. Converter files (`lib/`)
 `gc2xb_v0.py` (driver: replacement list applied back to front), `tablesconv.py` (tagged tables, header,

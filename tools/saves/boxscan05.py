@@ -3,6 +3,7 @@ captured with it: the save's history rows say exactly what each player's numbers
 them.
 
     python boxscan05.py <capture.zip> [<later capture.zip>]
+    python boxscan05.py --box <capture.zip>      (the box score in a capture from the box score screen)
 
 1. Where the player keys (u32) sit: the densest runs of them at a fixed stride (roster or player tables).
 2. The batting fields' layout: for every batter with 40 at-bats or more, his AB written as a u8 / u16 is found, and
@@ -201,7 +202,122 @@ def pc_layout(mem, games=()):
     return out
 
 
+# The Xbox build's box score (found in a real capture on the game's box score screen, FORMAT_NOTES 3.12): two
+# team blocks 0xE4C apart in the 64 MB RAM (the home club's first), each: the line score a byte an inning (+0), the
+# pitchers in the order they pitched (+0x84, 8 bytes: key, then 4), the batting order (+0x104, 9 x 12 bytes: key,
+# 4, the position 1 C ... 9 DH), the roster (+0x234, 25 x 0x34: key first), then "IG Stat DB" objects (+0x74C on),
+# each pointing (at +32 from its name; an Xbox address, 0x80000000 + the RAM offset) to a stat for the 25 roster
+# players in roster order: 12 or 4 bytes each, bit fields. The first seven are the game:
+XB_TEAM_GAP = 0xE4C
+XB_PITCHERS, XB_ORDER, XB_ROSTER, XB_STATS = 0x84, 0x104, 0x234, 0x74C
+XB_PIT = {"g": (0, 8), "ip": (8, 8), "thirds": (17, 2), "w": (19, 6), "l": (25, 6), "r": (32, 8), "er": (40, 8),
+          "gs": (64, 6), "cg": (70, 6)}  # stat 0
+XB_GAME = {"g": (0, 8), "sb": (8, 8), "cs": (16, 7), "r": (23, 8)}  # stat 1 (4 bytes)
+XB_PIT_SPLIT = {"bb": (0, 7), "so": (14, 7), "1b": (32, 8), "2b": (40, 8), "3b": (48, 4), "hr": (52, 7),
+                "bf": (69, 11)}  # stats 3 and 4: a pitcher's line against each side (added together)
+XB_BAT_SPLIT = {"hr": (0, 7), "rbi": (7, 8), "1b": (15, 8), "2b": (23, 8), "3b": (31, 8), "so": (39, 8),
+                "bb": (47, 8), "x55": (55, 8), "x63": (63, 8), "x71": (71, 8), "pa": (85, 11)}  # stats 5 and 6:
+# a batter's line against each hand of pitcher (added together); x55, x63, x71 unseen in the first capture (hit by
+# pitch, sacrifices?): taken out of the plate appearances for at-bats
+
+
+def _bits(v, f):
+    at, n = f
+    return (v >> at) & ((1 << n) - 1)
+
+
+def xbox_blocks(mem):
+    """the two team blocks' offsets in a 64 MB RAM region, found by their stat objects: a block's first "IG Stat DB"
+    sits XB_STATS in, and the other's XB_TEAM_GAP on; [] when there's no box score (only on its screen)"""
+    out, i = [], mem.find(b"IG Stat DB\x00")
+    while i >= 0:
+        t = i - XB_STATS
+        if t >= 0 and mem[t + XB_TEAM_GAP + XB_STATS:t + XB_TEAM_GAP + XB_STATS + 11] == b"IG Stat DB\x00":
+            keys = [struct.unpack_from("<I", mem, t + XB_ROSTER + 0x34 * j)[0] for j in range(25)]
+            keys2 = [struct.unpack_from("<I", mem, t + XB_TEAM_GAP + XB_ROSTER + 0x34 * j)[0] for j in range(25)]
+            if sum(1 for k in keys + keys2 if k) >= 40:
+                return [t, t + XB_TEAM_GAP]
+        i = mem.find(b"IG Stat DB\x00", i + 1)
+    return out
+
+
+def xbox_box(mem):
+    """the box score on the game's box score screen, as League News reads it (news05.read_boxes): {"home", "away"
+    (by roster: the caller names the clubs), "bat": [side: [[player, AB, R, H, RBI, HR, BB, SO]]], "pit": [side:
+    [[player, outs, H, R, ER, BB, SO, decision]]], "order": [side: [(player, position)]], "line": [side: runs by
+    inning]}, home first; None without one"""
+    blocks = xbox_blocks(mem)
+    if not blocks:
+        return None
+    out = dict(bat=[], pit=[], order=[], line=[], roster=[])
+    for t in blocks:
+        roster = [struct.unpack_from("<I", mem, t + XB_ROSTER + 0x34 * j)[0] for j in range(25)]
+        stats, i = [], t + XB_STATS
+        while len(stats) < 7:
+            i = mem.find(b"IG Stat DB\x00", i)
+            if i < 0:
+                return None
+            ptr = struct.unpack_from("<I", mem, i + 32)[0] - 0x80000000
+            size = struct.unpack_from("<I", mem, ptr - 12)[0] // 25  # (the heap block's size: 25 records)
+            stats.append([int.from_bytes(mem[ptr + size * j:ptr + size * (j + 1)], "little") for j in range(25)])
+            i += 1
+        order = []
+        for j in range(9):
+            k = struct.unpack_from("<I", mem, t + XB_ORDER + 12 * j)[0]
+            if k:
+                order.append((k, mem[t + XB_ORDER + 12 * j + 8]))
+        pitched = []
+        for j in range(16):
+            k = struct.unpack_from("<I", mem, t + XB_PITCHERS + 8 * j)[0]
+            if not k:
+                break
+            pitched.append(k)
+        line = list(mem[t:t + 30])
+        while len(line) > 9 and not line[-1]:
+            line.pop()
+        bat, pit = {}, {}
+        for j, k in enumerate(roster):
+            if not k or not _bits(stats[1][j], XB_GAME["g"]):
+                continue
+            b = {f: _bits(stats[5][j], at) + _bits(stats[6][j], at) for f, at in XB_BAT_SPLIT.items()}
+            if b["pa"]:
+                h = b["1b"] + b["2b"] + b["3b"] + b["hr"]
+                ab = b["pa"] - b["bb"] - b["x55"] - b["x63"] - b["x71"]
+                bat[k] = [k, ab, _bits(stats[1][j], XB_GAME["r"]), h, b["rbi"], b["hr"], b["bb"], b["so"]]
+            p0 = stats[0][j]
+            if _bits(p0, XB_PIT["g"]):
+                q = {f: _bits(stats[3][j], at) + _bits(stats[4][j], at) for f, at in XB_PIT_SPLIT.items()}
+                dec = "W" if _bits(p0, XB_PIT["w"]) else "L" if _bits(p0, XB_PIT["l"]) else ""
+                pit[k] = [k, 3 * _bits(p0, XB_PIT["ip"]) + _bits(p0, XB_PIT["thirds"]),
+                          q["1b"] + q["2b"] + q["3b"] + q["hr"], _bits(p0, XB_PIT["r"]), _bits(p0, XB_PIT["er"]),
+                          q["bb"], q["so"], dec]
+        first = [k for k, _ in order if k in bat]
+        out["bat"].append([bat[k] for k in first] + [r for k, r in bat.items() if k not in first])
+        out["pit"].append([pit[k] for k in pitched if k in pit] + [r for k, r in pit.items() if k not in pitched])
+        out["order"].append(order)
+        out["line"].append(line)
+        out["roster"].append(roster)
+    return out
+
+
 def main():
+    if sys.argv[1:2] == ["--box"]:  # the box score in a capture made on the box score screen
+        info, regions, save = load(sys.argv[2])
+        ram = max((d for _, d in regions), key=len)
+        box = xbox_box(ram)
+        if not box:
+            print("No box score in this capture (it's there only while the box score screen is up).")
+            return
+        db_names = save["names"]
+        for side, title in ((1, "away"), (0, "home")):
+            print(f"\n{title}: line {box['line'][side]}")
+            for r in box["bat"][side]:
+                print(f"  {db_names.get(r[0]) or hex(r[0]):24} AB {r[1]} R {r[2]} H {r[3]} RBI {r[4]} HR {r[5]} "
+                      f"BB {r[6]} SO {r[7]}")
+            for r in box["pit"][side]:
+                print(f"  {db_names.get(r[0]) or hex(r[0]):24} IP {r[1] // 3}.{r[1] % 3} H {r[2]} R {r[3]} ER {r[4]} "
+                      f"BB {r[5]} SO {r[6]} {r[7]}")
+        return
     info, regions, save = load(sys.argv[1])
     year, bat, pit = season(save)
     print(f"capture {info['label']} {info['time']}: {len(regions)} regions, "

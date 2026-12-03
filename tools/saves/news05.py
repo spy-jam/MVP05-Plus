@@ -4201,7 +4201,7 @@ def article_pages(news, lg, linkify, line_table, need=None):
                     out.append(f"<table class=box><tr><th>{e(db.club(t))} pitching</th><th>IP</th><th>H</th><th>R</th>"
                                "<th>ER</th><th>BB</th><th>SO</th></tr>" + "".join(
                                    f"<tr><td>{pn(r[0])}" + (f" ({r[7]})" if len(r) > 7 and r[7] else "") + "</td>"
-                                   f"<td>{r[1] // 3}.{r[1] % 3}</td>" + "".join(f"<td>{v}</td>" for v in r[2:7]) +
+                                   f"<td>{r[1] // 3}.{r[1] % 3}</td>" + "".join(f"<td>{'&ndash;' if v is None else v}</td>" for v in r[2:7]) +
                                    "</tr>" for r in rows) + "</table>")
                 out.append("</div>")
         others = [o for o in arts if o is not a and set(o["teams"]) & set(a["teams"])][:5]
@@ -5006,6 +5006,108 @@ def trade_snapshots(root, save, db):
     return snaps
 
 
+def boxes_from_saves(older, newer, db):
+    """Box scores for the newest game day's games from two saves of the dynasty a game day apart (the newer one and
+    an earlier save or backup whose newest game is the day before's): each player's line for the day is his season
+    line in the newer save less the older's, so every hitter's and pitcher's line, simulated games too, as
+    read_boxes' boxes {(day, home, away): box}. What the saves don't keep stays out: the batting order (the hitters
+    by plate appearances), the pitchers' hits and runs allowed (None; earned runs are kept). A game is kept only when
+    its players' lines add up to its line score (runs and hits, both clubs); a club with two games that day, none."""
+    if not older or not newer:
+        return {}
+    played = lambda sv: {g["day"] for g in sv["games"] if g["played"]}
+    days = sorted(played(newer) - played(older))
+    if len(days) != 1 or (played(older) and max(played(older)) > days[0]):
+        return {}
+    d = days[0]
+    games = [g for g in newer["games"] if g["played"] and g["day"] == d]
+    twice = collections.Counter(t for g in games for t in (g["home"], g["away"]))
+    year = day(d).year
+
+    def season(sv, k, bat):
+        c = collections.Counter()
+        for r in sv["history"].get(k, []):
+            if r["year"] == year and r["batter"] == bat:
+                c.update(r["stats"])
+        return c
+    club = {}
+    for i, keys in newer["rosters"].items():
+        if i < len(db.franchises):
+            for k in keys:
+                club[k] = db.franchises[i]
+    lines = collections.defaultdict(lambda: {"bat": [], "pit": []})
+    for k in newer["history"]:
+        t = club.get(k)
+        if t is None or twice[t] != 1:
+            continue
+        for bat in (True, False):
+            x = season(newer, k, bat)
+            x.subtract(season(older, k, bat))
+            if not any(v > 0 for v in x.values()):
+                continue
+            if bat:
+                pa = x["ab"] + x["bb"] + x["sf"]
+                if pa > 0:
+                    lines[t]["bat"].append([k, x["ab"], x["r"], x["h"], x["rbi"], x["hr"], x["bb"], x["so"], pa])
+            elif x["outs"] > 0 or x["g"] > 0:
+                dec = "W" if x["w"] > 0 else "L" if x["l"] > 0 else "S" if x["sv"] > 0 else ""
+                lines[t]["pit"].append([k, x["outs"], None, None, x["er"], x["bb"], x["so"], dec])
+    out = {}
+    for g in games:
+        h, a = g["home"], g["away"]
+        ok = all(sum(r[2] for r in lines[t]["bat"]) == runs and sum(r[3] for r in lines[t]["bat"]) == hits
+                 for t, runs, hits in ((h, g["hr"], g["hh"]), (a, g["ar"], g["ah"])))
+        if not ok or not lines[h]["pit"] or not lines[a]["pit"]:
+            continue
+        bat = {t: [r[:8] for r in sorted(lines[t]["bat"], key=lambda r: -r[8])] for t in (h, a)}
+        pit = {t: sorted(lines[t]["pit"], key=lambda r: -r[1]) for t in (h, a)}  # (the starter: the most outs)
+        out[(d, h, a)] = dict(day=d, home=h, away=a, bat=bat, pit=pit, source="saves")
+    return out
+
+
+def gather_boxes(root, save, db):
+    """Every box score for this dynasty: the recorded ones (read_boxes), and the newest game day's from the save
+    against the one before it: the game's backup from before the newest game (save["prev"]) or League News' own
+    snapshot of the last save it read (league news/box scores/<folder>-last.json: this season's lines and game
+    days); the new ones are added to the recorded file, so box scores pile up a game day at a time, and the snapshot
+    is replaced with this save's. Nothing breaks when the files can't be read or written."""
+    import saves05 as S5
+    folder = os.path.join(root, *BOX_FOLDER)
+    sid = S5.folder_id(save["name"], save["kind"])
+    snap_path = os.path.join(folder, sid + "-last.json")
+    snap = None
+    try:
+        with open(snap_path, encoding="utf-8") as f:
+            raw = json.load(f)
+        snap = dict(games=[dict(day=d_, played=True) for d_ in raw["days"]],
+                    history={int(k): [dict(year=r[0], batter=bool(r[1]), stats=r[2]) for r in rows]
+                             for k, rows in raw["history"].items()})
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    new = {}
+    for older in (save.get("prev"), snap):
+        new.update(boxes_from_saves(older, save, db))
+    have = read_boxes(root, save)
+    boxes = {**new, **have}
+    try:
+        os.makedirs(folder, exist_ok=True)
+        if set(new) - set(have):  # (the file keeps every box found, newest first)
+            games = sorted(boxes.values(), key=lambda b: -b["day"])
+            with open(os.path.join(folder, sid + ".json"), "w", encoding="utf-8") as f:
+                json.dump({"games": [dict(b, bat={str(t): r for t, r in b["bat"].items()},
+                                          pit={str(t): r for t, r in b["pit"].items()}) for b in games]}, f)
+        played = sorted({g["day"] for g in save["games"] if g["played"]})
+        if played:
+            year = day(played[-1]).year
+            hist = {str(k): [[r["year"], int(r["batter"]), r["stats"]] for r in rows if r["year"] == year]
+                    for k, rows in save["history"].items()}
+            with open(snap_path, "w", encoding="utf-8") as f:
+                json.dump({"days": played, "history": {k: v for k, v in hist.items() if v}}, f)
+    except (OSError, TypeError, ValueError):
+        pass
+    return boxes
+
+
 def read_boxes(root, save):
     """The box scores recorded for this dynasty, {(day, home, away): box}: <game>/league news/box scores/<the save's
     folder>.json, {"games": [box]}. A box: dict(day, home, away (the schedule's numbers), bat {team: [[player, AB, R, H,
@@ -5037,8 +5139,8 @@ def publish(root, data, base):
     sending to the newest. The path of the edition written."""
     import json
     save = with_backups(root, read_save(data))
-    save["box"] = read_boxes(root, save)
     db = Database(root)
+    save["box"] = gather_boxes(root, save, db)
     save["snapshots"] = trade_snapshots(root, save, db)
     news = build(save, db)
     news["from_backups"] = save["from_backups"]
@@ -5085,8 +5187,8 @@ def make(root, data):
     """The page for a save (data.dat's bytes), with the game installed at root: HTML text. Its transactions reach
     back through the game's backups of it (with_backups)."""
     save = with_backups(root, read_save(data))
-    save["box"] = read_boxes(root, save)
     db = Database(root)
+    save["box"] = gather_boxes(root, save, db)
     save["snapshots"] = trade_snapshots(root, save, db)
     news = build(save, db)
     news["from_backups"] = save["from_backups"]

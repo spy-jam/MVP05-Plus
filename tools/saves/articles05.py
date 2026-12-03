@@ -1883,6 +1883,8 @@ def bat_score(r):
 def pit_score(r):
     """Bill James's game score"""
     _, outs, h, runs, er, bb, so = r[:7]
+    if h is None or runs is None:  # (a box from the saves: no hits or unearned runs; about a hit an inning)
+        h, runs = outs // 3, er
     return 50 + outs + 2 * max(0, outs // 3 - 4) + so - 2 * h - 4 * er - 2 * (runs - er) - bb
 
 
@@ -1897,13 +1899,18 @@ def bat_words(x, r):
     bits = [b for b in bits if b]
     s = f"{x.name(k)} went {h}-for-{ab}" + (f" with {listed(bits)}" if bits else "")
     if runs >= 2:
-        s += f" and scored {N._num(runs)} times" if bits else f", scoring {N._num(runs)} times"
+        twice_ = "twice" if runs == 2 else f"{N._num(runs)} times"
+        s += f" and scored {twice_}" if bits else f", scoring {twice_}"
     return s
 
 
 def pit_words(x, r):
     """ "Zack Greinke allowed one run on four hits over seven innings, striking out eight" """
     k, outs, h, runs, er, bb, so = r[:7]
+    ip = lambda o: N._num(o // 3) if o % 3 == 0 else globals()["ip"](o)  # ("five innings", "5 2/3 innings")
+    if h is None or runs is None:  # (a box from the saves: earned runs only)
+        return (f"{x.name(k)} allowed {'no earned runs' if not er else 'an earned run' if er == 1 else N._num(er) + ' earned runs'} "
+                f"over {ip(outs)} inning{'s' if outs != 3 else ''}" + (f", striking out {N._num(so)}" if so >= 5 else ""))
     return (f"{x.name(k)} allowed {'no runs' if not runs else runs_word(runs).replace('runs', 'runs')} on "
             f"{'no hits' if not h else 'one hit' if h == 1 else f'{N._num(h)} hits'} over {ip(outs)} inning"
             f"{'s' if outs != 3 else ''}" + (f", striking out {N._num(so)}" if so >= 5 else ""))
