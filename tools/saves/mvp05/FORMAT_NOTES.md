@@ -259,8 +259,13 @@ who did what in a game. League News reads box scores from `<game>/league news/bo
     appearances (85, 11); AB = PA - BB - the unseen ones.
   - The later objects are season lines and splits (games at bits 0-7 of a 4-byte one), not needed for a box.
   Checked on one game (Royals at Rangers, July 31, 2007): every hitter's and pitcher's line matches the save.
-  Saves and the unseen fields need a game that has them. Reading it live needs the Launcher or the game to look while
-  the box score screen is up (not done yet).
+  Saves and the unseen fields need a game that has them. Read live by `boxwatch05.py`: the Launcher starts its
+  `watch()` beside the game (Launcher option `box_scores`, on by default). Every 4 seconds it reads the block where
+  the last box was (a few KB), else scans the 64 MB region; when a box leaves memory, or the game closes with one
+  up, the last one seen with 9+ innings is kept, newest first, in `league news/box scores/live.json` (200 kept).
+  `news05.live_boxes` matches each to a game of the save by roster keys (which club is which), the line score and
+  the runs, so a quit or exhibition game never shows; `gather_boxes` merges saves-difference boxes, the kept
+  snapshot `<sid>-last.json` and live boxes (live wins: it has the batting order) into `<sid>.json`.
 - The PC version's layout, from tywiggins's BoxScoreExtractor v2.1 (2007; its .NET code read, not run): the box
   score hangs off EA's heap block named "attrib.dat", the game's state 0x231420 into it: line scores away
   +0x15A44, home +0x16890 (the Xbox build's team blocks have the same 0xE4C gap), 25 box lines a side (12 bytes,

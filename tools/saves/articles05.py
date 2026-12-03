@@ -842,7 +842,7 @@ def grade_blurb(x, side, other, seed, minors=False, avoid=None):
     C = cap(city)
     The = f"The {x.club(t)}"  # (a plural verb after it: "The Orioles add ...")
     if g.startswith("A"):
-        opts = [f"A clear win for {city}.", f"{C} did well here.", f"Hard not to like this one for {city}.",
+        opts = [f"Clearly a win for {city}.", f"{C} did well here.", f"Hard not to like this one for {city}.",
                 f"{The} come out ahead.", f"{C} got the better end of this one."]
     elif g.startswith("B"):
         if minors:
@@ -1888,32 +1888,93 @@ def pit_score(r):
     return 50 + outs + 2 * max(0, outs // 3 - 4) + so - 2 * h - 4 * er - 2 * (runs - er) - bb
 
 
-def bat_words(x, r):
-    """ "Juan Uribe went 3-for-4 with two home runs and four RBI" """
+def bat_words(x, r, sd=""):
+    """ "Juan Uribe went 3-for-4 with two home runs and four RBI", "Juan Uribe homered twice and drove in four" ...:
+    a hitter's day in words, several ways (r: a box row; doubles, triples and steals when the game's own box has
+    them)"""
     k, ab, runs, h, rbi, hr, bb, so = r[:8]
-    bits = []
+    d2, d3, sb = (r[8], r[9], r[10]) if len(r) > 10 else (0, 0, 0)
+    n = x.name(k)
+    num = N._num
+    rbis = f"{num(rbi)} RBI" if rbi > 1 else "an RBI"
+    homer = ("a home run", "a homer", "a solo shot" if rbi == 1 and hr == 1 and h == 1 else "a home run")[
+        zlib.crc32(f"{sd}{k}h".encode()) % 3] if hr == 1 else f"{num(hr)} home runs"
+    extra = []  # (what else he did, beyond the hits)
+    if d2:
+        extra.append("a double" if d2 == 1 else f"{num(d2)} doubles")
+    if d3:
+        extra.append("a triple" if d3 == 1 else f"{num(d3)} triples")
     if hr:
-        bits.append("a home run" if hr == 1 else f"{N._num(hr)} home runs")
-    if rbi:
-        bits.append(f"{N._num(rbi) if rbi > 1 else 'an'} RBI" if rbi > 1 or not hr else "")
-    bits = [b for b in bits if b]
-    s = f"{x.name(k)} went {h}-for-{ab}" + (f" with {listed(bits)}" if bits else "")
-    if runs >= 2:
-        twice_ = "twice" if runs == 2 else f"{N._num(runs)} times"
-        s += f" and scored {twice_}" if bits else f", scoring {twice_}"
-    return s
+        extra.append(homer)
+    with_ = list(extra)
+    if rbi and not (hr and rbi == hr and hr == 1 and "solo" in homer):
+        with_.append(rbis)
+    if sb:
+        with_.append("a stolen base" if sb == 1 else f"{num(sb)} stolen bases")
+    line = f"{h}-for-{ab}"
+    runs_ = "" if runs < 2 else (" and scored twice" if runs == 2 else f" and scored {num(runs)} times")
+    opts = [f"{n} went {line}" + (f" with {listed(with_)}" if with_ else "") + runs_]
+    if hr >= 2:
+        twice = "twice" if hr == 2 else f"{num(hr)} times"
+        opts += [f"{n} homered {twice}" + (f" and drove in {num(rbi)}" if rbi > hr else ""),
+                 f"{n} went deep {twice}" + (f", finishing with {rbis}" if rbi > hr else ""),
+                 f"{n} hit {num(hr)} home runs" + (f" and drove in {num(rbi)}" if rbi > hr else "")]
+    elif hr == 1:
+        opts += [f"{n} homered" + (f" and drove in {num(rbi)}" if rbi >= 2 else "") + (
+                     f", part of a {h}-hit day" if h >= 3 else ""),
+                 f"{n} hit {homer}" + (f" among his {num(h)} hits" if h >= 2 else "") + (
+                     f" and drove in {num(rbi)}" if rbi >= 2 else "")]
+    if h >= 3:
+        opts += [f"{n} had {num(h)} hits" + (f", including {listed(extra)}" if extra else "") + (
+                     f", and drove in {num(rbi)}" if rbi >= 2 else ""),
+                 f"{n} collected {num(h)} hits" + (f" and {rbis}" if rbi else ""),
+                 (f"{n} was a perfect {line}" if h == ab else f"{n} had a {num(h)}-hit day") + (
+                     f" with {rbis}" if rbi else "")]
+    elif rbi >= 3 and not hr:
+        opts += [f"{n} drove in {num(rbi)}" + (f" with {listed(extra)}" if extra else ""),
+                 f"{n} knocked in {num(rbi)} runs", f"{n} had {num(rbi)} RBI on {num(h)} hit" + ("s" if h != 1 else "")]
+    elif h == 2:
+        opts += [f"{n} had two hits" + (f", {listed(extra)} among them" if extra else "") + (
+                     f", and {rbis}" if rbi else ""),
+                 f"{n} added two hits" + (f" and {rbis}" if rbi else "")]
+    return opts[zlib.crc32(f"{sd}{k}b".encode()) % len(opts)]
 
 
-def pit_words(x, r):
-    """ "Zack Greinke allowed one run on four hits over seven innings, striking out eight" """
+def pit_words(x, r, sd=""):
+    """ "Zack Greinke allowed one run on four hits over seven innings, striking out eight", and other ways to say a
+    pitcher's day: a gem, a complete game or shutout, a short or rough outing"""
     k, outs, h, runs, er, bb, so = r[:7]
-    ip = lambda o: N._num(o // 3) if o % 3 == 0 else globals()["ip"](o)  # ("five innings", "5 2/3 innings")
+    inn = lambda o: N._num(o // 3) if o % 3 == 0 else ip(o)  # ("five innings", "5 2/3 innings")
+    ins = f"{inn(outs)} inning{'s' if outs != 3 else ''}"
+    n, num = x.name(k), N._num
+    pk = lambda *o: o[zlib.crc32(f"{sd}{k}p".encode()) % len(o)]
+    ks = "" if so < 5 else pk(f", striking out {num(so)}", f", with {num(so)} strikeouts", f", fanning {num(so)}")
     if h is None or runs is None:  # (a box from the saves: earned runs only)
-        return (f"{x.name(k)} allowed {'no earned runs' if not er else 'an earned run' if er == 1 else N._num(er) + ' earned runs'} "
-                f"over {ip(outs)} inning{'s' if outs != 3 else ''}" + (f", striking out {N._num(so)}" if so >= 5 else ""))
-    return (f"{x.name(k)} allowed {'no runs' if not runs else runs_word(runs).replace('runs', 'runs')} on "
-            f"{'no hits' if not h else 'one hit' if h == 1 else f'{N._num(h)} hits'} over {ip(outs)} inning"
-            f"{'s' if outs != 3 else ''}" + (f", striking out {N._num(so)}" if so >= 5 else ""))
+        ers = "no earned runs" if not er else "an earned run" if er == 1 else f"{num(er)} earned runs"
+        if outs >= 27 and not er:
+            return pk(f"{n} went the distance without allowing an earned run", f"{n} threw a complete game, "
+                      "no earned runs") + (f", striking out {num(so)}" if so >= 5 else "")
+        return pk(f"{n} allowed {ers} over {ins}", f"{n} gave up {ers} in {ins}",
+                  f"{n} worked {ins}, allowing {ers}") + ks
+    rs = "no runs" if not runs else runs_word(runs)
+    hs = "no hits" if not h else "one hit" if h == 1 else f"{num(h)} hits"
+    if outs >= 27 and not runs:
+        return pk(f"{n} threw a {hs.replace('one hit', 'one-hit').replace(' hits', '-hit')} shutout"
+                  if h and h <= 4 else f"{n} threw a shutout, scattering {hs}",
+                  f"{n} went the distance, blanking them on {hs}") + ks
+    if outs >= 27:
+        return pk(f"{n} went the distance, allowing {rs} on {hs}", f"{n} threw a complete game, giving up {rs} on "
+                  f"{hs}") + ks
+    if runs >= 5 and outs < 18:
+        return pk(f"{n} was hit hard, allowing {rs} on {hs} in {ins}", f"{n} gave up {rs} on {hs} and lasted "
+                  f"only {ins}", f"{n} couldn't keep them down: {rs} on {hs} in {ins}")
+    if outs < 12:
+        return pk(f"{n} lasted only {ins}, allowing {rs} on {hs}", f"{n} was gone after {ins}, charged with {rs}")
+    if outs >= 21 and runs <= 1:
+        return pk(f"{n} allowed {rs} on {hs} over {ins}", f"{n} held them to {rs} on {hs} over {ins}",
+                  f"{n} was sharp: {rs} on {hs} in {ins}", f"{n} worked {ins}, giving up {rs} on {hs}") + ks
+    return pk(f"{n} allowed {rs} on {hs} over {ins}", f"{n} gave up {rs} on {hs} in {ins}",
+              f"{n} worked {ins}, allowing {rs} on {hs}") + ks
 
 
 def box_paragraphs(x, box, win, lose, seed):
@@ -1925,14 +1986,18 @@ def box_paragraphs(x, box, win, lose, seed):
     stars = []
     hot = sorted((r for r in bw if r[3] >= 2 or r[5] or r[4] >= 2), key=bat_score, reverse=True)[:2]
     if hot:
-        out.append(cap(pick(seed + "b", "For the {W}, ", "", "At the plate for the {W}, ").replace("{W}", x.club(win)))
-                   + " ".join(cap(bat_words(x, r)) + "." if i else bat_words(x, r) + "." for i, r in enumerate(hot)))
+        out.append(cap(pick(seed + "b", "For the {W}, ", "", "At the plate for the {W}, ", "Leading the {W}' offense, ")
+                       .replace("{W}", x.club(win)))
+                   + " ".join(cap(bat_words(x, r, seed)) + "." if i else bat_words(x, r, seed) + "."
+                              for i, r in enumerate(hot)))
         out[-1] = cap(out[-1])
         stars += [(bat_score(r) * 6, r[0]) for r in hot]
     cold = sorted((r for r in bl if r[3] >= 2 or r[5]), key=bat_score, reverse=True)[:1]
     if cold:
-        out.append(pick(seed + "c", f"For the {x.club(lose)}, {bat_words(x, cold[0])}.",
-                        f"{cap(bat_words(x, cold[0]))} for the {x.club(lose)}."))
+        out.append(pick(seed + "c", f"For the {x.club(lose)}, {bat_words(x, cold[0], seed)}.",
+                        f"{cap(bat_words(x, cold[0], seed))} for the {x.club(lose)}.",
+                        f"{cap(bat_words(x, cold[0], seed))} in a losing effort.",
+                        f"The {x.club(lose)} got {bat_words(x, cold[0], seed).replace(x.name(cold[0][0]) + ' ', 'a good day from ' + x.name(cold[0][0]) + ', who ', 1)}."))
     dec = {}
     for rows in (pw, pl):
         for r in rows:
@@ -1945,10 +2010,10 @@ def box_paragraphs(x, box, win, lose, seed):
             continue
         r = rows[0]
         k = r[0]
-        words = pit_words(x, r)
+        words = pit_words(x, r, seed)
         mine = next((d for d, p in dec.items() if p == k), None)
-        if mine in ("W", "L"):  # (the starter got the decision: in his line)
-            words = (f"{x.name(k)} {'got the win' if mine == 'W' else 'took the loss'}, allowing" +
+        if mine in ("W", "L") and words.startswith(f"{x.name(k)} allowed "):  # (the decision in his line)
+            words = (f"{x.name(k)} {pick(seed + 'd', 'got the win', 'picked up the win', 'earned the win') if mine == 'W' else pick(seed + 'd', 'took the loss', 'was saddled with the loss', 'took the defeat')}, allowing" +
                      words[len(x.name(k)) + len(" allowed"):])
             told.add(k)
         elif t == lose:
@@ -1960,11 +2025,14 @@ def box_paragraphs(x, box, win, lose, seed):
         out.append(" ".join(cap(l) + "." for l in lines))
     bits = []
     if "W" in dec and dec["W"] not in told:
-        bits.append(f"{x.name(dec['W'])} got the win")
+        bits.append(pick(seed + "w", f"{x.name(dec['W'])} got the win", f"the win went to {x.name(dec['W'])}",
+                         f"{x.name(dec['W'])} picked up the win"))
     if "L" in dec and dec["L"] not in told:
-        bits.append(f"{x.name(dec['L'])} took the loss")
+        bits.append(pick(seed + "l", f"{x.name(dec['L'])} took the loss", f"{x.name(dec['L'])} was charged with "
+                         "the loss", f"the loss went to {x.name(dec['L'])}"))
     if "S" in dec:
-        bits.append(f"{x.name(dec['S'])} earned the save")
+        bits.append(pick(seed + "s", f"{x.name(dec['S'])} earned the save", f"{x.name(dec['S'])} closed it out "
+                         "for the save", f"{x.name(dec['S'])} got the last outs for the save"))
     if bits:
         out.append(cap("; ".join(bits)) + ".")
     star = max(stars)[1] if stars else None

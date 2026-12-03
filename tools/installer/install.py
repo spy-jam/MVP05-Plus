@@ -1036,6 +1036,15 @@ def gui(root):
         # the Launcher stays, minimized: alt-tab to it for the Tools while the game runs. It closes with the game,
         # unless it was brought back up (to patch a save after quitting, say): then it stays until it's closed.
         w.after(800, w.iconify)
+        if launcher_option(root, "box_scores", True):  # League News' box scores: read from the game as it plays
+            def boxes():
+                try:
+                    import boxwatch05
+                    import updater
+                    boxwatch05.watch(root, running=lambda: game.poll() is None or updater.game_running())
+                except Exception:  # (never in the game's way: no box scores is all it costs)
+                    pass
+            threading.Thread(target=boxes, daemon=True).start()
 
         def watch():
             if game.poll() is None:

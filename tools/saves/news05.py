@@ -2513,6 +2513,67 @@ def build(save, db):
                      if fits else ""))
             add(WEIGHTS["trade_talk"] * db.importance(k) * (1.3 if b.get("fa") else 1), "Trade talk",
                 f"{last(k)} on the {db.city(t)} trading block", body, today, [t] + b["fits"][:2], [k])
+    # the box scores' big days: a hitter's or a pitcher's game worth a headline of its own (the last few days)
+    recent = max((g["day"] for g in played), default=0) - 3
+    for (d_, h_, a_), bx in (save.get("box") or {}).items():
+        if d_ < recent:
+            continue
+        g = next((x_ for x_ in played if x_["day"] == d_ and x_["home"] == h_ and x_["away"] == a_), None)
+        if not g:
+            continue
+        won = h_ if g["hr"] > g["ar"] else a_
+        for t, rows in bx["bat"].items():
+            other = a_ if t == h_ else h_
+            for r in rows:
+                k, ab, r_, h, rbi, hr = r[:6]
+                big = hr >= 3 or (hr >= 2 and rbi >= 4) or rbi >= 6 or h >= 5
+                if not big:
+                    continue
+                res = "win" if t == won else "loss"
+                head = _pick(f"{k}{d_}big",
+                             *([f"{last(k)} hits three homers"] if hr >= 3 else []),
+                             *([f"{last(k)} homers twice, drives in {_num(rbi)}",
+                                f"{last(k)}'s two homers power {db.club(t)}" if t == won else
+                                f"{last(k)} homers twice in {db.club(t)} loss"] if hr == 2 and rbi >= 4 else []),
+                             *([f"{last(k)} drives in {_num(rbi)}", f"{last(k)} piles up {_num(rbi)} RBI"]
+                               if rbi >= 6 else []),
+                             *([f"{last(k)} collects {_num(h)} hits", f"{_num(h).capitalize()} hits for {last(k)}"]
+                               if h >= 5 else []))
+                poss_ = f"the {db.club(t)}'" if db.club(t).endswith(("s", "Sox")) else f"the {db.club(t)}'s"
+                body = (f"{who(k, False)} went {h}-for-{ab}" +
+                        (f" with {_num(hr)} home run{'s' if hr != 1 else ''}" if hr else "") +
+                        ((" and " if hr else " with ") + f"{_num(rbi)} RBI" if rbi else "") + f" in {poss_} {res}")
+                body += f", {max(g['hr'], g['ar'])}-{min(g['hr'], g['ar'])} {'over' if t == won else 'to'} the " \
+                        f"{db.club(other)}."
+                add(0.9 + 0.3 * (hr + rbi / 3), "Big game", head, body, d_, [t, other], [k])
+        for t, rows in bx["pit"].items():
+            other = a_ if t == h_ else h_
+            for r in rows:
+                k, outs, h, runs, er, bb, so = r[:7]
+                runs_ = runs if runs is not None else er
+                cg_sho = outs >= 27 and runs_ == 0
+                big = so >= 12 or cg_sho or (outs >= 27 and h is not None and h <= 3)
+                if not big:
+                    continue
+                head = _pick(f"{k}{d_}pit",
+                             *([f"{last(k)} blanks {db.city(other)}", f"{last(k)} throws a shutout",
+                                f"{last(k)} goes the distance in a shutout"] if cg_sho else []),
+                             *([f"{last(k)} strikes out {_num(so)}", f"{last(k)} fans {_num(so)}"] if so >= 12 else []),
+                             *([f"{last(k)} allows {_num(h)} hit{'s' if h != 1 else ''} in a complete game"]
+                               if outs >= 27 and h is not None and h <= 3 else []))
+                inn_ = _num(outs // 3) + (f" {outs % 3}/3" if outs % 3 else "")
+                hits_ = "" if h is None else f"{_num(h)} hit{'s' if h != 1 else ''}"
+                if cg_sho:
+                    body = f"{who(k, False)} shut out the {db.club(other)}" + (f" on {hits_}" if hits_ else "")
+                elif outs >= 27:
+                    body = (f"{who(k, False)} went the distance against the {db.club(other)}, allowing "
+                            f"{_num(runs_)} run{'s' if runs_ != 1 else ''}" + (f" on {hits_}" if hits_ else ""))
+                else:
+                    body = (f"{who(k, False)} worked {inn_} innings against the {db.club(other)}, allowing "
+                            f"{_num(runs_) if runs_ else 'no'} run{'s' if runs_ != 1 else ''}" +
+                            (f" on {hits_}" if hits_ else ""))
+                body += (f", striking out {_num(so)}." if so >= 5 else ".")
+                add(1.0 + 0.1 * so + (0.8 if cg_sho else 0), "Big game", head, body, d_, [t, other], [k])
     stories.sort(key=lambda s: -s["score"])
     near, reached = milestones(save, db, stats)
     lists = all_time(save, db)
@@ -2644,7 +2705,7 @@ def build(save, db):
         close = abs(leader_gb.get(a, 0) - leader_gb.get(h, 0)) <= 3
         return both + (0.15 if rival and close else 0) + (0.2 if mine(a, h) else 0)
     tomorrow.sort(key=lambda g: -matchup(g))
-    return dict(name=save["name"], kind=save["kind"], today=day(today) if today else None,
+    return dict(name=save["name"], kind=save["kind"], today=day(today) if today else None, box=save.get("box") or {},
                 next_day=day(next_day) if next_day else None, divisions=divisions, wildcard=wildcard,
                 results=results, upcoming=tomorrow, headlines=headlines, postseason=postseason,
                 # big-league clubs' deals first, then the farm teams'
@@ -3329,6 +3390,10 @@ function showPlayer(k){var el=document.getElementById('playerpage'),p=PD[k],h=[]
  else if(n){t.push('<tr class=tot><td>Total</td><td></td>');for(var j=2;j<tot.length&&j<last;j++)t.push('<td>'+(p.b&&j>=8&&!full?'&ndash;':cell(tot,j))+'</td>');
   t.push(rates(tot,full)+'<td></td></tr>');}
  t.push('</table>'+(p.b&&!full?"<p class=date>BB, SO, OBP, SLG, OPS and OPS+ are kept for the seasons played in this dynasty only.</p>":"")+'</div></div>');h.push(t.join(''));
+ if(p.gl&&p.gl.length){var hd=p.b?['AB','R','H','RBI','HR','BB','SO']:['IP','H','R','ER','BB','SO',''];
+  h.push("<div class=mod><div class=mh>Game log</div><div class=mb><table><tr><th style=\"text-align:left\">Date</th><th style=\"text-align:left\">Opp</th><th style=\"text-align:left\">Result</th>"+hd.map(function(x){return '<th>'+x+'</th>';}).join('')+"</tr>");
+  p.gl.forEach(function(r){h.push('<tr>'+r.map(function(c,i){return '<td'+(i<3?' style="text-align:left"':'')+'>'+c+'</td>';}).join('')+'</tr>');});
+  h.push("</table><p class=date>The games with a box score, newest first.</p></div></div>");}
  if(p.news.length){h.push("<div class=mod><div class=mh>In the news</div><div class=mb><ul class=heads>");
   p.news.forEach(function(n){h.push("<li><span class=kind>"+esc(n[1])+"</span> <span class=date>"+n[0]+"</span><b>"+esc(n[2])+"</b><p>"+esc(n[3])+"</p></li>");});
   h.push("</ul></div></div>");}
@@ -3337,6 +3402,66 @@ function tab(g,i){document.querySelectorAll('[data-g="'+g+'"]').forEach(function
 function pick(lg,dv){tab('lg',lg);tab('dv',dv);document.querySelectorAll('.pane').forEach(function(p){
  p.classList.toggle('on',p.id=='p'+lg+dv)});window._lg=lg;window._dv=dv;}
 """
+
+
+BOX_POS = {1: "C", 2: "1B", 3: "2B", 4: "3B", 5: "SS", 6: "LF", 7: "CF", 8: "RF", 9: "DH"}
+
+
+def box_html(bx, db, lg, PL):
+    """a box score's tables: each club's hitters (the batting order and positions, when the game's own box has
+    them), then its pitchers; PL(key) links a player"""
+    e = html.escape
+
+    def who(r, t):
+        pos = dict(bx.get("order", {}).get(t) or {}).get(r[0])
+        return PL(r[0]) + (f" <span class=date>{BOX_POS[pos]}</span>" if pos in BOX_POS else "")
+    h = ["<div class=boxes>"]
+    for t in (bx["away"], bx["home"]):
+        rows = bx["bat"].get(t, [])
+        tot = [sum(r[i] for r in rows) for i in range(1, 8)]
+        h.append(f"<table class=box><tr><th>{lg(t)}{e(db.club(t))}</th><th>AB</th><th>R</th><th>H</th>"
+                 "<th>RBI</th><th>HR</th><th>BB</th><th>SO</th></tr>" + "".join(
+                     f"<tr><td>{who(r, t)}</td>" + "".join(f"<td>{v}</td>" for v in r[1:8]) + "</tr>"
+                     for r in rows) + "<tr class=tot><td>Totals</td>" +
+                 "".join(f"<td>{v}</td>" for v in tot) + "</tr></table>")
+    for t in (bx["away"], bx["home"]):
+        rows = bx["pit"].get(t, [])
+        h.append(f"<table class=box><tr><th>{e(db.club(t))} pitching</th><th>IP</th><th>H</th><th>R</th>"
+                 "<th>ER</th><th>BB</th><th>SO</th></tr>" + "".join(
+                     f"<tr><td>{PL(r[0])}" + (f" ({r[7]})" if len(r) > 7 and r[7] else "") + "</td>"
+                     f"<td>{r[1] // 3}.{r[1] % 3}</td>" + "".join(f"<td>{'&ndash;' if v is None else v}</td>"
+                                                               for v in r[2:7]) +
+                     "</tr>" for r in rows) + "</table>")
+    h.append("</div>")
+    if bx.get("source") == "saves":
+        h.append("<p class=date>From your saves a day apart: the batting order and the pitchers' hits and runs "
+                 "allowed aren't kept there.</p>")
+    return "".join(h)
+
+
+def box_stars(bx, PL, pn):
+    """ "Uribe 3-4, HR, 3 RBI · Greinke 9 IP, 3 R, W": the game's best hitter and pitcher, short"""
+    def last_name(k):
+        n_ = pn(k) or ""
+        return n_.split(" ", 1)[1] if " " in n_ else n_
+    bats = [r for rows in bx["bat"].values() for r in rows]
+    pits = [r for rows in bx["pit"].values() for r in rows]
+    out = []
+    if bats:
+        r = max(bats, key=lambda r: r[3] + 2 * r[5] + r[4] + 0.5 * r[2] - 0.1 * (r[1] - r[3]))
+        if r[3] >= 2 or r[5] or r[4] >= 2:
+            bits = [f"{r[3]}-{r[1]}"] + ([f"{r[5]} HR" if r[5] > 1 else "HR"] if r[5] else []) + (
+                [f"{r[4]} RBI"] if r[4] else [])
+            out.append(f"{PL(r[0], last_name(r[0]))} {', '.join(bits)}")
+    if pits:
+        r = max(pits, key=lambda r: r[1] + r[6] - 2 * r[4] - r[5] + (5 if len(r) > 7 and r[7] == "W" else 0))
+        if r[1] >= 15:
+            runs_ = r[3] if r[3] is not None else r[4]
+            bits = [f"{r[1] // 3}{'.' + str(r[1] % 3) if r[1] % 3 else ''} IP",
+                    f"{runs_} {'R' if r[3] is not None else 'ER'}"] + ([f"{r[6]} K"] if r[6] >= 5 else []) + (
+                [r[7]] if len(r) > 7 and r[7] else [])
+            out.append(f"{PL(r[0], last_name(r[0]))} {', '.join(bits)}")
+    return " &middot; ".join(out)
 
 
 def render(news):
@@ -3373,6 +3498,9 @@ def render(news):
     def PL(k, text=None):
         need.add(k)
         return f"<a class=pl href='#p-{k:x}'>{e(text or pn(k) or '?')}</a>"
+
+    box_tables = lambda bx: box_html(bx, db, lg, PL)
+    stars = lambda bx: box_stars(bx, PL, pn)
 
     def TM(t, text=None):
         return f"<a href='#team-{fr[t]}'>{e(text or db.club(t))}</a>" if t in fr else e(text or db.club(t))
@@ -3851,6 +3979,11 @@ def render(news):
                 g = r["game"]
                 kick = "<span class=kick>Game of the day</span>" if r["gotd"] else ""
                 more = f" <a class=fs href='#{r['art']}'>Game story &rsaquo;</a>" if r.get("art") else ""
+                bx = news["box"].get((g["day"], g["home"], g["away"]))
+                if bx:
+                    st_ = stars(bx)
+                    more += (f"<br><span class=date>Stars: {st_}</span>" if st_ else "") + \
+                        f" <a class=fs href='#box-{gid(g)}'>Box score &rsaquo;</a>"
                 head_ = f"<a href='#{r['art']}'>{e(r['head'])}</a>" if r.get("art") else e(r["head"])
                 out.append(f"<div class='recap{' gotd' if r['gotd'] else ''}{' mine' if r['mine'] and not r['gotd'] else ''}'"
                            f" id={gid(g)}>{line_table(g)}"
@@ -3915,6 +4048,19 @@ def render(news):
         out.append("</ul><a class=x href='#injuries'>Injury report &rsaquo;</a></div>")
     out.append("</div></div>")
     out.append(team_pages(news, lg, gid, PL, TM, story))
+    for d_, rs_ in news["days"]:  # a page for every box score of the week's games
+        for r in rs_:
+            g = r["game"]
+            bx = news["box"].get((g["day"], g["home"], g["away"]))
+            if not bx:
+                continue
+            out.append(f"<div class=teampage id=box-{gid(g)}><a class=back href='#top'>&lsaquo; Back to the front page"
+                       f"</a><div class=mod><div class=mh>{e(db.club(g['away']))} {g['ar']}, {e(db.club(g['home']))} "
+                       f"{g['hr']}{' (' + str(g['innings']) + ')' if g['innings'] > 9 else ''}</div><div class=mb>"
+                       f"<p class=date>{fmt(day(g['day']))}</p>{line_table(g)}<p><b>{e(r['head'])}</b></p>"
+                       f"<p>{linkify(r['body'], (), (r['win'], r['lose']))}"
+                       + (f" <a class=fs href='#{r['art']}'>Game story &rsaquo;</a>" if r.get("art") else "")
+                       + f"</p>{box_tables(bx)}</div></div></div>")
     out.append(article_pages(news, lg, linkify, line_table, need))
     out.append(stats_page(news, lg, PL, TM))
     out.append(transactions_page(news, lg, story))
@@ -4184,26 +4330,9 @@ def article_pages(news, lg, linkify, line_table, need=None):
             elif k == "note":
                 out.append(f"<p class=date>{L(b[1])}</p>")
             elif k == "box":  # a box score: each club's hitters, then its pitchers
-                bx = b[1]
-                pn = lambda p: f"<a class=pl href='#p-{p:x}'>{e(news['names'].get(p) or db.name(p) or '?')}</a>"
-                need.update(r[0] for rows in list(bx["bat"].values()) + list(bx["pit"].values()) for r in rows)
-                out.append("<h2>Box score</h2><div class=boxes>")
-                for t in (bx["away"], bx["home"]):
-                    rows = bx["bat"].get(t, [])
-                    tot = [sum(r[i] for r in rows) for i in range(1, 8)]
-                    out.append(f"<table class=box><tr><th>{lg(t)}{e(db.club(t))}</th><th>AB</th><th>R</th><th>H</th>"
-                               "<th>RBI</th><th>HR</th><th>BB</th><th>SO</th></tr>" + "".join(
-                                   f"<tr><td>{pn(r[0])}</td>" + "".join(f"<td>{v}</td>" for v in r[1:8]) + "</tr>"
-                                   for r in rows) + "<tr class=tot><td>Totals</td>" +
-                               "".join(f"<td>{v}</td>" for v in tot) + "</tr></table>")
-                for t in (bx["away"], bx["home"]):
-                    rows = bx["pit"].get(t, [])
-                    out.append(f"<table class=box><tr><th>{e(db.club(t))} pitching</th><th>IP</th><th>H</th><th>R</th>"
-                               "<th>ER</th><th>BB</th><th>SO</th></tr>" + "".join(
-                                   f"<tr><td>{pn(r[0])}" + (f" ({r[7]})" if len(r) > 7 and r[7] else "") + "</td>"
-                                   f"<td>{r[1] // 3}.{r[1] % 3}</td>" + "".join(f"<td>{'&ndash;' if v is None else v}</td>" for v in r[2:7]) +
-                                   "</tr>" for r in rows) + "</table>")
-                out.append("</div>")
+                pl_ = lambda p, text=None: (need.add(p), f"<a class=pl href='#p-{p:x}'>"
+                                                          f"{e(text or news['names'].get(p) or db.name(p) or '?')}</a>")[1]
+                out.append("<h2>Box score</h2>" + box_html(b[1], db, lg, pl_))
         others = [o for o in arts if o is not a and set(o["teams"]) & set(a["teams"])][:5]
         if others:
             out.append("<h2>More stories</h2><ul class=list>" + "".join(
@@ -4248,6 +4377,31 @@ def player_data(news, keys):
     stats = news["stats"] or {}
     on = {k: db.franchises[i] for i, ks in news["rosters"].items() for k in ks if i < len(db.franchises)}
     now = (news["today"] or day(min((g["day"] for g in news["games"]), default=21000))).year
+    # each player's games from the box scores, newest first: [date, the opponent ("at" or "vs."), the score, then a
+    # hitter's AB, R, H, RBI, HR, BB, SO or a pitcher's IP, H, R, ER, BB, SO and decision]
+    logs = collections.defaultdict(list)
+    games_ = {(g["day"], g["home"], g["away"]): g for g in news["games"] if g.get("played")}
+    for key_, bx in sorted((news.get("box") or {}).items(), key=lambda kv: -kv[0][0]):
+        g = games_.get(key_)
+        if not g:
+            continue
+        for kind_ in ("bat", "pit"):
+            for t, rows in bx[kind_].items():
+                home = t == g["home"]
+                opp = g["away"] if home else g["home"]
+                mine, theirs = (g["hr"], g["ar"]) if home else (g["ar"], g["hr"])
+                res = f"{'W' if mine > theirs else 'L'} {mine}-{theirs}"
+                for r in rows:
+                    if len(logs[(r[0], kind_)]) >= 10:
+                        continue
+                    d_ = day(g["day"])
+                    if kind_ == "bat":
+                        cells = list(r[1:8])
+                    else:
+                        cells = [f"{r[1] // 3}.{r[1] % 3}"] + ["&ndash;" if v is None else v for v in r[2:7]] + \
+                            [r[7] if len(r) > 7 else ""]
+                    logs[(r[0], kind_)].append([f"{d_.month}/{d_.day}", ("vs. " if home else "at ") +
+                                                db.short(opp), res] + cells)
     about = collections.defaultdict(list)
     for st in sorted(news["stories"], key=lambda st: -st["day"]):
         for k in st["players"]:
@@ -4311,6 +4465,7 @@ def player_data(news, keys):
         out[f"{k:x}"] = dict(n=news["names"].get(k) or db.name(k) or "?", pos=db.pos(k) or ("Pitcher" if not hitter else ""),
                              t=db.franchises.index(team) if team in db.franchises else -1, b=int(hitter),
                              bio=" &middot; ".join(bio), rows=cells, news=about.get(k, []), status=status,
+                             gl=logs.get((k, "bat" if hitter else "pit"), []),
                              f=f"{db.full(farm)}, {db.level(farm)}" if farm else "", **_career_bits(news, k, hitter))
         ph = photo_of(db, k)
         if ph is not None and news.get("faces_url") is not None:
@@ -5065,6 +5220,50 @@ def boxes_from_saves(older, newer, db):
     return out
 
 
+def live_boxes(root, save, db):
+    """The box scores the Launcher read from the running game (boxwatch05: league news/box scores/live.json, each
+    with both clubs' rosters and line scores, the home club first), matched to this save's games: the clubs by
+    their rosters, the game by its line score, and kept only when the hitters' runs add up to it. {(day, home, away):
+    box}, the batting order and the pitchers' hits and runs included"""
+    path = os.path.join(root, *BOX_FOLDER, "live.json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            seen = json.load(f).get("games", [])
+    except (OSError, ValueError):
+        return {}
+    club = {}
+    for i, keys in save["rosters"].items():
+        if i < len(db.franchises):
+            for k in keys:
+                club[k] = db.franchises[i]
+    games = {}
+    for g in save["games"]:
+        if g["played"]:
+            games.setdefault((g["home"], g["away"]), []).append(g)
+    out = {}
+    for b in seen:
+        try:
+            sides = []
+            for roster in b["roster"]:
+                votes = collections.Counter(club[k] for k in roster if k in club)
+                sides.append(votes.most_common(1)[0][0] if votes else None)
+            home, away = sides
+            for g in games.get((home, away), []):
+                hl, al = list(g["hline"]), list(g["aline"])
+                if b["line"][0][:len(hl)] == hl[:len(b["line"][0])] and b["line"][1][:len(al)] == al[:len(b["line"][1])] \
+                        and sum(r[2] for r in b["bat"][0]) == g["hr"] and sum(r[2] for r in b["bat"][1]) == g["ar"] \
+                        and all(r[1] >= 0 for s_ in b["bat"] for r in s_):
+                    out[(g["day"], home, away)] = dict(day=g["day"], home=home, away=away,
+                                                       bat={home: b["bat"][0], away: b["bat"][1]},
+                                                       pit={home: b["pit"][0], away: b["pit"][1]},
+                                                       order={home: b["order"][0], away: b["order"][1]},
+                                                       source="game")
+                    break
+        except (KeyError, TypeError, ValueError, IndexError):
+            continue
+    return out
+
+
 def gather_boxes(root, save, db):
     """Every box score for this dynasty: the recorded ones (read_boxes), and the newest game day's from the save
     against the one before it: the game's backup from before the newest game (save["prev"]) or League News' own
@@ -5087,7 +5286,10 @@ def gather_boxes(root, save, db):
     new = {}
     for older in (save.get("prev"), snap):
         new.update(boxes_from_saves(older, save, db))
+    new.update(live_boxes(root, save, db))  # (the game's own, from its memory: the batting order and more)
     have = read_boxes(root, save)
+    have = {k_: b_ for k_, b_ in have.items() if not (k_ in new and new[k_].get("source") == "game"
+                                                     and b_.get("source") != "game")}
     boxes = {**new, **have}
     try:
         os.makedirs(folder, exist_ok=True)

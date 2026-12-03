@@ -216,9 +216,9 @@ XB_GAME = {"g": (0, 8), "sb": (8, 8), "cs": (16, 7), "r": (23, 8)}  # stat 1 (4 
 XB_PIT_SPLIT = {"bb": (0, 7), "so": (14, 7), "1b": (32, 8), "2b": (40, 8), "3b": (48, 4), "hr": (52, 7),
                 "bf": (69, 11)}  # stats 3 and 4: a pitcher's line against each side (added together)
 XB_BAT_SPLIT = {"hr": (0, 7), "rbi": (7, 8), "1b": (15, 8), "2b": (23, 8), "3b": (31, 8), "so": (39, 8),
-                "bb": (47, 8), "x55": (55, 8), "x63": (63, 8), "x71": (71, 8), "pa": (85, 11)}  # stats 5 and 6:
-# a batter's line against each hand of pitcher (added together); x55, x63, x71 unseen in the first capture (hit by
-# pitch, sacrifices?): taken out of the plate appearances for at-bats
+                "bb": (47, 8), "x55": (55, 8), "x63": (63, 8), "x71": (71, 7), "bb2": (78, 7), "pa": (85, 11)}
+# stats 5 and 6: a batter's line against each hand of pitcher (added together); bb2 another walk the save counts as
+# one (intentional, or hit by pitch); x55, x63, x71 not seen yet (sacrifices?): taken out of the plate appearances
 
 
 def _bits(v, f):
@@ -242,37 +242,50 @@ def xbox_blocks(mem):
 
 
 def xbox_box(mem):
-    """the box score on the game's box score screen, as League News reads it (news05.read_boxes): {"home", "away"
-    (by roster: the caller names the clubs), "bat": [side: [[player, AB, R, H, RBI, HR, BB, SO]]], "pit": [side:
-    [[player, outs, H, R, ER, BB, SO, decision]]], "order": [side: [(player, position)]], "line": [side: runs by
-    inning]}, home first; None without one"""
+    """the box score on the game's box score screen (or of the game being played), as League News reads it
+    (news05.read_boxes): {"bat": [side: [[player, AB, R, H, RBI, HR, BB, SO]]], "pit": [side: [[player, outs, H, R,
+    ER, BB, SO, decision]]], "order": [side: [(player, position)]], "line": [side: runs by inning], "roster": [side:
+    the 25 keys]}, the home club first (the caller names the clubs, by the roster); None without one"""
     blocks = xbox_blocks(mem)
     if not blocks:
         return None
+    return xbox_box_at(lambda off, n: mem[off:off + n], blocks[0])
+
+
+def xbox_box_at(read, t):
+    """xbox_box from the home club's block at RAM offset t, reading RAM with read(offset, length) -> bytes (the
+    whole RAM in a capture; the running game's, a piece at a time, in boxwatch05)"""
+    u32 = lambda off: struct.unpack("<I", read(off, 4))[0]
     out = dict(bat=[], pit=[], order=[], line=[], roster=[])
-    for t in blocks:
-        roster = [struct.unpack_from("<I", mem, t + XB_ROSTER + 0x34 * j)[0] for j in range(25)]
-        stats, i = [], t + XB_STATS
+    for t in (t, t + XB_TEAM_GAP):
+        team = read(t, XB_STATS + 0x400)
+        if team[XB_STATS:XB_STATS + 11] != b"IG Stat DB\x00":
+            return None
+        roster = [struct.unpack_from("<I", team, XB_ROSTER + 0x34 * j)[0] for j in range(25)]
+        stats, i = [], XB_STATS
         while len(stats) < 7:
-            i = mem.find(b"IG Stat DB\x00", i)
+            i = team.find(b"IG Stat DB\x00", i)
             if i < 0:
                 return None
-            ptr = struct.unpack_from("<I", mem, i + 32)[0] - 0x80000000
-            size = struct.unpack_from("<I", mem, ptr - 12)[0] // 25  # (the heap block's size: 25 records)
-            stats.append([int.from_bytes(mem[ptr + size * j:ptr + size * (j + 1)], "little") for j in range(25)])
+            ptr = struct.unpack_from("<I", team, i + 32)[0] - 0x80000000
+            size = u32(ptr - 12) // 25  # (the heap block's size: 25 records)
+            if size not in (4, 12, 16):
+                return None
+            data = read(ptr, size * 25)
+            stats.append([int.from_bytes(data[size * j:size * (j + 1)], "little") for j in range(25)])
             i += 1
         order = []
         for j in range(9):
-            k = struct.unpack_from("<I", mem, t + XB_ORDER + 12 * j)[0]
+            k = struct.unpack_from("<I", team, XB_ORDER + 12 * j)[0]
             if k:
-                order.append((k, mem[t + XB_ORDER + 12 * j + 8]))
+                order.append((k, team[XB_ORDER + 12 * j + 8]))
         pitched = []
         for j in range(16):
-            k = struct.unpack_from("<I", mem, t + XB_PITCHERS + 8 * j)[0]
+            k = struct.unpack_from("<I", team, XB_PITCHERS + 8 * j)[0]
             if not k:
                 break
             pitched.append(k)
-        line = list(mem[t:t + 30])
+        line = list(team[0:30])
         while len(line) > 9 and not line[-1]:
             line.pop()
         bat, pit = {}, {}
@@ -282,8 +295,10 @@ def xbox_box(mem):
             b = {f: _bits(stats[5][j], at) + _bits(stats[6][j], at) for f, at in XB_BAT_SPLIT.items()}
             if b["pa"]:
                 h = b["1b"] + b["2b"] + b["3b"] + b["hr"]
-                ab = b["pa"] - b["bb"] - b["x55"] - b["x63"] - b["x71"]
-                bat[k] = [k, ab, _bits(stats[1][j], XB_GAME["r"]), h, b["rbi"], b["hr"], b["bb"], b["so"]]
+                walks = b["bb"] + b["bb2"]
+                ab = b["pa"] - walks - b["x55"] - b["x63"] - b["x71"]
+                bat[k] = [k, ab, _bits(stats[1][j], XB_GAME["r"]), h, b["rbi"], b["hr"], walks, b["so"],
+                          b["2b"], b["3b"], _bits(stats[1][j], XB_GAME["sb"])]
             p0 = stats[0][j]
             if _bits(p0, XB_PIT["g"]):
                 q = {f: _bits(stats[3][j], at) + _bits(stats[4][j], at) for f, at in XB_PIT_SPLIT.items()}
