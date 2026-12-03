@@ -1053,102 +1053,270 @@ def revisit_articles(x, c):
 
 
 def extension_articles(x, c):
-    """A story for each new deal a club gave one of its own players (an extension, or a free agent re-signed) in the
-    last week, from the ledger's contracts (N.record_contracts): the terms, the deal it replaced and how close he was
-    to free agency, his season, and against what the free agent projection said he'd get on the open market.
-    [(article, head, body, score)]"""
+    """A story for each big new deal a club gave one of its own players, from the ledger's contracts
+    (N.record_contracts): an extension during the season (in the week after it's seen), or a re-signing or extension
+    over the winter (told in the spring and the season's first weeks). The terms, the deal it replaced and how close
+    he was to free agency, the raise or cut, his season (last season's, for the winter's), and what the free agent
+    projection said he'd have gotten on the open market. [(article, head, body, score)]"""
     led = x.save.get("ledger") or {}
-    if not x.today:
+    start, early = season_start(x)
+    if x.post:
         return []
-    picks = (led.get("fa_picks") or {}).get(str(x.year - 1 if not x.post and not x.final else x.year)) or {}
+    wt = winter(x, start) if start and early else None
     out = []
     for ks, deals in (led.get("contracts") or {}).items():
         d = deals[-1]
-        if d["kind"] not in ("extended", "re-signed") or not d.get("old") or not 0 <= x.today - d["day"] <= 7:
+        if d["kind"] not in ("extended", "re-signed") or not d.get("old"):
             continue
+        live = d.get("live", True)
+        if live:  # (during the season: the week after it's seen)
+            if x.final or not x.today or not 0 <= x.today - d["day"] <= 7 or d["season"] != x.year:
+                continue
+            pub = d["day"]
+        else:  # (over the winter: told while the season's young)
+            if wt is None or d["season"] != wt["year"]:
+                continue
+            pub = start
         k = int(ks)
         t = x.org(d["team"])
-        if x.club_of(k) != t or (x.value(k) < 0.35 and t != c.get("user")):
+        if x.club_of(k) != t and not (wt and wt["now"].get(k) == t):
+            continue
+        val = x.value(k) if live else prev_value(x, wt, k)
+        if val < 0.35 and t != c.get("user"):
             continue  # (a depth player's new deal isn't news, but for your club's)
-        old_pay, left, _ = d["old"]
-        svc, years, pay = d.get("svc", x.service(k)), d["years"], d["pay"]
-        live = d.get("live", True)
-        end = d["season"] + years - 1
-        old_after = max(left - 1, N.FREE_AGENT_SEASONS - svc, 0) if live else max(left - 1, N.FREE_AGENT_SEASONS - svc - 1, -1)
-        old_fa = x.year + old_after
-        age = x.age(k)
-        seed = f"{k}{d['day']}ext"
-        nm, last, club, full = x.name(k), x.last(k), x.club(t), x.full(t)
-        total = N.money(pay * years)
-        ext = d["kind"] == "extended"
-        head = pick(seed, f"{club} extend {last}",
-                    f"{last} signs extension with the {club}", f"{club} lock up {last} through {end}",
-                    f"{last} staying put: {years}-year deal with the {club}") if ext else \
-            pick(seed, f"{last} re-signs with the {club}", f"{club} bring back {last}", f"{last} stays with the {club}")
-        blocks = [("p", pick(seed + "l", f"The {full} signed {x.describe(k)} {nm} to {an(years)} {N._num(years)}-year "
-                                         f"{'extension' if ext else 'deal'} worth {total}, {N.money(pay)} a season, "
-                                         f"keeping him through {end}.",
-                             f"{nm} isn't going anywhere: the {full} gave the {x.describe(k)} {an(years)} "
-                             f"{N._num(years)}-year deal at {N.money(pay)} a season, through {end}.",
-                             f"The {full} and {nm} agreed on {an(years)} {N._num(years)}-year "
-                             f"{'extension' if ext else 'contract'}: {total} in all, through {end}."))]
-        # the deal it replaces, and how close he was to leaving
-        if live and old_after == 0:
-            was = pick(seed + "o", f"He was in the last year of a deal paying {N.money(old_pay)} and would have been a "
-                                   "free agent after the season.",
-                       f"His old deal ({N.money(old_pay)}) was up after this season, and free agency was next.",
-                       f"He was headed for free agency after the season, on a deal paying {N.money(old_pay)}.")
-        elif not live and old_after < 0:
-            was = pick(seed + "o", f"His old deal ({N.money(old_pay)} a season) was up, and he could have left as a free "
-                                   "agent.", f"He could have tested free agency; his last deal paid {N.money(old_pay)}.")
-        elif old_after <= 1:
-            was = f"He was a season from free agency, earning {N.money(old_pay)}."
+        out.append(_deal_story(x, c, k, t, d, live, val, wt, pub, led))
+    return [o for o in out if o]
+
+
+def _deal_story(x, c, k, t, d, live, val, wt, pub, led):
+    old_pay, left, _ = d["old"]
+    svc, years, pay = d.get("svc", x.service(k)), d["years"], d["pay"]
+    end = d["season"] + years - 1
+    ext = d["kind"] == "extended"
+    year = d["season"]
+    # (the seasons the old deal or his service still held him after this one; for the winter's, after last season:
+    # -1, a free agent)
+    old_after = (max(left - 1, N.FREE_AGENT_SEASONS - svc, 0) if live else
+                 max(left - 1, N.FREE_AGENT_SEASONS - svc - 1, -1))
+    old_fa = year + old_after
+    near = old_after <= (0 if live else -1) + 1  # (a free agent after this season or the next, or one now)
+    fa_now = not live and old_after < 0
+    age = x.age(k)
+    seed = f"{k}{d['day']}deal"
+    P = lambda tag, *o: pick(seed + tag, *o)
+    nm, last, club, full, desc = x.name(k), x.last(k), x.club(t), x.full(t), x.describe(k)
+    n_ = N._num(years)
+    a_ = an(years)
+    money, old = N.money(pay), N.money(old_pay)
+    total = N.money(pay * years)
+    yrs = f"{n_}-year"
+    one = years == 1
+    deal_w = "one-year deal" if one else f"{yrs} deal"
+    # the headline
+    if live:
+        head = P("h", f"{club} extend {last}", f"{last} signs extension with the {club}",
+                 f"{club} lock up {last} through {end}", f"{last} staying put: {years}-year deal with the {club}",
+                 f"{club} commit to {last} through {end}", f"{last}, {club} agree on extension",
+                 f"{last} gets {years}-year extension from the {club}",
+                 f"{club} keep {last} off the market" if near else f"{club} sign {last} long-term")
+    elif fa_now:
+        head = P("h", f"{last} re-signs with the {club}", f"{club} bring back {last}", f"{last} returns to the {club}",
+                 f"{last} back with the {club} on {years}-year deal" if not one else f"{last} back with the {club} for one more year",
+                 f"{last} passes on free agency, stays with the {club}", f"{club} re-sign {last}",
+                 f"{last} stays in {x.city(t)}")
+    else:
+        head = P("h", f"{club} extended {last} over the winter", f"{club} lock up {last} through {end}",
+                 f"{last} signs long-term deal with the {club}" if years >= 4 else f"{last} signs {years}-year deal with the {club}",
+                 f"{last}, {club} agree on {years}-year extension", f"{club} commit to {last} through {end}")
+    # the lede
+    when = "this week"
+    if live:
+        lede = P("l", f"The {full} signed {desc} {nm} to {a_} {yrs} extension worth {total}, {money} a season, "
+                      f"keeping him through {end}.",
+                 f"{nm} isn't going anywhere: the {full} gave the {desc} {a_} {yrs} deal at {money} a season, through "
+                 f"{end}.",
+                 f"The {full} and {nm} agreed on {a_} {yrs} extension: {total} in all, through {end}.",
+                 f"The {full} have locked up {nm}, signing the {desc} through {end} for {money} a season.",
+                 f"{nm} will be with the {full} through {end}. The {desc} signed {a_} {yrs}, {total} extension {when}.",
+                 f"The {club} made a long-term commitment to {nm} {when}: {n_} years and {total}." if years >= 4 else
+                 f"The {club} added {n_} years to {nm}'s deal {when}, at {money} a season through {end}.")
+    elif fa_now:
+        lede = P("l", f"The {full} re-signed {desc} {nm} over the winter, " +
+                 (f"a one-year deal worth {money}." if one else f"{a_} {yrs} deal worth {total}."),
+                 f"{nm} could have tested free agency this winter. Instead he's back with the {full} on " +
+                 (f"a one-year deal at {money}." if one else f"{a_} {yrs}, {total} deal."),
+                 f"The {full} kept {nm} in the fold over the offseason, bringing back the {desc} for " +
+                 (f"one year at {money}." if one else f"{n_} years at {money} a season."),
+                 f"{nm} stayed put this winter, re-signing with the {full}: " +
+                 (f"one year, {money}." if one else f"{n_} years, {total}."),
+                 f"Rather than let him walk, the {full} brought back {nm} over the winter: " +
+                 (f"one year at {money}." if one else f"{n_} years, {money} a season."))
+    else:
+        lede = P("l", f"The {full} signed {desc} {nm} to {a_} {yrs} extension over the winter, {total} through {end}.",
+                 f"Over the offseason, the {full} locked up {nm} through {end}: {n_} years, {money} a season.",
+                 f"{nm} won't reach free agency anytime soon. The {full} extended the {desc} this winter, {n_} years "
+                 f"at {money} a season.",
+                 f"The {full} spent part of the winter securing {nm}'s future: {a_} {yrs} extension worth {total}."
+                 if years >= 3 else f"The {full} and {nm} settled on {a_} {yrs} deal over the winter, {money} a season.")
+    blocks = [("p", lede)]
+    # the deal it replaces, and how close he was to leaving
+    if live and old_after == 0:
+        was = P("o", f"He was in the last year of a deal paying {old} and would have been a free agent after the season.",
+                f"His old deal ({old}) was up after this season, and free agency was next.",
+                f"He was headed for free agency after the season, on a deal paying {old}.",
+                f"Free agency was only months away; he was making {old} in the final year of his contract.",
+                f"He was making {old} in the last year of his deal, and the open market was waiting.")
+    elif live and old_after == 1:
+        was = P("o", f"He was a season from free agency, earning {old}.",
+                f"He had one more season on his deal ({old}) before he could leave as a free agent.",
+                f"Free agency was a year away; his old deal paid {old}.")
+    elif fa_now:
+        was = P("o", f"His old deal ({old} a season) was up, and he could have left as a free agent.",
+                f"He could have tested free agency; his last deal paid {old}.",
+                f"His contract ran out after last season, when he was making {old}.",
+                f"He was a free agent after earning {old} last season.",
+                f"After a deal that paid him {old}, he had the chance to shop himself around.")
+    elif end > old_fa:
+        bought = end - old_fa
+        b_ = f"{N._num(bought)} of his free-agent season{'s' if bought != 1 else ''}"
+        ctl = "controlled" if not live else "already controlled"
+        was = P("o", f"He was earning {old}, and the club {ctl} him through {old_fa}; the deal buys out {b_}.",
+                f"The {club} already had him through {old_fa} at {old}; this adds {b_} he could have spent on the "
+                "open market.",
+                f"He wasn't close to free agency: the club controlled him through {old_fa}. The new deal runs "
+                f"{N._num(bought)} season{'s' if bought != 1 else ''} past that.",
+                f"It covers {b_}; the club already controlled him through {old_fa}, when he was making {old}.")
+    elif svc < N.FREE_AGENT_SEASONS and left <= 1:  # (club control, but year to year: the deal settles his pay)
+        was = P("o", f"The club already controlled him through {old_fa}; the deal sets his pay instead of going year to "
+                     f"year. He was making {old}.",
+                f"He was under club control through {old_fa} anyway, at {old}; this settles what he'll make for "
+                f"the next {'season' if one else n_ + ' seasons'}.",
+                f"The {club} controlled him through {old_fa} regardless. The deal, up from {old}, skips the "
+                "year-to-year haggling.")
+    else:
+        was = P("o", f"He was already signed through {old_fa}, at {old} a season.",
+                f"His old deal already ran through {old_fa}, paying {old}.",
+                f"The club already had him through {old_fa}; he was making {old}.")
+    if old_pay and pay != old_pay:
+        ch = abs(pay - old_pay)
+        if pay > old_pay:
+            was += " " + (P("r", f"His pay more than doubles.", f"It more than doubles his pay.",
+                            f"That's {N.money(ch)} a season more than he was making.")
+                          if pay >= 2 * old_pay else
+                          P("r", f"It's a raise of {N.money(ch)} a season.", f"He gets {N.money(ch)} more a season.",
+                            f"That's {N.money(ch)} a season more than he was making.",
+                            f"He'll make {N.money(ch)} a season more than before."))
         else:
-            was = (f"He was earning {N.money(old_pay)}, and the club already controlled him through {old_fa}; "
-                   f"the deal buys out {N._num(end - old_fa)} of his free-agent season{'s' if end - old_fa != 1 else ''}."
-                   if end > old_fa else f"He was earning {N.money(old_pay)}, under club control through {old_fa}.")
-        if pay != old_pay and old_pay:
-            ch = pay - old_pay
-            was += " " + (pick(seed + "r", f"It's a raise of {N.money(ch)} a season.", f"He gets {N.money(ch)} more a season.")
-                          if ch > 0 else pick(seed + "r", f"He took a pay cut of {N.money(-ch)} a season to stay.",
-                                              f"It's {N.money(-ch)} a season less than he was making."))
-        blocks.append(("p", was))
+            was += " " + P("r", f"He took a pay cut of {N.money(ch)} a season to stay.",
+                           f"It's {N.money(ch)} a season less than he was making.",
+                           f"He's taking less to stay: {N.money(ch)} a season below his old deal.",
+                           f"The {club} got him for {N.money(ch)} a season less than " +
+                           ("he made last season." if not live else "his old deal."))
+    elif old_pay:
+        was += " " + P("r", f"The pay stays at {money} a season.", f"He'll keep making {money} a season.")
+    blocks.append(("p", was))
+    # his season
+    if live:
         line = x.line(k, suffix=False)
         if line:
             note = x.career_note(k, seed)
-            blocks.append(("p", (f"He {verb_line(x, k, line, present=True)}" + (f", at {age}" if age else "") + ". " +
-                                 note).strip().replace("He is ", "He's ")))
-        # against the market: what the free agent projection said he'd get
-        if old_after <= 1:
-            py, pp = projected_contract(x.value(k), age or 30, old_pay)
-            ratio = pay / pp if pp else 1
-            verdict = ("a discount" if ratio < 0.85 else "a premium" if ratio > 1.15 else "about market price")
-            say = pick(seed + "m", f"On the open market, our free agent projection had him at {N._num(py)} year"
-                                   f"{'s' if py != 1 else ''} and {N.money(pp)} a season, so the {club} got "
-                                   + ({"a discount": "him at a discount.", "a premium": "him, but paid a premium to keep "
-                                       "him off the market.", "about market price": "him for about market price."}[verdict]),
-                       f"Our projection for him as a free agent: {N._num(py)} year{'s' if py != 1 else ''} at "
-                       f"{N.money(pp)} a season. " + {"a discount": "This deal comes in under that.",
-                                                     "a premium": "The club paid more than that to keep him.",
-                                                     "about market price": "This deal is right around that."}[verdict])
-            p_ = picks.get(ks)
-            if p_:
-                say += " " + (f"Our free agent board had him No. {p_['rank']} and picked him to stay."
-                              if p_["pick"] == p_["was"] else
-                              f"Our free agent board had him No. {p_['rank']} and picked him to sign with the "
-                              f"{x.club(p_['pick'])}; that won't happen now.")
-            blocks.append(("p", say))
-        if x.contending(t) and x.standing(t) and live:
-            blocks.append(("p", f"The {club} ({x.record(t)}) are {x.standing(t)}."))
-        fa_new = max(end, x.year + N.FREE_AGENT_SEASONS - svc - (0 if live else 1))
-        blocks.append(("p", pick(seed + "f", f"He can't become a free agent until after the {fa_new} season.",
-                                 f"Free agency is off the table until after {fa_new}.",
-                                 f"The earliest he can leave as a free agent now is after {fa_new}.")))
-        dek = f"{N._num(years).capitalize()} years, {N.money(pay)} a season."
-        body = f"{nm} is staying with the {club} through {end}."
-        out.append((("Extension" if ext else "Re-signed", head, dek, d["day"], [t], [k], blocks), head, body,
-                    N.WEIGHTS["trade"] * (0.6 + x.value(k)) * (1.3 if t == c.get("user") else 1.0)))
-    return out
+            bit = P("s", f"He {verb_line(x, k, line, present=True)}" + (f", at {age}" if age else "") + ".",
+                    f"This season he {verb_line(x, k, line, present=True)}.",
+                    (f"The {age}-year-old {verb_line(x, k, line, present=True)}." if age else
+                     f"He {verb_line(x, k, line, present=True)}."))
+            blocks.append(("p", (bit + " " + note).strip().replace("He is ", "He's ").replace("he is ", "he's ")))
+    else:
+        line = prev_line(x, wt, k)
+        if line:
+            past = verb_line(x, k, line + f" in {year - 1}")  # ("hit .285 with 12 HR and 40 RBI in 2007")
+            blocks.append(("p", P("s", f"Last season he {past[:-8]}.", f"He {past}.",
+                                  f"He's coming off a season in which he {past[:-8]}.",
+                                  f"In {year - 1}, he {past[:-8]}.") + (f" He's {age}." if age else "")))
+    if age and age >= 34 and years >= 3:
+        blocks.append(("p", P("a", f"That's a long commitment for a {age}-year-old.",
+                              f"It's a lot of years for a player who's {age}.",
+                              f"The {club} are betting he ages well: he's {age}, and the deal runs through {end}.")))
+    elif age and age <= 26 and years >= 5:
+        blocks.append(("p", P("a", f"It's a bet on a {age}-year-old's best years still being ahead of him.",
+                              f"At {age}, his best seasons may still be to come, and the {club} have them.",
+                              f"The {club} get his age-{age + 1} through age-{age + years} seasons.")))
+    # against the market: what the free agent projection said he'd get
+    if near:
+        board = (led.get("fa_picks") or {})
+        p_ = (board.get(str(year - 1)) or {}).get(str(k)) if not live else (board.get(str(year)) or {}).get(str(k))
+        if p_ and p_.get("proj"):
+            py, pp = p_["proj"]
+        else:
+            py, pp = projected_contract(val, age or 30, old_pay)
+        ratio = pay / pp if pp else 1
+        v_ = "discount" if ratio < 0.85 else "premium" if ratio > 1.15 else "market"
+        pys = f"{N._num(py)} year{'s' if py != 1 else ''}"
+        verdict = {"discount": P("v", "This deal comes in under that.", f"The {club} did well to get him for less.",
+                                 "That makes it something of a hometown discount.",
+                                 "He left some money on the table to stay."),
+                   "premium": P("v", "The club paid more than that to keep him.",
+                                f"The {club} paid extra to keep him off the market.",
+                                "They paid up to avoid a bidding war.", "It's a premium, the price of not letting him go."),
+                   "market": P("v", "This deal is right around that.", "It's about what he'd have gotten elsewhere.",
+                               "The price is about what the market would have paid.", "That's a fair deal for both sides.")}[v_]
+        had = "Had he reached" if not fa_now else "Had he signed elsewhere on"
+        say = P("m", f"On the open market, our free agent projection had him at {pys} and {N.money(pp)} a season. {verdict}",
+                f"Our projection for him as a free agent: {pys} at {N.money(pp)} a season. {verdict}",
+                f"{had} the open market, we figured {pys} and {N.money(pp)} a season. {verdict}",
+                f"We projected {pys} at {N.money(pp)} a season for him in free agency. {verdict}")
+        if years >= py + 2:
+            say += " " + P("y", "The years are the bigger win for him.", f"He also got more years than we expected.",
+                           f"The {N._num(years)} years are more than the market likely would have given him.")
+        if p_:
+            stayed = p_["pick"] == p_["was"]
+            if live:
+                say += " " + (P("b", f"Our free agent board had him No. {p_['rank']} and picked him to stay.",
+                                f"He was No. {p_['rank']} on our free agent board, and we had him staying put.")
+                              if stayed else
+                              P("b", f"Our free agent board had him No. {p_['rank']} and picked him to sign with the "
+                                     f"{x.club(p_['pick'])}; that won't happen now.",
+                                f"We had him No. {p_['rank']} on the board, headed to the {x.club(p_['pick'])}. "
+                                "Not anymore."))
+            else:
+                say += " " + (P("b", f"We had him No. {p_['rank']} on our free agent board and figured he'd stay, and he did.",
+                                f"Our board (No. {p_['rank']}) picked him to stay, and he did.")
+                              if stayed else
+                              P("b", f"We had him headed to the {x.club(p_['pick'])} (No. {p_['rank']} on our board). "
+                                     "We were wrong.",
+                                f"Our free agent board, which had him No. {p_['rank']}, sent him to the "
+                                f"{x.club(p_['pick'])}. He stayed home instead."))
+        blocks.append(("p", say))
+    if live and x.contending(t) and x.standing(t):
+        blocks.append(("p", P("c", f"The {club} ({x.record(t)}) are {x.standing(t)}.",
+                              f"It's a vote of confidence from a club that's {x.standing(t)} at {x.record(t)}.",
+                              f"With the {club} {x.standing(t)}, it's a sign they're serious about this season.",
+                              f"The timing fits: the {club} are {x.record(t)} and {x.standing(t)}.",
+                              f"For a club {x.standing(t)} at {x.record(t)}, keeping him was a priority.",
+                              f"The {club} are {x.record(t)}, {x.standing(t)}, and he's part of why." if
+                              (lambda r: bool(r) and r[0] > r[1])(x.rec.get(t)) else
+                              f"The {club} ({x.record(t)}) are {x.standing(t)} and want him around for the push.")))
+    elif live and age and age <= 29 and x.standing(t):
+        blocks.append(("p", P("c", f"The {club} ({x.record(t)}) are out of the race, but they see him as part of "
+                                   "what comes next.",
+                              f"At {x.record(t)}, the {club} are building for later, and he's part of the plan.")))
+    fa_new = max(end, year + N.FREE_AGENT_SEASONS - svc - (0 if live else 1))
+    if fa_new == year:  # (a one-year deal: the market again next winter)
+        blocks.append(("p", P("f", "He can be a free agent again after the season.",
+                              "It's a one-year deal, so he could be back on the market next winter.",
+                              "The two sides will be back at it after the season.")))
+    else:
+        blocks.append(("p", P("f", f"He can't become a free agent until after the {fa_new} season.",
+                              f"Free agency is off the table until after {fa_new}.",
+                              f"The earliest he can leave as a free agent now is after {fa_new}.",
+                              f"He's theirs through {fa_new}.", f"The {club} have him through {fa_new}.",
+                              f"He won't see the open market until after {fa_new}.")))
+    dek = (f"One year, {money}." if one else f"{n_.capitalize()} years, {money} a season.") + \
+        ("" if live else P("d", " Done over the winter.", " An offseason deal.", ""))
+    body = P("bd", f"{nm} is staying with the {club} through {end}.", f"The {club} keep {nm} through {end}.",
+             f"{nm} signs on with the {club} through {end}.")
+    kind = "Extension" if ext else "Re-signed"
+    return ((kind, head, dek, pub, [t], [k], blocks), head, body,
+            N.WEIGHTS["trade"] * (0.6 + val) * (1.3 if t == c.get("user") else 1.0) * (1.0 if live else 0.7))
 
 
 def fa_picks_articles(x, c):
@@ -4068,7 +4236,8 @@ def season_end_articles(x, c):
             if led_ is not None:
                 fp = led_.setdefault("fa_picks", {}).setdefault(str(x.year), {})
                 if str(k) not in fp:
-                    fp[str(k)] = dict(was=x.org(t), pick=pred if pred is not None else x.org(t), rank=i + 1)
+                    fp[str(k)] = dict(was=x.org(t), pick=pred if pred is not None else x.org(t), rank=i + 1,
+                                      proj=[years, pay])
                     led_["dirty"] = True
         blocks.append(("ol", items))
         head = pick(x.year, f"Top {len(board)} free agents of the {x.year}-{str(x.year + 1)[2:]} offseason",
