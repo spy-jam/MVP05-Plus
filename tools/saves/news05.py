@@ -672,10 +672,12 @@ def awards(save, db, stats, norms, most=10):
         runs = norm["era"] * x["outs"] / 27 - x["er"]
         era = 27 * x["er"] / x["outs"]
         ip = f"{x['outs'] // 3}.{x['outs'] % 3}"
+        ep = era_plus(x, norm)
+        ep = f", {ep} ERA+" if ep else ""  # (no earned runs: no ERA+)
         if x["sv"] >= 5 and x["outs"] < 2 * games.get(x.team, 0):
-            why = f"{x['sv']} SV, {era:.2f} ERA, {ip} IP, {x['so']} K"
+            why = f"{x['sv']} SV, {era:.2f} ERA{ep}, {ip} IP, {x['so']} K"
         else:
-            why = f"{x['w']}-{x['l']}, {era:.2f} ERA, {ip} IP, {x['so']} K"
+            why = f"{x['w']}-{x['l']}, {era:.2f} ERA{ep}, {ip} IP, {x['so']} K"
         return runs, why
 
     def rookie(k, side, x):
@@ -1971,8 +1973,7 @@ def deadline_watch(save, db, today, rec, leader_gb, wildcard, runs, team_of, sto
                               fits=[f for f in fits_for("RP" if role == "CL" else role, hand) if f != t],
                               score=val))
     block.sort(key=lambda b: -b["score"])
-    for r in sellers:  # (their best on the trading block)
-        r["chip"] = next((b["player"] for b in block if b["team"] == r["team"]), None)
+    block_all = list(block)
     block = block[:15]
     # conjecture, apart from the blocks: the sellers' veterans and expiring contracts their clubs haven't put on the
     # block (yet), the likeliest first
@@ -1999,6 +2000,13 @@ def deadline_watch(save, db, today, rec, leader_gb, wildcard, runs, team_of, sto
                               score=val * (1.5 if fa else 1.0) * (1.2 if age >= 31 else 1.0) *
                               (1.5 if t in seller_teams else 1.0)))  # (a club out of it sells first)
     could.sort(key=lambda b: -b["score"])
+    # each seller's top chip: its best player another club would want, from its trading block or its veterans and
+    # expiring deals (a player the game put on the block but no contender would trade for isn't a chip)
+    for r in sellers:
+        cands = [b for b in block_all if b["team"] == r["team"] and b["score"] >= 0.45] + \
+                [b for b in could if b["team"] == r["team"]]
+        best_ = max(cands, key=lambda b: info[b["player"]][2] if b["player"] in info else b["score"], default=None)
+        r["chip"] = best_["player"] if best_ else None
     per = collections.Counter()
     picked = []
     for b in could:  # (two a club at most)

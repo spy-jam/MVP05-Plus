@@ -415,6 +415,12 @@ class Ctx:
         # (a season before the dynasty keeps no walks or total bases: no OPS+)
         return N.era_plus(st, norm) if pit else (N.ops_plus(st, norm) if st.get("tb", 0) > 0 else None)
 
+    def plus_now(self, k):
+        """ "147 OPS+" / "83 ERA+" for his season so far, or "" """
+        pit = self.is_pitcher(k)
+        pl = self.plus(self.stats.get("pit" if pit else "bat", {}).get(k), pit)
+        return f"{pl} {'ERA+' if pit else 'OPS+'}" if pl else ""
+
     def slash(self, st):
         """ ".285/.350/.480", or "" (a season before the dynasty: no walks or total bases)"""
         if not st or not st.get("ab") or not st.get("tb"):
@@ -4233,7 +4239,7 @@ def all_star_articles(x, c):
 
     def who(k):
         t = on.get(k)
-        ln = x.short_line(k)
+        ln = ", ".join(z for z in (x.short_line(k), x.plus_now(k)) if z)
         return f"{x.name(k)}, {x.club(t)}" + (f" ({ln})" if ln else "") if t else x.name(k) + (f" ({ln})" if ln else "")
     nxt = min((h["day"] for h in x.save["games"] if not h["played"]), default=None)  # (the clubs' next game)
     if not g["played"] and today < g["day"] and (g["day"] - today <= 10 or nxt is None or nxt >= g["day"]):
