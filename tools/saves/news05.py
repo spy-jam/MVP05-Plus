@@ -2387,8 +2387,38 @@ def build(save, db):
         lose_hits = g["hh"] if win == g["away"] else g["ah"]
         ctx = max(contention(g["away"]), contention(g["home"]))
         if lose_hits == 0:
-            add(WEIGHTS["no_hitter"] * ctx, "No-hitter", f"No-hitter! {db.club(win)} blank {db.city(lose)}",
-                f"{db.club(win)} {wr}, {db.club(lose)} {lr}: not one hit for {db.city(lose)}.", g["day"], [win, lose])
+            bx_ = (save.get("box") or {}).get((g["day"], g["home"], g["away"]))
+            pw_ = (bx_ or {}).get("pit", {}).get(win, [])
+            bl_ = (bx_ or {}).get("bat", {}).get(lose, [])
+            head_ = (f"No-hitter! {db.club(win)} blank {db.city(lose)}" if not lr else
+                     f"No-hitter! {db.club(win)} hold {db.city(lose)} hitless")
+            body_ = f"{db.club(win)} {wr}, {db.club(lose)} {lr}: not one hit for {db.city(lose)}."
+            ks_ = sum(r[6] for r in pw_)
+            if len(pw_) == 1:
+                k_, outs_ = pw_[0][0], pw_[0][1]
+                perfect = not pw_[0][5] and bl_ and sum(r[1] for r in bl_) == outs_
+                L_ = last(k_)
+                head_ = (_pick(f"{k_}pg", f"Perfect! {L_} retires all {outs_}", f"{L_} throws a perfect game",
+                               f"Perfection for {L_}") if perfect else
+                         _pick(f"{k_}nh", f"{L_} no-hits {db.city(lose)}", f"No-hitter for {L_}",
+                               f"{L_} throws a no-hitter"))
+                body_ = (f"{who(k_, False)} " + ("retired all " + str(outs_) + f" {db.club(lose)} he faced"
+                                                 if perfect else f"no-hit the {db.club(lose)}") +
+                         (f", striking out {_num(ks_)}," if ks_ else "") + f" in {_an(wr)} {wr}-{lr} "
+                         f"{db.club(win)} win.")
+                stories_players = [k_]
+            elif len(pw_) > 1:
+                names_ = [last(r[0]) for r in pw_]
+                head_ = (f"{names_[0]}, {names_[1]} combine on no-hitter" if len(names_) == 2 else
+                         f"{_num(len(names_)).capitalize()} {db.club(win)} pitchers combine on no-hitter")
+                full_ = [who(r[0], False) for r in pw_]
+                body_ = (", ".join(full_[:-1]) + (", and " if len(full_) > 2 else " and ") + full_[-1] +
+                         f" held the {db.club(lose)} without a hit in {_an(wr)} {wr}-{lr} win.")
+                stories_players = [r[0] for r in pw_]
+            else:
+                stories_players = []
+            add(WEIGHTS["no_hitter"] * ctx * (1.3 if len(pw_) == 1 else 1), "No-hitter", head_, body_, g["day"],
+                [win, lose], stories_players)
             stories[-1]["game"] = g
         elif g["innings"] >= 13:
             add(WEIGHTS["long_game"] * ctx, "Marathon", f"{db.club(win)} outlast {db.city(lose)} in {g['innings']}",
@@ -2560,8 +2590,50 @@ def build(save, db):
             other = a_ if t == h_ else h_
             for r in rows:
                 k, ab, r_, h, rbi, hr = r[:6]
-                big = hr >= 3 or (hr >= 2 and rbi >= 4) or rbi >= 6 or h >= 5
+                d2, d3, sb = (r[8], r[9], r[10]) if len(r) > 10 else (0, 0, 0)
+                cycle = len(r) > 10 and hr and d2 and d3 and h - d2 - d3 - hr >= 1
+                pitcher_hr = hr and db.pos(k) in ("RHP", "LHP")
+                big = hr >= 3 or (hr >= 2 and rbi >= 4) or rbi >= 6 or h >= 5 or cycle or sb >= 4 or \
+                    (pitcher_hr and (hr >= 2 or rbi >= 3))
                 if not big:
+                    continue
+                if cycle or hr >= 4 or h >= 6 or sb >= 4 or pitcher_hr:
+                    L = last(k)
+                    C, O = db.club(t), db.club(other)
+                    hi, lo = max(g["hr"], g["ar"]), min(g["hr"], g["ar"])
+                    res_ = (f"in {_an(hi)} {hi}-{lo} {C} win over the {O}" if t == won else
+                            f"in {_an(hi)} {hi}-{lo} loss to the {O}")
+                    who_ = who(k, False)
+                    if cycle:
+                        head = fresh(f"{k}{d_}cy", L, f"{L} hits for the cycle", f"{L} completes the cycle",
+                                     f"Cycle for {L}")
+                        body = (f"{who_} hit for the cycle, going {h}-for-{ab}" +
+                                (f" with {_num(rbi)} RBI" if rbi > 1 else "") + f", {res_}.")
+                        w_ = 2.6
+                    elif hr >= 4:
+                        head = fresh(f"{k}{d_}h4", L, f"{L} hits {_num(hr)} home runs", f"{_num(hr).capitalize()} "
+                                     f"homers for {L}", f"{L}'s historic night: {_num(hr)} home runs")
+                        body = f"{who_} homered {_num(hr)} times and drove in {_num(rbi)}, {res_}."
+                        w_ = 2.6
+                    elif h >= 6:
+                        head = fresh(f"{k}{d_}h6", L, f"{L} collects {_num(h)} hits", f"{_num(h).capitalize()} hits "
+                                     f"for {L}")
+                        body = f"{who_} went {h}-for-{ab}" + (f" with {_num(rbi)} RBI" if rbi > 1 else "") + \
+                            f", {res_}."
+                        w_ = 1.8
+                    elif sb >= 4:
+                        head = fresh(f"{k}{d_}sb", L, f"{L} steals {_num(sb)} bases", f"{L} runs wild on "
+                                     f"{db.city(other)}")
+                        body = f"{who_} stole {_num(sb)} bases, {res_}."
+                        w_ = 1.2
+                    else:
+                        head = fresh(f"{k}{d_}ph", L, f"{L} helps himself at the plate",
+                                     f"{L} pitches in with the bat" if hr == 1 else f"{L} homers twice from the mound",
+                                     f"Pitcher {L} goes deep")
+                        body = (f"{who_}, a pitcher, homered" + (f" twice" if hr == 2 else "") +
+                                (f" and drove in {_num(rbi)}" if rbi > 1 else "") + f", {res_}.")
+                        w_ = 1.3
+                    add(w_, "Big game", head, body, d_, [t, other], [k])
                     continue
                 hi, lo = max(g["hr"], g["ar"]), min(g["hr"], g["ar"])
                 sc = f"{hi}-{lo}"
@@ -2603,6 +2675,20 @@ def build(save, db):
             other = a_ if t == h_ else h_
             for r in rows:
                 k, outs, h, runs, er, bb, so = r[:7]
+                if db.pos(k) not in ("", "RHP", "LHP") and outs:  # (a position player on the mound)
+                    pw_ = POS_NAME.get(db.pos(k), "position player")
+                    ins_ = f"{_num(outs // 3) if not outs % 3 else str(outs // 3) + ' ' + str(outs % 3) + '/3'} " \
+                           f"inning{'s' if outs != 3 else ''}"
+                    gone_ = abs(g["hr"] - g["ar"]) >= 6
+                    add(0.7, "Big game", fresh(f"{k}{d_}pp", last(k), f"{last(k)} takes the mound",
+                                               f"{pw_.capitalize()} {last(k)} pitches"),
+                        (f"With the game out of hand, the {db.club(t)} sent {pw_} {who(k, False)} to the mound for "
+                         f"{ins_}" if gone_ else f"Out of pitchers, the {db.club(t)} used {pw_} {who(k, False)} for "
+                         f"{ins_}") + ((f"; he didn't allow a run." if not (runs if runs is not None else er)
+                                        else f"; he gave up {_num(runs if runs is not None else er)} run"
+                                        f"{'s' if (runs if runs is not None else er) != 1 else ''}.")),
+                        d_, [t, other], [k])
+                    continue
                 runs_ = runs if runs is not None else er
                 cg_sho = outs >= 27 and runs_ == 0
                 big = so >= 12 or cg_sho or (outs >= 27 and h is not None and h <= 3)
@@ -5252,6 +5338,10 @@ def trade_snapshots(root, save, db):
     return snaps
 
 
+POS_NAME = {"C": "catcher", "1B": "first baseman", "2B": "second baseman", "3B": "third baseman", "SS": "shortstop",
+            "OF": "outfielder", "DH": "designated hitter"}
+
+
 def boxes_from_saves(older, newer, db):
     """Box scores for the newest game day's games from two saves of the dynasty a game day apart (the newer one and
     an earlier save or backup whose newest game is the day before's): each player's line for the day is his season
@@ -5379,13 +5469,29 @@ def gather_boxes(root, save, db):
         new.update(boxes_from_saves(older, save, db))
     new.update(live_boxes(root, save, db))  # (the game's own, from its memory: the batting order and more)
     have = read_boxes(root, save)
-    have = {k_: b_ for k_, b_ in have.items() if not (k_ in new and new[k_].get("source") == "game"
-                                                     and b_.get("source") != "game")}
-    boxes = {**new, **have}
+    # (each box has to add up to its game's score in this save: a game replayed from an older save, or a box from
+    # a save that's since been loaded over, never shows; the file keeps it, for the save it does belong to)
+    score = {(g["day"], g["home"], g["away"]): (g["hr"], g["ar"]) for g in save["games"] if g["played"]}
+
+    def fits(key, b):
+        try:
+            runs_ = tuple(sum(r[2] for r in b["bat"].get(t, [])) for t in key[1:])
+        except (TypeError, IndexError):
+            return False
+        return score.get(key) == runs_
+    boxes, stored = {}, dict(have)
+    for key in set(new) | set(have):
+        ok = [b for b in (new.get(key), have.get(key)) if b and fits(key, b)]
+        if ok:
+            best = next((b for b in ok if b.get("source") == "game"), ok[0])  # (the game's own first: it has more)
+            boxes[key] = best
+            stored[key] = best
+        elif key in new and key not in have:
+            pass  # (a new box that doesn't add up: left out)
     try:
         os.makedirs(folder, exist_ok=True)
-        if set(new) - set(have):  # (the file keeps every box found, newest first)
-            games = sorted(boxes.values(), key=lambda b: -b["day"])
+        if any(stored.get(k_) is not have.get(k_) for k_ in stored):  # (the file keeps every box found, newest first)
+            games = sorted(stored.values(), key=lambda b: -b["day"])
             with open(os.path.join(folder, sid + ".json"), "w", encoding="utf-8") as f:
                 json.dump({"games": [dict(b, bat={str(t): r for t, r in b["bat"].items()},
                                           pit={str(t): r for t, r in b["pit"].items()}) for b in games]}, f)

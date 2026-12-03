@@ -26,6 +26,7 @@ REPORT_GRADES = ((150, "A+"), (135, "A"), (125, "A-"), (115, "B+"), (106, "B"), 
                  (76, "C-"), (66, "D"), (0, "F"))
 ROLE_WORDS = {"C": "catcher", "1B": "first baseman", "2B": "second baseman", "3B": "third baseman",
               "SS": "shortstop", "LF": "left fielder", "CF": "center fielder", "RF": "right fielder"}
+POS_WORD = dict(ROLE_WORDS, OF="outfielder", DH="designated hitter")
 NEED_WORDS = {"C": "catcher", "1B": "first base", "2B": "second base", "3B": "third base", "SS": "shortstop",
               "LF": "left field", "CF": "center field", "RF": "right field", "SP": "the rotation",
               "LSP": "a lefty for the rotation", "CL": "closer", "RP": "the bullpen", "LRP": "a lefty in the bullpen"}
@@ -1942,7 +1943,8 @@ def bat_words(x, r, sd="", second=False):
     scored = "" if runs < 2 else pk("r", " and scored twice", " and crossed the plate twice") if runs == 2 else \
         f" and scored {num(runs)} times"
     drove = (f" and drove in {num(rbi)}" if rbi >= 2 else "")
-    opts = [f"{n} went {line}" + (f" with {listed(with_)}" if with_ else "") + (scored if len(with_) < 3 else "")]
+    opts = [f"{n} went {line}" + (f" with {listed(with_)}" if with_ else "") +
+            ((("," + scored) if len(with_) == 2 else scored) if len(with_) < 3 else "")]
     if h >= 2 and with_:
         opts.append(f"{n} was {line}" + f" with {listed(with_)}")
     if hr >= 2:
@@ -2082,6 +2084,88 @@ def pit_words(x, r, sd="", opp=None):
               f"{n} worked {ins}, allowing {rs} on {hs}", f"{n} was touched for {rs} on {hs} in {ins}") + ks
 
 
+def rare_lines(x, box, win, lose, seed):
+    """The rare things a box score shows, said first in a game story: a no-hitter or perfect game (one pitcher or
+    several), a cycle, four home runs, six hits, a pitcher's home run, a position player on the mound, four steals.
+    ([sentences], {players they cover}, {pitchers whose own line they replace})"""
+    out, who_, pit_done = [], set(), set()
+    num = N._num
+    bw, bl = box["bat"].get(win, []), box["bat"].get(lose, [])
+    pw = box["pit"].get(win, [])
+    nm = x.name
+    pk = lambda tag, *o: o[zlib.crc32(f"{seed}{tag}".encode()) % len(o)]
+    O = x.club(lose)
+    if bl and pw and not sum(r[3] for r in bl) and sum(r[1] for r in pw) >= 27:  # (no hits for the losers)
+        ks = sum(r[6] for r in pw)
+        bb = sum(r[5] for r in pw)
+        extra = [f"walking {num(bb)}" if bb else "", f"striking out {num(ks)}" if ks else ""]
+        extra = " and ".join(e for e in extra if e)
+        if len(pw) == 1:
+            k, outs = pw[0][0], pw[0][1]
+            if not bb and sum(r[1] for r in bl) == outs:  # (every at-bat an out: no one reached)
+                out.append(pk("pg", f"{nm(k)} threw a perfect game, retiring all {outs} {O} he faced" +
+                              (f" and striking out {num(ks)}." if ks else "."),
+                              f"{nm(k)} was perfect: {outs} up, {outs} down" + (f", with {num(ks)} strikeouts." if ks
+                                                                               else "."),
+                              f"Not one {x.club(lose)[:-1] if x.club(lose).endswith('s') else x.club(lose)} reached "
+                              f"base against {nm(k)}, who threw a perfect game" +
+                              (f" and struck out {num(ks)}." if ks else ".")))
+            else:
+                out.append(pk("nh", f"{nm(k)} no-hit the {O}" + (f", {extra}." if extra else "."),
+                              f"{nm(k)} threw a no-hitter" + (f", {extra}." if extra else "."),
+                              f"The {O} never got a hit off {nm(k)}" + (
+                                  ", who " + extra.replace("walking", "walked").replace("striking out", "struck out") + "."
+                                  if extra else ".")))
+            pit_done.add(k)
+        else:
+            names = listed([nm(r[0]) for r in pw])
+            out.append(pk("cn", f"{names} combined on a no-hitter.", f"{names} combined to no-hit the {O}.",
+                          f"It took {num(len(pw))} pitchers, {names}, but the {O} never got a hit."))
+            pit_done.update(r[0] for r in pw)
+        who_ |= pit_done
+    for t, rows in ((win, bw), (lose, bl)):
+        C = x.club(t)
+        for r in rows:
+            k, ab, runs, h, rbi, hr = r[:6]
+            d2, d3, sb = (r[8], r[9], r[10]) if len(r) > 10 else (0, 0, 0)
+            n = nm(k)
+            if len(r) > 10 and hr and d2 and d3 and h - d2 - d3 - hr >= 1:
+                out.append(pk(f"cy{k}", f"{n} hit for the cycle, going {h}-for-{ab}" + (
+                    f" with {num(rbi)} RBI." if rbi > 1 else "."),
+                    f"{n} completed the cycle: a single, a double, a triple and a home run" +
+                    (f", {num(rbi)} RBI in all." if rbi > 1 else "."),
+                    f"{n} hit for the cycle, about as rare a day as a hitter can have."))
+                who_.add(k)
+            elif hr >= 4:
+                out.append(pk(f"h4{k}", f"{n} hit {num(hr)} home runs, something only a handful of players have "
+                              "ever done.", f"{n} homered {num(hr)} times, a feat few hitters in history have managed."))
+                who_.add(k)
+            elif h >= 6:
+                out.append(pk(f"h6{k}", f"{n} had {num(h)} hits.", f"{n} went {h}-for-{ab}, as many hits as a "
+                              "player gets in a game."))
+                who_.add(k)
+            if hr and x.db.pos(k) in ("RHP", "LHP"):
+                out.append(pk(f"ph{k}", f"{n} helped himself with {'a home run' if hr == 1 else num(hr) + ' home runs'}.",
+                              f"Even the pitcher got in on it: {n} homered.", f"{n}, the pitcher, went deep."
+                              ) if t == win else f"{n}, pitching for the {C}, even homered.")
+                who_.add(k)
+            if sb >= 4:
+                out.append(pk(f"sb{k}", f"{n} stole {num(sb)} bases.", f"{n} ran wild, stealing {num(sb)} bases."))
+    margin = abs(sum(r[2] for r in bw) - sum(r[2] for r in bl))
+    for t in (win, lose):
+        for r in box["pit"].get(t, []):
+            k, outs = r[0], r[1]
+            if x.db.pos(k) not in ("", "RHP", "LHP"):
+                pos = POS_WORD.get(x.db.pos(k), "position player")
+                ins = ((N._num(outs // 3) if not outs % 3 else ip(outs)) + f" inning{'s' if outs != 3 else ''}"
+                       if outs else "a batter")
+                out.append(pk(f"pp{k}", f"With the game out of hand, the {x.club(t)} sent {pos} {nm(k)} to the "
+                              f"mound for {ins}.", f"The {x.club(t)} used {pos} {nm(k)} on the mound for {ins}.")
+                           if margin >= 6 else f"Out of pitchers, the {x.club(t)} turned to {pos} {nm(k)} for {ins}.")
+                pit_done.add(k)
+    return out, who_, pit_done
+
+
 def box_paragraphs(x, box, win, lose, seed):
     """What the box score says: the winners' best at the plate, the losers' best, the starters, the decisions; and
     the star of the game ([text], star player or None)"""
@@ -2090,7 +2174,13 @@ def box_paragraphs(x, box, win, lose, seed):
     pw, pl = box["pit"].get(win, []), box["pit"].get(lose, [])
     stars = []
     named = set()  # (players named already: the last name after that)
-    hot = sorted((r for r in bw if r[3] >= 2 or r[5] or r[4] >= 2), key=bat_score, reverse=True)[:2]
+    rare, covered, pit_told = rare_lines(x, box, win, lose, seed)
+    if rare:
+        out.append(" ".join(rare))
+        named |= covered | pit_told
+        stars += [(99, k) for k in covered]
+    hot = sorted((r for r in bw if (r[3] >= 2 or r[5] or r[4] >= 2) and r[0] not in covered), key=bat_score,
+                 reverse=True)[:2]
     verbs = []  # (the verb each hitter's line used: "went", "homered" ... the next one says it another way)
 
     def words_for(r, second=False):
@@ -2119,7 +2209,7 @@ def box_paragraphs(x, box, win, lose, seed):
         out.append(para)
         named.update(r[0] for r in hot)
         stars += [(bat_score(r) * 6, r[0]) for r in hot]
-    cold = sorted((r for r in bl if r[3] >= 2 or r[5]), key=bat_score, reverse=True)[:1]
+    cold = sorted((r for r in bl if (r[3] >= 2 or r[5]) and r[0] not in covered), key=bat_score, reverse=True)[:1]
     if cold:
         w_ = words_for(cold[0])
         nm = x.name(cold[0][0])
@@ -2143,6 +2233,9 @@ def box_paragraphs(x, box, win, lose, seed):
             continue
         r = rows[0]
         k = r[0]
+        if k in pit_told:  # (his no-hitter said already)
+            named.add(k)
+            continue
         o_ = lose if t == win else win
         words = pit_words(x, r, seed, o_)
         nm = x.name(k)
