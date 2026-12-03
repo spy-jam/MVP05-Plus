@@ -1802,12 +1802,17 @@ def record_contracts(led, save, db):
                     changed = True
                 continue
             kind = deal_kind((last.get("now", last["team"]), left), t, service_seasons(save, db, k), years)
+            old = [last["pay"], max(left, 0), last.get("now", last["team"])]
         elif k in before and before[k] != (pay, years) and not (before[k][0] == pay and years == before[k][1] - 1):
             # (first seen, with last season's backup to compare: a deal made this winter)
             kind = deal_kind((t, before[k][1] - 1), t, service_seasons(save, db, k), years)
+            old = [before[k][0], max(before[k][1] - 1, 0), t]
         else:
-            kind = None
-        store.setdefault(str(k), []).append(dict(season=year, team=t, pay=pay, years=years, kind=kind, day=today))
+            kind, old = None, None
+        deal = dict(season=year, team=t, pay=pay, years=years, kind=kind, day=today)
+        if old:  # (the deal it replaced: its pay, the seasons it had left, his club; his service then)
+            deal.update(old=old, svc=service_seasons(save, db, k), live=bool(played) and not in_postseason(save))
+        store.setdefault(str(k), []).append(deal)
         changed = True
     led["contracts_seen"] = [year, today]
     return changed
