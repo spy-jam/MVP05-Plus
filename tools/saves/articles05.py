@@ -3353,6 +3353,33 @@ def review_paragraphs(x, wt, t, v, got, gave, full, rank_r, rank_e, norms, used=
             ds = [desc(q) for q in rest]
             first.append(say("rest", f"They also added {listed(ds)}.", f"Also new: {listed(ds)}.",
                              f"They brought in {listed(ds)} as well.", f"The rest of the haul: {listed(ds)}."))
+        # (several new arms, none of them an ace: the winter was about pitching depth)
+        arms = [q for q in arr if x.is_pitcher(q)]
+        paired = set(pair[:2]) if pair else set()
+        if len(arms) >= 2 and x.is_pitcher(arr[0]):  # (the big move was an arm, and there's more behind him)
+            more = [x.last(q) for q in arms if q != arr[0]]
+            first.append(say("depthlead", f"Behind {x.last(arr[0])}, the rest was about pitching depth.",
+                             f"{listed(more)} {'adds' if len(more) == 1 else 'add'} pitching depth behind {x.last(arr[0])}.",
+                             "The staff has more options than it did last season.",
+                             f"{x.last(arr[0])} wasn't the only new arm; the staff is deeper all around.",
+                             "They also added to their pitching depth."))
+        elif len(arms) >= 2 and not any((plus(q) or 0) >= 135 and playing_time(x, wt, q) >= 0.15 for q in arms):
+            sps = sum(x.role(q)[0] == "SP" for q in arms)
+            unit = "rotation" if sps == len(arms) else "bullpen" if sps == 0 else "staff"
+            n_ = N._num(len(arms))
+            first.append(say("depth", "The theme was pitching depth.",
+                             f"That's {n_} new arms, which matters once injuries start piling up.",
+                             "It adds up to more pitching depth, if not a new ace." if unit != "bullpen" else
+                             "It adds up to a deeper bullpen, if not a new closer.",
+                             f"If nothing else, the {unit} is deeper than it was in October.",
+                             f"Pitching depth was the focus: {n_} new arms.",
+                             f"None of them is a headliner, but {n_} more arms give the {unit} some cover.",
+                             f"The {unit} has more options than it did last season."))
+        elif (len(arms) == 1 and arms[0] != arr[0] and arms[0] not in paired
+              and (plus(arms[0]) or 0) < 105):  # (one arm, not the main move, not a replacement compared below)
+            first.append(say("depth1", f"{x.last(arms[0])} is pitching depth more than a difference-maker.",
+                             f"{x.last(arms[0])} gives them another arm.",
+                             f"{x.last(arms[0])} adds some depth to the staff."))
     elif v.get("kept"):  # (no one new, but a deal with one of their own: not "kept the checkbook closed")
         first.append(say("quietkept", f"{The} didn't add anyone of note from another club.",
                          f"Nobody of note came in for {the}.", f"No new faces of note for {the}."))
