@@ -19,6 +19,10 @@
 - **League News, from the box scores:** stars of the game under each recap, "Big game" headlines (multi-homer games, shutouts, 12-strikeout starts, cycles, no-hitters and perfect games by name, a position player pitching and the like), game stories that name who did what, and a game log on player pages.
 - **League News, more from the game's box score:** who made each error and the unearned runs it cost, a bullpen that couldn't hold a lead (or didn't allow a run), the doubles, triples, steals and errors under each box score, a standout or rough recent game in the excelling and struggling story, and big games count for more in a race or the postseason.
 - **League News, key plays:** while you play, the Launcher notes each scoring play, so stories name who won it with a walk-off, whose hit put a club ahead for good, and grand slams.
+- **League News, probable pitchers:** Matchups, team pages and your club's notebook show who's lined up to start, from each club's five-man rotation in its recent box scores (an injured starter is skipped).
+- **League News, races:** the expanded standings show each club's chances to win its division and make the postseason, and the magic and elimination numbers; late in the season, stories count down a leader's magic number.
+- **League News, more stories:** Players of the Month, players back from injury, hitting streaks and scoreless-innings streaks, your club's weekly notebook, Series MVPs, and preseason picks that get graded when the season's over. Player pages list each player's Player and Pitcher of the Week and Month honors.
+- **League News, fixes:** doubleheaders keep both games' box scores; a game gets one headline instead of several; possessives follow one style ("Giles'").
 - **League News, injuries:** who's filling in for an injured regular, and "day-to-day" for a short injury.
 - **League News, other changes:**
   - OPS+ and ERA+ throughout.

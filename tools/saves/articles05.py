@@ -716,7 +716,7 @@ def build(save, c, add):
             add(score, a[0], head, body, a[3], a[4], a[5])
             stories[-1]["art"] = art["id"]
     for a, head, body, score in offseason_review(x, c) + scouting_articles(x, c) + form_articles(x, c) + \
-            defense_articles(x, c) + power_rankings(x, c) + notebook_articles(x, c):
+            defense_articles(x, c) + power_rankings(x, c) + notebook_articles(x, c) + prediction_articles(x, c):
         art = new(*a)
         if head:
             add(score, a[0], head, body, a[3], a[4], a[5])
@@ -738,6 +738,109 @@ def build(save, c, add):
     arts = [a for a in arts if a["blocks"]]
     arts.sort(key=lambda a: -a["day"])
     return arts
+
+
+# ---- preseason predictions, and how they did -------------------------------------------------------------------------
+def team_strength(x, t):
+    """a club's roster on paper: its nine best hitters, five best starters and three best relievers by value"""
+    i = x.db.franchises.index(t) if t in x.db.franchises else None
+    keys = x.save["rosters"].get(i, []) if i is not None else []
+    hit = sorted((x.value(k) for k in keys if not x.is_pitcher(k)), reverse=True)[:9]
+    arms = [k for k in keys if x.is_pitcher(k)]
+    sp = sorted((x.value(k) for k in arms if x.role(k)[0] == "SP"), reverse=True)[:5]
+    rp = sorted((x.value(k) for k in arms if x.role(k)[0] != "SP"), reverse=True)[:3]
+    return sum(hit) + sum(sp) + 0.5 * sum(rp)
+
+
+def prediction_articles(x, c):
+    """In the spring (and the season's first days), League News' picks: each division's order with a win total, from
+    the rosters on paper, made once a season and kept in the ledger (save["ledger"]["predictions"]) so every edition
+    shows the same picks; when the season's over, how they did. [(article, head, body, score)]"""
+    led = x.save.get("ledger")
+    if led is None:
+        return []
+    preds = led.setdefault("predictions", {})
+    start, early = season_start(x)
+    if not start and not (x.post or x.final):
+        return []
+    # (the season the schedule's for: in the spring, not last season's stats; in the postseason, the season's)
+    year = str(N.day(start).year) if start else str(x.year)
+    played = sum(1 for g in x.save["games"] if g["played"])
+    teams = list(x.db.franchises)
+    out = []
+    if year not in preds and early and not x.post and played <= 30:
+        st = {t: team_strength(x, t) for t in teams}
+        mean = sum(st.values()) / len(st)
+        sd = (sum((v - mean) ** 2 for v in st.values()) / len(st)) ** 0.5 or 1
+        sched = collections.Counter(t_ for g in x.save["games"] for t_ in (g["home"], g["away"]))
+        length = max(sched.values(), default=162) or 162
+        wins = {t: round(length / 2 + (st[t] - mean) / sd * 0.065 * length) for t in teams}
+        divs = {}
+        for t in teams:
+            divs.setdefault(int(x.db.teams.get(t, {}).get(5, -1)), []).append(t)
+        preds[year] = dict(wins={str(t): wins[t] for t in teams}, length=length,
+                           divisions={str(d): [str(t) for t in sorted(ts, key=lambda t: -wins[t])] for d, ts in divs.items()})
+        led["dirty"] = True
+    p = preds.get(year)
+    if not p:
+        return []
+    if early and not x.post:
+        blocks = [("p", pick(year + "pp", "How we see each division finishing, with a win total for every club, from the "
+                             "rosters on paper. We'll check back when the season's over.",
+                             "Our picks for the season, division by division. Hold us to them: we'll grade ourselves "
+                             "at the end."))]
+        for d in sorted(p["divisions"], key=int):
+            if not 0 <= int(d) < 6:
+                continue
+            blocks.append(("h", N.DIVISIONS[int(d)]))
+            blocks.append(("ol", [f"{x.club(int(t))}: {p['wins'][t]}-{p['length'] - p['wins'][t]}"
+                                  for t in p["divisions"][d]]))
+        champs = [x.club(int(p["divisions"][d][0])) for d in sorted(p["divisions"], key=int) if 0 <= int(d) < 6]
+        head = pick(year + "ph", f"Our {year} picks: {champs[0]}, {champs[1]} and more",
+                    f"How we see {year} playing out", f"Picking the {year} division winners")
+        out.append((("Predictions", head, "Every division's finish and a win total for each club.",
+                     start or x.today, [int(p["divisions"][d][0]) for d in p["divisions"] if 0 <= int(d) < 6], [],
+                     blocks), head, f"Our picks to win the divisions: {listed(champs)}.", N.WEIGHTS["week"] * 1.1))
+    elif x.post or x.final:
+        reg = x.save.get("regular") if x.post else None  # (in the postseason: the regular season's final records)
+        if x.post and not reg:
+            return out
+        if reg:
+            recs = {t: tuple(reg["records"].get(i, (0, 0))) for i, t in enumerate(x.db.franchises)}
+        else:
+            recs = {t: tuple(x.rec.get(t, (0, 0))) for t in teams}
+        rows, hits, misses = [], 0, []
+        for d in sorted(p["divisions"], key=int):
+            if not 0 <= int(d) < 6:
+                continue
+            picked = int(p["divisions"][d][0])
+            actual = max((int(t) for t in p["divisions"][d]), key=lambda t: recs.get(t, (0, 0))[0])
+            ok = picked == actual
+            hits += ok
+            rows.append(f"{N.DIVISIONS[int(d)]}: we picked the {x.club(picked)}; "
+                        + ("they won it." if ok else f"the {x.club(actual)} won it."))
+        for t, w in p["wins"].items():
+            real = recs.get(int(t), (None, None))[0]
+            if real is not None:
+                misses.append((real - w, int(t), w, real))
+        misses.sort()
+        blocks = [("p", f"We picked {N._num(hits)} of six division winners." +
+                   (" Not bad." if hits >= 4 else " Room to improve." if hits <= 2 else ""))]
+        blocks.append(("h", "The divisions"))
+        blocks.append(("ul", rows))
+        if misses:
+            lines = []
+            for diff, t, w, real in [misses[-1], misses[-2]] if len(misses) > 1 else misses[-1:]:
+                lines.append(f"The {x.club(t)}: we had them at {w} wins; they won {real}.")
+            for diff, t, w, real in misses[:2]:
+                lines.append(f"The {x.club(t)}: we had them at {w} wins; they won {real}.")
+            blocks.append(("h", "Our biggest misses"))
+            blocks.append(("ul", lines))
+        head = pick(year + "pg", f"Grading our {year} picks: {N._num(hits)} of six", f"How our {year} predictions held up")
+        out.append((("Predictions", head, "The preseason picks against how it went.", x.today,
+                     [int(p["divisions"][d][0]) for d in p["divisions"] if 0 <= int(d) < 6], [], blocks), head,
+                    f"We called {N._num(hits)} of six division winners.", N.WEIGHTS["week"]))
+    return out
 
 
 # ---- your club's notebook (a week at a time) ------------------------------------------------------------------------
@@ -4903,9 +5006,31 @@ def form_articles(x, c):
                          "The players well above and well below what their careers say they are, and whether it "
                          "should last."))]
     boxes = c.get("box") or {}
+    # (who this story listed before, from the ledger: a callback when a player's back on it, either list)
+    led = x.save.get("ledger")
+    past = sorted(((int(d_), v) for d_, v in ((led or {}).get("form") or {}).items() if x.today - 42 <= int(d_) <= x.today - 6),
+                  reverse=True)
+    if led is not None and x.today:
+        led.setdefault("form", {})[str(x.today)] = dict(up=[k for _, k, _ in top_up], down=[k for _, k, _ in top_down])
+        led["dirty"] = True
+
+    def callback(k, up_):
+        for d_, v in past:
+            weeks = max(1, round((x.today - d_) / 7))
+            ago = "last week" if weeks == 1 else f"{N._num(weeks)} weeks ago"
+            if k in v.get("up", []):
+                return pick(f"{k}{d_}cb", f" He was on the excelling list {ago} too.",
+                            f" {ago.capitalize()}, he was here as well.") if up_ else \
+                    pick(f"{k}{d_}cb", f" {ago.capitalize()}, he was on the other list.",
+                         f" Quite a turn: {ago}, we had him among the players excelling.")
+            if k in v.get("down", []):
+                return pick(f"{k}{d_}cb", f" {ago.capitalize()}, he was on the struggling list.",
+                            f" Quite a turn: {ago}, we had him among the players struggling.") if up_ else \
+                    pick(f"{k}{d_}cb", f" He was on this list {ago} too.", f" No change from {ago}.")
+        return ""
 
     def with_recent(item, k, up_):
-        tail = recent_game(x, boxes, k, up_, f"{k}{x.today}")
+        tail = recent_game(x, boxes, k, up_, f"{k}{x.today}") + callback(k, up_)
         if not tail:
             return item
         if isinstance(item, tuple):
@@ -4919,8 +5044,13 @@ def form_articles(x, c):
         blocks.append(("h", "Struggling"))
         blocks.append(("ol", [with_recent(form_item(x, k, kind, used, f"{k}{x.year}d"), k, False)
                               for _, k, kind in top_down]))
-    head = ("Hot starts and slow starts" if early_ else "Who's excelling, who's struggling") + \
-        f": {x.name(up[0][1])} leads the way" if top_up else ""
+    sd_ = f"{x.year}{(x.today or 0) // 7}fh"
+    head = (pick(sd_, f"Hot starts and slow starts: {x.name(up[0][1])} leads the way",
+                 f"{x.name(up[0][1])} heads the early risers", f"Off to a flier: {x.name(up[0][1])} and the fast starters")
+            if early_ else
+            pick(sd_, f"Who's excelling, who's struggling: {x.name(up[0][1])} leads the way",
+                 f"Rolling and slumping: {x.name(up[0][1])} tops the list", f"{x.name(up[0][1])} leads the players "
+                 "beating their norms", f"Above and below their norms: {x.name(up[0][1])} on top")) if top_up else ""
     head = head or "Who's struggling this season"
     players = [k for _, k, _ in top_up + top_down]
     teams = list(dict.fromkeys(club(k) for k in players))

@@ -280,7 +280,11 @@ who did what in a game. League News reads box scores from `<game>/league news/bo
   it, then stands with no hitter. Each look is compared only with the one before, so a play is never counted twice; a
   watcher started mid-game has the plays from then on. Kept with the box as `moments`; League News reads the walk-off
   hit, the hit that put the winners ahead for good (sixth inning on) and grand slams from them. Simulated games go by
-  too fast for it. A box is used only
+  too fast for it. League News also keeps `<folder>-ledger.json` beside the box scores: each month's newest
+  season lines ("months", for Players of the Month), the players of the week and month named ("honors", for the
+  player pages), the season's preseason picks ("predictions", graded after the season) and who the form story listed
+  ("form", for its callbacks). The second game of a doubleheader is keyed (day, home, away, 2) and stored with
+  `dh: 2`. A box is used only
   when its runs add up to its game's score in the save being read (a game replayed from an older save, or boxes
   from a save since loaded over, never show; the file keeps them, and a fresh box that fits replaces a stale one).
 - The PC version's layout, from tywiggins's BoxScoreExtractor v2.1 (2007; its .NET code read, not run): the box

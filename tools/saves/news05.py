@@ -1737,9 +1737,10 @@ def read_ledger(root, save):
     try:
         with open(path, encoding="utf-8") as f:
             led = json.load(f)
-        return dict(months=led.get("months") or {}, honors=led.get("honors") or [], path=path)
+        return dict(months=led.get("months") or {}, honors=led.get("honors") or [],
+                    predictions=led.get("predictions") or {}, form=led.get("form") or {}, path=path)
     except (OSError, ValueError, AttributeError):
-        return dict(months={}, honors=[], path=path)
+        return dict(months={}, honors=[], predictions={}, path=path)
 
 
 def update_ledger(root, save, db):
@@ -1760,10 +1761,13 @@ def update_ledger(root, save, db):
 
 
 def record_honors(save, news):
-    """this edition's players of the week and of the month into the ledger's honors (once each)"""
+    """this edition's players of the week and of the month into the ledger's honors (once each), and the season's
+    picks when this edition made them (articles05.prediction_articles)"""
     led = save.get("ledger")
     if not led:
         return
+    if led.pop("dirty", False):
+        _write_ledger(led)
     have = {(h["kind"], h["league"], h["until"]) for h in led["honors"]}
     new = []
     wk = news.get("week")
@@ -1789,7 +1793,9 @@ def _write_ledger(led):
     try:
         os.makedirs(os.path.dirname(led["path"]), exist_ok=True)
         with open(led["path"] + ".part", "w", encoding="utf-8") as f:
-            json.dump({"months": led["months"], "honors": led["honors"]}, f)
+            json.dump({"months": led["months"], "honors": led["honors"], "predictions": led.get("predictions") or {},
+                       "form": {d_: v for d_, v in (led.get("form") or {}).items()
+                                if int(d_) >= max(map(int, led.get("form") or {0: 0})) - 120}}, f)
         os.replace(led["path"] + ".part", led["path"])
     except (OSError, TypeError, ValueError):
         pass
@@ -2474,9 +2480,20 @@ def build(save, db):
                f"for the rest of the season ({_out_for(days)})") if rest_of_year else _out_for(days)
         where = f" ({db.tag(t)})" if t else ""
         short_out = f"for {span}" if rest_of_year else _out_for(days)
-        head = (f"{last(k)} day-to-day" if days <= 3 and not rest_of_year else
-                f"{db.club(t)} lose {last(k)} {short_out if rest_of_year else 'for ' + short_out}" if big_club and imp > 0.5
-                else f"{last(k)} out {short_out}")
+        sd_ = f"{k}{today}ij"
+        L_ = last(k)
+        if days <= 3 and not rest_of_year:
+            head = _pick(sd_, f"{L_} day-to-day", f"{L_} banged up, day-to-day", f"{L_} nursing a minor injury")
+        elif big_club and imp > 0.5:
+            head = (_pick(sd_, f"{db.club(t)} lose {L_} for {span}", f"{L_} done for {span}",
+                          f"Season over for {L_}" if span == "the season" else f"{L_} done for {span}",
+                          f"{db.club(t)} without {L_} the rest of the way") if rest_of_year else
+                    _pick(sd_, f"{db.club(t)} lose {L_} for {short_out}", f"{L_} sidelined {short_out}",
+                          f"{L_} to miss {short_out}", f"{db.club(t)} without {L_} for {short_out}"))
+        else:
+            head = (_pick(sd_, f"{L_} out for {span}", f"{L_} done for {span}") if rest_of_year else
+                    _pick(sd_, f"{L_} out {short_out}", f"{L_} sidelined {short_out}", f"{L_} to miss {short_out}",
+                          f"{L_} hurt, out {short_out}"))
         if h["kind"] == 49:  # a suspension, not an injury
             left_ = _out_for(days)
             back_ = day(today + days) if today and days > 3 else None
@@ -2492,8 +2509,21 @@ def build(save, db):
                                                  f"{last(k)} serving suspension"), body, today, [t] if t else [], [k])
             stories[-1].update(days=days, big_club=big_club)
             continue
-        body = (f"{who(k)}{where} is out" + (f" with {kind}" if kind else "") + f" {out}" +
-                (f", expected back around {back.strftime('%B')} {back.day}." if back and not rest_of_year else "."))
+        with_ = f" with {kind}" if kind else ""
+        ret_ = f"{back.strftime('%B')} {back.day}" if back else ""
+        if rest_of_year:
+            body = _pick(sd_ + "b", f"{who(k)}{where} is out{with_} for the rest of {span}.",
+                         f"{who(k)}{where} won't be back this {'year' if span == 'the year' else 'season'}" +
+                         (f": {kind}, about {_out_for(days).replace('about ', '')} to heal." if kind else "."),
+                         f"{who(k)}{where} is done for {span}{with_}.")
+        elif ret_:
+            body = _pick(sd_ + "b", f"{who(k)}{where} is out{with_} {out}, expected back around {ret_}.",
+                         f"{who(k)}{where} will miss {out.replace('about ', 'about ')}{with_} and should be back "
+                         f"around {ret_}.",
+                         f"{who(k)}{where} is sidelined{with_}; the {('club' if big_club else 'team')} expects him back "
+                         f"around {ret_} ({out}).")
+        else:
+            body = f"{who(k)}{where} is out{with_} {out}."
         if kind and big_club and imp > 0.5 and days > 3:  # (the headline names it: "Padres lose Park to a torn rotator cuff")
             head = f"{db.club(t)} lose {last(k)} to {kind}" + (" for the season" if rest_of_year else "")
         repl = None
@@ -2640,8 +2670,16 @@ def build(save, db):
                 f"{db.club(win)} {wr}, {db.club(lose)} {lr} after {g['innings']} innings.", g["day"], [win, lose])
             stories[-1]["game"] = g
         elif wr - lr >= 10:
-            add(WEIGHTS["blowout"] * ctx, "Rout", f"{db.club(win)} rout {db.city(lose)}, {wr}-{lr}",
-                f"{db.club(win)} {wr}, {db.club(lose)} {lr}.", g["day"], [win, lose])
+            sd_ = f"{g['day']}{win}rt"
+            add(WEIGHTS["blowout"] * ctx, "Rout", _pick(sd_, f"{db.club(win)} rout {db.city(lose)}, {wr}-{lr}",
+                                                        f"{db.club(win)} pound {db.city(lose)}, {wr}-{lr}",
+                                                        f"{db.club(win)} run away from {db.city(lose)}",
+                                                        f"{db.club(win)} put up {wr} on {db.city(lose)}",
+                                                        f"{db.club(win)} cruise, {wr}-{lr}"),
+                _pick(sd_ + "b", f"{db.club(win)} {wr}, {db.club(lose)} {lr}.",
+                      f"A {wr - lr}-run win for the {db.club(win)}, {wr}-{lr} over the {db.club(lose)}.".replace(
+                          "A 8-", "An 8-").replace("A 11-", "An 11-").replace("A 18-", "An 18-"),
+                      f"The {db.club(win)} beat the {db.club(lose)} by {wr - lr}, {wr}-{lr}."), g["day"], [win, lose])
             stories[-1]["game"] = g
     for t in teams:
         s = streak(t)
@@ -2649,7 +2687,11 @@ def build(save, db):
             k = int(s[1:])
             hot = s[0] == "W"
             add((WEIGHTS["streak"] + 0.08 * (k - 5)) * contention(t), "Streak",
-                f"{db.club(t)} {'win' if hot else 'drop'} {k} straight" if hot else f"{db.club(t)} skid hits {k}",
+                _pick(f"{t}{last_day}sh", f"{db.club(t)} win {k} straight", f"{db.club(t)} make it {k} in a row",
+                      f"{_num(k).capitalize()} straight for the {db.club(t)}", f"{db.club(t)} streak reaches {k}")
+                if hot else
+                _pick(f"{t}{last_day}sh", f"{db.club(t)} skid hits {k}", f"{db.club(t)} drop {k} straight",
+                      f"{db.club(t)} lose {k} in a row", f"{_num(k).capitalize()} straight losses for the {db.club(t)}"),
                 _pick(f"{t}{last_day}st",
                       *([f"{db.club(t)} are {rec[t][0]}-{rec[t][1]} and rolling.",
                          f"{_num(k).capitalize()} in a row for the {db.club(t)}, now {rec[t][0]}-{rec[t][1]}.",
@@ -2673,16 +2715,27 @@ def build(save, db):
             l_ = b if w == a else a
             ww, lw = sr["wins"][w], sr["wins"][l_]
             nxt = {0: f"the {'AL' if sr['league'] == 0 else 'NL'}CS", 1: "the World Series"}.get(sr["round"])
+            sv_ = f"{sr['name']}{w}"
             if sr["round"] == 2:
-                head = f"{db.club(w)} win the World Series"
+                head = _pick(sv_, f"{db.club(w)} win the World Series", f"{db.club(w)} are world champions",
+                             f"{db.club(w)} take the World Series, {ww}-{lw}")
             elif lw == 0:
-                head = f"{db.club(w)} sweep {db.city(l_)}, move on to {nxt}"
+                head = _pick(sv_, f"{db.club(w)} sweep {db.city(l_)}, move on to {nxt}",
+                             f"{db.club(w)} sweep their way into {nxt}")
             else:
-                head = f"{db.club(w)} beat {db.city(l_)} {ww}-{lw}, move on to {nxt}"
+                head = _pick(sv_, f"{db.club(w)} beat {db.city(l_)} {ww}-{lw}, move on to {nxt}",
+                             f"{db.club(w)} win the {sr['name']} in {ww + lw}", f"{db.club(w)} headed to {nxt}")
+            fin = (last_g['hr'] if last_g['home'] == w else last_g['ar'], last_g['ar'] if last_g['home'] == w else last_g['hr'])
+            body = (f"The {db.club(w)} won the {sr['name']} {ww} games to {lw} over the {db.club(l_)}, "
+                    f"{fin[0]}-{fin[1]} in the last game.")
+            mvp = series_mvp(sr, save.get("box") or {}, w)
+            if mvp:
+                k_, words_ = mvp
+                body += " " + _pick(sv_ + "m", f"Series MVP: {who(k_)}, who {words_}.",
+                                    f"{who(k_)}, the series MVP, {words_}.",
+                                    f"The series belonged to {who(k_)}, who {words_}.")
             add(WEIGHTS["series_won"] * (1.5 if sr["round"] == 2 else 1 + 0.25 * sr["round"]), "Postseason", head,
-                f"The {db.club(w)} won the {sr['name']} {ww} games to {lw} over the {db.club(l_)}, "
-                f"{last_g['hr'] if last_g['home'] == w else last_g['ar']}-"
-                f"{last_g['ar'] if last_g['home'] == w else last_g['hr']} in the last game.", last_g["day"], [w, l_])
+                body, last_g["day"], [w, l_], [mvp[0]] if mvp else [])
             stories[-1]["game"] = last_g
         elif sr["leader"]:
             w = sr["leader"]
@@ -2732,16 +2785,26 @@ def build(save, db):
             lg_name = ("AL", "NL")[int(db.teams[t].get(5, 0)) // 3]
             dname = DIVISIONS[int(db.teams[t].get(5, 0))]
             if "div" in ev:
-                add(WEIGHTS["clinch"], "Clinched", f"{db.club(t)} clinch the {dname}",
-                    f"The {db.full(t)} ({w_}-{l_}) are {dname} champions and headed to the postseason.", ev["div"], [t])
+                add(WEIGHTS["clinch"], "Clinched", _pick(f"{t}{ev['div']}cl", f"{db.club(t)} clinch the {dname}",
+                                                         f"{db.club(t)} are {dname} champions",
+                                                         f"{dname} title goes to the {db.club(t)}",
+                                                         f"{db.club(t)} wrap up the {dname}"),
+                    _pick(f"{t}{ev['div']}cb", f"The {db.full(t)} ({w_}-{l_}) are {dname} champions and headed to the "
+                          "postseason.", f"It's official: the {db.full(t)} ({w_}-{l_}) have won the {dname}.",
+                          f"The {db.full(t)} clinched the {dname} at {w_}-{l_} and are postseason-bound."),
+                    ev["div"], [t])
             if "wc" in ev:
-                add(WEIGHTS["clinch"] * 0.85, "Clinched", f"{db.club(t)} clinch the {lg_name} wild card",
+                add(WEIGHTS["clinch"] * 0.85, "Clinched", _pick(f"{t}{ev['wc']}cw", f"{db.club(t)} clinch the {lg_name} "
+                                                                "wild card", f"Wild card is the {db.club(t)}'s",
+                                                                f"{db.club(t)} lock up the {lg_name} wild card"),
                     f"The {db.full(t)} ({w_}-{l_}) have the {lg_name} wild card and a place in the postseason.",
                     ev["wc"], [t])
             if "out" in ev:
                 left_then = sched_len[t] - sum(1 for g in save["games"] if g["played"] and g["day"] <= ev["out"]
                                                and t in (g["home"], g["away"]))
-                add(WEIGHTS["eliminated"] * contention(t), "Eliminated", f"{db.club(t)} eliminated",
+                add(WEIGHTS["eliminated"] * contention(t), "Eliminated",
+                    _pick(f"{t}{ev['out']}el", f"{db.club(t)} eliminated", f"{db.club(t)} officially out of it",
+                          f"No October for the {db.club(t)}", f"{db.club(t)} eliminated from the race"),
                     f"The {db.full(t)} were eliminated from postseason contention" +
                     (f" with {left_then} games left." if left_then > 1 else
                      " on the season's last day." if left_then == 0 else " with one game left."), ev["out"], [t])
@@ -2761,13 +2824,18 @@ def build(save, db):
             role = ROLE_NAMES.get(b["role"], "").replace("a ", "", 1).replace("an ", "", 1)
             contract = ("in the last year of his contract" if b.get("fa") else
                         f"with {b['years']} years left on his deal" if b["years"] > 1 else "")
-            body = (f"The {db.club(t)} ({rec[t][0]}-{rec[t][1]}) have {who(k)} on the trading block" +
+            body = (_pick(f"{k}{today // 7}tb", f"The {db.club(t)} ({rec[t][0]}-{rec[t][1]}) have {who(k)} on the trading block",
+                          f"{who(k)} is available, and the {db.club(t)} ({rec[t][0]}-{rec[t][1]}) are taking calls",
+                          f"At {rec[t][0]}-{rec[t][1]}, the {db.club(t)} are open to moving {who(k)}") +
                     (f", {contract}" if contract else "") + "." +
                     (f" {' and '.join(fits)[0].upper()}{' and '.join(fits)[1:]} are among the clubs looking for "
                      f"{ROLE_NAMES.get(b['role'], 'help')}."
                      if fits else ""))
             add(WEIGHTS["trade_talk"] * db.importance(k) * (1.3 if b.get("fa") else 1), "Trade talk",
-                f"{last(k)} on the {db.city(t)} trading block", body, today, [t] + b["fits"][:2], [k])
+                _pick(f"{k}{today // 7}tt", f"{last(k)} on the {db.city(t)} trading block",
+                      f"{db.club(t)} shopping {last(k)}", f"{last(k)} could be on the move",
+                      f"{db.club(t)} listening on {last(k)}", f"Will the {db.club(t)} deal {last(k)}?"),
+                body, today, [t] + b["fits"][:2], [k])
     # the box scores' big days: a hitter's or a pitcher's game worth a headline of its own (the last few days)
     recent = max((g["day"] for g in played), default=0) - 3
     big_shapes = set()  # (the headline shapes used: "Two homers, five RBI for #" once)
@@ -3060,8 +3128,12 @@ def build(save, db):
     for k, t, label, now_, p162, pseason in pace[:2]:  # the two most remarkable, as news
         g_ = stats["games"].get(t, 0)
         # (the season's own pace up front; the 162-game pace only beside it)
-        head = f"{last(k)} on pace for {pseason} {label}"
-        body = (f"{who(k)} of the {db.full(t)} has {now_} {label} in {g_} games, on pace for {pseason}"
+        sd_ = f"{k}{label}{today // 7}pc"
+        head = _pick(sd_, f"{last(k)} on pace for {pseason} {label}", f"{last(k)} tracking toward {pseason} {label}",
+                     f"{last(k)}'s {label} pace: {pseason}", f"{pseason} {label}? {last(k)} is on track")
+        body = (_pick(sd_ + "b", f"{who(k)} of the {db.full(t)} has {now_} {label} in {g_} games, on pace for {pseason}",
+                      f"With {now_} {label} in {g_} games, {who(k)} of the {db.full(t)} is on pace for {pseason}",
+                      f"{who(k)} ({db.club(t)}) is up to {now_} {label} after {g_} games, a pace for {pseason}")
                 + (f" this season. Over 162 games, that's {_an(p162)} {p162}-{PACE_ONE.get(label, label)} pace."
                    if season_len != 162 else "."))
         add(WEIGHTS["on_pace"] * p162 / next(m for _, st, lb, m in PACE if lb == label), "On pace", head, body,
@@ -3077,9 +3149,15 @@ def build(save, db):
                     continue
                 (k, t, why), (k2, t2, _) = rows[0], rows[1]
                 lgn = ("AL", "NL")[lgi]
-                add(WEIGHTS["award_race"], "Award race",
-                    f"{last(k)} {'the favorite for the' if over else 'leads the'} {lgn} {prize}" + ("" if over else " race"),
-                    f"{who(k)} of the {db.full(t)}: {why}. {who(k2, False)} ({db.club(t2)}) is next.", today, [t], [k])
+                sd_ = f"{k}{prize}{today // 7}ar"
+                head = (_pick(sd_, f"{last(k)} the favorite for the {lgn} {prize}", f"{lgn} {prize}: {last(k)} the one "
+                              "to beat") if over else
+                        _pick(sd_, f"{last(k)} leads the {lgn} {prize} race", f"{last(k)} out front in the {lgn} {prize} "
+                              "race", f"{lgn} {prize} watch: {last(k)} on top", f"{last(k)} the {lgn} {prize} favorite"))
+                add(WEIGHTS["award_race"], "Award race", head,
+                    _pick(sd_ + "b", f"{who(k)} of the {db.full(t)}: {why}. {who(k2, False)} ({db.club(t2)}) is next.",
+                          f"{who(k)} of the {db.full(t)} leads with {why}; {who(k2, False)} ({db.club(t2)}) is "
+                          "his closest challenger."), today, [t], [k])
         contract = []
         for k, x in list(stats["bat"].items()) + list(stats["pit"].items()):
             if k not in team_of or db.org_of.get(team_of[k], team_of[k]) not in rec:
@@ -3105,8 +3183,13 @@ def build(save, db):
                 continue
             contract.append((db.importance(k) * good, k, team_of[k], line))
         for score, k, t, line in sorted(contract, key=lambda z: -z[0])[:2]:
-            add(WEIGHTS["contract_year"] * score, "Contract year", f"{last(k)} playing for a contract",
-                f"{who(k)} of the {db.full(t)}, a free agent this winter, is at {line}.", today, [t], [k])
+            sd_ = f"{k}{today // 7}cy"
+            add(WEIGHTS["contract_year"] * score, "Contract year",
+                _pick(sd_, f"{last(k)} playing for a contract", f"{last(k)} picks a good year to shine",
+                      f"{last(k)}'s walk year is going well", f"{last(k)} raising his price"),
+                _pick(sd_ + "b", f"{who(k)} of the {db.full(t)}, a free agent this winter, is at {line}.",
+                      f"{who(k)} ({db.club(t)}) can be a free agent after the season, and he's at {line}.",
+                      f"A free agent to be, {who(k)} of the {db.full(t)} is at {line}."), today, [t], [k])
         stories.sort(key=lambda s_: -s_["score"])
     # the articles: the longer stories behind the headlines, each its own page (articles05), and the headlines of
     # the ones with no story of their own (the deadline's winners and losers, the free agent board ...)
@@ -4525,7 +4608,12 @@ def render(news):
         out.append("<div class=mod id=allstandings><div class=mh>Expanded standings</div><div class=mb>")
         for d in news["divisions"]:
             has_odds = any("odds" in r for r in d["rows"])
-            pctf = lambda v: "&gt;99" if v > 99.5 and v < 100 else "&lt;1" if 0 < v < 0.5 else f"{v:.0f}"
+            def pctf(v, done=False, out=False):  # (100 only once clinched, 0 only once out)
+                if v >= 99.5 and not done:
+                    return "&gt;99"
+                if v < 0.5 and not out:
+                    return "&lt;1"
+                return f"{v:.0f}"
             out.append(f"<table style='margin-bottom:8px'><tr><th>{e(d['name'])}</th><th>W</th><th>L</th><th>Pct</th>"
                        "<th>GB</th><th>Home</th><th>Road</th><th>RS</th><th>RA</th><th>Strk</th>" +
                        ("<th title='Chance to win the division'>Div %</th><th title='Chance to make the postseason'>"
@@ -4538,7 +4626,8 @@ def render(news):
                 out.append(f"<tr{cls}><td>{lg(r['team'])}{TM(r['team'])}</td><td>{r['w']}</td><td>{r['l']}</td>"
                            + f"<td>{r['pct']:.3f}".replace("0.", ".", 1) + f"</td><td>{gb}</td><td>{r['home']}</td>"
                            f"<td>{r['road']}</td><td>{r['rs']}</td><td>{r['ra']}</td><td>{r['streak']}</td>" +
-                           ((f"<td>{pctf(r['odds'][0])}</td><td>{pctf(r['odds'][1])}</td>" if "odds" in r else
+                           ((f"<td>{pctf(r['odds'][0], r.get('magic') == 0, r.get('elim') == 0)}</td>"
+                             f"<td>{pctf(r['odds'][1], r.get('magic') == 0, False)}</td>" if "odds" in r else
                              "<td></td><td></td>") + "<td>" + ("&ndash;" if me_ is None else ("C" if r.get("magic") == 0
                                                                                           else "E" if me_ == 0 else str(me_))) + "</td>"
                             if has_odds else "") + "</tr>")
@@ -4597,8 +4686,12 @@ def render(news):
     out.append("<div id=playerpage class=teampage></div>")
     season = (news["today"] or day(min((g["day"] for g in news["games"]), default=21000))).year
     need.update(news["history"])  # (every player with season lines: a past season's club page lists them)
-    out.append(f"<script>var PD={player_data(news, need)},TT={team_table(db)},NOW={season},"
-               f"FACES={json.dumps(news.get('faces_url'))};</script>")
+    # (the player pages' data as JSON the browser doesn't run: parsed the first time a player page or a past
+    # season's club page needs it, not each time the page opens)
+    out.append(f"<script type=application/json id=pdj>{player_data(news, need)}</script>"
+               "<script>Object.defineProperty(window,'PD',{configurable:true,get:function(){var v=JSON.parse("
+               "document.getElementById('pdj').textContent);Object.defineProperty(window,'PD',{value:v});return v;}});"
+               f"var TT={team_table(db)},NOW={season},FACES={json.dumps(news.get('faces_url'))};</script>")
     out.append("<div class=foot><div class=links><a href='#news'>Headlines</a><a href='#scores'>Scores</a>"
                f"<a href='#{'standings' if post else 'allstandings'}'>Standings</a><a href='#transactions'>Transactions</a>"
                "<a href='#injuries'>Injuries</a></div>"
@@ -4663,7 +4756,8 @@ def team_pages(news, lg, gid, PL, TM, story):
                        f"({row['rs'] - row['ra']:+d})</p>".replace("(-", "(&minus;"))
             if row.get("odds"):
                 dv_, po_ = row["odds"]
-                fmt_ = lambda v: "&gt;99%" if 99.5 < v < 100 else "&lt;1%" if 0 < v < 0.5 else f"{v:.0f}%"
+                fmt_ = lambda v: ("&gt;99%" if v >= 99.5 and row.get("magic") != 0 else
+                                  "&lt;1%" if v < 0.5 and row.get("elim") != 0 else f"{v:.0f}%")
                 me_ = ("clinched" if row.get("magic") == 0 else f"magic number {row['magic']}" if row.get("magic")
                        else "eliminated" if row.get("elim") == 0 else f"elimination number {row['elim']}"
                        if row.get("elim") is not None else "")
@@ -5865,6 +5959,47 @@ def magic_numbers(rec, divisions, length):
         for r in rows[1:]:
             elim[r["team"]] = max(0, length.get(r["team"], 162) + 1 - rec[top][0] - rec[r["team"]][1])
     return magic, elim
+
+
+def series_mvp(sr, boxes, winner):
+    """The winners' best player over a whole series, from its box scores (every game's, or none named): a hitter by
+    hits, total-ish power and RBI, a pitcher by innings and runs kept off the board. (player, line words) or None"""
+    played_ = [g for g in sr["games"] if g["played"]]
+    if not played_ or any(game_key(g) not in boxes for g in played_):
+        return None
+    bat, pit = collections.defaultdict(lambda: [0] * 8), collections.defaultdict(lambda: [0, 0, 0, 0, 0])
+    for g in played_:
+        bx = boxes[game_key(g)]
+        for r in bx["bat"].get(winner, []):
+            for i in range(1, 8):
+                bat[r[0]][i] += r[i]
+        for r in bx["pit"].get(winner, []):
+            runs = r[3] if r[3] is not None else r[4]
+            p = pit[r[0]]
+            p[0] += r[1]
+            p[1] += runs
+            p[2] += r[6]
+            p[3] += 1 if len(r) > 7 and r[7] == "W" else 0
+            p[4] += 1 if len(r) > 7 and r[7] == "S" else 0
+    cands = []
+    for k, b in bat.items():
+        ab, runs_, h, rbi, hr = b[1], b[2], b[3], b[4], b[5]
+        if ab >= 2 * len(played_):
+            cands.append((h * 1.0 + hr * 1.5 + rbi * 0.8 + runs_ * 0.5 - 0.25 * (ab - h), k,
+                          f"went {h}-for-{ab}" + ((" with a home run" if hr == 1 else f" with {_num(hr)} home runs")
+                                                  if hr else "") +
+                          (f" and {rbi} RBI" if rbi else "")))
+    for k, p in pit.items():
+        outs, runs_, so, w, sv = p
+        if outs >= 15 or sv >= 2:
+            cands.append((outs / 3 * 0.9 - runs_ * 1.6 + so * 0.2 + w * 1.5 + sv * 1.5, k,
+                          (f"won {_num(w)} game{'s' if w != 1 else ''}, " if w else f"saved {_num(sv)}, " if sv else "") +
+                          f"allowing {_num(runs_) if runs_ else 'no'} run{'s' if runs_ != 1 else ''} in "
+                          f"{outs // 3}{' ' + str(outs % 3) + '/3' if outs % 3 else ''} innings"))
+    if not cands:
+        return None
+    _, k, words = max(cands)
+    return k, words
 
 
 def game_key(g):

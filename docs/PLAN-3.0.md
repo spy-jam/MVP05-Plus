@@ -46,6 +46,15 @@ label, each different in runners, outs and count:
 4. `loaded-1out-3-1`: bases loaded, one out, 3-1.
 Not wanted: pitch counts (the game's don't behave like real ones).
 
+## League News follow-ups
+- **Windows test session:** the live box score reader, key plays, the doubleheader keys and the Launcher thread have
+  only been tested here. Play a few games through the Launcher (one a walk-off if possible), simulate a day, and
+  build League News.
+- **Faster opening on phones:** an issue opens in about 0.35 s on a PC and 1.5 s on a slow phone, mostly laying out
+  its hidden pages (30 team pages, every article and box score). Building those pages only when opened would cut it.
+- **Season errors per player:** the game's box scores have each fielder's errors; a season's worth needs most games
+  read, so the defense story still counts errors by club.
+
 ## Also open
 - **GameCube dynasty converter (Beta 2.5, untested against real saves here):** history merged by overlap rather than by
   year (`postconv.hist_merge`; FORMAT_NOTES 3.6). Tested on made-up rows only: the reference saves weren't on hand,
