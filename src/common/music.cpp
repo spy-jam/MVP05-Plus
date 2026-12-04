@@ -4,6 +4,7 @@
 #include <cctype>
 #include <chrono>
 #include <cstdlib>
+#include <algorithm>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -28,16 +29,21 @@ constexpr double kSameSong = 4.0;  // seconds: a slot's file opened again this s
 struct Song {
     fs::path file;
     std::u16string artist, title, album;
+    int slot = -1;  // its own slot (0-8), or -1: the shared pool
+    int plays = 0;
 };
+std::vector<Song> g_songs;
 struct Slot {
-    std::vector<Song> songs;
-    int next = 0;  // the playlist's next song
-    int now = -1;  // the song handed over last
+    int next = -1;  // the song its Jukebox row names: the one it plays when it next comes up
+    int now = -1;   // the song handed over last
     Clock::time_point when{};
 };
 Slot g_slots[kSlots];
+int g_playing = -1;  // the slot whose song is playing
+bool g_named = false;  // every row named once (at the first song)
 std::mutex g_lock;
 uint32_t g_locl = 0;  // the game's feeng.loc text in memory: its LOCL chunk
+fs::path g_text;      // the Music tab's copy of feeng.loc (room after each song's names), served for the game's
 
 std::string Trim(std::string s) {
     while (!s.empty() && (s.back() == '\r' || s.back() == ' ' || s.back() == '\t')) s.pop_back();
@@ -148,24 +154,76 @@ int SlotOf(const std::vector<std::string>& parts) {
     return k >= 0 && k < kSlots ? k : -1;
 }
 
+// the songs a slot plays: its own, and the shared pool; a slot with neither plays from all of them
+std::vector<int> Choices(int k) {
+    std::vector<int> mine, all;
+    for (int i = 0; i < int(g_songs.size()); i++) {
+        all.push_back(i);
+        if (g_songs[i].slot == k || g_songs[i].slot < 0) mine.push_back(i);
+    }
+    return mine.empty() ? all : mine;
+}
+
+// the slot's next song: the one played least (then the one longest waiting, in list order after its last), not one
+// another row names when there's a choice
+int Choose(int k) {
+    std::vector<int> c = Choices(k);
+    if (c.empty()) return -1;
+    auto named = [&](int i) {
+        for (int j = 0; j < kSlots; j++)
+            if (j != k && (g_slots[j].next == i || (j == g_playing && g_slots[j].now == i))) return true;
+        return false;
+    };
+    int best = -1;
+    int start = g_slots[k].now + 1;
+    for (int pass = 0; pass < 2 && best < 0; pass++)
+        for (size_t n = 0; n < c.size(); n++) {
+            int i = c[(n + size_t(std::max(0, start))) % c.size()];
+            if (pass == 0 && named(i) && c.size() > 1) continue;
+            if (best < 0 || g_songs[i].plays < g_songs[best].plays) best = i;
+        }
+    return best;
+}
+
+void NameRow(int k, int i) {
+    if (i >= 0) Name(k, g_songs[i]);
+}
+
 std::string Redirect(const std::vector<std::string>& parts) {
+    size_t n = parts.size();
+    if (!g_text.empty() && n && Lower(parts[n - 1]) == "feeng.loc") return g_text.string();
     int k = SlotOf(parts);
     if (k < 0) return {};
     std::lock_guard<std::mutex> lock(g_lock);
     Slot& slot = g_slots[k];
-    if (slot.songs.empty()) return {};
     auto t = Clock::now();
     double since = std::chrono::duration<double>(t - slot.when).count();
-    bool again = slot.now >= 0 && since < kSameSong;
-    if (!again) {
-        slot.now = slot.next;
-        slot.next = (slot.next + 1) % int(slot.songs.size());
+    if (slot.now >= 0 && since < kSameSong && g_playing == k) {  // (the same song, still starting)
+        slot.when = t;
+        return g_songs[slot.now].file.string();
     }
+    if (slot.next < 0) slot.next = Choose(k);
+    if (slot.next < 0) return {};
+    int prev = g_playing;
+    slot.now = slot.next;
     slot.when = t;
-    const Song& s = slot.songs[slot.now];
-    LOGR("music: menu%d.asf opened%s -> %s (%d of %zu)", k + 1, again ? " again" : "", s.file.filename().string().c_str(),
-         slot.now + 1, slot.songs.size());
-    if (!again) Name(k, s);
+    g_playing = k;
+    Song& s = g_songs[slot.now];
+    s.plays++;
+    LOGR("music: menu%d.asf -> %s (played %d)", k + 1, s.file.filename().string().c_str(), s.plays);
+    NameRow(k, slot.now);  // its row: the song playing now
+    slot.next = Choose(k);
+    if (!g_named && FindText()) {  // the first song with the text loaded: every other row names its first
+        g_named = true;
+        for (int j = 0; j < kSlots; j++)
+            if (j != k) {
+                if (g_slots[j].next < 0) g_slots[j].next = Choose(j);
+                NameRow(j, g_slots[j].next);
+            }
+    } else if (prev >= 0 && prev != k) {  // the slot played before is done: its row names its next song
+        g_slots[prev].next = Choose(prev);
+        NameRow(prev, g_slots[prev].next);
+    }
     return s.file.string();
 }
 }  // namespace
@@ -188,22 +246,26 @@ void Load() {
             s = e + 1;
         }
         if (cols.size() < 2) continue;
-        int k = std::atoi(cols[0].c_str()) - 1;
-        if (k < 0 || k >= kSlots) continue;
-        fs::path file = dir / fs::path(std::u8string(cols[1].begin(), cols[1].end()));
+        int k = cols[0] == "*" ? -1 : std::atoi(cols[0].c_str()) - 1;
+        if (k < -1 || k >= kSlots) continue;
+        fs::path file = fs::path(std::u8string(cols[1].begin(), cols[1].end()));
+        if (file.is_relative()) file = dir / file;
         std::error_code ec;
         if (!fs::is_regular_file(file, ec)) {
             LOGR("music: no %s", file.string().c_str());
             continue;
         }
         Song song{file, U16(cols.size() > 2 ? cols[2] : ""), U16(cols.size() > 3 ? cols[3] : ""),
-                  U16(cols.size() > 4 ? cols[4] : "")};
-        g_slots[k].songs.push_back(std::move(song));
+                  U16(cols.size() > 4 ? cols[4] : ""), k};
+        g_songs.push_back(std::move(song));
         count++;
     }
     if (!count) return;
-    for (int k = 0; k < kSlots; k++)
-        if (!g_slots[k].songs.empty()) LOGR("music: slot %d, %zu song(s)", k + 1, g_slots[k].songs.size());
+    int pool = 0;
+    for (const Song& g : g_songs) pool += g.slot < 0;
+    LOGR("music: %d song(s), %d shared", count, pool);
+    std::error_code ec;
+    if (fs::is_regular_file(dir / "feeng.loc", ec)) g_text = dir / "feeng.loc";
     kernel::SetDiscRedirect(Redirect);
 }
 

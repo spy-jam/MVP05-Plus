@@ -1,6 +1,7 @@
 # MVP05-Plus Beta 3.5
 
 ## New in 3.5
+- **Music tab:** your own songs in the game's menu music. Add MP3, WMA, M4A, FLAC or WAV files (or drag them in) and they're converted to the game's format at its own 48 kHz, as loud as the game's songs. Each song's title, artist and album show in the Jukebox and the Now Playing pop-up. Keep any of the game's nine songs in the mix with a checkbox. Up to nine songs, each keeps a Jukebox row; more, and they share the rows, played about equally. Set a song to a slot or leave it on Auto, play it as the game will, and turn it all off with one switch. The game's files are never changed.
 - **League News stories:** the big stories now have their own pages, linked from the headlines, the recaps, the transactions and the team pages, with an *All stories* page:
   - **Trades:** a story for each deal, with what each club gets, the players' numbers on the day of the trade, why the deal makes sense for each club and a grade for each side.
   - **Trade deadline:** the winners and losers, every deal ranked with each club's grade, superlatives, each busy club's deals ranked, and the young players who get a bigger role.

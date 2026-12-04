@@ -36,27 +36,15 @@ Lives!) are MVP 2004's, left in the text file with no audio on the disc.
 Xbox custom soundtracks (from the dashboard) are WMA v2, 44100 Hz stereo, 128 kbit/s, one file a song
 (`TDATA/fffe0000/music/<soundtrack>/<song>.wma`), with only a track number inside; the names are in `ST.DB`.
 
-**Playlists (test build)**: `music\music.txt` beside the exe, a line a song: `<slot 1-9> | <file in music\> | <artist> |
-<title> | <album>`. When the game opens a slot's `menuN.asf`, Plus hands over the slot's next song (`src/common/music.cpp`,
-through the kernel's `SetDiscRedirect`); an open within 4 seconds of the last is the same song still starting. It then
-finds the game's text in memory (the LOCL chunk whose string 3133 is "EA SPORTS TRAX") and writes the song's artist,
-title and album over the slot's three strings. Those need room: `loc.write(..., room={index: 60})` leaves 60
-characters after each, and the Music tab's copy of `feeng.loc` will too. The log says each open, each song handed over
-and where the text was found.
-
-## The Music tab (planned)
-
-A tab to the right of Mods. One list of your songs, each row: on/off, **title | artist | album** (from the file's tags
-when it has them, editable), length, a slot dropdown (Auto, Slot 1-9), play, remove. Below them the nine original
-songs, each with its checkbox (on: in the mix). A "Use my music" switch turns it all off at once. Songs are added with
-a button or by dragging files in, and converted in the background at the format's best: 48000 Hz, loudness matched to
-the game's own songs.
-
-- **Auto** songs share one pool: whenever a slot comes up it gets the pool song played least, so every song plays
-  about equally however many there are. A song set to a slot plays only there, taking turns with that slot's others.
-- **The names are always right**: as soon as a slot's song starts, its next song is chosen and its names written
-  into the slot's Jukebox row, so the row names the song it will play and "Now playing" matches.
-- Later: walk-up music and stadium music, in their own sections.
+**Playlists**: `music\music.txt` beside the exe, a line a song: `<slot 1-9, or * for the shared pool> | <file in music\,
+or a full path> | <artist> | <title> | <album>` (the Music tab writes it, `tools/audio/music05.py`). When the game opens
+a slot's `menuN.asf`, Plus hands over the slot's next song (`src/common/music.cpp`, through the kernel's
+`SetDiscRedirect`): of its own songs and the shared pool's, the one played least; a slot with neither plays from all.
+An open within 4 seconds of the last, while it's still that slot's turn, is the same song still starting. The song's
+artist, title and album go over the slot's three strings in the game's text in memory (the LOCL chunk whose string
+3133 is "EA SPORTS TRAX"): the row of the slot playing names its song, and when another slot starts, the row before
+names its next. `music\feeng.loc` (the game's text with 60 characters of room after each song string,
+`loc.write(..., room=...)`) is served in place of the game's while the list is in use.
 
 **Tested** (Dec 4): with two songs in slot 1 and slots 1-3 on in the Jukebox, the game played Bridge Burning, then
 slot 3 ("You Owe Me An IOU"), slot 2 ("Funny Little Feeling"), then slot 1's second song, and the names followed each

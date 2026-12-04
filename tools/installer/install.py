@@ -29,7 +29,7 @@ import traceback
 import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-for sub in ("gc_layout", "ps2_layout", "saves", os.path.join("saves", "mvp05", "lib")):  # bundled beside this when frozen
+for sub in ("gc_layout", "ps2_layout", "saves", os.path.join("saves", "mvp05", "lib"), "audio"):  # bundled beside this when frozen
     for base in (os.path.join(HERE, "..", sub), os.path.join(getattr(sys, "_MEIPASS", HERE), sub)):
         if os.path.isdir(base) and base not in sys.path:
             sys.path.insert(0, base)
@@ -605,6 +605,7 @@ def gui(root):
     schedule_tab(tabs, root, tk, ttk)
     tools_tab(tabs, root, tk, ttk)
     mods_tab(tabs, root, tk, ttk)
+    music_tab(tabs, root, tk, ttk)
     settings_tab(tabs, root, tk, ttk)
 
     # --- what's installed, with Launch: shown when the game is ready to play
@@ -3505,6 +3506,315 @@ def mods_tab(tabs, root, tk, ttk):
     import dragdrop
     if dragdrop.accept(frm, dropped):
         hint.configure(text="Or drag a mod's folder, its zip or its files onto this tab.")
+    refresh()
+
+
+def music_tab(tabs, root, tk, ttk):
+    """Music: your songs in the game's nine music slots (music05.py; src/common/music.cpp plays them). One list:
+    your songs (a checkbox, title, artist, album, length and slot each; double-click a field to change it), then the
+    game's own nine (a checkbox each: in the mix or not). Add songs, Play, Remove, and a switch for all of it."""
+    import music05 as MU
+    import queue
+    from tkinter import filedialog
+
+    frm = ttk.Frame(tabs, padding=12)
+    tabs.add(frm, text="Music")
+    frm.columnconfigure(0, weight=1)
+    ttk.Label(frm, text="Music", font=("Segoe UI", 10, "bold")).grid(row=0, column=0, sticky="w", pady=(0, 6))
+    ttk.Label(frm, wraplength=560, justify="left", text=(
+        "Your own songs in the game's menu music, named right in the Jukebox and the Now Playing pop-up. Tick the "
+        "game's songs you want to keep. Up to nine songs, each keeps a Jukebox row of its own; more, and they share "
+        "the rows, every song played about as often. Double-click a title, artist, album or slot to change it.")
+              ).grid(row=1, column=0, sticky="w", pady=(0, 6))
+    st = MU.read(root)
+    use = tk.BooleanVar(value=st["on"])
+
+    def use_changed():
+        st["on"] = use.get()
+        save()
+        say("Your music is on." if st["on"] else "The game's own music, as it came.")
+    ttk.Checkbutton(frm, text="Use my music", variable=use, command=use_changed).grid(row=2, column=0, sticky="w")
+
+    box = ttk.Frame(frm)
+    box.grid(row=3, column=0, sticky="we", pady=(6, 0))
+    box.columnconfigure(0, weight=1)
+    cols = ("artist", "album", "length", "slot")
+    tree = ttk.Treeview(box, columns=cols, show="tree headings", selectmode="browse", height=11)
+    tree.heading("#0", text="Song")
+    tree.heading("artist", text="Artist")
+    tree.heading("album", text="Album")
+    tree.heading("length", text="Length")
+    tree.heading("slot", text="Slot")
+    tree.column("#0", width=210, anchor="w")
+    tree.column("artist", width=140, anchor="w")
+    tree.column("album", width=120, anchor="w")
+    tree.column("length", width=50, anchor="e")
+    tree.column("slot", width=60, anchor="w")
+    sb = ttk.Scrollbar(box, orient="vertical", command=tree.yview)
+    tree.configure(yscrollcommand=sb.set)
+    tree.grid(row=0, column=0, sticky="we")
+    sb.grid(row=0, column=1, sticky="ns")
+    boxes = _checkbox_images(tk)
+    tree._boxes = boxes
+    tree.tag_configure("head", font=("Segoe UI", 9, "bold"))
+    tree.tag_configure("off", foreground="#999")
+
+    bar = ttk.Frame(frm)
+    bar.grid(row=4, column=0, sticky="we", pady=(8, 0))
+    ttk.Button(bar, text="Add songs\u2026", command=lambda: pick()).pack(side="left")
+    play_btn = ttk.Button(bar, text="Play", command=lambda: play())
+    play_btn.pack(side="left", padx=(6, 0))
+    ttk.Button(bar, text="Remove", command=lambda: remove()).pack(side="left", padx=(6, 0))
+    ttk.Button(bar, text="Open music folder", command=lambda: open_folder()).pack(side="right")
+    hint = ttk.Label(bar, text="", foreground="#888")
+    hint.pack(side="left", padx=10)
+    note = ttk.Label(frm, text="", foreground="#666", wraplength=560, justify="left")
+    note.grid(row=5, column=0, sticky="w", pady=(6, 0))
+    rows = {}  # tree item -> ("mine", song id) or ("orig", k)
+    names = MU.originals(root)
+    jobs = queue.Queue()
+    busy = []
+
+    def say(text, colour="#1a7f37"):
+        note.configure(text=text, foreground=colour)
+
+    def save():
+        try:
+            MU.write(root, st)
+        except OSError as e:
+            say(f"Couldn't save the music list: {e}", "#a33")
+            return False
+        return True
+
+    def slot_text(s):
+        return f"Slot {s['slot']}" if s.get("slot") else "Auto"
+
+    def refresh(select=None):
+        keep = select or (rows.get(tree.selection()[0]) if tree.selection() else None)
+        tree.delete(*tree.get_children())
+        rows.clear()
+        mine = tree.insert("", "end", text="Your songs", open=True, tags=("head",))
+        for s in st["songs"]:
+            on = s.get("on", True)
+            iid = tree.insert(mine, "end", text="  " + (s["title"] or s["source"]), image=boxes[on],
+                              values=(s["artist"], s["album"], MU.length_text(s["secs"]), slot_text(s)),
+                              tags=() if on and st["on"] else ("off",))
+            rows[iid] = ("mine", s["id"])
+        if not st["songs"]:
+            tree.insert(mine, "end", text="  Add songs, or drag them onto this tab", tags=("off",))
+        game = tree.insert("", "end", text="The game's songs", open=True, tags=("head",))
+        for k, (title, artist, album, secs) in enumerate(names):
+            on = st["originals"][k]
+            iid = tree.insert(game, "end", text="  " + title, image=boxes[on],
+                              values=(artist, album, MU.length_text(secs), f"Slot {k + 1}"),
+                              tags=() if on and st["on"] else ("off",))
+            rows[iid] = ("orig", k)
+        for iid, r in rows.items():
+            if r == keep:
+                tree.selection_set(iid)
+                tree.see(iid)
+        count = sum(s.get("on", True) for s in st["songs"]) + sum(st["originals"])
+        if st["on"] and count == 0:
+            say("Nothing is ticked: the game plays its own songs.", "#8a5a00")
+        elif st["on"] and count > MU.SLOTS and not note.cget("text"):
+            say(f"{count} songs on: they share the Jukebox's nine rows, so a row's name changes with the song it "
+                "plays.", "#666")
+
+    def song(sid):
+        return next((s for s in st["songs"] if s["id"] == sid), None)
+
+    def toggle(iid):
+        r = rows.get(iid)
+        if not r:
+            return
+        if r[0] == "mine":
+            s = song(r[1])
+            s["on"] = not s.get("on", True)
+        else:
+            st["originals"][r[1]] = not st["originals"][r[1]]
+        if save():
+            say("")
+            refresh(r)
+
+    def click(event):
+        iid = tree.identify_row(event.y)
+        if iid and tree.identify_column(event.x) == "#0" and iid in rows and (
+                "image" in str(tree.identify_element(event.x, event.y)).lower() or 18 < event.x < 44):
+            toggle(iid)
+            return "break"
+
+    tree.bind("<Button-1>", click)
+    tree.bind("<space>", lambda e: (toggle(tree.selection()[0]) if tree.selection() else None, "break")[1])
+
+    def edit(event):
+        """a field of your song changed in place: title, artist, album (typed) or slot (picked)"""
+        iid = tree.identify_row(event.y)
+        r = rows.get(iid)
+        if not r or r[0] != "mine":
+            return
+        col = tree.identify_column(event.x)
+        field = {"#0": "title", "#1": "artist", "#2": "album", "#4": "slot"}.get(col)
+        if not field:
+            return
+        s = song(r[1])
+        x, y, w, h = tree.bbox(iid, col)
+        if field == "slot":
+            var = tk.StringVar(value=slot_text(s))
+            ed = ttk.Combobox(tree, textvariable=var, state="readonly",
+                              values=["Auto"] + [f"Slot {k}" for k in range(1, MU.SLOTS + 1)])
+        else:
+            var = tk.StringVar(value=s[field])
+            ed = ttk.Entry(tree, textvariable=var)
+            if col == "#0":
+                x, w = x + 20, w - 20
+        ed.place(x=x, y=y, width=max(w, 70), height=h)
+        ed.focus_set()
+        done = []
+
+        def finish(_=None):
+            if done:
+                return
+            done.append(1)
+            v = var.get().strip()
+            ed.destroy()
+            if field == "slot":
+                s["slot"] = 0 if v == "Auto" else int(v.split()[1])
+            else:
+                s[field] = v[:MU.ROOM]
+            if save():
+                refresh(r)
+                if field != "slot" and len(v) > MU.ROOM:
+                    say(f"Names are kept to {MU.ROOM} characters.", "#8a5a00")
+
+        if field == "slot":
+            ed.bind("<<ComboboxSelected>>", finish)
+        else:
+            ed.select_range(0, "end")
+            ed.bind("<Return>", finish)
+        ed.bind("<FocusOut>", finish)
+        ed.bind("<Escape>", lambda e: (done.append(1), ed.destroy()))
+        return "break"
+
+    tree.bind("<Double-1>", edit)
+
+    # adding songs: converted one at a time, off Tk's thread
+    def add_paths(paths):
+        for p in paths:
+            if os.path.isfile(p):
+                jobs.put(p)
+        if not busy and not jobs.empty():
+            busy.append(1)
+            threading.Thread(target=work, daemon=True).start()
+            poll()
+
+    results = queue.Queue()
+
+    def work():
+        while True:
+            try:
+                p = jobs.get_nowait()
+            except queue.Empty:
+                break
+            name = os.path.basename(p)
+            try:
+                tmp = dict(st, songs=[])
+                s = MU.add(root, tmp, p, lambda text, name=name: results.put(("say", f"{name}: {text}\u2026")))
+                results.put(("song", s))
+            except Exception as e:  # (one bad file doesn't stop the rest)
+                results.put(("fail", f"{name}: couldn't read it ({e})"))
+        results.put(("done", None))
+
+    def poll():
+        try:
+            while True:
+                kind, val = results.get_nowait()
+                if kind == "say":
+                    say(val, "#666")
+                elif kind == "song":
+                    st["songs"].append(val)
+                    save()
+                    refresh(("mine", val["id"]))
+                    say(f"Added {val['title'] or val['source']}.")
+                elif kind == "fail":
+                    say(val, "#a33")
+                elif kind == "done":
+                    busy.clear()
+                    if not jobs.empty():
+                        add_paths([])
+                    return
+        except queue.Empty:
+            pass
+        frm.after(150, poll)
+
+    def pick():
+        ps = filedialog.askopenfilenames(title="Songs to add", parent=frm, filetypes=[
+            ("Music", "*.mp3 *.wma *.m4a *.aac *.flac *.ogg *.wav"), ("All files", "*.*")])
+        if ps:
+            add_paths(list(ps))
+
+    def remove():
+        iid = tree.selection()[0] if tree.selection() else None
+        r = rows.get(iid)
+        if not r or r[0] != "mine":
+            say("Pick one of your songs to remove (the game's songs are turned off with their checkbox).", "#8a5a00")
+            return
+        s = song(r[1])
+        MU.remove(root, st, r[1])
+        if save():
+            refresh()
+            say(f"Removed {s['title'] or s['source']}.")
+
+    playing = []
+
+    def play():
+        import winsound
+        if playing:
+            winsound.PlaySound(None, 0)
+            playing.clear()
+            play_btn.configure(text="Play")
+            return
+        iid = tree.selection()[0] if tree.selection() else None
+        r = rows.get(iid)
+        if not r:
+            say("Pick a song to play.", "#8a5a00")
+            return
+        say("Getting it ready\u2026", "#666")
+
+        def go():
+            try:
+                wav = MU.preview(root, song(r[1]) if r[0] == "mine" else r[1])
+                results_play.put(wav)
+            except Exception as e:
+                results_play.put(e)
+        threading.Thread(target=go, daemon=True).start()
+        frm.after(100, wait_play)
+
+    results_play = queue.Queue()
+
+    def wait_play():
+        try:
+            got = results_play.get_nowait()
+        except queue.Empty:
+            frm.after(100, wait_play)
+            return
+        if isinstance(got, Exception):
+            say(f"Couldn't play it: {got}", "#a33")
+            return
+        import winsound
+        winsound.PlaySound(got, winsound.SND_FILENAME | winsound.SND_ASYNC)
+        playing.append(1)
+        play_btn.configure(text="Stop")
+        say("Playing it as the game will.", "#666")
+
+    def open_folder():
+        os.makedirs(MU.music_dir(root), exist_ok=True)
+        if os.name == "nt":
+            os.startfile(MU.music_dir(root))
+
+    import dragdrop
+    if dragdrop.accept(frm, add_paths):
+        hint.configure(text="Or drag songs onto this tab.")
+    frm.bind("<Map>", lambda _: (names.__setitem__(slice(None), MU.originals(root)), refresh()), add="+")
     refresh()
 
 

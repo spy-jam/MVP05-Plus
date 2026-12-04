@@ -158,6 +158,60 @@ def from_float(x, peak=0.98):
 _T = [0, 240, 460, 392, 0, 0, -208, -220]
 
 
+def decode_fast(data):
+    """decode(), with every block decoded at once (numpy): for hearing a converted song"""
+    p, ch, blocks = 0, 2, []
+    while p + 8 <= len(data):
+        tag, sz = data[p:p + 4], struct.unpack("<I", data[p + 4:p + 8])[0]
+        if tag == b"SCHl":
+            q = data.find(b"\x82\x01", p + 12, p + sz)
+            if q > 0:
+                ch = data[q + 2]
+        elif tag == b"SCDl":
+            blocks.append((p + 8, sz - 8))
+        if sz < 8:
+            break
+        p += sz
+    if not blocks:
+        return np.zeros((0, ch), np.int16)
+    d = np.frombuffer(data, np.uint8)
+    counts = np.array([struct.unpack("<I", data[a:a + 4])[0] for a, _ in blocks])
+    F = int(-(-counts.max() // FRAME))
+    S = len(blocks) * ch
+    frames = np.zeros((S, F, 15), np.uint8)
+    cur = np.zeros(S, np.int64)
+    prev = np.zeros(S, np.int64)
+    nf = np.zeros(S, np.int64)
+    for b, (a, size) in enumerate(blocks):
+        offs = struct.unpack("<%dI" % ch, data[a + 4:a + 4 + 4 * ch])
+        n = -(-int(counts[b]) // FRAME)
+        for c in range(ch):
+            q = a + 4 + 4 * ch + offs[c]
+            s_ = b * ch + c
+            cur[s_], prev[s_] = struct.unpack("<hh", data[q:q + 4])
+            k = min(n, (a + size - q - 4) // 15)
+            frames[s_, :k] = d[q + 4:q + 4 + 15 * k].reshape(k, 15)
+            nf[s_] = k
+    T = np.array(_T, np.int64)
+    out = np.zeros((S, F * FRAME), np.int64)
+    for f in range(F):
+        hdr = frames[:, f, 0].astype(np.int64)
+        c1, c2, sh = T[hdr >> 4], T[(hdr >> 4) + 4], 20 - (hdr & 15)
+        nib = np.zeros((S, FRAME), np.int64)
+        nib[:, 0::2] = frames[:, f, 1:] >> 4
+        nib[:, 1::2] = frames[:, f, 1:] & 15
+        nib = np.where(nib >= 8, nib - 16, nib)
+        for k in range(FRAME):
+            s_ = np.clip(((nib[:, k] << sh) + cur * c1 + prev * c2) >> 8, -32768, 32767)
+            prev, cur = cur, s_
+            out[:, f * FRAME + k] = s_
+    pcm = []
+    for b in range(len(blocks)):
+        n = int(counts[b])
+        pcm.append(np.stack([out[b * ch + c, :n] for c in range(ch)], 1))
+    return np.concatenate(pcm).astype(np.int16)
+
+
 def decode(data):
     """the .asf file's bytes -> int16 array (samples, channels)"""
     p, ch, blocks = 0, 2, []
