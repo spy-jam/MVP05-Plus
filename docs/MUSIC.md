@@ -57,3 +57,8 @@ the game's own songs.
 - **The names are always right**: as soon as a slot's song starts, its next song is chosen and its names written
   into the slot's Jukebox row, so the row names the song it will play and "Now playing" matches.
 - Later: walk-up music and stadium music, in their own sections.
+
+**Tested** (Dec 4): with two songs in slot 1 and slots 1-3 on in the Jukebox, the game played Bridge Burning, then
+slot 3 ("You Owe Me An IOU"), slot 2 ("Funny Little Feeling"), then slot 1's second song, and the names followed each
+song in the pop-up and the Jukebox, over several rounds. The catch: a slot's Jukebox row shows whichever of its songs
+was loaded last, so its name changes.
