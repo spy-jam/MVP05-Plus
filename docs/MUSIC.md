@@ -17,5 +17,11 @@ music anywhere), so a mod can replace any of them without touching the game file
 `tools/audio/eaxa.py` writes and reads it. Its decoder matches FFmpeg's `adpcm_ea_r1` bit for bit, and a re-encode of
 `menu2.asf` comes back at about 50 dB SNR (30 seconds of audio encode in about a second).
 
-The SportsTrax pop-up (`fes_sportstrax.fel`) and the Jukebox (`fes_jukebox.fel`) are in `frontend.big`; where they
-get each song's artist and title is still to find (likely `data/feeng.loc`).
+The SportsTrax pop-up (`fes_sportstrax.fel`) and the Jukebox (`fes_jukebox.fel`) are in `frontend.big`. The song
+names are in `data/feeng.loc`: string 3133 "EA SPORTS TRAX", then 13 songs of three strings each (artist, song,
+album) at 3134-3172, then "Jukebox", "Track", "Song", "From the album:". There are 13 names but nine files; which
+name goes with which file (and whether the other four are used) is still to find.
+
+A .loc file: LOCH (the offset of LOCL), LOCI (string ids to index), LOCL (0, the count, each string's offset from the
+start of LOCL, then the strings in UTF-16LE, each ending in two 0 characters). `tools/audio/loc.py` reads and rewrites
+it; with no changes it writes the file back byte for byte.
