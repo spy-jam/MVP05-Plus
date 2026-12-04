@@ -43,3 +43,17 @@ finds the game's text in memory (the LOCL chunk whose string 3133 is "EA SPORTS 
 title and album over the slot's three strings. Those need room: `loc.write(..., room={index: 60})` leaves 60
 characters after each, and the Music tab's copy of `feeng.loc` will too. The log says each open, each song handed over
 and where the text was found.
+
+## The Music tab (planned)
+
+A tab to the right of Mods. One list of your songs, each row: on/off, **title | artist | album** (from the file's tags
+when it has them, editable), length, a slot dropdown (Auto, Slot 1-9), play, remove. Below them the nine original
+songs, each with its checkbox (on: in the mix). A "Use my music" switch turns it all off at once. Songs are added with
+a button or by dragging files in, and converted in the background at the format's best: 48000 Hz, loudness matched to
+the game's own songs.
+
+- **Auto** songs share one pool: whenever a slot comes up it gets the pool song played least, so every song plays
+  about equally however many there are. A song set to a slot plays only there, taking turns with that slot's others.
+- **The names are always right**: as soon as a slot's song starts, its next song is chosen and its names written
+  into the slot's Jukebox row, so the row names the song it will play and "Now playing" matches.
+- Later: walk-up music and stadium music, in their own sections.
