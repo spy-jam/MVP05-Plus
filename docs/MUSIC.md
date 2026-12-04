@@ -50,3 +50,18 @@ names its next. `music\feeng.loc` (the game's text with 60 characters of room af
 slot 3 ("You Owe Me An IOU"), slot 2 ("Funny Little Feeling"), then slot 1's second song, and the names followed each
 song in the pop-up and the Jukebox, over several rounds. The catch: a slot's Jukebox row shows whichever of its songs
 was loaded last, so its name changes.
+
+## The Music tab
+
+A tab to the right of Mods (`install.py` `music_tab`, `tools/audio/music05.py`). One list: your songs (a checkbox,
+**title**, artist, album, length and slot each; double-click a field to change it), then the game's nine (a checkbox
+each: in the mix or not). Add songs (MP3, WMA, M4A/AAC, FLAC, OGG, WAV; or drag them in), Play (the converted song, as
+the game will play it), Remove, Open music folder, and "Use my music" for all of it. `music\music.json` keeps the list.
+
+- **Reading songs** (`audiodec.py`): WAV itself; the rest through Windows' Media Foundation (ctypes), else FFmpeg if
+  it's on the PATH. Tags from ID3, ASF (WMA), Vorbis comments (FLAC, OGG), MP4 atoms and RIFF INFO, else the file name.
+- **Converting**: to 48000 Hz, the loudness set to the game's songs (gated RMS -12 dBFS, peaks under 0.97), encoded.
+- **Nine songs or fewer on** (yours and the game's): each gets a slot of its own (a song set to a slot takes it, the
+  game's keep theirs when free, the rest fill the others), so the Jukebox rows never change. **More**: songs set to a
+  slot stay there and the rest share every slot, the one played least first.
+- Nothing is written for the game (no music.txt) while the switch is off or it's the game's nine as they are.
