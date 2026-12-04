@@ -35,3 +35,11 @@ Lives!) are MVP 2004's, left in the text file with no audio on the disc.
 
 Xbox custom soundtracks (from the dashboard) are WMA v2, 44100 Hz stereo, 128 kbit/s, one file a song
 (`TDATA/fffe0000/music/<soundtrack>/<song>.wma`), with only a track number inside; the names are in `ST.DB`.
+
+**Playlists (test build)**: `music\music.txt` beside the exe, a line a song: `<slot 1-9> | <file in music\> | <artist> |
+<title> | <album>`. When the game opens a slot's `menuN.asf`, Plus hands over the slot's next song (`src/common/music.cpp`,
+through the kernel's `SetDiscRedirect`); an open within 4 seconds of the last is the same song still starting. It then
+finds the game's text in memory (the LOCL chunk whose string 3133 is "EA SPORTS TRAX") and writes the song's artist,
+title and album over the slot's three strings. Those need room: `loc.write(..., room={index: 60})` leaves 60
+characters after each, and the Music tab's copy of `feeng.loc` will too. The log says each open, each song handed over
+and where the text was found.

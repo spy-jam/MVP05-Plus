@@ -31,8 +31,9 @@ def read(data):
     return out
 
 
-def write(data, changes):
-    """the file with some strings changed ({index: new text}); everything else as it was"""
+def write(data, changes, room=None):
+    """the file with some strings changed ({index: new text}); everything else as it was. room: {index: characters}
+    to leave for a string (0s after its text), for text that's rewritten in the game's memory later"""
     strings = read(data)
     for i, s in changes.items():
         strings[i] = s
@@ -42,7 +43,8 @@ def write(data, changes):
     offs, body = [], bytearray()
     for s in strings:
         offs.append(head + len(body))
-        body += s.encode("utf-16le") + b"\0\0\0\0"  # (each string ends in two 0 characters)
+        extra = max(0, (room or {}).get(len(offs) - 1, 0) - len(s))
+        body += s.encode("utf-16le") + b"\0\0" * extra + b"\0\0\0\0"  # (each string ends in two 0 characters)
     locl = struct.pack("<II", 0, n) + struct.pack("<%dI" % n, *offs) + bytes(body)
     pad = b"\0" * (-(8 + len(locl)) % 4)
     chunk = b"LOCL" + struct.pack("<I", 8 + len(locl) + len(pad)) + locl + pad

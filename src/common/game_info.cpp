@@ -7,6 +7,7 @@
 #include "day_parks.h"
 #include "dynasty_data.h"
 #include "mods.h"
+#include "music.h"
 
 #include "season_length.h"
 #include "tuning.h"
@@ -59,6 +60,7 @@ const app::GameInfo app::kGame = {
         tuning::Apply();                   // the game's tuning (datafile.big) as the Game Tweaks ask
         dynastydata::Apply();              // the dynasty's data tables (development, contracts, ...) as they ask
         mods::Mount();                     // then the mods' folders, after the tweaks' (which win)
+        music::Load();                     // songs of your own in the music slots (music/music.txt), ahead of all
         gc::Init();
     },
     .loaded = nullptr,                    // image in memory, before its entry point runs

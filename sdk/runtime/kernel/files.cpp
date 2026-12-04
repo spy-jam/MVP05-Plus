@@ -233,6 +233,7 @@ namespace {
 // file gives it
 std::vector<fs::path> g_overlays;
 std::mutex g_overlay_lock;
+std::function<std::string(const std::vector<std::string>&)> g_redirect;
 
 struct Target {
     std::string host;                    // empty on the disc image or unmapped
@@ -278,6 +279,10 @@ Target Resolve(const std::string& xbox_path, uint32_t root_handle) {
     for (auto& part : parts)
         if (part.find(':') != std::string::npos) return {};
     if (best->first == kCdRom) {
+        if (g_redirect && !parts.empty()) {
+            std::string r = g_redirect(parts);
+            if (!r.empty()) return {r};
+        }
         std::vector<fs::path> overlays;
         {
             std::lock_guard<std::mutex> ol(g_overlay_lock);
@@ -331,6 +336,8 @@ void SetDiscOverlay(const std::filesystem::path& dir) {
     g_overlays.push_back(dir);
     LOGR("files: game files in %s replace the disc's", dir.string().c_str());
 }
+
+void SetDiscRedirect(std::function<std::string(const std::vector<std::string>& parts)> fn) { g_redirect = std::move(fn); }
 
 std::string ResolvePath(const std::string& xbox_path, uint32_t root_handle) { return Resolve(xbox_path, root_handle).host; }
 
