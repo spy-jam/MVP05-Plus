@@ -68,3 +68,5 @@ artist or album changes it. `music\music.json` keeps the list.
   keep a Jukebox row, and past nine a row turns over between its few songs; the tab shows where each Auto song went.
   Within a slot, the song played least goes next.
 - Nothing is written for the game (no music.txt) while it's MVP 05's nine as they are.
+
+**Tested** (Dec 4): the Music tab imports FLACs through Windows' own decoding, with the progress bar, and the songs play in their slots with their names.
