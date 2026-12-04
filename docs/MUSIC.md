@@ -53,15 +53,18 @@ was loaded last, so its name changes.
 
 ## The Music tab
 
-A tab to the right of Mods (`install.py` `music_tab`, `tools/audio/music05.py`). One list: your songs (a checkbox,
-**title**, artist, album, length and slot each; double-click a field to change it), then the game's nine (a checkbox
-each: in the mix or not). Add songs (MP3, WMA, M4A/AAC, FLAC, OGG, WAV; or drag them in), Play (the converted song, as
-the game will play it), Remove, Open music folder, and "Use my music" for all of it. `music\music.json` keeps the list.
+A tab to the right of Mods (`install.py` `music_tab`, `tools/audio/music05.py`). One list: **Custom songs** (a
+checkbox, title, artist, album, length and slot each), then **MVP 05 songs** (a checkbox each: in the mix or not).
+Import (MP3, WMA, M4A/AAC, FLAC, OGG, WAV; or drag them in), Play (the converted song, as the game will play it),
+Remove, Open music folder. A click on a custom song's slot picks Auto or a slot; a right click on a song plays it,
+turns it on or off, changes its title, artist or album, sets its slot or removes it; a double click on a title,
+artist or album changes it. `music\music.json` keeps the list.
 
 - **Reading songs** (`audiodec.py`): WAV itself; the rest through Windows' Media Foundation (ctypes), else FFmpeg if
   it's on the PATH. Tags from ID3, ASF (WMA), Vorbis comments (FLAC, OGG), MP4 atoms and RIFF INFO, else the file name.
 - **Converting**: to 48000 Hz, the loudness set to the game's songs (gated RMS -12 dBFS, peaks under 0.97), encoded.
-- **Nine songs or fewer on** (yours and the game's): each gets a slot of its own (a song set to a slot takes it, the
-  game's keep theirs when free, the rest fill the others), so the Jukebox rows never change. **More**: songs set to a
-  slot stay there and the rest share every slot, the one played least first.
-- Nothing is written for the game (no music.txt) while the switch is off or it's the game's nine as they are.
+- **Slots**: each slot plays a playlist of its own. A song set to a slot goes there, the MVP 05 songs that are ticked
+  to their own, and each Auto song to the slot with the fewest songs (an empty one first). So up to nine songs each
+  keep a Jukebox row, and past nine a row turns over between its few songs; the tab shows where each Auto song went.
+  Within a slot, the song played least goes next.
+- Nothing is written for the game (no music.txt) while it's MVP 05's nine as they are.

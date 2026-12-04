@@ -7,9 +7,9 @@
                       <slot 1-9 or * (shared)> | <file> | <artist> | <title> | <album>
   music\\feeng.loc     the game's text with room after each song's names, which the game then rewrites per song
 
-Nine songs or fewer on (yours and the game's own): each gets a slot of its own, so the Jukebox names stay put; a
-song set to a slot takes it, the game's songs keep theirs when they're free, the rest fill the slots left. More than
-nine: songs set to a slot stay there and the rest share every slot, played about equally.
+Each slot plays a playlist of its own (plan): a song set to a slot goes there, the game's songs that are ticked to
+their own, each Auto song to the slot with the fewest; so up to nine songs each keep a Jukebox row, and past nine a
+row turns over between its few songs.
 
 As a command: python music05.py song.mp3 menu1.asf (one song converted).
 """
@@ -195,40 +195,31 @@ def preview(root, song_or_slot):
 # ---- what the game reads --------------------------------------------------------------------------------------------
 
 def plan(st):
-    """-> [(slot 0-8 or -1 shared, song)]: a song is a dict from the list, or ("orig", k) for the game's song k"""
+    """-> [(slot 0-8, song)]: a song is a dict from the list, or ("orig", k) for the game's song k. Each slot keeps a
+    playlist of its own: a song set to a slot goes there, the game's songs to their own, and each Auto song to the
+    slot with the fewest songs (an empty one first, so up to nine songs each get a row of their own)."""
+    lists = [[] for _ in range(SLOTS)]
     mine = [s for s in st["songs"] if s.get("on", True)]
-    orig = [k for k in range(SLOTS) if st["originals"][k]]
-    out = []
-    if len(mine) + len(orig) <= SLOTS:
-        taken = {}
-        for s in mine:  # (set to a slot: there, even if two share it)
-            if s.get("slot"):
-                taken.setdefault(s["slot"] - 1, []).append(s)
-        free = [k for k in range(SLOTS) if k not in taken]
-        rest = []
-        for k in orig:  # (the game's songs keep their own slot when it's free)
-            if k in free:
-                free.remove(k)
-                taken[k] = [("orig", k)]
-            else:
-                rest.append(("orig", k))
-        rest = [s for s in mine if not s.get("slot")] + rest
-        for s in rest:
-            if free:
-                taken[free.pop(0)] = [s]
-            else:
-                out.append((-1, s))
-        for k, songs in sorted(taken.items()):
-            out += [(k, s) for s in songs]
-    else:
-        out = [(s["slot"] - 1 if s.get("slot") else -1, s) for s in mine] + [(-1, ("orig", k)) for k in orig]
-    return out
+    for s in mine:
+        if s.get("slot"):
+            lists[s["slot"] - 1].append(s)
+    for k in range(SLOTS):
+        if st["originals"][k]:
+            lists[k].append(("orig", k))
+    for s in mine:
+        if not s.get("slot"):
+            k = min(range(SLOTS), key=lambda j: (len(lists[j]), j))
+            lists[k].append(s)
+    return [(k, s) for k in range(SLOTS) for s in lists[k]]
+
+
+def slots_of(st):
+    """{song id: the slot 1-9 it plays in} for the songs that are on"""
+    return {s["id"]: k + 1 for k, s in plan(st) if isinstance(s, dict)}
 
 
 def needed(st):
-    """whether the game needs the list at all: the tab on, and anything other than the game's songs as they are"""
-    if not st["on"]:
-        return False
+    """whether the game needs the list at all: anything other than the game's songs as they are"""
     return any(s.get("on", True) for s in st["songs"]) or not all(st["originals"])
 
 
