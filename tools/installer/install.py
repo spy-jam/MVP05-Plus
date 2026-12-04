@@ -3547,7 +3547,12 @@ def music_tab(tabs, root, tk, ttk):
     tree.grid(row=0, column=0, sticky="we")
     sb.grid(row=0, column=1, sticky="ns")
     boxes = _checkbox_images(tk)
-    tree._boxes = boxes
+    part = tk.PhotoImage(width=13, height=13)  # (a section with some songs on: a dash)
+    part.put("#ffffff", to=(0, 0, 13, 13))
+    for edge in ((0, 0, 13, 1), (0, 12, 13, 13), (0, 0, 1, 13), (12, 0, 13, 13)):
+        part.put("#333333", to=edge)
+    part.put("#111111", to=(3, 6, 10, 8))
+    tree._boxes = boxes + [part]
     tree.tag_configure("head", font=("Segoe UI", 9, "bold"))
     tree.tag_configure("off", foreground="#999")
 
@@ -3567,6 +3572,7 @@ def music_tab(tabs, root, tk, ttk):
     note = ttk.Label(frm, text="", foreground="#666", wraplength=560, justify="left")
     note.grid(row=4, column=0, sticky="w", pady=(6, 0))
     rows = {}  # tree item -> ("mine", song id) or ("orig", k)
+    heads = {}  # a section's row -> "mine" or "orig": its checkbox turns all its songs on or off
     counts = [0, 0]  # songs started in this batch, and in all
     names = MU.originals(root)
     jobs, results, played = queue.Queue(), queue.Queue(), queue.Queue()
@@ -3590,8 +3596,14 @@ def music_tab(tabs, root, tk, ttk):
         keep = select or (rows.get(tree.selection()[0]) if tree.selection() else None)
         tree.delete(*tree.get_children())
         rows.clear()
+        heads.clear()
         where = MU.slots_of(st)
-        mine = tree.insert("", "end", text="Custom songs", open=True, tags=("head",))
+
+        def look(ons):  # a section's checkbox: all on, none, or some
+            return boxes[True] if ons and all(ons) else part if any(ons) else boxes[False]
+        mine = tree.insert("", "end", text=" Custom songs", open=True, tags=("head",),
+                           image=look([s.get("on", True) for s in st["songs"]]))
+        heads[mine] = "mine"
         for s in st["songs"]:
             on = s.get("on", True)
             slot = f"Slot {s['slot']} ▾" if s.get("slot") else (
@@ -3602,7 +3614,8 @@ def music_tab(tabs, root, tk, ttk):
             rows[iid] = ("mine", s["id"])
         if not st["songs"]:
             tree.insert(mine, "end", text="  Import songs, or drag them onto this tab", tags=("off",))
-        game = tree.insert("", "end", text="MVP 05 songs", open=True, tags=("head",))
+        game = tree.insert("", "end", text=" MVP 05 songs", open=True, tags=("head",), image=look(st["originals"]))
+        heads[game] = "orig"
         for k, (title, artist, album, secs) in enumerate(names):
             on = st["originals"][k]
             iid = tree.insert(game, "end", text="  " + title, image=boxes[on],
@@ -3641,8 +3654,28 @@ def music_tab(tabs, root, tk, ttk):
             m.add_command(label=f"Slot {k}   ({t})", command=lambda k=k: set_slot(sid, k))
         m.tk_popup(x, y)
 
+    def toggle_all(which):
+        """a section's checkbox: every song in it on, or (all on already) off"""
+        if which == "mine":
+            if not st["songs"]:
+                return
+            on = not all(s.get("on", True) for s in st["songs"])
+            for s in st["songs"]:
+                s["on"] = on
+        else:
+            on = not all(st["originals"])
+            st["originals"] = [on] * MU.SLOTS
+        if save():
+            say("")
+            refresh()
+
     def click(event):
         iid = tree.identify_row(event.y)
+        if iid in heads:
+            if "image" in str(tree.identify_element(event.x, event.y)).lower():
+                toggle_all(heads[iid])
+                return "break"
+            return
         r = rows.get(iid)
         if not r:
             return
@@ -3656,8 +3689,14 @@ def music_tab(tabs, root, tk, ttk):
             return "break"
 
     tree.bind("<Button-1>", click)
-    tree.bind("<space>", lambda e: (toggle(rows[tree.selection()[0]])
-                                    if tree.selection() and tree.selection()[0] in rows else None, "break")[1])
+    def space(_):
+        sel = tree.selection()[0] if tree.selection() else None
+        if sel in rows:
+            toggle(rows[sel])
+        elif sel in heads:
+            toggle_all(heads[sel])
+        return "break"
+    tree.bind("<space>", space)
 
     def edit(iid, field):
         """a custom song's title, artist or album typed over in place"""
