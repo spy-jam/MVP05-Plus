@@ -25,3 +25,13 @@ name goes with which file (and whether the other four are used) is still to find
 A .loc file: LOCH (the offset of LOCL), LOCI (string ids to index), LOCL (0, the count, each string's offset from the
 start of LOCL, then the strings in UTF-16LE, each ending in two 0 characters). `tools/audio/loc.py` reads and rewrites
 it; with no changes it writes the file back byte for byte.
+
+**Converting a song**: `tools/audio/music05.py song.wav menu1.asf` (other types through FFmpeg for now). It resamples
+to 48000 Hz (Kaiser-windowed sinc, about 58 dB clean) and encodes; a fresh song comes out about 33 dB SNR, the codec's
+limit (trying more predictor and shift choices doesn't raise it). A 5-minute song takes about 15 seconds.
+
+Only nine of the 13 names are MVP 2005's songs: the last four (Lucky Boys Confusion, Maxeen, To My Surprise, Jonny
+Lives!) are MVP 2004's, left in the text file with no audio on the disc.
+
+Xbox custom soundtracks (from the dashboard) are WMA v2, 44100 Hz stereo, 128 kbit/s, one file a song
+(`TDATA/fffe0000/music/<soundtrack>/<song>.wma`), with only a track number inside; the names are in `ST.DB`.
