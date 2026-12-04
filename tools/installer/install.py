@@ -3522,7 +3522,7 @@ def music_tab(tabs, root, tk, ttk):
     tabs.add(frm, text="Music")
     frm.columnconfigure(0, weight=1)
     ttk.Label(frm, text="Music", font=("Segoe UI", 10, "bold")).grid(row=0, column=0, sticky="w")
-    ttk.Label(frm, text="Your songs in the menus and the Jukebox. Untick any MVP 05 song to drop it.",
+    ttk.Label(frm, text="Your songs in the menus and the Jukebox. Untick any MVP 05 song to deactivate it.",
               foreground="#555").grid(row=1, column=0, sticky="w", pady=(2, 6))
     st = MU.read(root)
     st["on"] = True  # (the switch is gone: ticks alone say what plays)
@@ -3802,7 +3802,7 @@ def music_tab(tabs, root, tk, ttk):
     def remove():
         r = rows.get(tree.selection()[0]) if tree.selection() else None
         if not r or r[0] != "mine":
-            say("Pick a custom song to remove (an MVP 05 song is dropped with its checkbox).", "#8a5a00")
+            say("Pick a custom song to remove (an MVP 05 song is deactivated with its checkbox).", "#8a5a00")
             return
         s = song(r[1])
         MU.remove(root, st, r[1])
