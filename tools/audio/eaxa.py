@@ -28,8 +28,8 @@ def _header(samples, channels=2, rate=RATE):
 
 
 
-def encode(pcm, rate=RATE):
-    """pcm: int16 array (samples, channels) at 48000 Hz -> the .asf file's bytes"""
+def encode(pcm, rate=RATE, tick=None):
+    """pcm: int16 array (samples, channels) at 48000 Hz -> the .asf file's bytes. tick(fraction done), if given"""
     pcm = np.asarray(pcm, np.int16)
     if pcm.ndim == 1:
         pcm = pcm[:, None]
@@ -48,7 +48,7 @@ def encode(pcm, rate=RATE):
         for c in range(ch):
             streams[b * ch + c, :len(seg)] = seg[:, c]
             hist[b * ch + c] = (src[1 + b * BLOCK, c], src[b * BLOCK, c])
-    data = _encode(streams, hist)
+    data = _encode(streams, hist, tick)
     out = bytearray(_header(n, ch, rate))
     out += b"SCCl" + struct.pack("<II", 12, nb)
     for b in range(nb):
@@ -69,7 +69,7 @@ def encode(pcm, rate=RATE):
     return bytes(out)
 
 
-def _encode(x, hist):
+def _encode(x, hist, tick=None):
     """x (S, F*28) int64, hist (S, 2) (cur, prev) -> (S, F*15) uint8: each frame's predictor and shift chosen by
     trying each predictor at the two shifts its open-loop residual suggests, against the decoder's own arithmetic"""
     S, n = x.shape
@@ -78,6 +78,8 @@ def _encode(x, hist):
     cur, prev = hist[:, 0].copy(), hist[:, 1].copy()
     lo, hi = -8, 7
     for f in range(F):
+        if tick:
+            tick(f / F)
         seg = x[:, f * FRAME:(f + 1) * FRAME]  # (S, 28)
         # open-loop: each predictor's residual on the true samples, for the shift to try
         p1 = np.concatenate([cur[:, None], seg[:, :-1]], 1)
@@ -119,7 +121,7 @@ def _encode(x, hist):
     return out
 
 
-def resample(x, src, dst=RATE, taps=24, phases=1024):
+def resample(x, src, dst=RATE, taps=24, phases=1024, tick=None):
     """x: (samples, channels) at src Hz -> float array at dst Hz: windowed-sinc interpolation (Kaiser window, a
     low-pass at the lower Nyquist), from a table of 1024 phases. About 58 dB clean on a test tone."""
     x = np.asarray(x, np.float64)
@@ -138,6 +140,8 @@ def resample(x, src, dst=RATE, taps=24, phases=1024):
     out = np.empty((n_out, x.shape[1]))
     step = src / dst
     for a in range(0, n_out, 32768):
+        if tick:
+            tick(a / n_out)
         t = np.arange(a, min(a + 32768, n_out)) * step
         i0 = np.floor(t).astype(np.int64)
         h = table[np.round((t - i0) * phases).astype(np.int64)]  # (n, taps)

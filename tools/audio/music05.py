@@ -129,33 +129,40 @@ def loudness(x):
     return float(min(gain, PEAK / peak)) if peak else float(gain)
 
 
-def convert(src, dst, progress=None):
-    """src (any audio file) -> dst (the game's .asf) at 48000 Hz, its loudness the game's; -> seconds"""
+def convert(src, dst, progress=None, done=None):
+    """src (any audio file) -> dst (the game's .asf) at 48000 Hz, its loudness the game's; -> seconds.
+    progress(text) as each step starts, done(fraction 0-1) as it goes"""
     say = progress or (lambda text: None)
+    frac = done or (lambda f: None)
     say("Reading")
+    frac(0.0)
     x, rate = audiodec.decode(src)
     x = audiodec.stereo(x)
     if not len(x):
         raise ValueError("there's no sound in it")
+    # (the steps' shares of the time: reading, then resampling if it needs it, then encoding, the longest)
+    a, b = (0.1, 0.35) if rate != eaxa.RATE else (0.1, 0.1)
+    frac(a)
     say("Converting to 48000 Hz" if rate != eaxa.RATE else "Converting")
-    y = eaxa.resample(x, rate) if rate != eaxa.RATE else x.astype(np.float64)
+    y = eaxa.resample(x, rate, tick=lambda f: frac(a + (b - a) * f)) if rate != eaxa.RATE else x.astype(np.float64)
     y = y * loudness(np.clip(y, -32768, 32767).astype(np.int16))
     y = np.clip(np.round(y), -32768, 32767).astype(np.int16)
     say("Encoding")
-    data = eaxa.encode(y)
+    data = eaxa.encode(y, tick=lambda f: frac(b + (0.98 - b) * f))
     tmp = dst + ".tmp"
     with open(tmp, "wb") as f:
         f.write(data)
     os.replace(tmp, dst)
+    frac(1.0)
     return len(y) / eaxa.RATE
 
 
-def add(root, st, src, progress=None):
+def add(root, st, src, progress=None, done=None):
     """src converted into the music folder and added to the list (Auto, on): -> the song"""
     os.makedirs(music_dir(root), exist_ok=True)
     sid = uuid.uuid4().hex[:10]
     file = sid + ".asf"
-    secs = convert(src, os.path.join(music_dir(root), file), progress)
+    secs = convert(src, os.path.join(music_dir(root), file), progress, done)
     t = audiodec.tags(src)
     song = dict(id=sid, file=file, title=t["title"], artist=t["artist"], album=t["album"], secs=round(secs, 1),
                 slot=0, on=True, source=os.path.basename(src))

@@ -3560,9 +3560,14 @@ def music_tab(tabs, root, tk, ttk):
     ttk.Button(bar, text="Open music folder", command=lambda: open_folder()).pack(side="right")
     hint = ttk.Label(bar, text="", foreground="#888")
     hint.pack(side="left", padx=10)
+    # while importing: a bar for the song converting, in the hint's place
+    bar_var = tk.DoubleVar(value=0)
+    progress = ttk.Progressbar(bar, orient="horizontal", mode="determinate", maximum=100, length=170,
+                               variable=bar_var)
     note = ttk.Label(frm, text="", foreground="#666", wraplength=560, justify="left")
     note.grid(row=4, column=0, sticky="w", pady=(6, 0))
     rows = {}  # tree item -> ("mine", song id) or ("orig", k)
+    counts = [0, 0]  # songs started in this batch, and in all
     names = MU.originals(root)
     jobs, results, played = queue.Queue(), queue.Queue(), queue.Queue()
     busy, playing = [], []
@@ -3732,8 +3737,11 @@ def music_tab(tabs, root, tk, ttk):
         for p in paths:
             if os.path.isfile(p):
                 jobs.put(p)
+                counts[1] += 1
         if not busy and not jobs.empty():
             busy.append(1)
+            hint.pack_forget()
+            progress.pack(side="left", padx=10)
             threading.Thread(target=work, daemon=True).start()
             poll()
 
@@ -3744,9 +3752,11 @@ def music_tab(tabs, root, tk, ttk):
             except queue.Empty:
                 break
             name = os.path.basename(p)
+            results.put(("next", None))
             try:
                 s = MU.add(root, dict(st, songs=[]), p,
-                           lambda text, name=name: results.put(("say", f"{name}: {text}…")))
+                           lambda text, name=name: results.put(("say", (name, text))),
+                           lambda f: results.put(("frac", f)))
                 results.put(("song", s))
             except Exception as e:  # (one bad file doesn't stop the rest)
                 results.put(("fail", f"{name}: couldn't read it ({e})"))
@@ -3756,8 +3766,14 @@ def music_tab(tabs, root, tk, ttk):
         try:
             while True:
                 kind, val = results.get_nowait()
-                if kind == "say":
-                    say(val, "#666")
+                if kind == "next":
+                    counts[0] += 1
+                    bar_var.set(0)
+                elif kind == "frac":
+                    bar_var.set(val * 100)
+                elif kind == "say":
+                    many = f" ({counts[0]} of {counts[1]})" if counts[1] > 1 else ""
+                    say(f"Importing {val[0]}{many}: {val[1].lower()}…", "#666")
                 elif kind == "song":
                     st["songs"].append(val)
                     save()
@@ -3767,6 +3783,10 @@ def music_tab(tabs, root, tk, ttk):
                     say(val, "#a33")
                 elif kind == "done":
                     busy.clear()
+                    if jobs.empty():
+                        progress.pack_forget()
+                        hint.pack(side="left", padx=10)
+                        counts[:] = [0, 0]
                     add_paths([])
                     return
         except queue.Empty:
