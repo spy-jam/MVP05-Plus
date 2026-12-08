@@ -3384,6 +3384,17 @@ def _deadline_articles(x, c):
     """After the deadline (the rest of the season and the postseason): winners, losers and the clubs that stood pat;
     every deal ranked; the superlatives; each busy club's deals ranked; who gets a bigger role. [(article, head,
     body, score)]"""
+    used_dl = {}  # (the ways of saying each thing this wrap-up has used: the next club's says it another way)
+
+    def pick_new_dl(sd, *o):  # (by its place in the list, the list known by its first option's words)
+        group = re.sub(r"[A-Z][\w.'-]*|\d+", "", str(o[0]))[:40] + str(len(o))
+        taken = used_dl.setdefault(group, set())
+        n_ = zlib.crc32(str(sd).encode()) % len(o)
+        i_ = next(((n_ + j) % len(o) for j in range(len(o)) if (n_ + j) % len(o) not in taken), n_)
+        taken.add(i_)
+        if len(taken) >= len(o):  # (all used: start over)
+            taken.clear()
+        return o[i_]
     if not x.today:
         return []
     now = N.day(x.today)
@@ -3430,7 +3441,7 @@ def _deadline_articles(x, c):
     pat = [t for t in x.rec if t not in per and x.contending(t) and x.needs(t)] if x.at != {} else []
     pat.sort(key=lambda t: x.gb(t))
     pat = pat[:4]
-    blocks = [("p", pick(pub, "The deadline has come and gone. Here's how the clubs that dealt did, and who sat it out.",
+    blocks = [("p", pick_new_dl(pub, "The deadline has come and gone. Here's how the clubs that dealt did, and who sat it out.",
                          f"{cap(N._num(len(trades)))} deals involving big-league clubs went down in the last weeks before "
                          "the deadline. Some clubs did better than others.",
                          "Every contender wanted something at the deadline. Not everyone got it."))]
@@ -3475,26 +3486,26 @@ def _deadline_articles(x, c):
         if racing and (not x.in_majors(star) or farm_line):
             bits.append((f"At {sit}, the {x.club(t)} " if sit else f"The {x.club(t)} ") +
                         f"added {player_bit(star)}, for {cost}.")
-            bits.append(pick(seed + "z", "He's a prospect, not stretch-run help, but the price was right.",
+            bits.append(pick_new_dl(seed + "z", "He's a prospect, not stretch-run help, but the price was right.",
                              "Not help for this year, but a good piece to have, and he didn't cost much.",
                              "It's a deal for later, made at a fair price.",
                              "He won't help this year, but the cost was low."))
         elif racing:
-            bits.append(pick(seed, (f"At {sit}, the {x.club(t)} went out and got " if sit else f"The {x.club(t)} went out and got ")
+            bits.append(pick_new_dl(seed, (f"At {sit}, the {x.club(t)} went out and got " if sit else f"The {x.club(t)} went out and got ")
                              + player_bit(star) + ".",
                              f"The {x.club(t)} needed help for the stretch" + (f" ({sit})" if sit else "") +
                              f" and found it in {player_bit(star)}.",
                              f"The {x.club(t)}" + (f" ({sit})" if sit else "") + f" landed {player_bit(star)}.",
                              f"Going for it" + (f" at {x.record(t)}" if sit else "") + f", the {x.club(t)} added "
                              f"{player_bit(star)}."))
-            bits.append(pick(seed + "c", f"All it cost was {cost}.", f"The price: {cost}.",
+            bits.append(pick_new_dl(seed + "c", f"All it cost was {cost}.", f"The price: {cost}.",
                              f"{cap(cost)} went the other way, a fair price for a contender."))
-            bits.append(pick(seed + "z", f"{x.name(star)} makes them better right now.",
+            bits.append(pick_new_dl(seed + "z", f"{x.name(star)} makes them better right now.",
                              "It's the kind of move a team in the race should make.",
                              f"They're a better team than they were a week ago."))
         else:
             after, fa = x.control(star)
-            bits.append(pick(seed, (f"At {sit}, the {x.club(t)} sold, " if sit else f"The {x.club(t)} sold, ") +
+            bits.append(pick_new_dl(seed, (f"At {sit}, the {x.club(t)} sold, " if sit else f"The {x.club(t)} sold, ") +
                              f"turning {cost} into {player_bit(star)}.",
                              f"Selling" + (f" at {x.record(t)}" if sit else "") + f", the {x.club(t)} moved "
                              f"{cost} for {player_bit(star)}.",
@@ -3502,11 +3513,11 @@ def _deadline_articles(x, c):
                              f"{player_bit(star)}.",
                              f"Looking ahead, the {x.club(t)} turned {cost} into {player_bit(star)}."))
             if after >= 2:
-                bits.append(pick(seed + "c", f"{x.last(star)} is under club control through {fa}, which is what a "
+                bits.append(pick_new_dl(seed + "c", f"{x.last(star)} is under club control through {fa}, which is what a "
                                              "seller wants.",
                                  f"They control {x.last(star)} through {fa}.",
                                  f"With {x.last(star)} signed up through {fa}, the payoff can wait."))
-            bits.append(pick(seed + "z", "A good haul for a club looking ahead.", "That's how a seller does it.",
+            bits.append(pick_new_dl(seed + "z", "A good haul for a club looking ahead.", "That's how a seller does it.",
                              "They come out of the deadline better set up for next year."))
         if rest:
             bits.insert(1, f"They also got {listed([x.name(k) for k in rest])} in the deal.")
@@ -3528,18 +3539,18 @@ def _deadline_articles(x, c):
         racing = x.contending(t)
         bits = []
         if racing:
-            bits.append(pick(seed, (f"At {sit}, the {x.club(t)} are in the race, " if sit else
+            bits.append(pick_new_dl(seed, (f"At {sit}, the {x.club(t)} are in the race, " if sit else
                                     f"The {x.club(t)} are in the race, ") + f"but they gave up {player_bit(lost)}.",
                              f"The {x.club(t)}" + (f" ({sit})" if sit else "") + f" parted with {player_bit(lost)}.",
                              f"The {x.club(t)}" + (f" ({sit})" if sit else "") + f" let {player_bit(lost)}" +
                              ("," if "," in player_bit(lost) else "") + " go."))
-            bits.append(pick(seed + "b", f"What came back, {back}, doesn't help much this season.",
+            bits.append(pick_new_dl(seed + "b", f"What came back, {back}, doesn't help much this season.",
                              f"{cap(back)} is a thin return for a team trying to win now.",
                              f"In return: {back}. That's not the help a contender needs."))
         else:
             after_l, fa_l = x.control(lost)
             at_rec = f" at {x.record(t)}" if sit else ""
-            if pick(seed, 0, 1):
+            if pick_new_dl(seed, 0, 1):
                 bits.append(f"The {x.club(t)} were sellers{at_rec}, and the biggest piece they moved was "
                             f"{player_bit(lost)}.")
                 bits.append(f"The return, {back}, isn't much" + (
@@ -3558,7 +3569,7 @@ def _deadline_articles(x, c):
         seed = f"{pub}{t}p"
         q = f"{'is still the question' if len(need[:2]) == 1 else 'are still the questions'}"
         at = f" ({sit})" if sit else ""
-        return pick(seed, (f"At {sit}, the {x.club(t)} " if sit else f"The {x.club(t)} ") +
+        return pick_new_dl(seed, (f"At {sit}, the {x.club(t)} " if sit else f"The {x.club(t)} ") +
                     f"didn't make a move, with {what} still a question.",
                     f"Nothing doing for the {x.club(t)}{at}. They're the same team they were a week ago, {what} "
                     "included.",
@@ -3577,7 +3588,7 @@ def _deadline_articles(x, c):
         if paras:
             blocks.append(("h", title))
             blocks.append(("ol", [(x.full(t), p_) for t, p_ in paras]))
-    head = pick(pub, "Deadline winners and losers", "Who won the trade deadline?",
+    head = pick_new_dl(pub, "Deadline winners and losers", "Who won the trade deadline?",
                 "The trade deadline: winners, losers and the clubs that sat it out" if pat else
                 "The trade deadline: winners and losers")
     body = ("Winners: " + listed([x.club(t) for t in winners]) + "." if winners else "") + \
@@ -3629,7 +3640,9 @@ def _deadline_articles(x, c):
             tail = [z for z in tail if not ("even" in lead_ and "even" in z)]
             return f"{lead_}; {tail[(sd_ // 5) % len(tail)]}."
         if k_o is None or x.value(k_b) >= 1.1 * x.value(k_o):
-            why = f"they got the best player in the deal, {x.name(k_b)}"
+            why = pick_new_dl(f"{best['team']}{k_b}why", f"they got the best player in the deal, {x.name(k_b)}",
+                              f"{x.name(k_b)} is the best player in it", f"{x.name(k_b)} was the prize",
+                              f"the top talent, {x.name(k_b)}, went their way")
         elif x.control(k_b)[0] > x.control(k_o)[0]:
             why = f"{x.name(k_b)} comes with more years of club control"
         elif (x.age(k_b) or 30) < (x.age(k_o) or 30):
@@ -3637,11 +3650,13 @@ def _deadline_articles(x, c):
         else:
             why = f"{x.name(k_b)} fits where they are better"
         sd_ = zlib.crc32(f"{best['team']}{other['team']}{len(best['got'])}".encode())
-        lead_ = (f"First impression: {x.club(best['team'])} come out ahead",
-                 f"First impression: the edge goes to the {x.club(best['team'])}",
-                 f"First impression: advantage {x.club(best['team'])}",
-                 f"First impression: the {x.club(best['team'])} did better here",
-                 f"First impression: the {x.club(best['team'])} win this one")[sd_ % 5]
+        lead_ = pick_new_dl(sd_, f"First impression: the {x.club(best['team'])} come out ahead",
+                            f"First impression: the edge goes to the {x.club(best['team'])}",
+                            f"First impression: advantage {x.club(best['team'])}",
+                            f"First impression: the {x.club(best['team'])} did better here",
+                            f"First impression: the {x.club(best['team'])} win this one",
+                            f"Early verdict: the {x.club(best['team'])}",
+                            f"For now, the {x.club(best['team'])} have the better end")
         return f"{lead_}; {why}."
 
     items, rest = [], []
@@ -3673,7 +3688,7 @@ def _deadline_articles(x, c):
     if rest:
         blocks.append(("h", "The rest"))
         blocks.append(("ul", rest))
-    head = pick(pub + 1, "The deadline's deals, ranked", "Ranking every deadline deal")
+    head = pick_new_dl(pub + 1, "The deadline's deals, ranked", "Ranking every deadline deal")
     teams = list({s["team"] for _, s0, s1 in nets for s in (s0, s1) if s["team"] in x.rec})[:6]
     out.append((("Trade deadline", head, f"All {len(ranked)} of them, the biggest first.", pub, teams,
                  [k for tr, _, _ in ranked for sd in tr["sides"] for k in sd["players"]], blocks),
@@ -3730,7 +3745,7 @@ def _deadline_articles(x, c):
         v, k, s = biggest
         sup.append(("Biggest name moved", f"{x.name(k)}, now with the {x.club(s['team'])}."))
     if sup:
-        head = pick(pub + 2, "Deadline superlatives", "The deadline's best, biggest and boldest",
+        head = pick_new_dl(pub + 2, "Deadline superlatives", "The deadline's best, biggest and boldest",
                     "Handing out awards for the deadline's deals", "The deadline, by the superlatives")
         out.append((("Trade deadline", head, "The best rental, the biggest bullpen haul and more.", pub, [],
                      [k for tr, _, _ in nets for sd in tr["sides"] for k in sd["players"]],
@@ -3749,7 +3764,7 @@ def _deadline_articles(x, c):
                                                  f"{tr['day']}{t}"))))
         head = f"Ranking {x.poss(t)} {N._num(len(per[t]))} deadline deals"
         out.append((("Trade deadline", head, "From worst to best.", pub, [t], [k for tr, _ in per[t] for sd in tr["sides"] for k in sd["players"]], [
-            ("p", pick(f"{x.year}{t}busy",
+            ("p", pick_new_dl(f"{x.year}{t}busy",
                        f"The {x.full(t)}{x.paren(t)} were among the busiest clubs at the deadline. Here are their deals, "
                        "from worst to best.",
                        f"Few clubs dealt more than the {x.full(t)}{x.paren(t)}. Their deals, from worst to best:",
@@ -3791,7 +3806,7 @@ def _deadline_articles(x, c):
             age = x.age(m)
             blocks.append(("h", f"{x.name(m)}, {x.club(t)}"))
             ag_ = f", {age}," if age else ""
-            blocks.append(("p", pick(f"{t}{m}nx", f"With {x.name(k)} gone, {x.name(m)}{ag_} should get {what}. ",
+            blocks.append(("p", pick_new_dl(f"{t}{m}nx", f"With {x.name(k)} gone, {x.name(m)}{ag_} should get {what}. ",
                                      f"{x.name(m)}{ag_} is the likely replacement for {x.name(k)} and should get {what}. ",
                                      f"{x.name(k)}'s departure opens the door for {x.name(m)}{ag_[:-1] if ag_ else ''}"
                                      f", who should get {what}. ",
@@ -3803,7 +3818,7 @@ def _deadline_articles(x, c):
             blocks.append(("h", "Called up since the deadline"))
             blocks.append(("ul", [f"{x.name(mv['player'])}, {x.describe(mv['player'])}, {x.full(mv['team'])}"
                                   for mv in calls[:8]]))
-        head = pick(pub + 3, "After the deadline, young players get their shot",
+        head = pick_new_dl(pub + 3, "After the deadline, young players get their shot",
                     "Deadline fallout: who gets a bigger role", "The sellers' deals open doors for the kids",
                     "New jobs after the deadline: the next men up")
         out.append((("Trade deadline", head, "The next men up on the clubs that sold.", pub + 1,
@@ -5395,6 +5410,7 @@ def season_end_articles(x, c):
         taken = collections.Counter()
         signed = collections.Counter()  # (each signing predicted for a club: less money for the next)
         said_why = set()  # (each reason to stay once on the board)
+        said_notes = set()  # (and each career note)
         strength, avg = winter["strength"], winter["avg"]
 
         def gap(f, role):
@@ -5475,7 +5491,7 @@ def season_end_articles(x, c):
             desc = x.describe(k)
             text = (f"{cap(desc)}, {r['age']}, {x.club(t)}. " if r["age"] else f"{cap(desc)}, {x.club(t)}. ") + \
                    (f"This season: {line}. " if line else "") + \
-                   (x.career_note(k, "fa") + " " if line and x.career_note(k, "fa") else "") + \
+                   ((lambda n_: n_ + " " if n_ else "")(x.career_note(k, "fa", used=said_notes)) if line else "") + \
                    f"Projection: {N._num(years)} year{'s' if years > 1 else ''}, {N.money(pay)} a season. " + \
                    (f"Best fits: {listed([x.club(f) if f != x.org(t) else f'the {x.club(f)} again' for f in fits[:3]])}. "
                     if fits else "") + \
@@ -5522,6 +5538,7 @@ def season_end_articles(x, c):
         if cards:
             blocks = [("p", (f"The {x.full(user)} went {x.record(user)}. " if x.record(user) else "") + f"Every regular graded on his season against the "
                             "league: 100 is average (OPS+ for hitters, ERA+ for pitchers).")]
+            rc_notes = set()  # (each career note once in the report cards)
             for _, k, plus, pit in cards[:16]:
                 g = report_grade(plus)
                 status = x.control_text(k)
@@ -5529,7 +5546,7 @@ def season_end_articles(x, c):
                 text = ((f"{ln_[:1].upper() + ln_[1:]}, {an(plus)} {plus} {'ERA+' if pit else 'OPS+'}. ") if ln_ else
                         f"{an(plus).capitalize()} {plus} {'ERA+' if pit else 'OPS+'}. ") + \
                        (standout(x, k, pit, plus) + " " if standout(x, k, pit, plus) else "") + \
-                       (x.career_note(k, "rc") + " " if x.career_note(k, "rc") else "") + \
+                       (lambda n_: n_ + " " if n_ else "")(x.career_note(k, "rc", used=rc_notes)) + \
                        best_game(x, c.get("box") or {}, k, pit, f"{k}{x.year}bg") + status
                 blocks.append(("h", f"{x.name(k)}, {x.describe(k)}: {g}"))
                 blocks.append(("p", text))
@@ -5949,11 +5966,15 @@ def review_paragraphs(x, wt, t, v, got, gave, full, rank_r, rank_e, norms, used=
 
     def say(sd, *opts):
         n = zlib.crc32(f"{seed}{sd}".encode())
-        order = [opts[(n + i) % len(opts)] for i in range(len(opts))]
-        key = lambda o: o.replace(x.club(t), "#").replace(C, "#")  # (the same line for another club is a repeat)
-        pick_ = next((o for o in order if key(o) not in used), order[0])
-        used.add(key(pick_))
-        return pick_
+        order = [(n + i) % len(opts) for i in range(len(opts))]
+        # (the same way of saying it for another club, or about another player, is a repeat: by its place in the list)
+        i_ = next((i for i in order if (sd, i) not in used), None)
+        if i_ is None:  # (all used: start the list over)
+            for i in range(len(opts)):
+                used.discard((sd, i))
+            i_ = order[0]
+        used.add((sd, i_))
+        return opts[i_]
 
     def plus(k):
         pit = x.is_pitcher(k)
@@ -6211,7 +6232,10 @@ def review_paragraphs(x, wt, t, v, got, gave, full, rank_r, rank_e, norms, used=
             first.append(say("leanon", f"They'll lean on {x.name(k)}, who {did(k)}, again.",
                              f"The hope rests on returning players like {x.name(k)}, who {did(k)}.",
                              f"{x.name(k)} is back after he {did(k)}, and they'll need more of the same.",
-                             f"Their best hope is more from {x.name(k)}, who {did(k)}."))
+                             f"Their best hope is more from {x.name(k)}, who {did(k)}.",
+                             f"Much depends on {x.name(k)} doing it again; he {did(k)}.",
+                             f"It starts with {x.name(k)}, who {did(k)}.",
+                             f"Another year like the last from {x.name(k)}, who {did(k)}, would go a long way."))
         placed = x.save.get("placed") or {}
         holes = [r for r in v["still"]][:2]
         for need in holes:
@@ -6292,7 +6316,9 @@ def review_paragraphs(x, wt, t, v, got, gave, full, rank_r, rank_e, norms, used=
                           f"After {past or 'last season'} ({listed(weak)}), there was plenty to fix.",
                           f"This was a club that finished {listed(weak)} in the majors.",
                           f"Last season they were {listed(weak)}; the to-do list was long.",
-                          f"They had work to do after finishing {listed(weak)}."))
+                          f"They had work to do after finishing {listed(weak)}.",
+                          f"Finishing {listed(weak)} in the majors left a lot to fix.",
+                          f"The numbers from last season ({listed(weak)}) told them where to start."))
     elif strong and (not past or w > l):
         second.append(say("strong", f"After {past or 'last season'} ({listed(strong)} in the majors), the job was "
                                     "keeping it together.",
@@ -6339,7 +6365,10 @@ def review_paragraphs(x, wt, t, v, got, gave, full, rank_r, rank_e, norms, used=
         second.append(say("best", f"The best move: {'getting' if k in got else 'signing'} {x.name(k)}.",
                           f"{x.name(k)} is the move that makes the winter.",
                           f"Landing {x.name(k)} is what lifts the grade.",
-                          f"The {x.last(k)} {'trade' if k in got else 'signing'} is the one to remember."))
+                          f"The {x.last(k)} {'trade' if k in got else 'signing'} is the one to remember.",
+                          f"The headliner: {x.name(k)}.",
+                          f"Bringing in {x.name(k)} was the big one.",
+                          f"{x.name(k)} is the prize of their winter."))
     elif g[0] in "CD" and (dep or still) and not (not still and arr and worse):
         if worse:
             second.append(say("worse", "It's a step back on paper.", "They're worse than they were in October.",
@@ -6357,7 +6386,11 @@ def review_paragraphs(x, wt, t, v, got, gave, full, rank_r, rank_e, norms, used=
                               "The holes are still there.", "They'll go into the season hoping it's enough.",
                               "They'll need their young players to step up.",
                               "For a club with this many holes, it was a quiet offseason.",
-                              "They'll be counting on better luck, not better players."))
+                              "They'll be counting on better luck, not better players.",
+                              "It's hard to see where the improvement comes from.",
+                              "The winter didn't change much.",
+                              "There's still a lot riding on players who struggled last year.",
+                              "A few more moves would have helped."))
     if second:
         out.append(" ".join(second))
     return out
@@ -6936,12 +6969,18 @@ def form_item(x, k, kind, used, seed):
     up = kind in ("best", "career year", "breakout")
     bits = []
 
-    def say(sd, *opts):  # (a line not used yet in this article, when there's one left)
+    def say(sd, *opts):  # (a way of saying it not used yet in this article, by its place in the list, while one's left)
         n = zlib.crc32(str(sd).encode())
-        order = [opts[(n + i) % len(opts)] for i in range(len(opts))]
-        out = next((o for o in order if o not in used), order[0])
-        used.add(out)
-        return out
+        group = ("say", re.sub(r"[A-Z][\w.'-]*|[\d.,/]+", "", str(opts[0]))[:40], len(opts))
+        taken = next((u for u in used if isinstance(u, tuple) and u[:3] == group), None)
+        taken = set(taken[3]) if taken else set()
+        order = [(n + i) % len(opts) for i in range(len(opts))]
+        i_ = next((i for i in order if i not in taken and opts[i] not in used), order[0])
+        used.discard(next((u for u in used if isinstance(u, tuple) and u[:3] == group), None))
+        taken.add(i_)
+        used.add(group + (frozenset(taken) if len(taken) < len(opts) else frozenset(),))
+        used.add(opts[i_])
+        return opts[i_]
     pl = x.plus(st, pit)
     if pit:
         era = 27 * st["er"] / st["outs"]
@@ -6987,10 +7026,14 @@ def form_item(x, k, kind, used, seed):
                                         "600 at-bats.",
                             f"He came in a career {N.rate3(avg)} hitter, averaging {per} home runs every 600 at-bats.",
                             f"His career numbers: {N.rate3(avg)}, and {per} home runs per 600 at-bats.",
-                            f"For his career, he's a {N.rate3(avg)} hitter with {per} home runs per 600 at-bats."))
+                            f"For his career, he's a {N.rate3(avg)} hitter with {per} home runs per 600 at-bats.",
+                            f"The track record: {N.rate3(avg)}, with {per} home runs for every 600 at-bats.",
+                            f"Coming in, he'd hit {N.rate3(avg)} for his career, {per} home runs per 600 at-bats."))
         pace = round(st["hr"] * total / g)
         if st["hr"] >= 3 and pace >= 25 * total / 162:  # (25 home runs over 162 games, scaled to this season)
-            bits.append(say(seed + "h", f"He's on pace for {pace} home runs.", f"That's {an(pace)} {pace}-homer pace."))
+            bits.append(say(seed + "h", f"He's on pace for {pace} home runs.", f"That's {an(pace)} {pace}-homer pace.",
+                            f"At this rate he'd finish with {pace} home runs.", f"Keep it up and it's {pace} homers.",
+                            f"The home run pace: {pace}."))
         last = [r for r in x.save["history"].get(k, []) if r["year"] == x.year - 1 and r["batter"] and r["stats"]
                 and r["team"] < len(x.db.franchises)]
         if last:
@@ -7005,14 +7048,19 @@ def form_item(x, k, kind, used, seed):
                                 + (f", {an(lpl)} {lpl} OPS+." if lpl else "."),
                                 f"A year ago: {l2}, {b2['hr']} home runs" + (f", {an(lpl)} {lpl} OPS+." if lpl else "."),
                                 f"In {x.year - 1} he hit {l2} with {b2['hr']} home runs" +
-                                (f" ({lpl} OPS+)." if lpl else ".")))
+                                (f" ({lpl} OPS+)." if lpl else "."),
+                                (f"Last season: {an(lpl)} {lpl} OPS+ ({l2}, {b2['hr']} home runs)." if lpl else
+                                 f"Last season: {l2}, {b2['hr']} home runs."),
+                                f"He's coming off {l2} with {b2['hr']} home runs" + (f", {an(lpl)} {lpl} OPS+." if lpl
+                                                                                     else ".")))
     # the sample
     n = st["outs"] // 3 if pit else st["ab"]
     unit = "innings" if pit else "at-bats"
     small, mid = (100, 250) if not pit else (40, 100) if x.role(k)[0] == "SP" else (20, 45)
     if n < small:
         bits.append(say(seed + "s", f"It's only {n} {unit}, so it's early.", f"It's a small sample: {n} {unit}.",
-                        f"That's still a small sample, {n} {unit}."))
+                        f"That's still a small sample, {n} {unit}.", f"Only {n} {unit} so far; plenty can change.",
+                        f"With just {n} {unit}, it's too soon to say."))
     elif n < mid:
         bits.append(say(seed + "s", f"Over {n} {unit}, it's starting to look like more than a hot streak." if up else
                         f"Over {n} {unit}, it's more than a slow start.",
@@ -7021,10 +7069,14 @@ def form_item(x, k, kind, used, seed):
                         f"{n} {unit} in, it's more than a few bad games.",
                         f"That's {n} {unit} now, enough to take seriously.",
                         f"There's enough here, {n} {unit}, to start believing it." if up else
-                        f"There's enough here, {n} {unit}, for his club to be concerned."))
+                        f"There's enough here, {n} {unit}, for his club to be concerned.",
+                        f"{n} {unit} is a real sample.",
+                        f"This isn't a few weeks anymore: {n} {unit}."))
     else:
         bits.append(say(seed + "s", f"With {n} {unit}, it's who he's been this season.",
-                        f"Over {n} {unit}, this is no fluke." if up else f"Over {n} {unit}, it's a lost season so far."))
+                        f"Over {n} {unit}, this is no fluke." if up else f"Over {n} {unit}, it's a lost season so far.",
+                        f"{n} {unit} in, it's for real." if up else f"{n} {unit} in, it isn't a slump; it's his season.",
+                        f"At {n} {unit}, there's no more waiting for it to even out."))
     # will it last? hitters by their ratings against last season's; pitchers by strikeouts and walks
     if pit:
         if tot.get("outs", 0) >= 150 and st["outs"] >= 45:
