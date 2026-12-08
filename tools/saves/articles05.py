@@ -4726,7 +4726,9 @@ def need_lines(x, t, needs, leaving, retiring, norm, cn=None):
                           pick(seed + "g", f"{x.name(k)}, the regular there, {fa_words(k)}.",
                                f"{x.name(k)}, who played the most there, can leave as a free agent.",
                                f"{x.name(k)} ({x.short_line(k)}) is headed for free agency." if x.short_line(k)
-                               else f"{x.name(k)} is headed for free agency.") if is_reg else
+                               else f"{x.name(k)} is headed for free agency.",
+                               f"The regular, {x.name(k)}, could walk this winter.",
+                               f"{x.name(k)} held the spot this season, but his contract is up.") if is_reg else
                           f"{x.name(k)} {fa_words(k)}.")
             elif old:
                 second = pick(seed + "o", f"{x.name(old[0]['player'])} is {old[0]['age']} and could retire.",
@@ -6517,8 +6519,12 @@ def form_item(x, k, kind, used, seed):
             bits[-1] = bits[-1].replace("He's ", "He has ", 1)
     else:
         sl = x.slash(st)
-        bits.append(f"He's hitting {sl or N.rate3(st['h'] / st['ab'])} with {st['hr']} home runs and {st['rbi']} RBI"
-                    + (f", {an(pl)} {pl} OPS+." if pl else "."))
+        hl_ = sl or N.rate3(st['h'] / st['ab'])
+        bits.append(say(seed + "l", f"He's hitting {hl_} with {st['hr']} home runs and {st['rbi']} RBI"
+                        + (f", {an(pl)} {pl} OPS+." if pl else "."),
+                        (f"{cap(an(pl))} {pl} OPS+ so far: {hl_}, {st['hr']} home runs, {st['rbi']} RBI." if pl else
+                         f"He's at {hl_} with {st['hr']} home runs and {st['rbi']} RBI."),
+                        f"The line: {hl_}, {st['hr']} home runs, {st['rbi']} RBI" + (f" ({pl} OPS+)." if pl else ".")))
     # against his career and last season
     if pit:
         era = 27 * st["er"] / st["outs"]
@@ -6534,7 +6540,10 @@ def form_item(x, k, kind, used, seed):
                 p2.update(r["stats"])
             p2.team = x.db.franchises[lp[-1]["team"]] if lp else None
             lpl = x.plus(p2, True, x.year - 1) if lp else None
-            bits.append(f"Last season it was {c['last']:.2f}" + (f" ({lpl} ERA+)." if lpl else "."))
+            bits.append(say(seed + "ls", f"Last season it was {c['last']:.2f}" + (f" ({lpl} ERA+)." if lpl else "."),
+                            f"A year ago: {an(f'{c['last']:.2f}')} {c['last']:.2f} ERA" +
+                            (f", {an(lpl)} {lpl} ERA+." if lpl else "."),
+                            f"In {x.year - 1} his ERA was {c['last']:.2f}" + (f" ({lpl} ERA+)." if lpl else ".")))
     else:
         if tot.get("ab"):
             avg = tot["h"] / tot["ab"]
@@ -6542,7 +6551,8 @@ def form_item(x, k, kind, used, seed):
             bits.append(say(seed + "c", f"He's a career {N.rate3(avg)} hitter who has averaged {per} home runs per "
                                         "600 at-bats.",
                             f"He came in a career {N.rate3(avg)} hitter, averaging {per} home runs every 600 at-bats.",
-                            f"His career numbers: {N.rate3(avg)}, and {per} home runs per 600 at-bats."))
+                            f"His career numbers: {N.rate3(avg)}, and {per} home runs per 600 at-bats.",
+                            f"For his career, he's a {N.rate3(avg)} hitter with {per} home runs per 600 at-bats."))
         pace = round(st["hr"] * total / g)
         if st["hr"] >= 3 and pace >= 25 * total / 162:  # (25 home runs over 162 games, scaled to this season)
             bits.append(say(seed + "h", f"He's on pace for {pace} home runs.", f"That's {an(pace)} {pace}-homer pace."))
@@ -6555,8 +6565,12 @@ def form_item(x, k, kind, used, seed):
             if b2.get("ab", 0) >= 100:
                 b2.team = x.db.franchises[last[-1]["team"]]
                 lpl = x.plus(b2, False, x.year - 1)
-                bits.append(f"Last season he hit {x.slash(b2) or N.rate3(b2['h'] / b2['ab'])} with {b2['hr']} home runs"
-                            + (f", {an(lpl)} {lpl} OPS+." if lpl else "."))
+                l2 = x.slash(b2) or N.rate3(b2['h'] / b2['ab'])
+                bits.append(say(seed + "ls", f"Last season he hit {l2} with {b2['hr']} home runs"
+                                + (f", {an(lpl)} {lpl} OPS+." if lpl else "."),
+                                f"A year ago: {l2}, {b2['hr']} home runs" + (f", {an(lpl)} {lpl} OPS+." if lpl else "."),
+                                f"In {x.year - 1} he hit {l2} with {b2['hr']} home runs" +
+                                (f" ({lpl} OPS+)." if lpl else ".")))
     # the sample
     n = st["outs"] // 3 if pit else st["ab"]
     unit = "innings" if pit else "at-bats"
