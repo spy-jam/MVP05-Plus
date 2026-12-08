@@ -292,7 +292,10 @@ who did what in a game. League News reads box scores from `<game>/league news/bo
   he signs) and "contracts" ({player: [deal]}, `record_contracts`: each deal's first season, club, pay, years and kind
   ("signed", "re-signed", "extended", "renewed"; null for one already running when League News first saw it), and
   "now" when a trade moved it; a new deal also keeps "old" [the pay, seasons left and club of the deal it replaced],
-  "svc" and "live" (seen during the season), for its story). A deal is new when the pay changes or it runs longer than the old one would; the save
+  "svc" and "live" (seen during the season), for its story).
+  "positions" ({player: the position code the save lists him at}) and "position_moves" ([{player, old, new, day,
+  season, team, live}]): a change in the listed position (a move made in the game; left to center field doesn't
+  count) is a move, told as a story; the first sighting is only recorded. A deal is new when the pay changes or it runs longer than the old one would; the save
   itself keeps only the current pay and the years left. "contracts_seen" is the newest [season, day] read, so an
   older save never rewrites it. League News' History page and the team pages' Through the years read it, and its
   callbacks (division-title runs, repeat award winners, postseason rematches). The second game of a doubleheader is keyed (day, home, away, 2) and stored with

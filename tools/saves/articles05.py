@@ -841,7 +841,8 @@ def build(save, c, add):
             stories[-1]["art"] = art["id"]
     for a, head, body, score in offseason_review(x, c) + scouting_articles(x, c) + form_articles(x, c) + \
             defense_articles(x, c) + power_rankings(x, c) + notebook_articles(x, c) + prediction_articles(x, c) + \
-            revisit_articles(x, c) + fa_picks_articles(x, c) + extension_articles(x, c):
+            revisit_articles(x, c) + fa_picks_articles(x, c) + extension_articles(x, c) + \
+            position_articles(x, c):
         art = new(*a)
         if head:
             add(score, a[0], head, body, a[3], a[4], a[5])
@@ -1368,6 +1369,106 @@ def _deal_story(x, c, k, t, d, live, val, wt, pub, led):
             N.WEIGHTS["trade"] * (0.6 + val) * (1.3 if t == c.get("user") else 1.0) * (1.0 if live else 0.7))
 
 
+POS_NOUN = {0: "starter", 10: "reliever", 1: "catcher", 2: "first baseman", 3: "second baseman", 4: "third baseman",
+            5: "shortstop", 6: "left fielder", 7: "center fielder", 8: "right fielder", 9: "designated hitter"}
+
+
+def position_articles(x, c):
+    """A story for each player the game now lists at a new position (the ledger's position_moves: a move made in the
+    game, as the save shows it), in the week after it's seen, or, made over the winter, in the spring: from short
+    to third, the rotation to the bullpen. Who'd been starting there (the box scores), and who's left at his old
+    spot. [(article, head, body, score)]"""
+    led = x.save.get("ledger") or {}
+    start, early = season_start(x)
+    if x.post:
+        return []
+    out = []
+    big = len(x.db.franchises)
+    on = {q for i, v in x.save["rosters"].items() if i < big for q in v}
+    for mv in led.get("position_moves") or []:
+        k, old, new, t = mv["player"], mv["old"], mv["new"], x.org(mv["team"])
+        if mv.get("live", True):
+            if x.final or not x.today or not 0 <= x.today - mv["day"] <= 7:
+                continue
+            pub = mv["day"]
+        else:
+            if not (start and early) or (x.today and x.today - start > 14):
+                continue
+            pub = start
+        if k not in on or x.club_of(k) != t or N.listed_code(x.db, k) != new:
+            continue  # (not on the big club, or moved again since)
+        if x.value(k) < 0.25 and t != c.get("user"):
+            continue
+        seed = f"{k}{mv['day']}pos"
+        P = lambda tag, *o: pick(seed + tag, *o)
+        nm, last, club, full = x.name(k), x.last(k), x.club(t), x.full(t)
+        was, now = POS_NOUN.get(old, "player"), POS_NOUN.get(new, "player")
+        place = {0: "the rotation", 10: "the bullpen"}.get(new, N.POS_PLACE.get(new, now))
+        if new == 10 and old == 0:
+            head = P("h", f"{club} move {last} to the bullpen", f"{last} heads to the {club} bullpen",
+                     f"{last} out of the rotation, into the bullpen")
+            lede = P("l", f"The {full} have moved {nm} from the rotation to the bullpen.",
+                     f"{nm} is a reliever now: the {full} have taken him out of the rotation.",
+                     f"The {full} have sent {nm} to the bullpen.")
+        elif new == 0 and old == 10:
+            head = P("h", f"{last} moves into the {club} rotation", f"{club} give {last} a rotation spot",
+                     f"{last} goes from the bullpen to the rotation")
+            lede = P("l", f"The {full} have moved {nm} from the bullpen into the rotation.",
+                     f"{nm} is a starter now: the {full} have given him a spot in the rotation.",
+                     f"Out of the bullpen and into the rotation: the {full} have made {nm} a starter.")
+        elif new in (0, 10):
+            head = P("h", f"{club} turn {last} into a pitcher", f"{last} moves to the mound for the {club}")
+            lede = f"The {full} have moved {nm}, a {was} until now, to the mound as a {now}."
+        elif old in (0, 10):
+            head = P("h", f"{last} moves off the mound to {place}", f"{club} make {last} a {now}")
+            lede = f"The {full} have taken {nm} off the mound: he's listed at {place} now."
+        else:
+            head = P("h", f"{club} move {last} to {place}", f"{last} shifts to {place}",
+                     f"{last} switches to {place} for the {club}", f"{last} is the {club}' {now} now"
+                     if club.endswith("s") else f"{last} is the {club}'s {now} now")
+            lede = P("l", f"The {full} have moved {nm} from {N.POS_PLACE.get(old, was)} to {place}.",
+                     f"{nm} has a new position: the {full} have moved the {was} to {place}.",
+                     f"{nm}, a {was} until now, is the {full}' new {now}." if full.endswith("s") else
+                     f"{nm}, a {was} until now, is the {full}'s new {now}.")
+        blocks = [("p", lede)]
+        line = x.line(k, suffix=False)
+        if line and not line[-4:].isdigit():
+            blocks.append(("p", f"He {verb_line(x, k, line, present=True)}.".replace("He is ", "He's ")))
+        # from the box scores: who'd been starting there, his own starts there, and who's left at his old spot
+        if new in N.POS_PLACE and new != 9:
+            games = sorted((g for g in x.save["games"] if g["played"] and t in (g["home"], g["away"])
+                            and (x.today or 0) - 20 <= g["day"] <= (x.today or 0)), key=lambda g: g["day"])[-15:]
+            orders = [((x.c.get("box") or {}).get(N.game_key(g)) or {}).get("order", {}).get(t) for g in games]
+            orders = [o for o in orders if o]
+            if orders:
+                there = collections.Counter(q for o in orders for q, p_ in o.items() if p_ == new and q != k)
+                mine_ = sum(1 for o in orders if o.get(k) == new)
+                bits = []
+                if there:
+                    q, n = there.most_common(1)[0]
+                    bits.append(P("o", f"{x.name(q)} had made {N._num(n)} of the club's last {N._num(len(orders))} "
+                                       f"starts at {place}.",
+                                  f"Before the move, {x.name(q)} had started {N._num(n)} of the last "
+                                  f"{N._num(len(orders))} games at {place}."))
+                if mine_:
+                    bits.append(f"{last} himself had already started {N._num(mine_)} game{'s' if mine_ != 1 else ''} there.")
+                if bits:
+                    blocks.append(("p", " ".join(bits)))
+        if old in N.POS_PLACE and old not in (6, 7, 8, 9):
+            left_ = [q for q in x.cn["roster_of"].get(t, []) if q != k and N.listed_code(x.db, q) == old]
+            if left_:
+                q = max(left_, key=x.value)
+                blocks.append(("p", P("s", f"That leaves {N.POS_PLACE[old]} to {x.name(q)}.",
+                                      f"{x.name(q)} is the {club}' {was} now." if club.endswith("s") else
+                                      f"{x.name(q)} is the {club}'s {was} now.")))
+            else:
+                blocks.append(("p", f"The {club} have no one else listed at {N.POS_PLACE[old]}."))
+        dek = f"From {N.POS_PLACE.get(old, {0: 'the rotation', 10: 'the bullpen'}.get(old, was))} to {place}."
+        out.append((("Position", head, dek, pub, [t], [k], blocks), head, lede,
+                    N.WEIGHTS["trade"] * (0.35 + 0.5 * x.value(k)) * (1.5 if t == c.get("user") else 1.0)))
+    return out
+
+
 def fa_picks_articles(x, c):
     """In the spring after a free agent class: where League News said each of its big board would sign, against where
     each did (the club he's on now). [(article, head, body, score)]"""
@@ -1488,6 +1589,25 @@ def notebook_articles(x, c):
         blocks.append(("h", "Cold"))
         blocks.append(("p", pick(seed + "c", f"{x.name(k)} went {line} and is looking for a spark.",
                                  f"A quiet week for {x.name(k)}: {line}.", f"{x.name(k)} struggled: {line}.")))
+    # a new spot: a regular who started two or more games this week away from the position he's listed at
+    away = []
+    starts = collections.Counter()
+    for g in mine:
+        o = ((x.c.get("box") or {}).get(N.game_key(g)) or {}).get("order", {}).get(t) or {}
+        for k, code in o.items():
+            starts[(k, code)] += 1
+    for (k, code), n in starts.most_common():
+        home = N.listed_code(x.db, k)
+        if n >= 2 and code in N.POS_PLACE and code != 9 and home in range(1, 9) and code != home \
+                and not ({code, home} <= {6, 7, 8}) and k not in [a_ for a_, _, _ in away]:
+            away.append((k, code, n))
+    if away:
+        blocks.append(("h", "New spots"))
+        blocks.append(("ul", [pick(f"{k}{code}{wk}ns", f"{x.name(k)} started {num(n)} games at {N.POS_PLACE[code]}, away "
+                                                       f"from his usual {N.POS_PLACE[N.listed_code(x.db, k)]}.",
+                                   f"{x.name(k)}, usually at {N.POS_PLACE[N.listed_code(x.db, k)]}, made {num(n)} starts "
+                                   f"at {N.POS_PLACE[code]}.")
+                              for k, code, n in away[:3]]))
     # moves and injuries this week
     news_ = [s_ for s_ in c.get("stories", []) if s_["kind"] in ("Trade", "Roster move", "Injury", "Return", "Suspension")
              and x.org(t) in s_.get("teams", []) and s_["day"] > since]

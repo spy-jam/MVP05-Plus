@@ -139,6 +139,7 @@ class Database:
             raise NewsError("the game isn't installed here (no database.big): League News reads names from it")
         self.root = root
         self.save_pos = {}  # positions and birth dates from the save, for the players the dynasty made (build sets them)
+        self.save_code = {}  # every player's position code as the save lists it (a move made in the game; build sets it)
         self.save_born = {}
         with open(path, "rb") as f:
             d = potd._big_dir(f)
@@ -291,7 +292,7 @@ class Database:
         p = self.players.get(key)
         if not p:
             return self.save_pos.get(key, "")  # (a player the dynasty made: his save record's)
-        code = int(p.get(5) or -1)
+        code = listed_code(self, key)
         if code in (0, 10):
             return "LHP" if p.get(4) == "1" else "RHP"
         return {1: "C", 2: "1B", 3: "2B", 4: "3B", 5: "SS", 6: "OF", 7: "OF", 8: "OF", 9: "DH"}.get(code, "")
@@ -514,7 +515,7 @@ def read_save(data):
     for i in range(min(struct.unpack_from("<I", x, end + 1872)[0], 32)):
         k, a, _, w, d1, _ = struct.unpack_from("<IIIIHH", x, end + 1876 + 20 * i)
         feed.append(dict(key=k, value=a, kind=(w >> 2) & 0x3F, word=w, day=d1))
-    names, hurt, contracts, (positions, born) = _players(x)
+    names, hurt, contracts, (positions, born, codes) = _players(x)
     rosters = _rosters(x)
     ratings = _ratings(x)
     blocks = _trade_blocks(x)
@@ -528,7 +529,7 @@ def read_save(data):
         user = struct.unpack_from("<I", x, marks[len(marks) - 3] + 8)[0]
     return dict(name=name, kind=kind, records=records, games=games, trades=trades, moves=moves, hurt=hurt, blocks=blocks,
                 names=names, rosters=rosters, placed=placed, listed=listed, feed=feed, user=user, history=history,
-                careers=careers, contracts=contracts, positions=positions, born=born, ratings=ratings, staff=staff, all_stars=all_stars)
+                careers=careers, contracts=contracts, positions=positions, born=born, pos_codes=codes, ratings=ratings, staff=staff, all_stars=all_stars)
 
 
 def _line(b):
@@ -1090,7 +1091,7 @@ def _players(x):
             break
     else:
         raise NewsError("this save's player list isn't where it should be")
-    names, hurt, contracts, positions, born = {}, [], {}, {}, {}
+    names, hurt, contracts, positions, born, codes = {}, [], {}, {}, {}, {}
     for i in range(3250):
         key, row, _ = struct.unpack_from("<III", x, start + 8 + 12 * i)
         if row >= 3250:
@@ -1117,9 +1118,10 @@ def _players(x):
         code, left = (bits >> 341) & 15, (bits >> 354) & 1
         if (bits >> 304) & 0x7FFF:  # and his birth date, bits 304-318: days from 1948-01-01 (the database's column 45)
             born[key] = (bits >> 304) & 0x7FFF
+        codes[key] = code  # (the position the game lists him at now: a move made in the game shows here)
         positions[key] = ("LHP" if left else "RHP") if code in (0, 10) else \
-            {1: "C", 2: "1B", 3: "2B", 4: "3B", 5: "SS", 6: "OF", 7: "OF", 8: "OF"}.get(code, "")
-    return names, hurt, contracts, (positions, born)
+            {1: "C", 2: "1B", 3: "2B", 4: "3B", 5: "SS", 6: "LF", 7: "CF", 8: "RF", 9: "DH"}.get(code, "")
+    return names, hurt, contracts, (positions, born, codes)
 
 
 def _careers(x):
@@ -1742,6 +1744,7 @@ def read_ledger(root, save):
                     seasons=led.get("seasons") or {}, trades=led.get("trades") or [], names=led.get("names") or {},
                     fa_picks=led.get("fa_picks") or {}, contracts=led.get("contracts") or {},
                     contracts_seen=led.get("contracts_seen") or [0, 0],
+                    positions=led.get("positions") or {}, position_moves=led.get("position_moves") or [],
                     path=path)
     except (OSError, ValueError, AttributeError):
         return dict(months={}, honors=[], predictions={}, path=path)
@@ -1814,6 +1817,20 @@ def record_contracts(led, save, db):
             deal.update(old=old, svc=service_seasons(save, db, k), live=bool(played) and not in_postseason(save))
         store.setdefault(str(k), []).append(deal)
         changed = True
+    # the position each player is listed at (the game's own, a move made in it included): a change is a move
+    posl = led.setdefault("positions", {})
+    moves = led.setdefault("position_moves", [])
+    for k, code in (save.get("pos_codes") or {}).items():
+        if k not in club or code not in range(0, 11):
+            continue
+        was = posl.get(str(k))
+        if was == code:
+            continue
+        posl[str(k)] = code
+        changed = True
+        if was is not None and not ({was, code} <= {6, 7, 8}):  # (left to center field isn't news)
+            moves.append(dict(player=k, old=was, new=code, day=today, season=year, team=club[k],
+                              live=bool(played) and not in_postseason(save)))
     led["contracts_seen"] = [year, today]
     return changed
 
@@ -1969,6 +1986,7 @@ def _write_ledger(led):
                        "seasons": led.get("seasons") or {}, "trades": led.get("trades") or [],
                        "names": led.get("names") or {}, "fa_picks": led.get("fa_picks") or {},
                        "contracts": led.get("contracts") or {}, "contracts_seen": led.get("contracts_seen") or [0, 0],
+                       "positions": led.get("positions") or {}, "position_moves": led.get("position_moves") or [],
                        "form": {d_: v for d_, v in (led.get("form") or {}).items()
                                 if int(d_) >= max(map(int, led.get("form") or {0: 0})) - 120}}, f)
         os.replace(led["path"] + ".part", led["path"])
@@ -2094,13 +2112,24 @@ ROLE_SHORT = {"SP": "SP", "LSP": "SP (L)", "CL": "CP", "RP": "RP", "LRP": "RP (L
 FIELD = {1: "C", 2: "1B", 3: "2B", 4: "3B", 5: "SS", 6: "LF", 7: "CF", 8: "RF"}
 
 
+def listed_code(db, k):
+    """the position code the game lists him at: the save's (so a player moved in the game, Uribe from short to third,
+    is a third baseman) when it has one, else the database's. 0/10 a starter/reliever, 1 C ... 8 RF, 9 DH. (A
+    pitcher's throwing hand stays the database's: the save's bit for it is the one that's sometimes off.)"""
+    sc = getattr(db, "save_code", {}).get(k)
+    if sc is not None and sc in range(0, 11):
+        return sc
+    p = db.players.get(k)
+    return int(p.get(5) or -1) if p else -1
+
+
 def player_role(db, k, pit=None):
     """(role, hand): "C" ... "RF", or "SP"/"RP" for a pitcher (the database's column 5: 0 a starter, 10 a reliever;
     a player the dynasty made: a starter when he goes 4 innings a game or more), hand "L" or "R" (a pitcher's throwing
     hand, column 4), or (None, None) for a DH or a player it doesn't know."""
     p = db.players.get(k)
     if p:
-        code = int(p.get(5) or -1)
+        code = listed_code(db, k)
         if code in (0, 10):
             return ("SP" if code == 0 else "RP"), ("L" if p.get(4) == "1" else "R")
         return FIELD.get(code), None
@@ -2339,6 +2368,7 @@ def build(save, db):
     """Everything the page shows: standings, scores, matchups and ranked headlines."""
     mark_doubleheaders(save)
     db.save_pos = save.get("positions") or {}
+    db.save_code = save.get("pos_codes") or {}
     db.save_born = save.get("born") or {}
     teams = db.franchises
     if len(teams) != 30:
@@ -6340,6 +6370,11 @@ def probable_pitchers(save, boxes, upcoming, hurt=(), ahead=3):
         for t in (g["home"], g["away"]):
             by_club[t].append(g)
     out = collections.defaultdict(dict)
+    # a starter the club has since moved to the bullpen (the ledger's position moves; the save still lists him there)
+    codes = save.get("pos_codes") or {}
+    pen = {m["player"] for m in ((save.get("ledger") or {}).get("position_moves") or [])
+           if m["old"] == 0 and m["new"] == 10 and codes.get(m["player"]) == 10}
+    hurt = set(hurt) | pen
     for t, gs in by_club.items():
         last = gs[-10:]
         seq = []
