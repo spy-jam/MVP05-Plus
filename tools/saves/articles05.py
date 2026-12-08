@@ -1120,12 +1120,26 @@ def club_years(x, k, t, first, last):
             continue
         b, p_ = out.setdefault(r["year"], (collections.Counter(), collections.Counter()))
         (b if r["batter"] else p_).update(r["stats"])
+    # (the seasons the history no longer has: the ledger's archived lines)
+    arch = ((x.save.get("ledger") or {}).get("lines") or {}).get(str(k)) or {}
+    for y_, row in arch.items():
+        y_ = int(y_)
+        if y_ in out or not first <= y_ <= last:
+            continue
+        for side, fields in (("b", N.LINE_BAT), ("p", N.LINE_PIT)):
+            v_ = row.get(f"{side}{t}")
+            if v_:
+                b, p_ = out.setdefault(y_, (collections.Counter(), collections.Counter()))
+                (b if side == "b" else p_).update(dict(zip(fields, v_)))
     return out
 
 
 def season_games(x, year):
     """a season's length in games (each club's), from its pitchers' wins in the player history: 162, or 64 ..."""
     memo = x.__dict__.setdefault("_season_games", {})
+    arch = (((x.save.get("ledger") or {}).get("seasons") or {}).get(str(year)) or {}).get("length")
+    if year not in memo and arch:
+        memo[year] = arch
     if year not in memo:
         big = len(x.db.franchises)
         w = sum(r["stats"].get("w", 0) for rs in x.save["history"].values() for r in rs
@@ -1199,10 +1213,148 @@ def tenure(x, k, t, first, last, name_last=False):
                 playing=playing, plus=plus)
 
 
+def club_seasons(x):
+    """Every club's archived seasons: {club: {year: dict(w, l, div (won its division), post (made the postseason),
+    pennant, champ)}}, from League News' archive (the ledger's seasons)"""
+    if "_club_seasons" in x.__dict__:
+        return x._club_seasons
+    out = collections.defaultdict(dict)
+    for y_, v_ in ((x.save.get("ledger") or {}).get("seasons") or {}).items():
+        if not str(y_).isdigit() or not v_.get("standings"):
+            continue
+        y_ = int(y_)
+        st = {int(t): r for t, r in v_["standings"].items() if str(t).lstrip("-").isdigit()}
+        best = {}
+        for t, (w, l, d) in st.items():
+            if w + l and (d not in best or w > st[best[d]][0]):
+                best[d] = t
+        post = {t for sr in v_.get("postseason") or [] for t in (sr["top"], sr["other"])}
+        ws = next((sr for sr in v_.get("postseason") or [] if sr["name"] == "World Series"), None)
+        for t, (w, l, d) in st.items():
+            if not w + l:
+                continue
+            out[t][y_] = dict(w=w, l=l, div=best.get(d) == t, post=t in post,
+                              pennant=bool(ws) and t in (ws["top"], ws["other"]), champ=v_.get("champion") == t)
+    x._club_seasons = out
+    return out
+
+
+def _years(ys):
+    """[2008, 2009, 2011] -> "2008, 2009 and 2011"; a run of three or more -> "2008 through 2010" """
+    ys = sorted(ys)
+    if len(ys) >= 3 and ys[-1] - ys[0] == len(ys) - 1:
+        return f"{ys[0]} through {ys[-1]}"
+    return listed([str(y_) for y_ in ys])
+
+
+def legacy_note(x, t, ty, last, got, gave_away=None, seed=""):
+    """What a move meant to club t over the seasons after it (ty through last), from the archive: the titles,
+    pennants and postseason trips the players it got (got: {key: tenure}) were a big part of, or a turnaround it
+    came with; or, for a club that gave up the better players (gave_away: theirs, as the other club's tenures), the
+    rough stretch that followed. A sentence, or "" """
+    cs = club_seasons(x).get(x.org(t)) or club_seasons(x).get(t) or {}
+    after = {y_: v_ for y_, v_ in cs.items() if ty <= y_ <= last}
+    before = [cs[y_] for y_ in (ty - 1, ty - 2) if y_ in cs]
+    C = x.club(t)
+    P = lambda tag, *o: pick(f"{seed}{t}{tag}", *o)
+    if not after:
+        return ""
+    big = lambda y_: sum(max(0.0, r_) for v in got.values() if v for (yy, r_, _, _) in v["seasons"] if yy == y_) >= \
+        12 * season_games(x, y_) / 162  # (the players it got were a real part of that season)
+    if gave_away is None:
+        champs = [y_ for y_, v_ in after.items() if v_["champ"] and big(y_)]
+        pens = [y_ for y_, v_ in after.items() if v_["pennant"] and not v_["champ"] and big(y_)]
+        posts = [y_ for y_, v_ in after.items() if v_["post"] and big(y_)]
+        if champs:
+            return P("c", f"It helped bring the {C} the {_years(champs)} World Series title" +
+                     ("s." if len(champs) > 1 else "."),
+                     f"The {C} won it all in {_years(champs)}, and the deal was a big part of it.",
+                     f"Without it, the {_years(champs)} championship{'s' if len(champs) > 1 else ''} might not have "
+                     "happened.",
+                     f"Look at the {C}' {_years(champs)} title team and this deal is all over it." if C.endswith("s")
+                     else f"Look at the {C}'s {_years(champs)} title team and this deal is all over it.")
+        if pens:
+            return P("p", f"It was a key piece of the {C}' {_years(pens)} pennant." if C.endswith("s") else
+                     f"It was a key piece of the {C}'s {_years(pens)} pennant.",
+                     f"The {C} reached the World Series in {_years(pens)} with a lot of help from it.")
+        if len(posts) >= 2:
+            pre = sum(v_["w"] for v_ in before) / max(1, sum(v_["w"] + v_["l"] for v_ in before)) if before else None
+            if pre is not None and pre < 0.5:
+                return P("t", f"It came as the {C} were turning things around: from a losing club to the postseason "
+                              f"in {_years(posts)}.",
+                         f"In hindsight it was a turning point. The {C} had been under .500; they made the postseason "
+                         f"in {_years(posts)}.",
+                         f"It marked the start of something for the {C}, who went from losing seasons to October "
+                         f"in {_years(posts)}.")
+            return P("o", f"The {C} made the postseason in {_years(posts)} with it.",
+                     f"It helped keep the {C} in October: {_years(posts)}.",
+                     f"Postseason trips in {_years(posts)} followed for the {C}.")
+        if len(posts) == 1:
+            return P("o", f"It helped get the {C} to the postseason in {posts[0]}.",
+                     f"The {C} made it to October in {posts[0]}, with a lot of help from it.")
+        return ""
+    # (the club that gave the better players away: what came after)
+    if len(after) < 2 or not before:
+        return ""
+    w, l = sum(v_["w"] for v_ in after.values()), sum(v_["l"] for v_ in after.values())
+    pre = sum(v_["w"] for v_ in before) / max(1, sum(v_["w"] + v_["l"] for v_ in before))
+    if w / max(1, w + l) <= pre - 0.05 and not any(v_["post"] for v_ in after.values()):
+        since = "since" if last == max(after) else f"from {ty} through {last}"
+        return P("r", f"For the {C}, it marked the start of a rough stretch: {w}-{l} {since}, with no postseason.",
+                 f"The {C} haven't been the same {since}: {w}-{l} and no October baseball.",
+                 f"It's one the {C} would like back. They've gone {w}-{l} {since} and missed the postseason "
+                 "every year.",
+                 f"In hindsight, it was the beginning of a slide for the {C}: {w}-{l} {since}.")
+    return ""
+
+
+def trade_eval(x, t_, last):
+    """A two-club trade looked back on through season last: dict(year, sides [dict(team, got {key: tenure}, runs)],
+    tilt (-1 .. 1: the first side's share of what it produced, less the second's), total), or None"""
+    if len(t_["sides"]) != 2 or not all(sd["team"] in x.db.franchises for sd in t_["sides"]):
+        return None
+    d_ = N.day(t_["day"])
+    ty = d_.year + 1 if d_.month >= 10 else d_.year  # (a winter deal: from the next season on)
+    if ty > last:
+        return None
+    a_, b_ = t_["sides"]  # (each side lists the players it gave up)
+    sides = []
+    for me, them in ((a_, b_), (b_, a_)):
+        got = {k: tenure(x, k, me["team"], ty, last, True) for k in them["players"]}
+        sides.append(dict(team=me["team"], got=got, runs=sum(v["runs"] for v in got.values() if v)))
+    total = sides[0]["runs"] + sides[1]["runs"]
+    return dict(year=ty, sides=sides, total=total, tilt=(sides[0]["runs"] - sides[1]["runs"]) / max(1.0, total))
+
+
+TRADE_VERDICTS = {
+    "big": ("A clear win for the {W}.", "The {W} got the better of this one, and it isn't close.",
+            "This one belongs to the {W}.", "Lopsided: the {W} by a wide margin.", "The {W} fleeced the {L} here.",
+            "Not much of a contest: the {W} won it going away.", "The {L} came out of this one well behind."),
+    "edge": ("Advantage: the {W}.", "The {W} have gotten more out of it.", "The edge goes to the {W}.",
+             "It's tilted toward the {W}.", "The {W} come out a little ahead.",
+             "Close, but the {W} have the better of it.", "Slight edge to the {W}."),
+    "even": ("Both clubs got what they wanted.", "Call it even.", "A rare deal that worked for both sides.",
+             "Neither side has much to complain about.", "A fair trade, as it turned out.",
+             "Hard to pick a winner.", "It's worked out about the same for both clubs."),
+}
+
+
+def trade_verdict(tilt, A, B, seed, used):
+    W, L = (A, B) if tilt > 0 else (B, A)
+    opts = TRADE_VERDICTS["big" if abs(tilt) > 0.6 else "edge" if abs(tilt) > 0.25 else "even"]
+    opts = tuple(o.format(W=W, L=L) for o in opts)
+    i = zlib.crc32(seed.encode()) % len(opts)
+    out = next((opts[(i + j) % len(opts)] for j in range(len(opts)) if opts[(i + j) % len(opts)] not in used), opts[i])
+    used.add(out)
+    return out
+
+
 def impact_articles(x, c):
-    """In the spring: the trades of the last three seasons that mattered most (League News' archive keeps every one),
-    by what each side's players did for their new club since, through last season. Each with the players' totals,
-    where they are now, and who came out ahead. [(article, head, body, score)]"""
+    """In the spring: the trades that mattered most, by what each side's players did for their new club through last
+    season (League News' archive keeps every trade, and the players' lines with each club): the last few seasons',
+    and once the archive goes back far enough, the older ones that shaped the clubs since. Each with the players'
+    totals, where they are now, who came out ahead, and what it meant: a title it helped win, a turnaround, or the
+    start of a rough stretch for the club that lost it. [(article, head, body, score)]"""
     led = x.save.get("ledger") or {}
     start, early = season_start(x)
     if not start or not early or x.post or not led.get("trades"):
@@ -1211,115 +1363,157 @@ def impact_articles(x, c):
     last = year - 1
     names = led.get("names") or {}
     nm = lambda k: x.db.name(k) or (x.save.get("names") or {}).get(k) or names.get(str(k)) or "?"
-    deals = []
+    deals, seen = [], set()
     for t_ in led["trades"]:
-        ty = N.day(t_["day"]).year
-        if not year - 3 <= ty <= last or len(t_["sides"]) != 2:
+        sig = (t_["day"], tuple(sorted(k for sd in t_["sides"] for k in sd["players"])))
+        if sig in seen:
             continue
-        if not all(sd["team"] in x.db.franchises for sd in t_["sides"]):
-            continue
-        a_, b_ = t_["sides"]  # (each side lists the players it gave up)
-        ty = ty + 1 if N.day(t_["day"]).month >= 10 else ty  # (a winter deal: from the next season on)
-        if ty > last:
-            continue
-        ta = {k: tenure(x, k, a_["team"], ty, last, True) for k in b_["players"]}  # (what the first club got)
-        tb = {k: tenure(x, k, b_["team"], ty, last, True) for k in a_["players"]}
-        got_a = sum(v["runs"] for v in ta.values() if v)
-        got_b = sum(v["runs"] for v in tb.values() if v)
-        if got_a + got_b < 15 * season_games(x, last) / 162:
-            continue
-        deals.append((got_a + got_b, t_, got_a, got_b, ta, tb))
+        seen.add(sig)
+        ev = trade_eval(x, t_, last)
+        if ev and ev["total"] >= 15 * season_games(x, last) / 162:
+            deals.append((t_, ev))
     if len(deals) < 2:
         return []
-    deals.sort(key=lambda z: -z[0])
-    deals = deals[:6]
-    first_y = min(N.day(d[1]["day"]).year for d in deals)
-    yrs = f"{first_y}" if first_y == last else f"{first_y}-{str(last)[2:]}" if first_y // 100 == last // 100 else \
-        f"{first_y}-{last}"
+    deals.sort(key=lambda z: -z[1]["total"])
+    recent = [d for d in deals if d[1]["year"] >= last - 2][:5]
+    older = [d for d in deals if d[1]["year"] < last - 2][:4]
+    if len(recent) + len(older) < 2:
+        return []
+    first_y = min(N.day(d[0]["day"]).year for d in recent + older)
     sd = f"{year}imp"
-    blocks = [("p", pick(sd, f"Some trades are forgotten by the next spring; others shape a club for years. These are "
-                             f"the deals since {first_y} that have moved the needle most, measured by what each side's "
-                             f"players gave their new club through {last}.",
-                         f"Before a new season starts, a look back at the trades that have mattered most since "
-                         f"{first_y}: what each club gave up, what it got, and how it's played out.",
-                         f"Which trades of the last few seasons really changed things? We added up what every player "
-                         f"gave his new club through {last}. These are the ones that stand out."))]
-    items, winners = [], collections.Counter()
-    used = set()
+    span = year - first_y
+    intro = (pick(sd, f"Some trades are forgotten by the next spring; others shape a club for years. These are the deals "
+                      f"since {first_y} that have moved the needle most, measured by what each side's players gave "
+                      f"their new club through {last}.",
+                  f"Before a new season starts, a look back at the trades that have mattered most since {first_y}: "
+                  "what each club gave up, what it got, and how it's played out.",
+                  f"Which trades of recent years really changed things? We added up what every player gave his new "
+                  f"club through {last}. These are the ones that stand out.",
+                  f"Every spring we look back before we look ahead. These are the trades since {first_y} that left "
+                  "the biggest mark.",
+                  f"Trade deadlines and winter deals come and go, but a few leave a mark for years. Here are the ones "
+                  f"since {first_y} that did."))
+    if older:
+        intro += " " + pick(sd + "o", f"With {N._num(span) if span < 10 else span} seasons of the dynasty on the books, "
+                                      "some of the older deals look very different now.",
+                            "We've gone back further this year: a few of the older deals have only grown in "
+                            "importance.",
+                            "And because the long view matters, we've included the older deals that still shape the "
+                            "league.")
+    blocks = [("p", intro)]
+    winners, used, tilted = collections.Counter(), set(), set()
 
-    def who(k, v, t):
+    def who(k, v, t, seed):
         now = x.club_of(k)
-        sk = f"{k}{sd}w"
         if not v:
-            return f"{nm(k)}, who never played for them in the majors"
-        verb = ("posted" if x.is_pitcher(k) else pick(sk + "v", "put up", "posted")) if now == x.org(t) else \
-            ("posted" if x.is_pitcher(k) else "put up")
-        where = ("" if now == x.org(t) else
-                 pick(sk, f" before moving on to the {x.club(now)}", f" before ending up with the {x.club(now)}")
-                 if now else pick(sk, " before dropping out of the majors", " before leaving the big leagues"))
-        return f"{nm(k)}, who {verb} {v['text']}{where}"
+            return pick(seed, f"{nm(k)}, who never played for them in the majors",
+                        f"{nm(k)}, who never made it to the big club")
+        mine = now == x.org(t)
+        verb = ("posted" if x.is_pitcher(k) else pick(seed + "v", "put up", "posted", "gave them")) if mine else \
+            ("posted" if x.is_pitcher(k) else pick(seed + "v", "put up", "gave them"))
+        where = ("" if mine else
+                 pick(seed, f" before moving on to the {x.club(now)}", f" before ending up with the {x.club(now)}",
+                      f" (he's with the {x.club(now)} now)") if now else
+                 pick(seed, " before dropping out of the majors", " before leaving the big leagues",
+                      " (he's out of the majors now)"))
+        still = pick(seed + "s", "", " and is still there", "") if mine and v["seasons"] and \
+            v["seasons"][0][0] < last else ""
+        return f"{nm(k)}, who {verb} {v['text']}{where}{still}"
 
-    for i_, (tot, t_, got_a, got_b, ta, tb) in enumerate(deals):
-        a_, b_ = t_["sides"]
-        A, B = x.club(a_["team"]), x.club(b_["team"])
+    def item(t_, ev):
+        A_, B_ = ev["sides"]
+        A, B = x.club(A_["team"]), x.club(B_["team"])
         d_ = N.day(t_["day"])
         when = f"{N.AP_MONTHS[d_.month - 1]} {d_.day}, {d_.year}"
-        tilt = (got_a - got_b) / max(1.0, got_a + got_b)
-        win, lose = (A, B) if tilt > 0 else (B, A)
         seed = f"{t_['day']}{sd}"
-        if abs(tilt) > 0.6:
-            opts = (f"A clear win for the {win}.", f"The {win} got the better of this one, and it isn't close.",
-                    f"This one belongs to the {win}.", f"Lopsided: the {win} by a wide margin.")
-        elif abs(tilt) > 0.25:
-            opts = (f"Advantage: the {win}.", f"The {win} have gotten more out of it.",
-                    f"The edge goes to the {win}.", f"So far it's tilted toward the {win}.")
-        else:
-            opts = ("Both clubs got what they wanted.", "Call it even.", "A rare deal that worked for both sides.",
-                    "Neither side has much to complain about.")
-        verdict = next((o for o in (pick(seed, *opts),) + opts if o not in used), opts[0])
-        used.add(verdict)
-        if abs(tilt) > 0.25:
-            winners[win] += 1
         both = lambda cl: cl[0] if len(cl) == 1 else ", ".join(cl[:-1]) + ", and " + cl[-1] if cl else \
             "nothing of note"  # (clauses with commas of their own: a comma before the "and")
-        gave_b = both([who(k, tb[k], b_["team"]) for k in a_["players"]])
-        gave_a = both([who(k, ta[k], a_["team"]) for k in b_["players"]])
-        items.append((f"{A} and {B}, {when}",
-                       pick(seed + "f", f"The {A} got {gave_a}. The {B} got {gave_b}. {verdict}",
-                            f"The {A} came away with {gave_a}. In return, the {B} got {gave_b}. {verdict}",
-                            f"What the {A} got: {gave_a}. What the {B} got: {gave_b}. {verdict}")))
-    blocks.append(("ol", items))
+        got_a = both([who(k, v, A_["team"], f"{k}{seed}") for k, v in A_["got"].items()])
+        got_b = both([who(k, v, B_["team"], f"{k}{seed}") for k, v in B_["got"].items()])
+        tilt = ev["tilt"]
+        verdict = trade_verdict(tilt, A, B, seed, used)
+        if abs(tilt) > 0.25:
+            winners[A if tilt > 0 else B] += 1
+            tilted.add(A if tilt > 0 else B)
+        win_side, lose_side = (A_, B_) if tilt > 0 else (B_, A_)
+        note = legacy_note(x, win_side["team"], ev["year"], last, win_side["got"], seed=seed) or \
+            (legacy_note(x, lose_side["team"], ev["year"], last, lose_side["got"], win_side["got"], seed=seed)
+             if abs(tilt) > 0.4 else "")
+        body = pick(seed + "f", f"The {A} got {got_a}. The {B} got {got_b}. {verdict}",
+                    f"The {A} came away with {got_a}. In return, the {B} got {got_b}. {verdict}",
+                    f"What the {A} got: {got_a}. What the {B} got: {got_b}. {verdict}",
+                    f"On one side, the {A} landed {got_a}. On the other, the {B} landed {got_b}. {verdict}")
+        return (f"{A} and {B}, {when}", body + (" " + note if note else ""))
+
+    if recent and older:
+        blocks.append(("h", pick(sd + "h1", "The last few seasons", "Recent deals", "Lately")))
+        blocks.append(("ol", [item(t_, ev) for t_, ev in recent]))
+        blocks.append(("h", pick(sd + "h2", "Looking further back", "The long view", "Deals that still echo")))
+        blocks.append(("ol", [item(t_, ev) for t_, ev in older]))
+    else:
+        blocks.append(("ol", [item(t_, ev) for t_, ev in recent + older]))
     top = winners.most_common(1)
-    head = pick(sd + "h", f"The trades that shaped the last {N._num(min(3, year - first_y))} seasons",
-                "The most important trades of the last few years", "Trades that changed the league, revisited",
-                f"Spring look-back: the deals that mattered since {first_y}")
+    yrs = N._num(min(span, 3)) if not older else None
+    head = pick(sd + "h", f"The trades that shaped the last {yrs} seasons" if yrs else "The trades that shaped the league",
+                "The most important trades of recent years", "Trades that changed the league, revisited",
+                f"Spring look-back: the deals that mattered since {first_y}", "Winners and losers: the deals that "
+                "mattered most", f"The biggest trades since {first_y}, and who won them")
     body = (pick(sd + "b", f"The {top[0][0]} have done the best on the trade market lately.",
-                 f"Looking back on the biggest trades since {first_y}, the {top[0][0]} come out on top.")
+                 f"Looking back on the biggest trades since {first_y}, the {top[0][0]} come out on top.",
+                 f"No club has dealt better than the {top[0][0]}.")
             if top and top[0][1] >= 2 else
             pick(sd + "b", f"The biggest trades since {first_y}, and how they've played out.",
-                 f"Which deals since {first_y} mattered most, and who won them."))
-    return [(("Revisited", head, "The trades of the last few seasons that mattered most, and who won them.", start,
-              [x.org(sd_["team"]) for d in deals[:3] for sd_ in d[1]["sides"]], [], blocks), head, body,
-             N.WEIGHTS["trade"] * 0.8)]
+                 f"Which deals since {first_y} mattered most, and who won them.",
+                 f"A look back at the trades that left a mark since {first_y}."))
+    teams = [x.org(sd_["team"]) for t_, _ in (recent + older)[:3] for sd_ in t_["sides"]]
+    return [(("Revisited", head, "The trades that mattered most, and who won them.", start, teams, [], blocks), head,
+             body, N.WEIGHTS["trade"] * 0.8)]
+
+
+DEAL_VERDICTS = {
+    "good": ("A bargain.", "Money well spent.", "They're getting more than they're paying for.",
+             "Worth every penny so far.", "That's a deal that's paying off.", "As good as they could have hoped.",
+             "The {T} would sign that one again in a heartbeat.", "A smart bet that's paid off."),
+    "fair": ("About what they paid for.", "Fair value.", "Roughly what they bargained for.",
+             "No complaints: he's earned it.", "Right on the money.", "Pretty much what they paid for.",
+             "The {T} have gotten their money's worth.", "It's held up its end."),
+    "short": ("It hasn't quite paid off yet.", "Not quite what they paid for.", "They'd hoped for more for the money.",
+              "A bit short of what the price called for.", "Decent, but not at that price.",
+              "The {T} are paying for a little more than they're getting."),
+    "bad": ("It's been a costly miss.", "It hasn't worked out.", "One they'd like to have back.",
+            "The money hasn't bought much.", "A deal the {T} would rather forget.",
+            "It's become one of the league's worst contracts.", "Expensive, and not much to show for it."),
+    "hurt": ("He hasn't been able to give them a full season yet.", "It's been hard to judge: he's barely played.",
+             "Injuries or a lack of playing time have kept it from being much of a deal so far.",
+             "Too little playing time to tell."),
+}
+FINAL_VERDICTS = {
+    "good": ("All told, a deal that paid off.", "In the end, money well spent.", "A success, start to finish.",
+             "The {T} got their money's worth and then some."),
+    "fair": ("In the end, about what they paid for.", "All told, a fair deal.", "It did what it was meant to do."),
+    "short": ("In the end, not quite worth the price.", "All told, a little short of what they paid for."),
+    "bad": ("In the end, a costly miss.", "All told, one the {T} would like back.", "It never worked out."),
+    "hurt": ("In the end, he was hardly able to play under it.",),
+}
 
 
 def deal_review_articles(x, c):
-    """When a season's over: the biggest deals of the last three winters and seasons (free agent signings,
-    re-signings and extensions, from the ledger's contracts), judged by what each player has given the club that
-    signed him since, against what it pays him; with where League News' free agent board had him going and for how
-    much. [(article, head, body, score)]"""
+    """When a season's over: the biggest recent deals (free agent signings, re-signings and extensions, from the
+    ledger's contracts: those running this season or just ended), judged by what each player has given the club
+    that signed him, against what it pays him; with where League News' free agent board had him going and for how
+    much, the postseason runs on his watch, and a final word on a deal that's over. [(article, head, body, score)]"""
     led = x.save.get("ledger") or {}
     if not (x.post or x.final) or not led.get("contracts") or not x.stats:
         return []
     year = x.stats.get("year")
     names = led.get("names") or {}
     nm = lambda k: x.db.name(k) or (x.save.get("names") or {}).get(k) or names.get(str(k)) or "?"
-    # (what a season's runs are worth to the league's clubs: the pay of every big-leaguer under contract, against the
-    # runs everyone gave this season, as ranks; a deal's verdict is how its runs rank against how its pay does)
+    # (a deal's verdict: how the runs he gives a season rank among the league's this season, against how his pay
+    # ranks among every big-leaguer under contract)
     pays = sorted(p_ for k, (p_, y_) in (x.save.get("contracts") or {}).items() if y_ and x.club_of(k))
     runs_all = sorted(season_runs(x, c, k) for k in set(x.stats["bat"]) | set(x.stats["pit"])
-                      if (x.stats["bat"].get(k) or {}).get("ab", 0) >= 150 or
-                      (x.stats["pit"].get(k) or {}).get("outs", 0) >= 90)
+                      if (x.stats["bat"].get(k) or {}).get("ab", 0) >= 150 * season_games(x, year) / 162 or
+                      (x.stats["pit"].get(k) or {}).get("outs", 0) >= 90 * season_games(x, year) / 162)
     if not pays or len(runs_all) < 50:
         return []
     rank = lambda xs, v: bisect.bisect_left(xs, v) / len(xs)
@@ -1329,7 +1523,8 @@ def deal_review_articles(x, c):
             if d.get("kind") not in ("signed", "re-signed", "extended") or d["years"] < 2:
                 continue
             first = d["season"] + (1 if d.get("live") else 0)  # (an extension signed in a season: from the next)
-            if not year - 2 <= first <= year:
+            end = d["season"] + d["years"] - 1
+            if not first <= year <= end:  # (running this season, or ending with it)
                 continue
             k = int(ks)
             v = tenure(x, k, d["team"], first, year)
@@ -1337,7 +1532,7 @@ def deal_review_articles(x, c):
                 continue
             seasons = year - first + 1
             per = v["net"] / seasons
-            rows.append(dict(k=k, d=d, first=first, v=v, seasons=seasons, money=d["pay"] * d["years"],
+            rows.append(dict(k=k, d=d, first=first, end=end, v=v, seasons=seasons, money=d["pay"] * d["years"],
                              gap=rank(runs_all, per) - rank(pays, d["pay"]), top=rank(runs_all, per) >= 0.9))
     rows = [r for r in rows if r["d"]["pay"] >= pays[int(len(pays) * 0.8)] or
             x.org(r["d"]["team"]) == c.get("user")]
@@ -1346,85 +1541,170 @@ def deal_review_articles(x, c):
     rows.sort(key=lambda r: -r["money"])
     rows = rows[:8]
     sd = f"{year}drv"
-    blocks = [("p", pick(sd, f"Big contracts are bets on the future. Here's how the largest deals of the last few "
-                             f"winters look after {year}: what each club is paying and what it's getting back.",
-                         f"Every winter brings a few big contracts. A season or more in, here's how the biggest recent "
-                         f"ones are working out for the clubs that signed them.",
-                         f"Which of the big deals have paid off? We looked at the largest signings and extensions "
-                         f"since {year - 2} and what each player has given back through {year}."))]
+    blocks = [("p", pick(sd, f"Big contracts are bets on the future. Here's how the largest deals on the books look after "
+                             f"{year}: what each club is paying and what it's getting back.",
+                         "Every winter brings a few big contracts. Here's how the biggest running ones are working out "
+                         "for the clubs that signed them.",
+                         f"Which of the big deals have paid off? We looked at the largest signings and extensions on the "
+                         f"books and what each player has given back through {year}.",
+                         f"Another season in the books means another look at the money. Here's who has earned his "
+                         f"contract and who hasn't, through {year}.",
+                         f"The biggest contracts in the game, checked against what they've produced through {year}."))]
     items, used, good, bad = [], set(), [], []
+    cs_all = club_seasons(x)
     for r in rows:
         k, d, v = r["k"], r["d"], r["v"]
         T = x.club(d["team"])
-        seed = f"{k}{sd}"
+        seed = f"{k}{d['season']}{sd}"
+        P = lambda tag, *o: pick(seed + tag, *o)
         n, pay, yrs = r["seasons"], N.money(d["pay"]), d["years"]
-        end = d["season"] + yrs - 1
-        terms = f"{N._num(yrs)} years at {pay} a season"
-        how = {"signed": pick(seed + "k", f"Signed as a free agent before {r['first']}: {terms}.",
-                              f"The {T} signed him away as a free agent for {r['first']}, {terms}.",
-                              f"A free agent signing for {r['first']}: {terms}."),
-               "re-signed": pick(seed + "k", f"Re-signed before {r['first']} rather than let him walk: {terms}.",
-                                 f"Kept as a free agent before {r['first']}: {terms}.",
-                                 f"The {T} brought him back for {r['first']}: {terms}."),
-               "extended": pick(seed + "k", f"Extended " + (f"during the {d['season']} season" if d.get("live") else
-                                                            f"before {r['first']}") + f": {terms}.",
-                                f"An extension " + (f"signed in {d['season']}" if d.get("live") else
-                                                    f"signed before {r['first']}") + f", {terms}.")}[d["kind"]]
-        done = (pick(seed + "s", f"He's given them {v['text']}.", f"So far: {v['text']}.",
-                     f"What they've gotten: {v['text']}.") if n > 1 else
-                pick(seed + "s", f"Year one: {v['text']}.", f"In the first year of it, {v['text']}.",
-                     f"His first season under it: {v['text']}."))
+        terms = P("t", f"{N._num(yrs)} years at {pay} a season", f"{N._num(yrs)} years and {pay} a year",
+                  f"{pay} a year for {N._num(yrs)} years")
+        how = {"signed": P("k", f"Signed as a free agent before {r['first']}: {terms}.",
+                           f"The {T} signed him away as a free agent for {r['first']}, {terms}.",
+                           f"A free agent signing for {r['first']}: {terms}.",
+                           f"He came over as a free agent before {r['first']}, for {terms}."),
+               "re-signed": P("k", f"Re-signed before {r['first']} rather than let him walk: {terms}.",
+                              f"Kept as a free agent before {r['first']}: {terms}.",
+                              f"The {T} brought him back for {r['first']}: {terms}.",
+                              f"The {T} kept him off the market before {r['first']}, for {terms}."),
+               "extended": P("k", "Extended " + (f"during the {d['season']} season" if d.get("live") else
+                                                 f"before {r['first']}") + f": {terms}.",
+                             "An extension " + (f"signed in {d['season']}" if d.get("live") else
+                                                f"signed before {r['first']}") + f", {terms}.",
+                             f"The {T} locked him up " + (f"during the {d['season']} season" if d.get("live") else
+                                                          f"before {r['first']}") + f": {terms}.")}[d["kind"]]
+        over = r["end"] == year
+        if over:
+            done = P("s", f"Over the life of it: {v['text']}.", f"All told, he gave them {v['text']}.",
+                     f"The final tally: {v['text']}.")
+        elif n > 1:
+            done = P("s", f"He's given them {v['text']}.", f"So far: {v['text']}.",
+                     f"What they've gotten: {v['text']}.", f"Through {year}: {v['text']}.")
+        else:
+            done = P("s", f"Year one: {v['text']}.", f"In the first year of it, {v['text']}.",
+                     f"His first season under it: {v['text']}.", f"First returns: {v['text']}.")
         g = r["gap"]
         if v["playing"] == 0 and g < 0:
-            opts = ("He hasn't been able to give them a full season yet.", "It's been hard to judge: he's barely played.",
-                    "Injuries or a lack of playing time have kept it from being much of a deal so far.")
+            tier = "hurt"
         elif g >= 0.15 or r["top"]:  # (one of the league's best: worth top money)
-            opts = ("A bargain.", "Money well spent.", "They're getting more than they're paying for.",
-                    "Worth every penny so far.", "That's a deal that's paying off.")
+            tier = "good"
             good.append(nm(k))
         elif g >= -0.15:
-            opts = ("About what they paid for.", "Fair value.", "Roughly what they bargained for.",
-                    "No complaints: he's earned it.", "Right on the money.")
+            tier = "fair"
         elif g >= -0.4:
-            opts = ("It hasn't quite paid off yet.", "Not quite what they paid for.",
-                    "They'd hoped for more for the money.", "A bit short of what the price called for.")
+            tier = "short"
             bad.append(nm(k))
         else:
-            opts = ("It's been a costly miss.", "It hasn't worked out.", "One they'd like to have back.",
-                    "The money hasn't bought much.")
+            tier = "bad"
             bad.append(nm(k))
-        verdict = next((o for o in (pick(seed + "v", *opts),) + opts if o not in used), opts[0])
+        opts = tuple(o.format(T=T) for o in (FINAL_VERDICTS if over else DEAL_VERDICTS)[tier])
+        i = zlib.crc32((seed + "v").encode()) % len(opts)
+        verdict = next((opts[(i + j) % len(opts)] for j in range(len(opts)) if opts[(i + j) % len(opts)] not in used),
+                       opts[i])
         used.add(verdict)
+        # (the club's Octobers on his watch, from the archive)
+        cs = cs_all.get(x.org(d["team"])) or {}
+        mine = {y_: cs[y_] for y_ in range(r["first"], year + 1) if y_ in cs}
+        oct_ = ""
+        champs = [y_ for y_, s_ in mine.items() if s_["champ"]]
+        posts = [y_ for y_, s_ in mine.items() if s_["post"]]
+        if champs:
+            oct_ = P("o", f" And there's a ring: the {T} won it all in {_years(champs)}.",
+                     f" The {T} won the World Series in {_years(champs)} with him.")
+        elif posts and len(posts) >= 2:
+            oct_ = P("o", f" The {T} have made the postseason in {_years(posts)} with him.",
+                     f" With him, the {T} have been to October in {_years(posts)}.")
         rest = ""
         now = x.club_of(k)
         if now != x.org(d["team"]):
-            rest = (pick(seed + "n", f" The {T} have already moved on: he's with the {x.club(now)} now.",
-                         f" He's no longer with the {T}; the {x.club(now)} have him now.") if now else
-                    pick(seed + "n", f" He's no longer on a big-league roster.", " He's out of the majors now."))
-        elif end > year:
-            rest = pick(seed + "e", f" It runs through {end}.", f" {cap(N._num(end - year))} more season"
-                                                                 f"{'s' if end - year > 1 else ''} to go.",
-                        f" They have him through {end}.")
-        board = (led.get("fa_picks") or {}).get(str(r["first"] - 1), {}).get(str(k)) if d["kind"] == "signed" or \
-            d["kind"] == "re-signed" else None
+            rest = (P("n", f" The {T} have already moved on: he's with the {x.club(now)} now.",
+                      f" He's no longer with the {T}; the {x.club(now)} have him now.",
+                      f" He's since gone to the {x.club(now)}.") if now else
+                    P("n", " He's no longer on a big-league roster.", " He's out of the majors now."))
+        elif r["end"] > year:
+            left = r["end"] - year
+            rest = P("e", f" It runs through {r['end']}.", f" {cap(N._num(left))} more season{'s' if left > 1 else ''} "
+                     "to go.", f" They have him through {r['end']}.",
+                     f" There are {N._num(left)} more years on it." if left > 1 else " There's one more year on it.")
+        else:
+            rest = P("e", " The deal is up, and he can become a free agent.", " Now he's headed for free agency.",
+                     " It's over now: he can test the market.")
+        board = (led.get("fa_picks") or {}).get(str(r["first"] - 1), {}).get(str(k)) \
+            if d["kind"] in ("signed", "re-signed") else None
         proj = ""
         if board and board.get("proj"):
             py, pp = board["proj"]
-            proj = pick(seed + "p", f" We'd projected {N._num(py)} years at {N.money(pp)}.",
-                        f" Our board had him at {N._num(py)} years and {N.money(pp)} a season.",
-                        f" (We had him down for {N._num(py)} years at {N.money(pp)}.)")
-        items.append((f"{nm(k)}, {T}", f"{how}{proj} {done} {verdict}{rest}"))
+            proj = P("p", f" We'd projected {N._num(py)} years at {N.money(pp)}.",
+                     f" Our board had him at {N._num(py)} years and {N.money(pp)} a season.",
+                     f" (We had him down for {N._num(py)} years at {N.money(pp)}.)",
+                     f" Our projection: {N._num(py)} years, {N.money(pp)} a year.")
+        items.append((f"{nm(k)}, {T}" + (P("x", " (final year)", " (deal over)") if over else ""),
+                      f"{how}{proj} {done} {verdict}{oct_}{rest}"))
     blocks.append(("ol", items))
     head = pick(sd + "h", "Money well spent? The big deals, revisited", f"How the big contracts look after {year}",
-                "Grading the biggest signings and extensions", "Paying off, or not: the big deals a season on")
+                "Grading the biggest signings and extensions", "Paying off, or not: the big deals a season on",
+                "Earning it? The biggest contracts, checked", f"The {year} contract report card")
     body = (f"{listed(good[:2])} {'has' if len(good[:2]) == 1 else 'have'} been worth the money; "
             f"{listed(bad[:2])} not so much." if good and bad else
             f"{listed(good[:2])} {'leads' if len(good[:2]) == 1 else 'lead'} the list of deals paying off." if good else
             f"Few of the big recent deals have paid off yet, {listed(bad[:2])} among them." if bad else
-            "The biggest recent contracts, and how they're working out.")
-    return [(("Revisited", head, "The largest recent signings and extensions, judged by what they've produced.",
+            "The biggest contracts on the books, and how they're working out.")
+    return [(("Revisited", head, "The largest signings and extensions on the books, judged by what they've produced.",
               x.today, [x.org(r["d"]["team"]) for r in rows[:4]], [r["k"] for r in rows[:4]], blocks), head, body,
              N.WEIGHTS["trade"] * 0.8)]
+
+
+def club_moves(x, c):
+    """Each club's defining moves, for its team page: {club index: [dict(day, text, net)]}, the archived trades that
+    helped it most and hurt it most (what it got less what it gave, through last season or this one when it's over),
+    with what each meant (legacy_note); a few a club, best first, then the worst"""
+    led = x.save.get("ledger") or {}
+    if not led.get("trades"):
+        return {}
+    last = x.year if x.final or x.post else x.year - 1
+    names = led.get("names") or {}
+    nm = lambda k: x.db.name(k) or (x.save.get("names") or {}).get(k) or names.get(str(k)) or "?"
+    per = collections.defaultdict(list)
+    seen = set()
+    floor = 10 * season_games(x, last) / 162
+    for t_ in led["trades"]:
+        sig = (t_["day"], tuple(sorted(k for sd in t_["sides"] for k in sd["players"])))
+        if sig in seen:
+            continue
+        seen.add(sig)
+        ev = trade_eval(x, t_, last)
+        if not ev or ev["total"] < floor:
+            continue
+        d_ = N.day(t_["day"])
+        for i_, me in enumerate(ev["sides"]):
+            them = ev["sides"][1 - i_]
+            net = me["runs"] - them["runs"]
+            if abs(net) < floor:
+                continue
+            seed = f"{t_['day']}{me['team']}cm"
+            got = listed([nm(k) for k in me["got"]])
+            gave = listed([nm(k) for k in them["got"]])
+            O = x.club(them["team"])
+            if net > 0:
+                text = pick(seed, f"Got {got} from the {O} for {gave}.", f"Landed {got} from the {O}, giving up "
+                                  f"{gave}.", f"Traded {gave} to the {O} for {got}.")
+                note = legacy_note(x, me["team"], ev["year"], last, me["got"], seed=seed)
+            else:
+                text = pick(seed, f"Sent {gave} to the {O} for {got}.", f"Gave up {gave} to get {got} from the {O}.",
+                            f"Dealt {gave} to the {O}; got {got} back.")
+                note = legacy_note(x, me["team"], ev["year"], last, me["got"], them["got"], seed=seed)
+            idx = x.db.franchises.index(x.org(me["team"])) if x.org(me["team"]) in x.db.franchises else None
+            if idx is not None:
+                per[idx].append(dict(day=t_["day"], date=f"{N.AP_MONTHS[d_.month - 1]} {d_.day}, {d_.year}",
+                                     text=text + (" " + note if note else ""), net=round(net, 1), good=net > 0))
+    out = {}
+    for idx, ms in per.items():
+        best = sorted((m for m in ms if m["good"]), key=lambda m: -m["net"])[:3]
+        worst = sorted((m for m in ms if not m["good"]), key=lambda m: m["net"])[:2]
+        if best or worst:
+            out[idx] = best + worst
+    return out
 
 
 def extension_articles(x, c):

@@ -1750,7 +1750,7 @@ def read_ledger(root, save):
                     fa_picks=led.get("fa_picks") or {}, contracts=led.get("contracts") or {},
                     contracts_seen=led.get("contracts_seen") or [0, 0],
                     positions=led.get("positions") or {}, position_moves=led.get("position_moves") or [],
-                    seconds=led.get("seconds") or {},
+                    seconds=led.get("seconds") or {}, lines=led.get("lines") or {},
                     path=path)
     except (OSError, ValueError, AttributeError):
         return dict(months={}, honors=[], predictions={}, path=path)
@@ -1913,6 +1913,21 @@ def record_honors(save, news):
         _write_ledger(led)
 
 
+LINE_BAT = ("g", "ab", "h", "hr", "rbi", "r", "sb", "bb", "tb", "sf", "so")  # (the ledger's archived season lines)
+LINE_PIT = ("g", "gs", "w", "l", "sv", "outs", "er", "bb", "so")
+
+
+def archived_norms(save, db):
+    """league_norms, with the ledger's own for the seasons it archived (taken when they were whole: years later the
+    history has lost the players who've retired)"""
+    out = league_norms(save["history"], db)
+    for y_, v_ in (((save.get("ledger") or {}).get("seasons")) or {}).items():
+        for lgi, nm_ in (v_.get("norms") or {}).items():
+            if str(y_).isdigit():
+                out[(int(y_), int(lgi))] = dict(nm_)
+    return out
+
+
 def archive_season(save, news):
     """What the game lets go of as the seasons pass, kept in the ledger for good (led["seasons"][year], led["trades"]):
     each season's final standings, its postseason series and champion, its award winners and Series MVPs, its big
@@ -1999,6 +2014,26 @@ def archive_season(save, news):
             trades.append(dict(day=t_["day"], sides=[dict(team=sd["team"], players=list(sd["players"]))
                                                     for sd in t_["sides"]]))
             have_t.add(key)
+    # each season's league lines (for OPS+ and ERA+ years on, when the players behind them are gone from the history),
+    # and the season lines, by club, of every player in an archived trade or a recorded deal: the player history
+    # keeps a player's last 16 seasons and loses him when he's gone, and the look-back stories go back further
+    lnorm = league_norms(save["history"], db)
+    for (y_, lgi), v_ in lnorm.items():
+        if y_ == year and v_.get("era"):
+            sea.setdefault("norms", {})[str(lgi)] = {q: round(v_[q], 4) for q in ("obp", "slg", "era")}
+    keep = {k for t_ in trades for sd in t_["sides"] for k in sd["players"]} | \
+        {int(k) for k, ds in (led.get("contracts") or {}).items() if any(d.get("kind") in ("signed", "re-signed",
+                                                                                         "extended") for d in ds)}
+    lines = led.setdefault("lines", {})
+    big = len(db.franchises)
+    for k in keep:
+        for r in save["history"].get(k, []):
+            if r["year"] < 2005 or r["team"] >= big or not r["stats"]:
+                continue
+            st_ = r["stats"]
+            row = lines.setdefault(str(k), {}).setdefault(str(r["year"]), {})
+            key_ = f"{'b' if r['batter'] else 'p'}{db.franchises[r['team']]}"
+            row[key_] = [st_.get(q, 0) for q in (LINE_BAT if r["batter"] else LINE_PIT)]
     names = led.setdefault("names", {})  # (each archived player's name, for when he's long gone from the database)
     for k in {k for f_ in feats for k in f_["players"]} | {h_["player"] for h_ in hurt} | \
             {k for t_ in trades for sd in t_["sides"] for k in sd["players"]} | \
@@ -2020,7 +2055,7 @@ def _write_ledger(led):
                        "names": led.get("names") or {}, "fa_picks": led.get("fa_picks") or {},
                        "contracts": led.get("contracts") or {}, "contracts_seen": led.get("contracts_seen") or [0, 0],
                        "positions": led.get("positions") or {}, "position_moves": led.get("position_moves") or [],
-                       "seconds": led.get("seconds") or {},
+                       "seconds": led.get("seconds") or {}, "lines": led.get("lines") or {},
                        "form": {d_: v for d_, v in (led.get("form") or {}).items()
                                 if int(d_) >= max(map(int, led.get("form") or {0: 0})) - 120}}, f)
         os.replace(led["path"] + ".part", led["path"])
@@ -3445,7 +3480,7 @@ def build(save, db):
                     f"{who(k)} of the {db.full(on[k])} has {now:,} career {label}, past {top[1]}'s {top[0]:,}: "
                     f"{_ord(rank)} all-time.", last_day, [on[k]], [k])
         stories.sort(key=lambda s_: -s_["score"])
-    award_races = awards(save, db, stats, league_norms(save["history"], db)) if stats else {}
+    award_races = awards(save, db, stats, archived_norms(save, db)) if stats else {}
     pace = [] if postseason else on_pace(stats, season_len)
     week = None if postseason else players_of_week(save, db, stats)
     if week:
@@ -3598,13 +3633,17 @@ def build(save, db):
     actx = dict(
         db=db, stats=stats, rec=rec, leader_gb=leader_gb, wildcard=wildcard, today=today, postseason=postseason,
         series_all=series_all, race=race, off=off, user=save["user"], days=days, stories=stories,
-        norms=league_norms(save["history"], db), playoff_clubs=in_playoffs, box=save.get("box") or {}, odds=odds,
+        norms=archived_norms(save, db), playoff_clubs=in_playoffs, box=save.get("box") or {}, odds=odds,
         awards=award_races, all_star=all_star)
     articles = articles05.build(save, actx, add)
     try:
         machine = articles05.trade_machine(actx["ctx"], actx)
     except Exception:  # (the trade machine is extra: a page without it rather than no paper)
         machine = None
+    try:
+        club_moves = articles05.club_moves(actx["ctx"], actx)
+    except Exception:  # (the same for the team pages' defining moves)
+        club_moves = {}
     stories.sort(key=lambda s_: -s_["score"])  # (the stories added above since the last sort)
     # one game, one headline: when a game has several stories (a rout, a cycle, a shutout ...), the biggest leads and
     # the rest drop well down (still in the news, under their own heads)
@@ -3652,7 +3691,7 @@ def build(save, db):
                 honors=list((save.get("ledger") or {}).get("honors") or []),
                 archive=save.get("ledger"),
                 playoff_clubs=in_playoffs,
-                days=days, articles=articles, machine=machine,
+                days=days, articles=articles, machine=machine, club_moves=club_moves,
                 leaders=season_leaders(save, db, stats=stats), names=save["names"], contracts=save.get("contracts", {}),
                 playoffs=playoffs(save, db),
                 previews=series_previews(series_all, stats, db, save.get("regular")) if postseason else [],
@@ -3661,7 +3700,7 @@ def build(save, db):
                                  datetime.date(stats["year"] if stats else 2005, 7, 1)),
                 awards=award_races,
                 stats=stats, rosters=save["rosters"], games=save["games"], records=rec, stories=stories,
-                norms=league_norms(save["history"], db),
+                norms=archived_norms(save, db),
                 history=save["history"], team_of=team_of, careers=save.get("careers") or {})
 
 
@@ -5227,6 +5266,16 @@ def team_pages(news, lg, gid, PL, TM, story):
             out.append("<div class=mod><div class=mh>Through the years</div><div class=mb><table class=years>"
                        "<tr><th>Year</th><th>Record</th><th>Finish</th><th>Postseason</th></tr>" + "".join(yrs) +
                        "</table><a href='#history'>Dynasty history &rsaquo;</a></div></div>")
+        cm = (news.get("club_moves") or {}).get(i)
+        if cm:  # (the archived trades that helped and hurt it most: articles05.club_moves)
+            good_, bad_ = [m for m in cm if m["good"]], [m for m in cm if not m["good"]]
+            out.append("<div class=mod><div class=mh>Defining trades</div><div class=mb>"
+                       + ("<p style='margin:0 0 2px'><b>The best</b></p><ul class=list>" + "".join(
+                           f"<li><span class=date>{e(m['date'])}</span> {e(m['text'])}</li>" for m in good_) + "</ul>"
+                          if good_ else "")
+                       + ("<p style='margin:8px 0 2px'><b>The ones that got away</b></p><ul class=list>" + "".join(
+                           f"<li><span class=date>{e(m['date'])}</span> {e(m['text'])}</li>" for m in bad_) + "</ul>"
+                          if bad_ else "") + "</div></div>")
         out.append("<div class=pair>")
         mine = [g for g in news["games"] if t in (g["away"], g["home"])]
         played = sorted((g for g in mine if g["played"]), key=lambda g: g["day"])[-10:][::-1]
@@ -6133,7 +6182,7 @@ def preview_pages(news, lg, TM, PL=None):
                     f"The season series was tied {wa}-{wb}{thru}." if wa == wb else
                     f"The {e(db.club(a if wa > wb else b))} won the season series {max(wa, wb)}-{min(wa, wb)}{thru}.")
             out.append(f"<p>{line}</p>")
-        hist = history_line(news, a, b, lambda t: "the " + e(db.club(t)))
+        hist = history_line(news, a, b, lambda t: "the " + e(db.club(t)), october=True)
         if hist:
             out.append(f"<p>{hist}</p>")
         nxt = next((g for g in sr["games"] if not g["played"]), None)
@@ -6373,16 +6422,16 @@ def awards_page(news, lg, PL, TM):
 
 
 def past_meetings(news, a, b, n=3):
-    """The two clubs' regular-season meetings in the last n seasons League News kept before this one, newest first:
-    [(year, a's wins, b's wins)], and their postseason series in every kept season: [(year, series name, winner,
-    winner's wins, loser's wins)]"""
+    """The two clubs' regular-season meetings in the seasons League News kept before this one, newest first:
+    [(year, a's wins, b's wins)] (the last n seasons; n None: every one), and their postseason series in every kept
+    season: [(year, series name, winner, winner's wins, loser's wins)]"""
     seasons = (news.get("archive") or {}).get("seasons") or {}
     cur = int((news.get("stats") or {}).get("year") or 0)
     lo, hi = sorted((a, b))
     reg, post = [], []
     for y_ in sorted((int(y) for y in seasons if str(y).isdigit() and (not cur or int(y) < cur)), reverse=True):
-        v_ = seasons.get(str(y_)) or seasons.get(y_) or {}
-        if len(reg) < n and y_ >= (cur or y_) - n:
+        v_ = seasons.get(str(y_)) or {}
+        if n is None or (len(reg) < n and y_ >= (cur or y_) - n):
             m_ = (v_.get("h2h") or {}).get(f"{lo}-{hi}")
             if m_ and sum(m_):
                 reg.append((y_, m_[0], m_[1]) if a == lo else (y_, m_[1], m_[0]))
@@ -6394,29 +6443,36 @@ def past_meetings(news, a, b, n=3):
     return reg, post
 
 
-def history_line(news, a, b, club, n=3):
-    """A sentence or two on the clubs' recent history: the last few seasons' meetings and any postseason series
-    between them (club(t): a club's name as it should read, e.g. "the Royals"), or """""
+def history_line(news, a, b, club, n=3, october=False):
+    """A sentence or a few on the clubs' history: the last few seasons' meetings, their record over every season
+    League News kept when it goes back further, and their postseason series (club(t): a club's name as it should
+    read, e.g. "the Royals"; october: this is a postseason series, so it counts the meetings), or \"\""""
     reg, post = past_meetings(news, a, b, n)
+    every = past_meetings(news, a, b, None)[0]
     cur = int((news.get("stats") or {}).get("year") or 0)
-    pick = lambda opts: opts[(a * 7 + b * 13 + cur) % len(opts)] if isinstance(a, int) and isinstance(b, int) \
-        else opts[0]
-    nums = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five"}
+    seed = (a * 7 + b * 13 + cur) if isinstance(a, int) and isinstance(b, int) else 0
+    pick = lambda *opts: opts[seed % len(opts)]
+    Cap = lambda t_: club(t_)[0].upper() + club(t_)[1:]
+    nums = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight", 9: "nine"}
+    num = lambda v: nums.get(v, str(v))
+    ords = {2: "second", 3: "third", 4: "fourth", 5: "fifth", 6: "sixth", 7: "seventh", 8: "eighth", 9: "ninth"}
     out = []
     if len(reg) == 1:
         y_, wa, wb = reg[0]
         when = "Last season" if cur and y_ == cur - 1 else f"In {y_}"
         if wa == wb:
-            out.append(f"{when} they split {wa + wb} meetings.")
+            out.append(pick(f"{when} they split {wa + wb} meetings.", f"{when} the season series was even, "
+                                                                       f"{wa}-{wb}."))
         else:
             w_, hi_, lo_ = (a, wa, wb) if wa > wb else (b, wb, wa)
-            out.append(pick([f"{when} {club(w_)} took the season series {hi_}-{lo_}.",
-                             f"{when} {club(w_)} won {hi_} of their {hi_ + lo_} meetings.",
-                             f"{club(w_)[0].upper() + club(w_)[1:]} won the {y_} season series {hi_}-{lo_}."]))
+            out.append(pick(f"{when} {club(w_)} took the season series {hi_}-{lo_}.",
+                            f"{when} {club(w_)} won {hi_} of their {hi_ + lo_} meetings.",
+                            f"{Cap(w_)} won the {y_} season series {hi_}-{lo_}.",
+                            f"{Cap(w_)} had their number in {y_}, {hi_}-{lo_}."))
     elif reg:
         wa, wb = sum(r[1] for r in reg), sum(r[2] for r in reg)
-        span = (f"the last {nums.get(len(reg), len(reg))} seasons" if cur and reg[-1][0] == cur - len(reg)
-                else f"their last {nums.get(len(reg), len(reg))} season series")
+        span = (f"the last {num(len(reg))} seasons" if cur and reg[-1][0] == cur - len(reg)
+                else f"their last {num(len(reg))} season series")
         if wa == wb:
             out.append(f"They've split {wa + wb} games over {span} "
                        f"({', '.join(f'{x}-{y} in {y_}' for y_, x, y in reg)}).")
@@ -6424,16 +6480,49 @@ def history_line(news, a, b, club, n=3):
             w_ = a if wa > wb else b
             hi_, lo_ = max(wa, wb), min(wa, wb)
             each = ", ".join((f"{x}-{y}" if w_ == a else f"{y}-{x}") + f" in {y_}" for y_, x, y in reg)
-            out.append(pick([f"Over {span}, {club(w_)} have won {hi_} of {hi_ + lo_} meetings ({each}).",
-                             f"{club(w_)[0].upper() + club(w_)[1:]} have the edge over {span}, {hi_}-{lo_} ({each}).",
-                             f"Across {span} it's {hi_}-{lo_} in favor of {club(w_)} ({each})."]))
+            out.append(pick(f"Over {span}, {club(w_)} have won {hi_} of {hi_ + lo_} meetings ({each}).",
+                            f"{Cap(w_)} have the edge over {span}, {hi_}-{lo_} ({each}).",
+                            f"Across {span} it's {hi_}-{lo_} in favor of {club(w_)} ({each}).",
+                            f"{Cap(w_)} have had the upper hand lately: {hi_}-{lo_} over {span} ({each})."))
+    if len(every) > len(reg) and len(every) >= 4:  # (the long view: every season League News kept)
+        wa, wb = sum(r[1] for r in every), sum(r[2] for r in every)
+        first = min(r[0] for r in every)
+        if wa == wb:
+            out.append(pick(f"Since {first}, they're dead even at {wa}-{wb}.",
+                            f"All-time in the dynasty, it's {wa}-{wb}: as even as it gets."))
+        else:
+            w_ = a if wa > wb else b
+            hi_, lo_ = max(wa, wb), min(wa, wb)
+            # (the long view against the recent one: a rivalry that's turned)
+            recent_w = (a if sum(r[1] for r in reg) > sum(r[2] for r in reg) else b
+                        if sum(r[1] for r in reg) < sum(r[2] for r in reg) else None) if reg else None
+            if recent_w is not None and recent_w != w_:
+                out.append(pick(f"That's a change: since {first}, {club(w_)} lead the series {hi_}-{lo_}.",
+                                f"It wasn't always that way. Going back to {first}, {club(w_)} are {hi_}-{lo_} "
+                                f"against {club(b if w_ == a else a)}."))
+            else:
+                out.append(pick(f"Since {first}, {club(w_)} are {hi_}-{lo_} against {club(b if w_ == a else a)}.",
+                                f"Going back to {first}, it's {hi_}-{lo_} {club(w_)}.",
+                                f"All-time in the dynasty, {club(w_)} lead {hi_}-{lo_}."))
     if post:
         bits = [f"the {y_} {nm} ({club(w_)} in {ww + wl})" if ww + wl > 1 else f"the {y_} {nm} ({club(w_)})"
                 for y_, nm, w_, ww, wl in post[:3]]
-        lead = ("They also met in " if out else "They met in ") if len(post) == 1 else \
-               ("They've also met in the postseason: " if out else "They've met in the postseason: ")
         bits_ = bits[0] if len(bits) == 1 else ", ".join(bits[:-1]) + " and " + bits[-1]
-        out.append(lead + bits_ + ("" if len(post) <= 3 else f", and {len(post) - 3} more") + ".")
+        if october and len(post) >= 1:
+            wins = collections.Counter(p_[2] for p_ in post)
+            nth = ords.get(len(post) + 1, f"{len(post) + 1}th")
+            if len(post) == 1:
+                out.append(pick(f"It's a rematch of {bits_}.", f"They've met once before in October: {bits_}."))
+            else:
+                lead_ = wins.most_common(1)[0]
+                tally = (f"{club(lead_[0])} have won {num(lead_[1])} of them" if lead_[1] * 2 > len(post) else
+                         "they've split them")
+                out.append(pick(f"It's their {nth} postseason meeting; {tally}. Most recently: {bits_}.",
+                                f"This is the {nth} time they've met in October, and {tally}: {bits_}."))
+        else:
+            lead = ("They also met in " if out else "They met in ") if len(post) == 1 else \
+                ("They've also met in the postseason: " if out else "They've met in the postseason: ")
+            out.append(lead + bits_ + ("" if len(post) <= 3 else f", and {len(post) - 3} more times") + ".")
     return " ".join(out)
 
 
