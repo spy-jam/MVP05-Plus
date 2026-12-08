@@ -196,6 +196,9 @@ beside it, most likely the starting one; income is added to +0x12B7C as a float 
 
 ### 3.10 What League News reads (MVP05-Plus `tools/saves/news05.py`)
 - **Player records** (tagged table 8: 3250 x 60 B from 24 bytes in, the last wrapping; found by the key list's row):
+  Bits 341-344 are his position (0/10 SP/RP, 1 C ... 8 RF, 9 DH) and 345-348 his secondary position, the player
+  info's second slot (the database's column 6): 1-9 a position, 11 any outfield spot, 12 any infield spot, 13
+  utility; the same code as his position for none, and for a pitcher the other role (all of them have it).
   first name at 8 (12 B), last name at 20 (16 B), latin-1. Field 0x1E is the injury's kind, 0x1F its days left
   (`packe_decomp_layout`; the fields the in-game injury hook reads).
 - **Injury names:** default.xbe 0x1E03A0 maps kind 0..49 to a text id: 0 none, 1..22 = 19700..19721, 23 = 23753
@@ -294,8 +297,9 @@ who did what in a game. League News reads box scores from `<game>/league news/bo
   ("signed", "re-signed", "extended", "renewed"; null for one already running when League News first saw it), and
   "now" when a trade moved it; a new deal also keeps "old" [the pay, seasons left and club of the deal it replaced],
   "svc" and "live" (seen during the season), for its story).
-  "positions" ({player: the position code the save lists him at}) and "position_moves" ([{player, old, new, day,
-  season, team, live}]): a change in the listed position (a move made in the game; left to center field doesn't
+  "positions" ({player: the position code the save lists him at}), "seconds" ({player: his secondary position's
+  code, null for none}) and "position_moves" ([{player, old, new, day, season, team, live}]; a new secondary position
+  with the position unchanged adds kind "second", was_second, second): a change in the listed position (a move made in the game; left to center field doesn't
   count) is a move, told as a story; the first sighting is only recorded. A deal is new when the pay changes or it runs longer than the old one would; the save
   itself keeps only the current pay and the years left. "contracts_seen" is the newest [season, day] read, so an
   older save never rewrites it. League News' History page and the team pages' Through the years read it, and its

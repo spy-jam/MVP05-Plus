@@ -140,6 +140,7 @@ class Database:
         self.root = root
         self.save_pos = {}  # positions and birth dates from the save, for the players the dynasty made (build sets them)
         self.save_code = {}  # every player's position code as the save lists it (a move made in the game; build sets it)
+        self.save_second = {}  # (and his secondary position: build sets it)
         self.save_born = {}
         with open(path, "rb") as f:
             d = potd._big_dir(f)
@@ -515,7 +516,7 @@ def read_save(data):
     for i in range(min(struct.unpack_from("<I", x, end + 1872)[0], 32)):
         k, a, _, w, d1, _ = struct.unpack_from("<IIIIHH", x, end + 1876 + 20 * i)
         feed.append(dict(key=k, value=a, kind=(w >> 2) & 0x3F, word=w, day=d1))
-    names, hurt, contracts, (positions, born, codes) = _players(x)
+    names, hurt, contracts, (positions, born, codes, second) = _players(x)
     rosters = _rosters(x)
     ratings = _ratings(x)
     blocks = _trade_blocks(x)
@@ -529,7 +530,7 @@ def read_save(data):
         user = struct.unpack_from("<I", x, marks[len(marks) - 3] + 8)[0]
     return dict(name=name, kind=kind, records=records, games=games, trades=trades, moves=moves, hurt=hurt, blocks=blocks,
                 names=names, rosters=rosters, placed=placed, listed=listed, feed=feed, user=user, history=history,
-                careers=careers, contracts=contracts, positions=positions, born=born, pos_codes=codes, ratings=ratings, staff=staff, all_stars=all_stars)
+                careers=careers, contracts=contracts, positions=positions, born=born, pos_codes=codes, sec_codes=second, ratings=ratings, staff=staff, all_stars=all_stars)
 
 
 def _line(b):
@@ -1091,7 +1092,7 @@ def _players(x):
             break
     else:
         raise NewsError("this save's player list isn't where it should be")
-    names, hurt, contracts, positions, born, codes = {}, [], {}, {}, {}, {}
+    names, hurt, contracts, positions, born, codes, second = {}, [], {}, {}, {}, {}, {}
     for i in range(3250):
         key, row, _ = struct.unpack_from("<III", x, start + 8 + 12 * i)
         if row >= 3250:
@@ -1119,9 +1120,13 @@ def _players(x):
         if (bits >> 304) & 0x7FFF:  # and his birth date, bits 304-318: days from 1948-01-01 (the database's column 45)
             born[key] = (bits >> 304) & 0x7FFF
         codes[key] = code  # (the position the game lists him at now: a move made in the game shows here)
+        # bits 345-348: his secondary position, the player info's second slot (the database's column 6): 1 C ... 9
+        # DH, 11 any outfield spot, 12 any infield spot, 13 utility (anywhere but catcher); the same as his position
+        # for none. A pitcher's is the other role (a starter's 10, a reliever's 0): every pitcher has it
+        second[key] = (bits >> 345) & 15
         positions[key] = ("LHP" if left else "RHP") if code in (0, 10) else \
             {1: "C", 2: "1B", 3: "2B", 4: "3B", 5: "SS", 6: "LF", 7: "CF", 8: "RF", 9: "DH"}.get(code, "")
-    return names, hurt, contracts, (positions, born, codes)
+    return names, hurt, contracts, (positions, born, codes, second)
 
 
 def _careers(x):
@@ -1745,6 +1750,7 @@ def read_ledger(root, save):
                     fa_picks=led.get("fa_picks") or {}, contracts=led.get("contracts") or {},
                     contracts_seen=led.get("contracts_seen") or [0, 0],
                     positions=led.get("positions") or {}, position_moves=led.get("position_moves") or [],
+                    seconds=led.get("seconds") or {},
                     path=path)
     except (OSError, ValueError, AttributeError):
         return dict(months={}, honors=[], predictions={}, path=path)
@@ -1831,6 +1837,22 @@ def record_contracts(led, save, db):
         if was is not None and not ({was, code} <= {6, 7, 8}):  # (left to center field isn't news)
             moves.append(dict(player=k, old=was, new=code, day=today, season=year, team=club[k],
                               live=bool(played) and not in_postseason(save)))
+    # his secondary position (the player info's second slot): a new one, his position unchanged, is a story too
+    secl = led.setdefault("seconds", {})
+    for k, sc in (save.get("sec_codes") or {}).items():
+        code = (save.get("pos_codes") or {}).get(k)
+        if k not in club or code in (0, 10, None) or sc in (0, 10):
+            continue
+        sc = None if sc == code else sc
+        was = secl.get(str(k), "unseen")
+        if was == sc:
+            continue
+        secl[str(k)] = sc
+        changed = True
+        moved = any(m["player"] == k and m["day"] == today and m.get("kind") != "second" for m in moves)
+        if was != "unseen" and sc is not None and not moved:
+            moves.append(dict(player=k, old=code, new=code, kind="second", was_second=was, second=sc, day=today,
+                              season=year, team=club[k], live=bool(played) and not in_postseason(save)))
     led["contracts_seen"] = [year, today]
     return changed
 
@@ -1998,6 +2020,7 @@ def _write_ledger(led):
                        "names": led.get("names") or {}, "fa_picks": led.get("fa_picks") or {},
                        "contracts": led.get("contracts") or {}, "contracts_seen": led.get("contracts_seen") or [0, 0],
                        "positions": led.get("positions") or {}, "position_moves": led.get("position_moves") or [],
+                       "seconds": led.get("seconds") or {},
                        "form": {d_: v for d_, v in (led.get("form") or {}).items()
                                 if int(d_) >= max(map(int, led.get("form") or {0: 0})) - 120}}, f)
         os.replace(led["path"] + ".part", led["path"])
@@ -2123,6 +2146,42 @@ ROLE_SHORT = {"SP": "SP", "LSP": "SP (L)", "CL": "CP", "RP": "RP", "LRP": "RP (L
 FIELD = {1: "C", 2: "1B", 3: "2B", 4: "3B", 5: "SS", 6: "LF", 7: "CF", 8: "RF"}
 
 
+SECOND_SPOTS = {11: (6, 7, 8), 12: (2, 3, 4, 5), 13: (2, 3, 4, 5, 6, 7, 8)}
+SECOND_WORDS = {11: "the outfield", 12: "the infield", 13: "anywhere on the field"}
+
+
+def second_code(db, k):
+    """his secondary position's code (the save's, else the database's column 6), or None: none (the same as his
+    position), or a pitcher (whose second slot is only the other role)"""
+    sc = getattr(db, "save_second", {}).get(k)
+    if sc is None:
+        p = db.players.get(k)
+        try:
+            sc = int(p.get(6)) if p else None
+        except (TypeError, ValueError):
+            sc = None
+    code = listed_code(db, k)
+    if sc is None or code in (0, 10) or sc in (0, 10) or sc == code or not (1 <= sc <= 13) or sc == 10:
+        return None
+    return sc
+
+
+def second_spots(db, k):
+    """the field positions (2 1B ... 8 RF, 1 C) his secondary position lets him play: () for none"""
+    sc = second_code(db, k)
+    if sc is None:
+        return ()
+    spots = SECOND_SPOTS.get(sc, (sc,) if 1 <= sc <= 9 else ())
+    return tuple(q for q in spots if q != listed_code(db, k))
+
+
+def second_label(db, k):
+    """ "2B", "IF", "OF", "UT" or "" """
+    sc = second_code(db, k)
+    return {11: "OF", 12: "IF", 13: "UT"}.get(sc) or {1: "C", 2: "1B", 3: "2B", 4: "3B", 5: "SS", 6: "LF", 7: "CF",
+                                                      8: "RF", 9: "DH"}.get(sc, "")
+
+
 def listed_code(db, k):
     """the position code the game lists him at: the save's (so a player moved in the game, Uribe from short to third,
     is a third baseman) when it has one, else the database's. 0/10 a starter/reliever, 1 C ... 8 RF, 9 DH. (A
@@ -2192,6 +2251,13 @@ def club_needs(save, db, stats):
         closer = pen[:1]
         rest = sorted(pen[1:], key=lambda k: -info[k][2])
         st_ = {r: max((info[k][2] for k in spots[r]), default=0) for r in FIELD.values()}
+        # (a player whose secondary position covers a spot, when he isn't the starter at his own: there, at 85%)
+        best = {r: max(spots[r], key=lambda k: info[k][2]) for r in FIELD.values() if spots[r]}
+        for k in keys:
+            if k in info and info[k][0] in FIELD.values() and best.get(info[k][0]) != k:
+                for q in second_spots(db, k):
+                    if q in FIELD:
+                        st_[FIELD[q]] = max(st_[FIELD[q]], 0.85 * info[k][2])
         st_["SP"] = sum(info[k][2] for k in sp[:5]) / 5
         st_["LSP"] = 0.4 if sum(1 for k in sp[:5] if info[k][1] == "L") else 0  # (a rotation with no lefty)
         st_["CL"] = info[closer[0]][2] if closer else 0
@@ -2380,6 +2446,7 @@ def build(save, db):
     mark_doubleheaders(save)
     db.save_pos = save.get("positions") or {}
     db.save_code = save.get("pos_codes") or {}
+    db.save_second = save.get("sec_codes") or {}
     db.save_born = save.get("born") or {}
     teams = db.franchises
     if len(teams) != 30:
@@ -5553,7 +5620,8 @@ def player_data(news, keys):
         if moves:
             last = max(moves, key=lambda st: st["day"])
             status.append([f"Latest move ({day(last['day']).month}/{day(last['day']).day})", last["body"]])
-        out[f"{k:x}"] = dict(n=news["names"].get(k) or db.name(k) or "?", pos=db.pos(k) or ("Pitcher" if not hitter else ""),
+        out[f"{k:x}"] = dict(n=news["names"].get(k) or db.name(k) or "?", pos=(db.pos(k) or ("Pitcher" if not hitter else "")) + (
+                                 f" (secondary: {second_label(db, k)})" if second_label(db, k) else ""),
                              t=db.franchises.index(team) if team in db.franchises else -1, b=int(hitter),
                              bio=" &middot; ".join(bio), rows=cells, news=about.get(k, []), status=status,
                              gl=logs.get((k, "bat" if hitter else "pit"), []), hn=honors_of.get(k, []), ct=deals_,

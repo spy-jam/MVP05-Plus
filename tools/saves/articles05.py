@@ -818,7 +818,8 @@ def trade_machine(x, c):
         role, hand, closer = x.role(k)
         pos = ("CP" if closer else ("SP" if role == "SP" else "RP") + (" (L)" if hand == "L" else "")) if pit else \
             ({1: "C", 2: "1B", 3: "2B", 4: "3B", 5: "SS", 6: "LF", 7: "CF", 8: "RF", 9: "DH"}.get(
-                N.listed_code(x.db, k)) or x.db.pos(k) or role or "")
+                N.listed_code(x.db, k)) or x.db.pos(k) or role or "") + \
+            ("/" + N.second_label(x.db, k) if N.second_label(x.db, k) else "")
         after, fa = x.control(k)
         pay, years = x.pay(k)
         bat, pt = x.lines(k)
@@ -1772,6 +1773,12 @@ def position_articles(x, c):
             continue  # (not on the big club, or moved again since)
         if x.value(k) < 0.25 and t != c.get("user"):
             continue
+        if mv.get("kind") == "second":
+            if N.second_code(x.db, k) == mv["second"]:  # (not changed again since)
+                a_ = second_story(x, c, mv, k, t, pub)
+                if a_:
+                    out.append(a_)
+            continue
         seed = f"{k}{mv['day']}pos"
         P = lambda tag, *o: pick(seed + tag, *o)
         nm, last, club, full = x.name(k), x.last(k), x.club(t), x.full(t)
@@ -1827,6 +1834,19 @@ def position_articles(x, c):
                     bits.append(f"{last} himself had already started {N._num(mine_)} game{'s' if mine_ != 1 else ''} there.")
                 if bits:
                     blocks.append(("p", " ".join(bits)))
+        sc = N.second_code(x.db, k)
+        if sc is not None and old in N.POS_PLACE:
+            if old in N.second_spots(x.db, k):
+                blocks.append(("p", P("2", f"He can still play {N.POS_PLACE[old]}: it's his secondary position now." if
+                                      1 <= sc <= 9 else f"He can still play {N.POS_PLACE[old]}, with "
+                                      f"{N.SECOND_WORDS[sc]} as his secondary position.",
+                                      f"{N.POS_PLACE[old][0].upper() + N.POS_PLACE[old][1:]} stays on his card as a "
+                                      "secondary position, so he's still an option there.")))
+            else:
+                blocks.append(("p", f"His secondary position is {second_place(sc)}."))
+        elif new in N.POS_PLACE and old in N.POS_PLACE and sc is None:
+            blocks.append(("p", P("2", f"He has no secondary position listed, so it's {place} or the bench.",
+                                  f"It's a clean switch: he isn't listed anywhere else.")))
         if old in N.POS_PLACE and old not in (6, 7, 8, 9):
             left_ = [q for q in x.cn["roster_of"].get(t, []) if q != k and N.listed_code(x.db, q) == old]
             if left_:
@@ -1840,6 +1860,87 @@ def position_articles(x, c):
         out.append((("Position", head, dek, pub, [t], [k], blocks), head, lede,
                     N.WEIGHTS["trade"] * (0.35 + 0.5 * x.value(k)) * (1.5 if t == c.get("user") else 1.0)))
     return out
+
+
+def second_place(sc):
+    """ "third base", "the outfield", "anywhere on the field (a utility man)" """
+    return N.SECOND_WORDS.get(sc) or N.POS_PLACE.get(sc, "another spot")
+
+
+def at_place(sc):
+    """ "at third base", "behind the plate", "in left field", "in the outfield", "all over the field" """
+    return {1: "behind the plate", 6: "in left field", 7: "in center field", 8: "in right field", 11: "in the outfield",
+            12: "in the infield", 13: "all over the field"}.get(sc) or f"at {N.POS_PLACE.get(sc, 'another spot')}"
+
+
+def second_story(x, c, mv, k, t, pub):
+    """A player listed at a new secondary position (his main one unchanged): what he can play now, and where it
+    gives his club another option. (article, head, body, score) or None"""
+    sc, was = mv["second"], mv.get("was_second")
+    seed = f"{k}{mv['day']}sec"
+    P = lambda tag, *o: pick(seed + tag, *o)
+    nm, last, club, full = x.name(k), x.last(k), x.club(t), x.full(t)
+    code = N.listed_code(x.db, k)
+    now = POS_NOUN.get(code, "player")
+    spot = second_place(sc)
+    poss = f"{full}'" if full.endswith("s") else f"{full}'s"
+    if sc == 13:
+        head = P("h", f"{last} becomes a utility man for the {club}", f"{club} list {last} as a utility man",
+                 f"{last} can play all over for the {club} now")
+        lede = P("l", f"{nm}, the {poss} {now}, is now listed as a utility man: he can fill in all over the field.",
+                 f"The {full} have made {nm} a utility man. He's still their {now}, but he can play just about "
+                 "anywhere now.")
+    elif sc in (11, 12):
+        head = P("h", f"{last} adds {spot} to his game", f"{last} can play anywhere in {spot} for the {club} now",
+                 f"{club} widen {last}'s role")
+        lede = P("l", f"{nm}, the {poss} {now}, is now listed with {spot} as his secondary position.",
+                 f"The {full} can use {nm} anywhere in {spot} now: it's listed as his secondary position.",
+                 f"{nm} can move around now: the {full} have him down for anywhere in {spot}, not just "
+                 f"{N.POS_PLACE.get(code, now)}.")
+    else:
+        head = P("h", f"{last} adds {spot} for the {club}", f"{last} picks up {spot} as a second position",
+                 f"{club} list {last} at {spot}, too", f"{last} learns {spot}")
+        lede = P("l", f"{nm}, the {poss} {now}, is now listed at {spot} as his secondary position.",
+                 f"The {full} have added {spot} to {nm}'s card as a secondary position.",
+                 f"{nm} can play {spot} now: the {full} list it as his secondary position.",
+                 f"{nm} has picked up a second position: {spot}.")
+    blocks = [("p", lede)]
+    if was not in (None, "unseen"):
+        blocks.append(("p", P("w", f"He'd been listed as a backup {at_place(was)}.",
+                              f"It replaces {second_place(was)} as his secondary spot.",
+                              f"Before, his secondary position was {second_place(was)}.")))
+    else:
+        blocks.append(("p", P("w", "He hadn't had a secondary position before.",
+                              f"Until now, {N.POS_PLACE.get(code, 'his own spot')} was the only position he was "
+                              "listed at.")))
+    spots = N.second_spots(x.db, k)
+    there = []
+    for q in spots:
+        here = [q_ for q_ in x.cn["roster_of"].get(t, []) if q_ != k and N.listed_code(x.db, q_) == q]
+        if here:
+            there.append((q, max(here, key=x.value)))
+    if len(spots) == 1 and there:
+        q, who = there[0]
+        blocks.append(("p", P("t", f"{x.name(who)} is the {club}' regular {POS_NOUN[q]}, so it gives them another "
+                                   "option there." if club.endswith("s") else
+                              f"{x.name(who)} is the {club}'s regular {POS_NOUN[q]}, so it gives them another option "
+                              "there.",
+                              f"It gives the {club} cover behind {x.name(who)} at {N.POS_PLACE[q]}.",
+                              f"He's a backup there behind {x.name(who)}, for now.")))
+    elif len(spots) == 1:
+        blocks.append(("p", P("t", f"The {club} have no one else listed at {N.POS_PLACE[spots[0]]}, so he could see "
+                                   "time there.",
+                              f"No one else on the {club} is listed at {N.POS_PLACE[spots[0]]}: it could be his "
+                              "spot before long.")))
+    elif spots and len(there) < len(spots):
+        open_ = [N.POS_PLACE[q] for q in spots if q not in dict(there)]
+        blocks.append(("p", f"The {club} have no one else listed at {listed(open_)}."))
+    line = x.line(k, suffix=False)
+    if line and not line[-4:].isdigit():
+        blocks.append(("p", f"He {verb_line(x, k, line, present=True)}.".replace("He is ", "He's ")))
+    dek = f"{N.POS_PLACE.get(code, now)[0].upper() + N.POS_PLACE.get(code, now)[1:]}, and now {spot}."
+    return (("Position", head, dek, pub, [t], [k], blocks), head, lede,
+            N.WEIGHTS["trade"] * (0.25 + 0.4 * x.value(k)) * (1.5 if t == c.get("user") else 1.0))
 
 
 def fa_picks_articles(x, c):
