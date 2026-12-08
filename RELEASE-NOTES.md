@@ -37,7 +37,9 @@
   - When the season's over, the big contracts on the books are judged against what they pay, with the postseason runs on each player's watch and a final word when a deal ends.
   - Team pages list each club's defining trades: the best ones and the ones that got away.
 - **League News, seasons in context:** relievers are judged on relievers' innings, a big season after a rough one is called a turnaround, "best" and "worst" seasons need three full seasons to compare against, and seasons a bit above or below a player's usual get their own notes.
-- **League News, fixes:** doubleheaders keep both games' box scores; a game gets one headline instead of several; possessives follow one style ("Giles'"); last names skip "Jr." ("Armas", not "Jr.").
+- **League News, more variety:** more ways of saying game story openings, stars of the game and what's next, injuries, call-ups, signings and options, trades, postseason series, contract status and payroll, with each club's offseason preview comparing its record with last season's and ranking its committed payroll.
+- **League News, older features using the newer ones:** World Series and pennant stories call back to a club's past titles and trips ("their second title in three years", "back in the World Series for the first time since 2009"); trading-block fits, the free agent board's fits and injury fill-ins use secondary positions; the Transactions page links to the trade machine.
+- **League News, fixes:** a game without a line score is no longer called a walk-off; the standings line in game stories waits until clubs have played a few games (no "0-1, tied for first"); power rankings don't call a hitter with a good OPS+ the weak spot, and give the OPS+ first; contract notes after the season say "this winter"; doubleheaders keep both games' box scores; a game gets one headline instead of several; possessives follow one style ("Giles'"); last names skip "Jr." ("Armas", not "Jr.").
 - **League News, injuries:** who's filling in for an injured regular (from the lineups when there are box scores), and "day-to-day" for a short injury.
 - **League News, other changes:**
   - OPS+ and ERA+ throughout.

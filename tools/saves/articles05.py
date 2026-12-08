@@ -60,7 +60,7 @@ def inning(i):
 
 def his_(he):
     """ "his", or "<name>'s" when the sentence names him """
-    return "his" if he == "He" else f"{he}'s"
+    return "his" if he == "He" else f"{he}'" if he.endswith("s") else f"{he}'s"  # (one style: "Giles'")
 
 
 def fa_words(seed, after=""):
@@ -507,7 +507,7 @@ class Ctx:
         if dt:  # (the deal's story, then when he can leave)
             after, fa = self.control(k)
             if after == 0:
-                return dt + f" He {fa_words(k, ' after the season')}."
+                return dt + f" He {fa_words(k, ' this winter' if self.final or self.post else ' after the season')}."
             return dt + (f" He can't become a free agent until after {fa}."
                          if self.service(k) < N.FREE_AGENT_SEASONS and fa > self.year + self.pay(k)[1] - 1 else "")
         pay, years = self.pay(k)
@@ -515,6 +515,13 @@ class Ctx:
         after, fa = self.control(k)
         money = N.money(pay)
         earn = f", earning {money} this season" if money else ""
+        if after == 0 and (self.final or self.post):  # (the season's over: free agency is this winter)
+            paid = f" {'He' if he == 'He' else he} earned {money} this season." if money else ""
+            return pick(k, f"{he}'s at the end of his contract and can become a free agent this winter.",
+                        f"{he} can become a free agent this winter.{paid}",
+                        f"{he}'s headed for free agency unless he re-signs.{paid}",
+                        f"His contract is up, and he can test the market this winter." if he == "He" else
+                        f"{he} is out of contract and can test the market this winter.")
         if after == 0:
             paid = f" {'He' if he == 'He' else he}'s earning {money} this season." if money else ""
             return pick(k, f"{he}'s in the last year of his contract{earn}{',' if earn else ''} and can become a free "
@@ -530,7 +537,13 @@ class Ctx:
                         (f"His deal, paying him {money} this season, runs through {self.year + years - 1}." if money
                          else f"His deal runs through {self.year + years - 1}."),
                         f"{he}'s locked up through {self.year + years - 1}{earn}." if pay >= 2_000_000 else
-                        f"{he}'s signed through {self.year + years - 1}{earn}.")
+                        f"{he}'s signed through {self.year + years - 1}{earn}.",
+                        (f"His contract runs through {self.year + years - 1}" +
+                         (f" and pays {money} this season." if money else ".")) if he == "He" else
+                        f"{he}'s signed through {self.year + years - 1}{earn}.",
+                        (f"There {'are' if years > 2 else 'is'} {N._num(years - 1)} more season{'s' if years > 2 else ''} "
+                         f"on his deal after this one" + (f" ({money} this year)." if money else ".")) if he == "He"
+                        else f"{he}'s under contract through {self.year + years - 1}{earn}.")
         status = "pre-arbitration" if svc < N.ARBITRATION_SEASONS else "arbitration-eligible"
         if years > 1:
             thru = self.year + years - 1
@@ -545,6 +558,10 @@ class Ctx:
                         f"{he}'s signed through {thru}{earn}{',' if earn else ''} and can't leave as a free agent until "
                         f"after {fa}.")
         return pick(k, f"{he}'s {status} and can't become a free agent until after the {fa} season.",
+                    f"{he}'s {status}; his club has him through {fa}." if he == "He" else
+                    f"{he}'s {status}, under club control through {fa}.",
+                    f"Free agency is years away for {'him' if he == 'He' else he}: not until after {fa}." if
+                    fa - self.year >= 3 else f"{he}'s {status}, and free agency waits until after {fa}.",
                     f"{he}'s {status}, under club control through {fa}.",
                     f"{he}'s {status}, and the club controls him through {fa}.",
                     f"{he}'s {status}; free agency is a long way off, after {fa}.",
@@ -2403,8 +2420,9 @@ def verb_line(x, k, line, present=False):
     """ "is hitting .285 with ...", "is 8-5 with ...", "has 21 saves ...", in the past for an earlier season's (and
     after the season, unless the story's told as of a day in it: present)"""
     past = line[-8:-4] == " in " and line[-4:].isdigit() or (x.final and not present)
-    if not x.is_pitcher(k):
-        return ("hit " if past else "is hitting ") + line
+    if not x.is_pitcher(k):  # (the verb varied by player and line, the same each time for the same one)
+        i = zlib.crc32(f"{k}{line}".encode()) % 3
+        return (("hit ", "batted ", "hit ")[i] if past else ("is hitting ", "is batting ", "has hit ")[i]) + line
     if line[0].isdigit() and "-" in line.split(" ")[0]:
         return ("went " if past else "is ") + line
     return ("had " if past else "has ") + line
@@ -3132,8 +3150,10 @@ def _deadline_articles(x, c):
         who = f"{x.name(k)}, {an(age)} {age}-year-old {d}" if age else f"{x.name(k)}, {'an' if d[0] in 'aeiou' else 'a'} {d}"
         if ln:
             v = verb_line(x, k, ln, present=True)
-            if v.startswith("is hitting "):
+            if v.startswith(("is hitting ", "is batting ")):
                 who += " " + v[3:]
+            elif v.startswith("has hit "):
+                who += " who has " + v[4:]
             elif v.startswith("is "):
                 who += " who's " + v[3:]
             elif v.startswith("has "):
@@ -4319,18 +4339,26 @@ def next_line(x, t, g, v=0):
     T, O = x.club(t), x.club(opp)
     if not ng["played"]:
         home = ng["home"] == t
-        return (f"The {T} {'host' if home else 'visit'} the {O} on {when}.",
+        opts = (f"The {T} {'host' if home else 'visit'} the {O} on {when}.",
                 f"On {when}, the {T} {'are home against' if home else 'play at'} the {O}." if home else
                 f"On {when}, the {T} visit the {O}.",
                 f"Next up for the {T}: the {O} at home on {when}." if home else
-                f"Next up for the {T}: a trip to {x.db.city(opp)} on {when}.")[v % 3]
+                f"Next up for the {T}: a trip to {x.db.city(opp)} on {when}.",
+                f"The {O} come to town on {when} for the {T}." if home else
+                f"The {T} head to {x.db.city(opp)} to face the {O} on {when}.",
+                f"The {T} are back at it on {when}, home against the {O}." if home else
+                f"The {T} are back at it on {when}, at the {O}.")
+        return opts[v % len(opts)]
     mine, theirs = (ng["hr"], ng["ar"]) if ng["home"] == t else (ng["ar"], ng["hr"])
     sc = f"{max(mine, theirs)}-{min(mine, theirs)}"
     won = mine > theirs
-    return (f"Next time out, the {T} {'beat' if won else 'lost to'} the {O} {sc} on {when}.",
+    opts = (f"Next time out, the {T} {'beat' if won else 'lost to'} the {O} {sc} on {when}.",
             f"On {when}, the {T} {'beat' if won else 'lost to'} the {O}, {sc}.",
             f"The {T} followed with {an(sc)} {sc} win over the {O} on {when}." if won else
-            f"The {T} dropped their next game, {sc} to the {O} on {when}.")[v % 3]
+            f"The {T} dropped their next game, {sc} to the {O} on {when}.",
+            f"The {T} {'took one from' if won else 'dropped one to'} the {O} on {when}, {sc}.",
+            f"The {T} {'won' if won else 'lost'} their next one, {sc} {'over' if won else 'to'} the {O} on {when}.")
+    return opts[v % len(opts)]
 
 
 def game_articles(x, c):
@@ -4426,13 +4454,16 @@ def game_articles(x, c):
                     ups = ups[:1]
                 elif len(ups) == 2 and ng_w and ng_l and ng_w["day"] == ng_l["day"]:
                     wd = N.day(ng_w["day"]).strftime("%A")  # (both on the same day: the day said once)
-                    ups[1] = ups[1].replace(f"On {wd}, the ", "The ").replace(f" on {wd}.", " that day.")
+                    ups[1] = ups[1].replace(f"On {wd}, the ", "The ").replace(f" on {wd}.", " the same day.") \
+                        .replace(f" on {wd}, ", " the same day, ")
                 blocks.append(("p", " ".join(ups)))
             players = []
             if box:
                 blocks.append(("box", box))
                 players = [r[0] for rows in list(box["bat"].values()) + list(box["pit"].values()) for r in rows]
-            dek = f"Star of the game: {x.name(star)}." if star else ""
+            dek = pick(seed + "dk", f"Star of the game: {x.name(star)}.", f"Player of the game: {x.name(star)}.",
+                       f"{x.name(star)} led the way.", f"{x.name(star)} stood out.",
+                       f"{x.name(star)} was the star.") if star else ""
             out.append(("Game story", rc["head"], dek, g["day"], [win, lose], players, blocks, rc))
     return out
 
@@ -5085,8 +5116,13 @@ def season_end_articles(x, c):
             room = 2 if role in ("SP", "RP") else 1
             group = "pen" if role in ("RP", "CL") else role
 
+            # (a hitter fits at his secondary position's spots too)
+            roles_ = [role] + ([N.FIELD[q] for q in N.second_spots(x.db, k) if q in N.FIELD]
+                               if role not in ("SP", "RP", "CL") else [])
+            gap_any = lambda f: max(gap(f, r_) for r_ in roles_)
+
             def fit(f):
-                g = gap(f, role)
+                g = gap_any(f)
                 if role == "SP" and r.get("hand") == "L" and not strength.get(f, {}).get("LSP"):
                     g += 0.1  # (a rotation with no lefty)
                 if role in ("RP", "CL") and r.get("hand") == "L" and not strength.get(f, {}).get("LRP"):
@@ -5094,7 +5130,7 @@ def season_end_articles(x, c):
                 money = (off.get("committed", {}).get(f) or (0, 0))[0]
                 return (g + (0.12 if x.contending(f) else 0) - money / 400_000_000 - 0.2 * signed[f]
                         - (0.15 if f == x.org(t) else 0))  # (his own club: the hole he leaves, less likely to pay)
-            fits = sorted((f for f in x.rec if gap(f, role) > 0.05
+            fits = sorted((f for f in x.rec if gap_any(f) > 0.05
                            and taken[(f, "pen" if role in ("RP", "CL") else role)] < room), key=fit, reverse=True)
             # will his club keep him? (a career there, money to spend, a contender that needs him at the spot)
             home = x.org(t)
@@ -5226,9 +5262,20 @@ def season_end_articles(x, c):
                         f"The {x.club(t)} are done for {x.year}", f"The {x.year} season is in the books for the "
                         f"{x.club(t)}", f"For the {x.club(t)}, {x.year} is over",
                         f"Attention turns to {x.year + 1} for the {x.club(t)}")
-            blocks.append(("p", ((f"{cap(x.poss(t))} {x.year} season goes on" if alive else over) +
-                                 (f", after {an(rec)} {rec} regular season." if rec else ".")) if post else
-                           f"The {x.full(t)} finished {rec}."))
+            prev_ = club_seasons(x).get(x.org(t), {}).get(x.year - 1)  # (last season's, from the archive)
+            w_now = int(rec.split("-")[0]) if rec and rec.split("-")[0].isdigit() else None
+            then_ = ""
+            if prev_ and w_now is not None and season_games(x, x.year) == season_games(x, x.year - 1):
+                dw = w_now - prev_["w"]
+                then_ = pick(f"{t}{x.year}pv", (f" That's {N._num(dw)} more wins than in {x.year - 1}." if dw >= 4 else
+                                                f" That's {N._num(-dw)} fewer wins than in {x.year - 1}." if dw <= -4
+                                                else f" About the same as {x.year - 1} ({prev_['w']}-{prev_['l']})."),
+                             (f" A big step up from {prev_['w']}-{prev_['l']} in {x.year - 1}." if dw >= 8 else
+                              f" A step back from {prev_['w']}-{prev_['l']} in {x.year - 1}." if dw <= -8 else
+                              f" Last season they went {prev_['w']}-{prev_['l']}."))
+            blocks.append(("p", (((f"{cap(x.poss(t))} {x.year} season goes on" if alive else over) +
+                                  (f", after {an(rec)} {rec} regular season." if rec else ".")) if post else
+                                 f"The {x.full(t)} finished {rec}.") + then_))
             leaving = fa_by.get(t, [])
             if leaving:
                 blocks.append(("h", "Who could leave"))
@@ -5255,9 +5302,18 @@ def season_end_articles(x, c):
             money, n = (off.get("committed") or {}).get(t, (0, 0))
             if money:
                 blocks.append(("h", "Committed payroll"))
+                allm = sorted((v_[0] for v_ in (off.get("committed") or {}).values() if v_ and v_[0]), reverse=True)
+                rk_ = allm.index(money) + 1 if money in allm else None
+                where_ = ("" if not rk_ else " That's the most in the majors." if rk_ == 1 else
+                          " Only one club has more committed." if rk_ == 2 else
+                          " Nobody has less on the books." if rk_ == len(allm) else
+                          f" That ranks {N._ord(rk_)} in the majors." if rk_ <= 5 or rk_ >= len(allm) - 4 else "")
                 blocks.append(("p", pick(t, f"{N.money(money)} is committed to {N._num(n)} players for {x.year + 1}.",
                                          f"{N.money(money)} for {N._num(n)} players already under contract for "
-                                         f"{x.year + 1}.")))
+                                         f"{x.year + 1}.",
+                                         f"They have {N._num(n)} players signed for {x.year + 1}, at {N.money(money)}.",
+                                         f"{cap(N._num(n))} players are already under contract for {x.year + 1}, "
+                                         f"totaling {N.money(money)}.") + where_))
             need = winter["needs"](t)
             if need:
                 lg_ = int(x.db.teams.get(x.org(t), {}).get(4, 0))
@@ -7323,9 +7379,13 @@ def power_rankings(x, c):
                                 f"They need bullpen help ({u['pen_era']:.2f} ERA, {rk(u['pen_rank'])}).",
                                 f"Too many games have slipped away late; the pen's ERA is {u['pen_era']:.2f}.",
                                 f"The relievers rank {rk(u['pen_rank'])} in ERA, and it shows."))
-        elif u["hole"]:
+        elif u["hole"] and not (u["hole"][1] is not None and (lambda pn: pn and int(pn.split()[0]) >= 105)(
+                x.plus_now(u["hole"][1]))):  # (a hitter doing well by OPS+ or ERA+ isn't the weak spot, whatever
+            # his ratings say)
             role_, k_ = u["hole"]
             ln = x.short_line(k_) if k_ is not None else ""
+            pn = x.plus_now(k_) if k_ is not None else ""
+            ln = f"{pn}, {ln}" if pn and ln else ln  # (number first: "88 OPS+, .262, 4 HR, 20 RBI")
             bits.append(say("hole", f"{cap(NEED_WORDS.get(role_, role_))} has been a soft spot"
                                     + (f": {x.name(k_)} is at {ln}." if ln else "."),
                             f"The weak spot is {NEED_WORDS.get(role_, role_)}"
