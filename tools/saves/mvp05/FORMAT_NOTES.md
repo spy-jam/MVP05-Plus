@@ -287,7 +287,8 @@ who did what in a game. League News reads box scores from `<game>/league news/bo
   "seasons" ({year: standings {club: [W, L, division]} (the last regular-season ones; in the postseason from the
   regular season's backup), postseason [series: name, round, league, top, other, wins, winner, mvp], champion,
   runner_up, champion_roster, awards {league: {prize: [player, club, why]}}, feats (the big games' heads), injuries
-  (big-league, 15 days or more)}), "trades" (every one seen) "names" (each archived player's name, for when the
+  (big-league, 15 days or more), h2h {"a-b" (the clubs, a < b): [a's wins, b's wins]}, the regular season's meetings
+  for the head-to-head history in previews}), "trades" (every one seen) "names" (each archived player's name, for when the
   database no longer has him) "fa_picks" ({year: {player: the club the free agent board picked}}, graded once
   he signs) and "contracts" ({player: [deal]}, `record_contracts`: each deal's first season, club, pay, years and kind
   ("signed", "re-signed", "extended", "renewed"; null for one already running when League News first saw it), and

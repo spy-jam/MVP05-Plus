@@ -779,12 +779,64 @@ class Ctx:
                     grade=next(g for x, g in GRADES if rel > x))
 
 
+# ---- the trade machine ---------------------------------------------------------------------------------------------
+def trade_machine(x, c):
+    """The numbers the trade machine page works a deal out with, in the browser: dict(clubs [[index, contending,
+    city, name]],
+    players [[key, club index, name, position, age, value, seasons of control after this one, free agent after, pay,
+    seasons left on his deal, line, OPS+ / ERA+]], past [[label, club A, club B, [A's players], [B's]]] (past trades
+    to load), grades (GRADES)). A player's worth to a club is Ctx.worth's: a contender values him now, a club out of
+    it his years of control and his youth"""
+    big = len(x.db.franchises)
+    led = x.save.get("ledger") or {}
+    clubs = [[i, bool(x.contending(t)), x.db.city(t), x.club(t)] for i, t in enumerate(x.db.franchises)]
+    keys = {k: i for i, ks in x.save["rosters"].items() if i < big for k in ks}
+    past = []
+    names = led.get("names") or {}
+    seen = set()
+    for t_ in sorted(list(led.get("trades") or []) + list(x.save.get("trades") or []), key=lambda t_: -t_["day"]):
+        if len(t_["sides"]) != 2 or not all(sd["team"] in x.db.franchises for sd in t_["sides"]):
+            continue
+        a_, b_ = t_["sides"]
+        sig = (t_["day"], tuple(sorted(a_["players"] + b_["players"])))
+        if sig in seen or not a_["players"] or not b_["players"]:
+            continue
+        seen.add(sig)
+        d_ = N.day(t_["day"])
+        past.append([f"{N.AP_MONTHS[d_.month - 1]} {d_.day}, {d_.year}: {x.club(a_['team'])} and "
+                     f"{x.club(b_['team'])}", x.db.franchises.index(a_["team"]), x.db.franchises.index(b_["team"]),
+                     list(a_["players"]), list(b_["players"])])
+        for k in a_["players"] + b_["players"]:
+            keys.setdefault(k, -1)  # (gone from the big leagues: still in the deal)
+        if len(past) >= 40:
+            break
+    players = []
+    for k, i in keys.items():
+        if not (x.db.name(k) or (x.save.get("names") or {}).get(k) or names.get(str(k))):
+            continue
+        pit = x.is_pitcher(k)
+        role, hand, closer = x.role(k)
+        pos = ("CP" if closer else ("SP" if role == "SP" else "RP") + (" (L)" if hand == "L" else "")) if pit else \
+            ({1: "C", 2: "1B", 3: "2B", 4: "3B", 5: "SS", 6: "LF", 7: "CF", 8: "RF", 9: "DH"}.get(
+                N.listed_code(x.db, k)) or x.db.pos(k) or role or "")
+        after, fa = x.control(k)
+        pay, years = x.pay(k)
+        bat, pt = x.lines(k)
+        st_ = pt if pit else bat
+        pl = x.plus(st_, pit) if st_ and st_.get("outs" if pit else "ab", 0) >= 30 else None  # (not on a handful)
+        players.append([k, i, x.name(k) if x.name(k) != "an unnamed player" else names.get(str(k), "?"), pos,
+                        x.age(k) or 0, round(x.value(k), 3), after, fa, pay, years, x.short_line(k) or "",
+                        f"{pl} {'ERA+' if pit else 'OPS+'}" if pl else ""])
+    return dict(clubs=clubs, players=players, past=past, grades=[list(g) for g in GRADES], year=x.year)
+
+
 # ---- the articles -------------------------------------------------------------------------------------------------
 def build(save, c, add):
     """Every article for this edition: [article], newest first. add(score, kind, head, body, day, teams, players)
     puts an article's headline among the stories (the articles that have no story of their own: the deadline's
     winners and losers, the free agent big board ...); c: what news05.build worked out (see there)."""
     x = Ctx(save, c)
+    c["ctx"] = x  # (for the trade machine's numbers: trade_machine)
     arts = []
 
     def new(kind, head, dek, d, teams, players, blocks, story=None):

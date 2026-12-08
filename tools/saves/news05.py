@@ -3528,11 +3528,16 @@ def build(save, db):
                 if m_["what"] == "hr":
                     rc_["head"] = _pick(f"{m_['batter']}{g_['day']}wh", f"{L_}'s walk-off homer lifts {db.club(rc_['win'])}",
                                         f"{L_} homers to end it", f"{L_}'s homer wins it for {db.club(rc_['win'])}")
-    articles = articles05.build(save, dict(
+    actx = dict(
         db=db, stats=stats, rec=rec, leader_gb=leader_gb, wildcard=wildcard, today=today, postseason=postseason,
         series_all=series_all, race=race, off=off, user=save["user"], days=days, stories=stories,
         norms=league_norms(save["history"], db), playoff_clubs=in_playoffs, box=save.get("box") or {}, odds=odds,
-        awards=award_races, all_star=all_star), add)
+        awards=award_races, all_star=all_star)
+    articles = articles05.build(save, actx, add)
+    try:
+        machine = articles05.trade_machine(actx["ctx"], actx)
+    except Exception:  # (the trade machine is extra: a page without it rather than no paper)
+        machine = None
     stories.sort(key=lambda s_: -s_["score"])  # (the stories added above since the last sort)
     # one game, one headline: when a game has several stories (a rout, a cycle, a shutout ...), the biggest leads and
     # the rest drop well down (still in the news, under their own heads)
@@ -3580,7 +3585,7 @@ def build(save, db):
                 honors=list((save.get("ledger") or {}).get("honors") or []),
                 archive=save.get("ledger"),
                 playoff_clubs=in_playoffs,
-                days=days, articles=articles,
+                days=days, articles=articles, machine=machine,
                 leaders=season_leaders(save, db, stats=stats), names=save["names"], contracts=save.get("contracts", {}),
                 playoffs=playoffs(save, db),
                 previews=series_previews(series_all, stats, db, save.get("regular")) if postseason else [],
@@ -4477,7 +4482,7 @@ def render(news):
     post = news["postseason"]
     out = ["<!doctype html><html lang=en><head><meta charset=utf-8>",
            "<meta name=viewport content='width=device-width,initial-scale=1'>",
-           f"<title>MVP Baseball League News: {e(news['name'])}</title><style>{CSS}</style></head><body><div class=wrap>",
+           f"<title>MVP Baseball League News: {e(news['name'])}</title><style>{CSS}{TRADE_CSS}</style></head><body><div class=wrap>",
            f"<div class=util><span>{e(news['name'])} &middot; {e(news['kind'])}</span>"
            + "<span id=issues></span>"
            + (f"<b>{fmt(news['today'])}</b>" if news["today"] else "") + "</div>",
@@ -4502,7 +4507,9 @@ def render(news):
         out.append("</div>")
     out.append("</div></div><a href='#scores'>Scoreboard</a><a href='#standings'>Standings</a>"
                + ("<a href='#stats'>Stats</a>" if news["stats"] else "") +
-               "<a href='#matchups'>Schedule</a><a href='#transactions'>Transactions</a><a href='#injuries'>Injuries</a>"
+               "<a href='#matchups'>Schedule</a><a href='#transactions'>Transactions</a>"
+               + ("<a href='#trade'>Trade machine</a>" if (news.get("machine") or {}).get("players") else "")
+               + "<a href='#injuries'>Injuries</a>"
                + ("<a href='#farm'>Farm</a>" if news.get("farm") else "")
                + ("<a href='#playoffs'>Playoffs</a>" if news.get("playoffs") else "") + "<a href='#news'>News</a>"
                + ("<a href='#history'>History</a>" if (news.get("archive") or {}).get("seasons") else "") + "</div>")
@@ -5022,6 +5029,7 @@ def render(news):
     out.append(farm_page(news, lg, PL))
     out.append(power_page(news, lg, PL, TM))
     out.append(schedule_pages(news, lg, gid))
+    out.append(trade_page(news))
     out.append("<div id=playerpage class=teampage></div>")
     season = (news["today"] or day(min((g["day"] for g in news["games"]), default=21000))).year
     need.update(news["history"])  # (every player with season lines: a past season's club page lists them)
@@ -5044,10 +5052,10 @@ def render(news):
                "+(x[0]==me?' disabled':'')+'>'+x[1]+(x[0]==me?' (this one)':'')+'</option>';});h+='</select>';"
                "if(i>0)h+=\"<a href='\"+E[i-1][0]+\"'>Next issue &rsaquo;</a>\";if(i>0)h+=\"<a href='\"+E[0][0]+\"'><b>Latest</b></a>\";"
                "document.getElementById('issues').innerHTML=h;})();</script>")
-    out.append(f"<script>{SCRIPT}function show(t){{var r=document.getElementById('t'+t);if(!r)return;"
+    out.append(f"<script>{SCRIPT}{TRADE_SCRIPT}function show(t){{var r=document.getElementById('t'+t);if(!r)return;"
                f"var p=r.closest('.pane');if(p)pick(+p.id[1],+p.id[2]);}}pick({first[0]},{first[1]});"
                "function route(){var h=location.hash.slice(1),t=h.indexOf('team-')==0||h.indexOf('sched-')==0||h.indexOf('preview-')==0||h.indexOf('art-')==0||h.indexOf('box-')==0?document.getElementById(h):null;"
-               "if(h.indexOf('p-')==0)t=showPlayer(h.slice(2));if(h.indexOf('ty-')==0)t=showTeamYear(h.slice(3));if(['stats','transactions','milestones','alltime','awards','farm','power','playoffs','stories','history'].indexOf(h)>=0)t=document.getElementById(h);"
+               "if(h.indexOf('p-')==0)t=showPlayer(h.slice(2));if(h.indexOf('trade')==0&&document.getElementById('tmj')){t=document.getElementById('trade');tmOpen(h.slice(6));}if(h.indexOf('ty-')==0)t=showTeamYear(h.slice(3));if(['stats','transactions','milestones','alltime','awards','farm','power','playoffs','stories','history'].indexOf(h)>=0)t=document.getElementById(h);"
                "document.querySelectorAll('.teampage').forEach(function(p){p.style.display=p==t?'block':'none'});"
                "document.querySelector('.cols').style.display=t?'none':'flex';if(t){window.scrollTo(0,0);return;}"
                "var el=h&&document.getElementById(h);if(el){var d=el.closest('.dpane');if(d)pickday(+d.id.slice(1));"
@@ -5170,6 +5178,8 @@ def team_pages(news, lg, gid, PL, TM, story):
         if not played:
             out.append("<tr><td>No games yet.</td></tr>")
         out.append("</table>" + (f"<a href='#sched-{i}'>Full schedule and season series &rsaquo;</a>" if mine else "")
+                   + (f"<br><a href='#trade-{i}'>Trade machine &rsaquo;</a>"
+                      if (news.get("machine") or {}).get("players") else "")
                    + "</div></div>"
                    "<div class=mod><div class=mh>Coming up</div><div class=mb><table class=res>")
         for g in coming:
@@ -5795,6 +5805,102 @@ def power_page(news, lg, PL, TM):
                    "</td></tr>")
     out.append("</tbody></table></div></div></div>")
     return "".join(out).replace("<td>-", "<td>&minus;")
+
+
+def trade_page(news):
+    """#trade (#trade-<club>: with that club picked): the trade machine. Two clubs, a check by each player a club
+    would give up, and what the deal looks like for each: a grade (what a club gets against what it gives, valued its
+    way: a contender wants help now, a club out of it control and youth, as League News grades the real trades), the
+    payroll it adds or takes away, and the players side by side. Past trades load from a menu, to see how they look
+    now. The numbers are worked out here (articles05.trade_machine); the math runs in the browser"""
+    m = news.get("machine")
+    if not m or not m.get("players"):
+        return ""
+    data = json.dumps(m, separators=(",", ":")).replace("</", "<\\/")
+    return (
+        "<div class=teampage id=trade><a class=back href='#top'>&lsaquo; Back to the front page</a>"
+        "<div class=mod><div class=mh>Trade machine</div><div class=mb>"
+        "<p class=date style='margin:0 0 6px'>Pick two clubs and check the players each would give up. Each side is "
+        "graded its own way: a contender values what a player gives it now, a club out of the race his years of "
+        "control and his youth.</p>"
+        "<div class=tmtop><select id=tmpast onchange='tmLoad(this.value)'><option value=''>Load a past trade&hellip;"
+        "</option></select> <button onclick='tmSwap()'>Swap sides</button> <button onclick='tmClear()'>Clear</button>"
+        "</div><div id=tmsum></div></div></div>"
+        "<div class=pair><div class=mod><div class=mh><select id=tma onchange=\"tmPick('a',this.value)\"></select>"
+        "</div><div class=mb id=tmra></div></div><div class=mod><div class=mh><select id=tmb "
+        "onchange=\"tmPick('b',this.value)\"></select></div><div class=mb id=tmrb></div></div></div></div>"
+        f"<script type=application/json id=tmj>{data}</script>")
+
+
+TRADE_CSS = """
+.tmtop{margin:0 0 6px}.tmtop select,.tmtop button{font:11px Verdana,sans-serif}
+.mh select{font:bold 11px Verdana,sans-serif;max-width:100%}
+.tml{width:100%;border-collapse:collapse}.tml td{padding:2px 3px;border-bottom:1px dotted #ccc;vertical-align:top}
+.tml tr.on td{background:#fff3b0}.tml tr.sec td{background:#eee;font-weight:bold;border:0}
+.tml .n{white-space:nowrap}.tml small{color:#777}.tml td,#tmsum td,#tmsum th{text-align:left}
+.tml td:last-child{text-align:right}.tml tr.sec td{text-align:left}#tmsum p{margin:4px 0}
+.tmg{display:flex;gap:10px;margin:6px 0}.tmg>div{flex:1;border:1px solid #bbb;padding:6px}
+.tmg b.gr{float:right;font:bold 26px/1 Arial,sans-serif;color:#006}
+.tmbar{display:inline-block;height:8px;background:#36c;vertical-align:middle}
+"""
+
+TRADE_SCRIPT = r"""
+var TMD=null,TMS={a:-1,b:-1,ga:[],gb:[]};
+function tmD(){if(!TMD){TMD=JSON.parse(document.getElementById('tmj').textContent);TMD.by={};
+TMD.players.forEach(function(p){TMD.by[p[0]]=p;});}return TMD;}
+function tmE(s){return String(s).replace(/[&<>']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;'}[c];});}
+function tmM(v){return v>=1e6?'$'+(v/1e6).toFixed(1)+'M':v?'$'+Math.floor(v/1000)+'K':'';}
+function tmClub(i){var c=tmD().clubs[i];return c?c[3]:'';}
+function tmWorth(i,p){var c=tmD().clubs[i],v=p[5],a=Math.min(p[6],5),age=p[4]||28;
+if(c&&c[1])return v*(1+0.06*a);return v*(0.5+0.18*a)*(age<=26?1.15:age<=30?1:0.85);}
+function tmGrade(r){var g=tmD().grades;for(var i=0;i<g.length;i++)if(r>g[i][0])return g[i][1];return g[g.length-1][1];}
+function tmInit(){var d=tmD(),o='<option value=-1>Pick a club</option>';
+d.clubs.slice().sort(function(x,y){return(x[2]+x[3])<(y[2]+y[3])?-1:1;}).forEach(function(c){
+o+='<option value='+c[0]+'>'+tmE(c[2]+' '+c[3])+'</option>';});
+document.getElementById('tma').innerHTML=o;document.getElementById('tmb').innerHTML=o;
+var p='<option value="">Load a past trade&hellip;</option>';d.past.forEach(function(t,n){p+='<option value='+n+'>'+tmE(t[0])+'</option>';});
+document.getElementById('tmpast').innerHTML=p;document.getElementById('tmpast').style.display=d.past.length?'':'none';}
+function tmOpen(arg){if(!document.getElementById('tma').options.length)tmInit();
+if(arg!==''&&arg!==undefined&&+arg!==TMS.a&&+arg!==TMS.b){TMS.a=+arg;TMS.ga=[];}tmDraw();}
+function tmPick(s,v){TMS[s]=+v;TMS['g'+s]=[];tmDraw();}
+function tmSwap(){var a=TMS.a,g=TMS.ga;TMS.a=TMS.b;TMS.ga=TMS.gb;TMS.b=a;TMS.gb=g;tmDraw();}
+function tmClear(){TMS.ga=[];TMS.gb=[];document.getElementById('tmpast').value='';tmDraw();}
+function tmLoad(n){if(n==='')return;var t=tmD().past[+n];TMS={a:t[1],b:t[2],ga:t[3].slice(),gb:t[4].slice()};tmDraw();}
+function tmTog(s,k){var g=TMS['g'+s],i=g.indexOf(k);if(i<0)g.push(k);else g.splice(i,1);tmDraw();}
+function tmRoster(s){var d=tmD(),i=TMS[s],g=TMS['g'+s];if(i<0)return '<p class=date>Pick a club.</p>';
+var ps=d.players.filter(function(p){return p[1]==i||g.indexOf(p[0])>=0;});
+var hit=ps.filter(function(p){return !/P/.test(p[3]);}),pit=ps.filter(function(p){return /P/.test(p[3]);});
+var by=function(x,y){return y[5]-x[5];};hit.sort(by);pit.sort(by);
+var h='<table class=tml>';[['Hitters',hit],['Pitchers',pit]].forEach(function(sec){if(!sec[1].length)return;
+h+='<tr class=sec><td colspan=4>'+sec[0]+'</td></tr>';sec[1].forEach(function(p){var on=g.indexOf(p[0])>=0;
+var away=p[1]!=i?' <small>('+(p[1]<0?'no longer in the majors':'now with the '+tmE(tmClub(p[1])))+')</small>':'';
+h+='<tr class="'+(on?'on':'')+'"><td><input type=checkbox '+(on?'checked ':'')+'onclick="tmTog(\''+s+'\','+p[0]+')"></td>'
++'<td class=n><a href="#p-'+p[0]+'">'+tmE(p[2])+'</a>'+away+'<br><small>'+tmE(p[3])+', '+p[4]+'</small></td>'
++'<td>'+(p[10]?tmE(p[10]):'&ndash;')+(p[11]?'<br><small>'+tmE(p[11])+'</small>':'')+'</td>'
++'<td class=n>'+(tmM(p[8])||'')+'<br><small>'+(p[9]>1?'thru '+(d.year+p[9]-1):p[6]?'FA after '+p[7]:'FA after season')+'</small></td></tr>';});});
+return h+'</table>';}
+function tmDraw(){var d=tmD();document.getElementById('tma').value=TMS.a;document.getElementById('tmb').value=TMS.b;
+document.getElementById('tmra').innerHTML=tmRoster('a');document.getElementById('tmrb').innerHTML=tmRoster('b');
+var el=document.getElementById('tmsum');if(TMS.a<0||TMS.b<0||TMS.a==TMS.b){el.innerHTML='<p class=date>'+(TMS.a>=0&&TMS.a==TMS.b?'Pick two different clubs.':'Pick two clubs to start.')+'</p>';return;}
+if(!TMS.ga.length&&!TMS.gb.length){el.innerHTML='<p class=date>Check the players each club would give up.</p>';return;}
+var P=function(k){return d.by[k];},side=function(me,them,gave,got){
+var gv=0,gt=0,pay=0;got.forEach(function(k){gt+=tmWorth(me,P(k));pay+=P(k)[8];});gave.forEach(function(k){gv+=tmWorth(me,P(k));pay-=P(k)[8];});
+var r=(gt-gv)/Math.max(0.4,gt+gv);return{rel:r,grade:tmGrade(r),pay:pay,got:got};};
+var A=side(TMS.a,TMS.b,TMS.ga,TMS.gb),B=side(TMS.b,TMS.a,TMS.gb,TMS.ga),nm=function(ks){return ks.map(function(k){return tmE(P(k)[2]);}).join(', ')||'nothing';};
+var box=function(i,x){var c=d.clubs[i];return '<div><b class=gr>'+x.grade+'</b><b>The '+tmE(c[3])+' get</b><br>'+nm(x.got)
++'<br><small>Payroll: '+(x.pay>=0?'+':'&minus;')+tmM(Math.abs(x.pay)||0)+(x.pay?'':'$0')+' this season. '
++(c[1]?'In the race: they value help now.':'Out of the race: they value control and youth.')+'</small></div>';};
+var gap=A.rel-B.rel,lean=Math.abs(gap)<0.15?'About even: both clubs can live with this one.':
+'This one favors the '+tmE(tmClub(gap>0?TMS.a:TMS.b))+(Math.abs(gap)>0.6?', by a lot.':'.');
+var rows='',all=TMS.ga.map(function(k){return[k,TMS.a];}).concat(TMS.gb.map(function(k){return[k,TMS.b];}));
+var top=Math.max.apply(null,all.map(function(z){return P(z[0])[5];}).concat([0.01]));
+all.forEach(function(z){var p=P(z[0]);rows+='<tr><td class=n>'+tmE(p[2])+'</td><td>to the '+tmE(tmClub(z[1]==TMS.a?TMS.b:TMS.a))+'</td><td>'+tmE(p[3])+'</td><td>'+p[4]+'</td>'
++'<td>'+(p[10]?tmE(p[10]):'&ndash;')+'</td><td>'+(p[11]?tmE(p[11]):'&ndash;')+'</td><td>'+(tmM(p[8])||'&ndash;')+'</td>'
++'<td>'+(p[9]>1?d.year+p[9]-1:'&ndash;')+'</td><td>'+(p[6]?p[7]:'this season')+'</td>'
++'<td><span class=tmbar style="width:'+Math.max(2,Math.round(60*p[5]/top))+'px"></span></td></tr>';});
+el.innerHTML='<div class=tmg>'+box(TMS.a,A)+box(TMS.b,B)+'</div><p><b>'+lean+'</b></p>'
++'<table class=res><tr><th>Player</th><th>Goes</th><th>Pos</th><th>Age</th><th>Season</th><th>OPS+/ERA+</th><th>Pay</th><th>Signed thru</th><th>Free agent after</th><th>Value</th></tr>'+rows+'</table>';}
+"""
 
 
 def schedule_pages(news, lg, gid):
