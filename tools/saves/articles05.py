@@ -913,7 +913,8 @@ def build(save, c, add):
     for a, head, body, score in offseason_review(x, c) + scouting_articles(x, c) + form_articles(x, c) + \
             defense_articles(x, c) + power_rankings(x, c) + notebook_articles(x, c) + prediction_articles(x, c) + \
             revisit_articles(x, c) + fa_picks_articles(x, c) + extension_articles(x, c) + \
-            position_articles(x, c) + impact_articles(x, c) + deal_review_articles(x, c):
+            position_articles(x, c) + impact_articles(x, c) + deal_review_articles(x, c) + \
+            deadline_day_articles(x, c):
         art = new(*a)
         if head:
             add(score, a[0], head, body, a[3], a[4], a[5])
@@ -2525,6 +2526,8 @@ def player_paragraph(x, k, club_to, seed):
     else:
         s = f"{who} hasn't played in the big leagues this season."
     ahead = outlook(x, k, seed)
+    if ahead and age and ahead.startswith(f"At {age}, ") and str(age) in s:  # (his age said once)
+        ahead = cap(ahead[len(f"At {age}, "):])
     return s + (" " + ahead if ahead else "") + " " + x.control_text(k)
 
 
@@ -2616,10 +2619,12 @@ def grade_reasons(x, side, minors, seed):
         age, ln = x.age(k), x.line(k, suffix=False)
         return f"{nm(k)}" + (f", {age}," if age else "") + (f" who {verb_line(x, k, ln, present=True)}" if ln else "")
     if minors:
-        if bad and lost is not None:
-            out.append(f"They gave up {about(lost)}.")
+        if bad and lost is not None:  # (the grade's line may already say "gave up": the reason says it another way)
+            a_l = about(lost)  # (once: about() marks his line as said)
+            out.append(pick(seed + "m", f"Heading out: {a_l}.", f"They part with {a_l}.", f"The one they lose is {a_l}."))
             if star is not None:
-                out.append(f"Coming back: {about(star)}.")
+                a_s = about(star)
+                out.append(pick(seed + "n", f"Coming back: {a_s}.", f"In return: {a_s}.", f"What they get: {a_s}."))
         elif star is not None and x.line(star, suffix=False):
             said["lines"].add(star)
             out.append(f"{nm(star)}" + (f", {x.age(star)}," if x.age(star) else "") +
@@ -2721,8 +2726,10 @@ def grade_reasons(x, side, minors, seed):
         out.append(usage.replace("For now he's", f"For now {x.last(star)} is", 1).replace(
             "They're using him", f"They're using {x.last(star)}", 1).replace("He's working", f"{x.last(star)} is working", 1))
     if ahead and (x.control(star)[0] >= 2):
-        out.append(f"{x.last(star)} " + ahead[3:] if ahead.startswith("He ") else
-                   f"As for {x.last(star)}, " + ahead[0].lower() + ahead[1:])
+        just = bool(out) and x.last(star) in out[-1]  # (named in the line before: "he", not "As for Kubel")
+        out.append(f"{x.last(star)} " + ahead[3:] if ahead.startswith("He ") and not just else
+                   ahead if ahead.startswith(("He ", "He's ")) else
+                   (cap(ahead) if just else f"As for {x.last(star)}, " + ahead[0].lower() + ahead[1:]))
     return out
 
 
@@ -2945,7 +2952,11 @@ def _trade_article(x, tr):
     if big:
         blocks.append(("h", "Grades"))
         items, said = [], None
+        # (minor leaguers for minor leaguers: ratings tell a little, not an A or a D; the grades stay in B+ .. C+)
+        soft = {"A": "B+", "A-": "B+", "C": "C+", "C-": "C+", "D": "C+"}
         for side, other in ((buyer, seller), (seller, buyer)):
+            if minors:
+                side = dict(side, grade=soft.get(side["grade"], side["grade"]))
             if x.org(side["team"]) in x.rec or side["got"]:
                 said = grade_blurb(x, side, other, seed + str(side["team"]), minors, avoid=said)
                 why = grade_reasons(x, side, minors, seed + str(side["team"]))
@@ -3088,6 +3099,115 @@ def deadline_articles(x, c):
         return _deadline_articles(x, c)
     finally:
         x.at = before
+
+
+def deadline_day_articles(x, c):
+    """On deadline day (and the day before): the last-minute picture. The week's deals, the contenders still
+    shopping and what they need (with a player on the market who'd fit), the best players still on the block, and
+    where your club stands. [(article, head, body, score)]"""
+    dw = c.get("deadline")
+    if not dw or x.post or dw["days"] not in (0, 1) or not x.today:
+        return []
+    user = c.get("user")
+    today = x.today
+    sd = f"{today}ddy"
+    P = lambda tag, *o: pick(sd + tag, *o)
+    nm = lambda k: x.name(k)
+
+    def tag(k):  # ("RF", "3B/IF": his position, and his secondary one when it's how he fits)
+        sl = N.second_label(x.db, k)
+        p_ = N.FIELD.get(N.listed_code(x.db, k)) or x.db.pos(k) or ""
+        return p_ + (f"/{sl}" if sl and sl != p_ else "")
+    week = [s_ for s_ in dw["deals"] if today - s_["day"] <= 7]
+    total = len(dw["deals"])
+    when = "Today is" if dw["days"] == 0 else "Tomorrow is"
+    intro = P("i", f"{when} the trade deadline. {cap(N._num(total)) if total < 10 else total} deal"
+                   f"{'s' if total != 1 else ''} involving big-league clubs have gone down since mid-June"
+                   + (f", {N._num(len(week))} of them in the last week." if week else "."),
+              f"{when} deadline day, the last chance to deal before the stretch run. Here's where things stand.",
+              f"The clock is running out. {when} the trade deadline, and the contenders still have holes to fill.",
+              f"{when} the deadline. Some clubs have made their moves; others are still on the phone.")
+    blocks = [("p", intro)]
+    if week:
+        blocks.append(("h", P("w", "The week's deals", "Done deals", "What's happened this week")))
+        blocks.append(("ul", [f"{s_['head']} ({N.AP_MONTHS[N.day(s_['day']).month - 1]} {N.day(s_['day']).day})"
+                              for s_ in week[:6]]))
+    market = [b for b in dw["block"] + dw.get("could", []) if b["team"] in x.rec]
+    shop = []
+    used = set()
+    group = lambda q: {"LSP": "SP", "CL": "RP", "LRP": "RP"}.get(q, q)
+
+    def fits_need(b, needs_):  # (his role, or a spot his secondary position covers, is one of the needs named)
+        roles = {group(b.get("role") or "")} | {N.FIELD[q] for q in N.second_spots(x.db, b["player"]) if q in N.FIELD}
+        return bool(roles & {group(q) for q in needs_})
+    for r in dw["buyers"][:7]:
+        t = r["team"]
+        if not r["needs"] or t == user:  # (your club has its own part below)
+            continue
+        need = listed([N.ROLE_NAMES.get(q, q) for q in r["needs"][:2]])
+        cand = next((b for b in market if t in (b.get("fits") or []) and b["team"] != t and b["player"] not in used
+                     and fits_need(b, r["needs"][:2])), None)
+        rec = f"{r['w']}-{r['l']}"
+        st_ = x.standing(t)
+        line = P(f"b{t}", f"The {x.club(t)} ({rec}" + (f", {st_}" if st_ else "") + f") want {need}.",
+                 f"The {x.club(t)} ({rec}) could still use {need}.",
+                 f"For the {x.club(t)} ({rec}), it's {need}.")
+        if cand:
+            used.add(cand["player"])
+            ck, ct = cand["player"], tag(cand["player"])
+            line += " " + P(f"c{t}", f"{nm(ck)} ({ct}) of the {x.club(cand['team'])} would fit.",
+                            f"One name to watch: {nm(ck)} ({ct}, {x.club(cand['team'])}).",
+                            f"The {x.club(cand['team'])}' {nm(ck)} ({ct}) is the kind of player they're after."
+                            if x.club(cand['team']).endswith("s") else
+                            f"{nm(ck)} ({ct}) of the {x.club(cand['team'])} is the kind of player they're after.")
+        shop.append(line)
+    if shop:
+        blocks.append(("h", P("s", "Still shopping", "The buyers", "Who's still looking")))
+        blocks.append(("ul", shop))
+    top = sorted(dw["block"], key=lambda b: -x.value(b["player"]))[:5]
+    if top:
+        blocks.append(("h", P("k", "Still on the block", "The best players available", "Who could still move")))
+        items = []
+        for b in top:
+            k = b["player"]
+            fits = [f for f in (b.get("fits") or []) if f != b["team"]][:3]
+            ln = x.short_line(k)
+            items.append(f"{nm(k)}, {x.describe(k)}, {x.club(b['team'])}" + (f" ({ln})" if ln else "") +
+                         (": " + P(f"f{k}", f"the {listed([x.club(f) for f in fits])} could use him.",
+                                   f"interest from the {listed([x.club(f) for f in fits])}.",
+                                   f"a fit for the {listed([x.club(f) for f in fits])}.") if fits else "."))
+        blocks.append(("ul", items))
+    if user is not None and user in x.rec:
+        mine = next((r for r in dw["buyers"] if r["team"] == user), None)
+        sell = next((r for r in dw["sellers"] if r["team"] == user), None)
+        if mine:
+            need = listed([N.ROLE_NAMES.get(q, q) for q in mine["needs"][:2]])
+            fits = [b for b in market if user in (b.get("fits") or []) and b["team"] != user
+                    and fits_need(b, mine["needs"][:2])][:3]
+            txt = P("u", f"The {x.club(user)} are buyers" + (f", and the holes are {need}." if need else "."),
+                    f"At {mine['w']}-{mine['l']}, the {x.club(user)} are in it" + (f"; {need} would help." if need else "."))
+            if fits:
+                txt += " " + P("v", "Names that fit: ", "On the market: ", "Worth a call: ") + listed(
+                    [f"{nm(b['player'])} ({tag(b['player'])}, {x.club(b['team'])})" for b in fits]) + "."
+            blocks.append(("h", "Your club"))
+            blocks.append(("p", txt))
+        elif sell:
+            blocks.append(("h", "Your club"))
+            blocks.append(("p", P("u", f"The {x.club(user)} are out of the race; expect calls about their veterans.",
+                                  f"At {sell['w']}-{sell['l']}, the {x.club(user)} are sellers. "
+                                  "Contenders will come calling.")))
+    if len(blocks) < 3:
+        return []
+    lead = (dw["buyers"][0]["team"] if dw["buyers"] else None)
+    head = P("h", "Deadline day: who's buying, who's selling", "Trade deadline: the last-minute shopping list",
+             "Down to the wire at the trade deadline", "Deadline day: the holes still to fill",
+             f"Deadline day: what the {x.club(user)} need" if user in x.rec and any(r["team"] == user for r in dw["buyers"])
+             else "Deadline day: the market's last hours")
+    body = P("y", "Who's still looking, who's still available and the week's deals.",
+             "The contenders' last needs and the best players still on the block.")
+    teams = [r["team"] for r in dw["buyers"][:3]]
+    return [(("Trade deadline", head, "The buyers, the sellers and the players still available.", today, teams, [],
+              blocks), head, body, N.WEIGHTS["trade"] * 3.0)]
 
 
 def _deadline_articles(x, c):

@@ -2300,6 +2300,27 @@ def club_needs(save, db, stats):
         st_["LRP"] = 0.3 if any(info[k][1] == "L" for k in pen) else 0  # (a pen with no lefty)
         strength[t] = st_
     avg = {r: sum(strength[t][r] for t in teams) / len(teams) for r in strength[teams[0]]}
+    # (what's happening on the field, too: a closer with a low ERA and a pile of saves, or a regular hitting well
+    # above the league, isn't a need, whatever the ratings say about him)
+    pit_all = [x for x in stats["pit"].values() if x.get("outs")]
+    bat_all = [x for x in stats["bat"].values() if x.get("ab")]
+    lg_era = 27 * sum(x["er"] for x in pit_all) / max(1, sum(x["outs"] for x in pit_all))
+    lg_ops = (obp(collections.Counter({q: sum(x.get(q, 0) for x in bat_all) for q in ("ab", "h", "bb", "sf")})) +
+              sum(x.get("tb", 0) for x in bat_all) / max(1, sum(x["ab"] for x in bat_all))) if bat_all else 0
+    games_ = max((sum(save["records"].get(i, (0, 0))) for i in range(len(teams))), default=0)
+    for t, keys in roster_of.items():
+        for k in keys:
+            if k not in info:
+                continue
+            role, _, _, sv = info[k]
+            p_, b_ = stats["pit"].get(k), stats["bat"].get(k)
+            if role == "RP" and sv >= max(5, games_ // 8) and p_ and p_.get("outs") and \
+                    27 * p_["er"] / p_["outs"] <= 0.75 * lg_era and sv == max(
+                        (info[q][3] for q in keys if q in info), default=0):
+                strength[t]["CL"] = max(strength[t]["CL"], avg["CL"])
+            elif role in FIELD.values() and b_ and lg_ops and b_.get("ab", 0) >= 2.5 * max(games_, 1) and \
+                    obp(b_) + slg(b_) >= 1.08 * lg_ops:
+                strength[t][role] = max(strength[t][role], avg[role])
 
     def needs(t):
         def gap(r):
@@ -3774,7 +3795,7 @@ def build(save, db):
         db=db, stats=stats, rec=rec, leader_gb=leader_gb, wildcard=wildcard, today=today, postseason=postseason,
         series_all=series_all, race=race, off=off, user=save["user"], days=days, stories=stories,
         norms=archived_norms(save, db), playoff_clubs=in_playoffs, box=save.get("box") or {}, odds=odds,
-        awards=award_races, all_star=all_star)
+        awards=award_races, all_star=all_star, deadline=watch)
     articles = articles05.build(save, actx, add)
     try:
         machine = articles05.trade_machine(actx["ctx"], actx)
@@ -4048,6 +4069,7 @@ def _recap(g, win, lose, before, season, series, snap, div_of, db, user, postsea
     v = lambda *o: _vary(g, *o)
     cb = _comeback(g, win)
     down = cb[0] if cb else 0
+    unread = cb is None and inn > 9  # (an extra-inning line stops at the 9th: who led when isn't known)
     if lh == 0:
         head, weight = f"No-hitter! {W} hold {db.city(lose) if shared[db.city(lose)] == 1 else C(lose)} hitless", 6.0
     elif walkoff and down >= 3:
@@ -4087,7 +4109,7 @@ def _recap(g, win, lose, before, season, series, snap, div_of, db, user, postsea
                          f"{W} survive {wr}-{lr} shootout"), 1.4
     elif margin == 1:
         head, weight = v(f"{W} edge {c(lose)}, {wr}-{lr}", f"{W} nip {c(lose)}, {wr}-{lr}",
-                         f"{W} slip past {c(lose)}", f"{W} hold off {c(lose)}, {wr}-{lr}" if not (down or walkoff) else
+                         f"{W} slip past {c(lose)}", f"{W} hold off {c(lose)}, {wr}-{lr}" if not (down or walkoff or unread) else
                          f"{W} get by {c(lose)}, {wr}-{lr}"), 1.3
     elif margin >= 5:
         head, weight = v(f"{W} roll past {c(lose)}", f"{W} cruise past {c(lose)}, {wr}-{lr}",
@@ -4102,7 +4124,8 @@ def _recap(g, win, lose, before, season, series, snap, div_of, db, user, postsea
             v("beat", "handled", "cruised past", "pulled away from") if margin < 8 else
             v("routed", "rolled over", "pounded", "crushed"))
     if margin == 1:
-        verb = v("beat", "edged", "held off", "slipped past")
+        verb = v("beat", "edged", "slipped past", "slipped past") if unread else \
+            v("beat", "edged", "held off", "slipped past")
     if walkoff or down:  # (the winners came from even or behind: nothing to "hold off")
         verb = (v("beat", "edged", "rallied past") if margin == 1 else v("beat", "topped", "rallied past")) if down \
             else v("beat", "edged", "slipped past") if margin == 1 else v("beat", "topped", "got past")
@@ -4204,9 +4227,10 @@ def _recap(g, win, lose, before, season, series, snap, div_of, db, user, postsea
             lv = 'lead' if c(lead).startswith('the ') else 'leads'
             hv = 'have' if c(lead).startswith('the ') else 'has'
             text.append(v(f"{cap(c(lead))} {lv} the series {max(a_w, b_w)}-{min(a_w, b_w)}.",
-                          f"{cap(c(lead))} {hv} won {_num(max(a_w, b_w))} of the {_num(a_w + b_w)} games so far.",
-                          f"{cap(c(lead))} {'are' if c(lead).startswith('the ') else 'is'} up "
-                          f"{max(a_w, b_w)}-{min(a_w, b_w)} in the series."))
+                          f"It's {max(a_w, b_w)}-{min(a_w, b_w)} {c(lead)} in the series." if min(a_w, b_w) else
+                          f"{cap(c(lead))} {hv} won both games so far." if a_w + b_w == 2 else
+                          f"{cap(c(lead))} {hv} won all {_num(a_w + b_w)} games so far.",
+                          f"{cap(c(lead))} {hv} the edge in the series, {max(a_w, b_w)}-{min(a_w, b_w)}."))
     sw, sl = season.get(win, 0), season.get(lose, 0)
     if not postseason and sw + sl >= 3 and sw + sl > k:
         if sw == sl:
