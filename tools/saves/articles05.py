@@ -6403,6 +6403,102 @@ def scout_text(x, k, before, now, seed, used=None, good=False):
     return " ".join(b for b in bits if b)
 
 
+PITCH_SCOUT_LINES = {
+    "velo up": ("There's more on the fastball this spring.", "His fastball has some extra life.",
+                "The radar guns liked what they saw: he's throwing harder.", "He's found a little more velocity.",
+                "Scouts clocked a livelier fastball than a year ago."),
+    "velo down": ("The fastball has lost a little zip.", "He isn't throwing as hard as he did a year ago.",
+                  "Scouts noticed a dip in velocity.", "There's less on the fastball this spring.",
+                  "The heater doesn't have the same jump."),
+    "control up": ("His command is sharper.", "He's hitting his spots more often.", "The control has improved.",
+                   "He's around the zone more than he was.", "Scouts saw better command of all his pitches."),
+    "control down": ("His command has wavered.", "He's missing his spots more than last year.",
+                     "The control isn't what it was.", "He's fallen behind in counts more often.",
+                     "Command has been a problem in camp."),
+    "stuff up": ("His secondary pitches are sharper.", "The breaking stuff has more bite.",
+                 "His off-speed pitches look better than ever.", "He's added some depth to his other pitches."),
+    "stuff down": ("The secondary pitches aren't as crisp.", "His off-speed stuff has flattened out.",
+                   "The breaking ball doesn't have the same bite.", "His other pitches have lost some of their edge."),
+    "stamina up": ("He looks built to go deeper into games.", "He's in better shape to carry a starter's workload."),
+    "stamina down": ("He may not go as deep into games as he used to.", "His endurance looks like a question."),
+    "young up": ("At {age}, he may just be getting started.", "Not bad for {an} {age}-year-old still learning his craft.",
+                 "He's {age}; this could be the start of something."),
+    "old up": ("At {age}, he's found something.", "Not bad for {an} {age}-year-old.",
+               "He's {age} and still getting better."),
+    "old down": ("At {age}, the years may be catching up with him.", "He's {age}, and it may be showing.",
+                 "Age could be a factor at {age}."),
+    "young down": ("At {age}, it's more likely a blip than a trend.", "He's only {age}; he has time to get it back."),
+}
+
+
+def pitch_change(before, now):
+    """(velocity, control, other pitches, stamina): the changes in a pitcher's ratings, the fastball's velocity, his
+    control across the pitches he throws both years, his pitch_score less the fastball's part, and his stamina"""
+    dv = now["fb"][1] - before["fb"][1]
+    ctl_b = [before["fb"][0]] + [q[0] for q in before["pitches"]]
+    ctl_n = [now["fb"][0]] + [q[0] for q in now["pitches"]]
+    n = min(len(ctl_b), len(ctl_n))
+    dc = sum(ctl_n[:n]) / n - sum(ctl_b[:n]) / n
+    ob = sorted((sum(q) / 2 for q in before["pitches"]), reverse=True)[:2]
+    on_ = sorted((sum(q) / 2 for q in now["pitches"]), reverse=True)[:2]
+    ds = (sum(on_) / len(on_) - sum(ob) / len(ob)) if ob and on_ else 0
+    return dv, dc, ds, now["stamina"] - before["stamina"]
+
+
+def pitch_scout_text(x, k, before, now, seed, used):
+    """What the scouts saw in a pitcher, in words (no ratings): his fastball, his control, his other pitches, a
+    starter's stamina, and his age; each line once an article while there are others"""
+    dv, dc, ds, dst = pitch_change(before, now)
+    age = x.age(k)
+
+    def say(case, sd, optional=False):
+        opts = PITCH_SCOUT_LINES[case]
+        n = zlib.crc32(str(sd).encode())
+        order = [opts[(n + i) % len(opts)] for i in range(len(opts))]
+        out = next((o for o in order if o not in used), None)
+        if out is None:
+            if optional:
+                return ""
+            out = order[0]
+        used.add(out)
+        return out.format(age=age, an=an(age) if age else "a")
+    parts = sorted(((abs(dv) / 2.5, "velo up" if dv > 0 else "velo down") if abs(dv) >= 3 else (0, None),
+                    (abs(dc) / 2.5, "control up" if dc > 0 else "control down") if abs(dc) >= 3 else (0, None),
+                    (abs(ds) / 3, "stuff up" if ds > 0 else "stuff down") if abs(ds) >= 4 else (0, None)),
+                   reverse=True)
+    bits = [say(case, seed + case) for w_, case in parts if case][:2]
+    if x.role(k)[0] == "SP" and abs(dst) >= 8:
+        bits.append(say("stamina up" if dst > 0 else "stamina down", seed + "st", optional=True))
+    up = sum(w_ * (1 if "up" in case else -1) for w_, case in parts if case) > 0
+    if age:
+        case = ("young up" if up and age <= 25 else "old up" if up and age >= 33 else "old down" if not up and age >= 33
+                else "young down" if not up and age <= 26 else None)
+        if case:
+            bits.append(say(case, seed + "a", optional=True))
+    return " ".join(b for b in bits if b)
+
+
+def pitch_scouting(x, c, start, on, orgs, wt, used):
+    """the pitchers whose ratings changed over the winter: [(key, weight (+ better, - worse), before, now)]"""
+    before, now = x.save.get("pitch_ratings_before"), x.save.get("pitch_ratings")
+    if not before or not now:
+        return []
+    out = []
+    for k, r in now.items():
+        b = before.get(k)
+        if not b or b == r or not x.is_pitcher(k):
+            continue
+        prospect = str(x.db.players.get(k, {}).get(43, "")) == "1"
+        if k not in on and not (prospect and k in orgs):
+            continue
+        dv, dc, ds, dst = pitch_change(b, r)
+        w_ = dv / 2.5 + dc / 2.5 + ds / 3
+        if max(abs(dv), abs(dc)) < 3 and abs(ds) < 4:
+            continue
+        out.append((k, w_, b, r))
+    return out
+
+
 def scouting_articles(x, c):
     """The scouts' reports from the season's first two weeks: the hitters whose ratings changed over the winter (the
     game's progression and regression, the save's own before and after: a backup from before the season), across the
@@ -6429,9 +6525,9 @@ def scouting_articles(x, c):
         if max(abs(dc), abs(dp)) < 3:
             continue
         changed.append((k, dc, dp, b, r))
-    if len(changed) < 3:
-        return []
     wt = winter(x, start)
+    if len(changed) < 3 and len(pitch_scouting(x, c, start, on, orgs, wt, None)) < 3:
+        return []
 
     def item(k, b, r, seed, used):
         t = on.get(k) or orgs.get(k)
@@ -6443,6 +6539,18 @@ def scouting_articles(x, c):
         if shown:
             text += f" Last season: {line}" + (f", {an(pl)} {pl} OPS+." if pl else ".")
         text += recent_game(x, c.get("box") or {}, k, any(z[0] == k and z[1] + z[2] > 0 for z in changed), seed)
+        return title, text
+    arms = pitch_scouting(x, c, start, on, orgs, wt, None)
+
+    def p_item(k, b, r, seed, used):
+        t = on.get(k) or orgs.get(k)
+        title = f"{x.name(k)}, {x.club(t)}" + ("" if k in on else " (prospect)")
+        line = prev_line(x, wt, k)
+        shown = bool(line) and playing_time(x, wt, k) >= 0.15
+        pl = x.plus(wt["pit"].get(k), True, wt["prev"]) if shown else None
+        text = pitch_scout_text(x, k, b, r, seed, used)
+        if shown:
+            text += f" Last season: {line}" + (f", {an(pl)} {pl} ERA+." if pl else ".")
         return title, text
     weight_ = lambda z: (z[1] + z[2]) * (0.6 + x.value(z[0]))
     risers = sorted((z for z in changed if z[1] + z[2] > 0), key=weight_, reverse=True)[:8]
@@ -6469,12 +6577,37 @@ def scouting_articles(x, c):
         out.append((("Scouting", head, "Who's hitting with more power or better contact, and who's slipped.", pub,
                      list(dict.fromkeys(on.get(k) or orgs.get(k) for k in players)), players, blocks),
                     head, body, N.WEIGHTS["trade"] * 1.2))
+    a_up = sorted((z for z in arms if z[1] > 0), key=lambda z: -z[1] * (0.6 + x.value(z[0])))[:8]
+    a_dn = sorted((z for z in arms if z[1] < 0), key=lambda z: z[1] * (0.6 + x.value(z[0])))[:8]
+    if len(a_up) + len(a_dn) >= 3:
+        blocks = [("p", pick(f"{year}pa", "The scouts' notes on the pitchers: who's throwing better than a year ago, "
+                                          "and who isn't.",
+                             "Some arms come to camp with something new; others have lost a little. Here's what "
+                             "the scouts saw on the mound.",
+                             "From the radar guns and the bullpen sessions: the pitchers who changed over the winter."))]
+        if a_up:
+            blocks.append(("h", "Throwing better"))
+            blocks.append(("ol", [p_item(k, b, r, f"{year}{k}p", used) for k, w_, b, r in a_up]))
+        if a_dn:
+            blocks.append(("h", "Not as sharp"))
+            blocks.append(("ol", [p_item(k, b, r, f"{year}{k}p", used) for k, w_, b, r in a_dn]))
+        top = (a_up or a_dn)[0][0]
+        head = pick(f"{year}ph", "What the scouts saw on the mound", "Scouting report: the arms that changed",
+                    "Scouts' notes: the pitchers who look different")
+        body = (f"{x.name(top)} leads the pitchers who look better than a year ago." if a_up else
+                f"{x.name(top)} leads the pitchers who look worse than a year ago.")
+        players = [z[0] for z in a_up + a_dn]
+        out.append((("Scouting", head, "Who's throwing harder or with better command, and who's slipped.", pub,
+                     list(dict.fromkeys(on.get(k) or orgs.get(k) for k in players)), players, blocks),
+                    head, body, N.WEIGHTS["trade"] * 1.1))
     user = c.get("user")
     if user in x.rec:
         mine = sorted((z for z in changed if (on.get(z[0]) or orgs.get(z[0])) == user), key=lambda z: -(z[1] + z[2]))
-        if mine:
-            blocks = [("p", f"What the scouts see in the {x.club(user)}' hitters this season, against a year ago." if
-                       x.club(user).endswith(("s", "Sox")) else f"What the scouts see in {x.city(user)}'s hitters this season.")]
+        my_arms = sorted((z for z in arms if (on.get(z[0]) or orgs.get(z[0])) == user), key=lambda z: -z[1])
+        if mine or my_arms:
+            who_ = "hitters" if not my_arms else "pitchers" if not mine else "players"
+            blocks = [("p", f"What the scouts see in the {x.club(user)}' {who_} this season, against a year ago." if
+                       x.club(user).endswith(("s", "Sox")) else f"What the scouts see in {x.city(user)}'s {who_} this season.")]
             ups = [z for z in mine if z[1] + z[2] > 0]
             downs = [z for z in mine if z[1] + z[2] < 0]
             if ups:
@@ -6485,11 +6618,23 @@ def scouting_articles(x, c):
                 blocks.append(("ol", [item(k, b, r, f"{year}{k}u", used) for k, dc, dp, b, r in downs[::-1]]))
             steady = [k for k in x.save["rosters"].get(list(db.franchises).index(user), []) if not x.is_pitcher(k)
                       and k in now and k in before and k not in {z[0] for z in mine}]
-            if steady:
+            if steady and mine:
                 blocks.append(("p", "About the same as last year: " + listed([x.name(k) for k in steady]) + "."))
+            if my_arms:
+                ups_a = [z for z in my_arms if z[1] > 0]
+                downs_a = [z for z in my_arms if z[1] < 0]
+                if ups_a:
+                    blocks.append(("h", "Better on the mound"))
+                    blocks.append(("ol", [p_item(k, b, r, f"{year}{k}pu", used) for k, w_, b, r in ups_a]))
+                if downs_a:
+                    blocks.append(("h", "Worse on the mound"))
+                    blocks.append(("ol", [p_item(k, b, r, f"{year}{k}pu", used) for k, w_, b, r in downs_a[::-1]]))
             head = f"{x.club(user)} scouting report: who looks different"
-            out.append((("Scouting", head, "Your hitters against a year ago.", pub, [user], [z[0] for z in mine] + steady,
-                         blocks), head, f"What the scouts see in the {x.club(user)}' hitters.", N.WEIGHTS["trade"] * 1.0))
+            out.append((("Scouting", head, "Your hitters and pitchers against a year ago." if my_arms else
+                         "Your hitters against a year ago.", pub, [user],
+                         [z[0] for z in mine] + steady + [z[0] for z in my_arms], blocks), head,
+                        f"What the scouts see in the {x.club(user)}' " + ("players." if my_arms else "hitters."),
+                        N.WEIGHTS["trade"] * 1.0))
     return out
 
 

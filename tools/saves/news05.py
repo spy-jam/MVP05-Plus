@@ -423,12 +423,13 @@ def with_backups(root, save):
                 (week is None or abs(newest - b["last"] - 7) < abs(newest - week[0] - 7)):
             week = (b["last"], f)
     out = dict(save, trades=trades, moves=moves, from_backups=used, prev=None, regular=None, week=None,
-               ratings_before=None, contracts_before=None, backups=files)
+               ratings_before=None, contracts_before=None, pitch_ratings_before=None, backups=files)
     if before:  # (the ratings, for the scouts; the contracts, for the winter's re-signings and extensions)
         try:
             with open(before[1], "rb") as fh:
-                r, cts = read_before(fh.read())
+                r, cts, pr_ = read_before(fh.read())
             out["ratings_before"] = r or None
+            out["pitch_ratings_before"] = pr_ or None
             # (contracts only from last season's: a spring backup's are this season's own, nothing to compare)
             out["contracts_before"] = (cts or None) if before[0][0] == 1 else None
         except (OSError, NewsError, struct.error):
@@ -523,6 +524,7 @@ def read_save(data):
     names, hurt, contracts, (positions, born, codes, second, prospect) = _players(x)
     rosters = _rosters(x)
     ratings = _ratings(x)
+    pitch_ratings = _pitch_ratings(x)
     blocks = _trade_blocks(x)
     staff = _staff(x)
     all_stars = _all_stars(x)
@@ -534,7 +536,7 @@ def read_save(data):
         user = struct.unpack_from("<I", x, marks[len(marks) - 3] + 8)[0]
     return dict(name=name, kind=kind, records=records, games=games, trades=trades, moves=moves, hurt=hurt, blocks=blocks,
                 names=names, rosters=rosters, placed=placed, listed=listed, feed=feed, user=user, history=history,
-                careers=careers, contracts=contracts, positions=positions, born=born, pos_codes=codes, sec_codes=second, prospects=prospect, ratings=ratings, staff=staff, all_stars=all_stars)
+                careers=careers, contracts=contracts, positions=positions, born=born, pos_codes=codes, sec_codes=second, prospects=prospect, ratings=ratings, pitch_ratings=pitch_ratings, staff=staff, all_stars=all_stars)
 
 
 def _line(b):
@@ -1311,15 +1313,67 @@ def _ratings(x):
         return {}
 
 
+def _pitch_ratings(x):
+    """{player key: dict(stamina, fb (control, velocity), pitches [(control, velocity)] (pitches 2-5, the ones he
+    throws))}: the pitching ratings, the 20-byte records after the 1800-entry stats key list (header (1800, used),
+    then (key, row, row) a player) in tagged region 16-17, by that list's row: bits 32-38 stamina, 45 and 52 the
+    fastball's control and velocity, then each other pitch 25 bits on from 64 (movement, control at +7, velocity at
+    +14), each pitch's type four bits before it (bits 59, 85, 110, 135: 0 none, 1 changeup, 2 curveball, 6
+    slider, 8 two-seam fastball, 10 circle change ...). Checked against the game's Edit Player screen (Carpenter 85 stamina, 94/96 fastball, curve 75/72, 2-seam
+    90/91, change 74/77; Greinke 97 stamina) and the database's pitcher.dat (0.72-0.88 alike in 2007)."""
+    import dynasty05 as DY
+    with DY._in_lib():
+        import tablesconv as T
+    try:
+        tg = T.tags(x, T.TX)
+        lo, hi = tg[16], tg[18]
+        start = None
+        for a in range(lo, hi - 32, 4):
+            cap_, n = struct.unpack_from("<II", x, a)
+            if cap_ == 1800 and 0 < n <= 1800:
+                k, r1, r2 = struct.unpack_from("<III", x, a + 8)
+                if r1 == r2 and r1 < 1800:
+                    start = a + 8
+                    break
+        if start is None:
+            return {}
+        base = start + 12 * 1800
+        if base + 20 * 1800 > len(x):
+            return {}
+        out = {}
+        for i in range(1800):
+            k, r1, r2 = struct.unpack_from("<III", x, start + 12 * i)
+            if r1 != r2 or r1 >= 1800:
+                continue
+            v = int.from_bytes(x[base + 20 * r1:base + 20 * r1 + 20], "little")
+            f = lambda p_: (v >> p_) & 127
+            if not f(45) or not f(52):
+                continue  # (a hitter's row: no fastball)
+            out[k] = dict(stamina=f(32), fb=(f(45), f(52)),
+                          pitches=[(f(p_ + 7), f(p_ + 14)) for p_, t_ in ((64, 59), (89, 85), (114, 110), (139, 135))
+                                   if (v >> t_) & 15 and f(p_ + 7)])  # (a pitch type of 0: none, whatever follows)
+        return out
+    except (StopIteration, IndexError, struct.error):
+        return {}
+
+
+def pitch_score(r):
+    """one number for a pitcher's stuff: half his fastball (control and velocity), half his two best other pitches"""
+    fb = sum(r["fb"]) / 2
+    oth = sorted((sum(q) / 2 for q in r["pitches"]), reverse=True)[:2]
+    return 0.5 * fb + 0.5 * (sum(oth) / len(oth) if oth else 0.8 * fb)
+
+
 def read_ratings(data):
     """Only the hitting ratings of a save (a backup's, to compare)"""
     return _ratings(_payload(data)[2])
 
 
 def read_before(data):
-    """A backup's hitting ratings and contracts (last season's, to compare): (ratings, contracts)"""
+    """A backup's hitting ratings, contracts and pitching ratings (last season's, to compare): (ratings, contracts,
+    pitch ratings)"""
     x = _payload(data)[2]
-    return _ratings(x), _players(x)[2]
+    return _ratings(x), _players(x)[2], _pitch_ratings(x)
 
 
 def _staff(x):
@@ -2270,9 +2324,10 @@ def current_skill(save, db):
     the database's own scale (0.1 + 0.55 x star power + 0.35 x pay + 0.3 x top prospect). Star power is how good he
     is now, as a rank among the league's players, put on the database's star scale (as many 4s, 3s ... as it has):
     a hitter by his hitting ratings in this save (contact and power, against right-handers more) and his numbers
-    over this season and the two before it (OPS against the league's); a pitcher by his ERA against the league's
-    over those seasons (the save's pitching ratings aren't read yet), leaning on the database's star power until
-    he's pitched enough to tell. Pay is his contract's now; the prospect flag is the save's."""
+    over this season and the two before it (OPS against the league's); a pitcher by his pitching ratings in this
+    save (pitch_score) and his ERA against the league's over those seasons. The numbers count for more the more of
+    them there are, up to about two thirds; the ratings the rest. Pay is his contract's now; the prospect flag is
+    the save's."""
     ratings = save.get("ratings") or {}
     on = {k for ks in save["rosters"].values() for k in ks}
     if not on:
@@ -2322,7 +2377,11 @@ def current_skill(save, db):
     p_pct_p = pct(perf_p)
     num = lambda v: int(v) if str(v).lstrip("-").isdigit() else 0
     star_db = {k: num((db.players.get(k) or {}).get(42)) for k in pitchers}
-    s_pct_p = pct({k: star_db[k] + 0.001 * i for i, k in enumerate(sorted(pitchers))})
+    pr = save.get("pitch_ratings") or {}
+    if sum(1 for k in pitchers if k in pr) >= 0.8 * max(1, len(pitchers)):  # (his stuff now, from the save)
+        s_pct_p = pct({k: (pitch_score(pr[k]) if k in pr else 50) + 0.001 * i for i, k in enumerate(sorted(pitchers))})
+    else:  # (an older reader: the database's star power)
+        s_pct_p = pct({k: star_db[k] + 0.001 * i for i, k in enumerate(sorted(pitchers))})
     # (a rank put on the database's star scale: as many 4s, 3s ... as the database has, hitters and pitchers apart)
     def scale(group):
         clubs_ = set(db.franchises)  # (the database's own big-leaguers: the players League News ranks are those)
@@ -2338,12 +2397,12 @@ def current_skill(save, db):
     for k in hitters + pitchers:
         if k in rate:
             pa = bat[k].get("pa", 0) if k in bat else 0
-            w_ = min(0.45, pa / 1200) if k in p_pct_h else 0  # (the numbers count for more with more of them)
+            w_ = min(0.65, pa / 900) if k in p_pct_h else 0  # (the numbers count for more with more of them)
             q = (1 - w_) * r_pct[k] + w_ * p_pct_h.get(k, 0)
             star = sh(q)
         else:
             outs = pit[k].get("outs", 0) if k in pit else 0
-            w_ = min(0.85, outs / 450) if k in p_pct_p else 0
+            w_ = min(0.65, outs / 600) if k in p_pct_p else 0
             q = (1 - w_) * s_pct_p.get(k, 0) + w_ * p_pct_p.get(k, 0)
             star = sp_(q)
         pay = pays.get(k, (db.salary(k), 0))[0]
