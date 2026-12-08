@@ -521,7 +521,7 @@ def read_save(data):
     for i in range(min(struct.unpack_from("<I", x, end + 1872)[0], 32)):
         k, a, _, w, d1, _ = struct.unpack_from("<IIIIHH", x, end + 1876 + 20 * i)
         feed.append(dict(key=k, value=a, kind=(w >> 2) & 0x3F, word=w, day=d1))
-    names, hurt, contracts, (positions, born, codes, second, prospect) = _players(x)
+    names, hurt, contracts, (positions, born, codes, second, prospect, speed) = _players(x)
     rosters = _rosters(x)
     ratings = _ratings(x)
     pitch_ratings = _pitch_ratings(x)
@@ -536,7 +536,7 @@ def read_save(data):
         user = struct.unpack_from("<I", x, marks[len(marks) - 3] + 8)[0]
     return dict(name=name, kind=kind, records=records, games=games, trades=trades, moves=moves, hurt=hurt, blocks=blocks,
                 names=names, rosters=rosters, placed=placed, listed=listed, feed=feed, user=user, history=history,
-                careers=careers, contracts=contracts, positions=positions, born=born, pos_codes=codes, sec_codes=second, prospects=prospect, ratings=ratings, pitch_ratings=pitch_ratings, staff=staff, all_stars=all_stars)
+                careers=careers, contracts=contracts, positions=positions, born=born, pos_codes=codes, sec_codes=second, prospects=prospect, speeds=speed, ratings=ratings, pitch_ratings=pitch_ratings, staff=staff, all_stars=all_stars)
 
 
 def _line(b):
@@ -1098,7 +1098,7 @@ def _players(x):
             break
     else:
         raise NewsError("this save's player list isn't where it should be")
-    names, hurt, contracts, positions, born, codes, second, prospect = {}, [], {}, {}, {}, {}, {}, {}
+    names, hurt, contracts, positions, born, codes, second, prospect, speed = {}, [], {}, {}, {}, {}, {}, {}, {}
     for i in range(3250):
         key, row, _ = struct.unpack_from("<III", x, start + 8 + 12 * i)
         if row >= 3250:
@@ -1114,6 +1114,7 @@ def _players(x):
             names[key] = " ".join(f"{first} {last}".split())
         f = L.xb_fields(r)
         prospect[key] = f.get("f17", 0)  # (the top-prospect flag, the database's column 43)
+        speed[key] = f.get("f0D", 0)  # (speed, 0-99 as the Edit Player screen has it; the database's column 23)
         if f.get("f1F"):
             hurt.append(dict(player=key, kind=f.get("f1E", 0), days=f["f1F"]))
         if f.get("f19"):  # his contract: years left (this season counts) and the salary, in $100,000 steps from
@@ -1133,7 +1134,7 @@ def _players(x):
         second[key] = (bits >> 345) & 15
         positions[key] = ("LHP" if left else "RHP") if code in (0, 10) else \
             {1: "C", 2: "1B", 3: "2B", 4: "3B", 5: "SS", 6: "LF", 7: "CF", 8: "RF", 9: "DH"}.get(code, "")
-    return names, hurt, contracts, (positions, born, codes, second, prospect)
+    return names, hurt, contracts, (positions, born, codes, second, prospect, speed)
 
 
 def _careers(x):
