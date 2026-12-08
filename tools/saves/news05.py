@@ -299,7 +299,11 @@ class Database:
         return {1: "C", 2: "1B", 3: "2B", 4: "3B", 5: "SS", 6: "OF", 7: "OF", 8: "OF", 9: "DH"}.get(code, "")
 
     def importance(self, key):
-        """0..1.3: star power, salary and top prospect flag (a player the dynasty made: 0.15)."""
+        """0..1.3: star power, salary and top prospect flag (a player the dynasty made: 0.15); the current one
+        (current_skill: this season's ratings, recent seasons' numbers and his pay now) once build has set it."""
+        cur = getattr(self, "current", None)
+        if cur and key in cur:
+            return cur[key]
         p = self.players.get(key)
         if not p:
             return 0.15
@@ -516,7 +520,7 @@ def read_save(data):
     for i in range(min(struct.unpack_from("<I", x, end + 1872)[0], 32)):
         k, a, _, w, d1, _ = struct.unpack_from("<IIIIHH", x, end + 1876 + 20 * i)
         feed.append(dict(key=k, value=a, kind=(w >> 2) & 0x3F, word=w, day=d1))
-    names, hurt, contracts, (positions, born, codes, second) = _players(x)
+    names, hurt, contracts, (positions, born, codes, second, prospect) = _players(x)
     rosters = _rosters(x)
     ratings = _ratings(x)
     blocks = _trade_blocks(x)
@@ -530,7 +534,7 @@ def read_save(data):
         user = struct.unpack_from("<I", x, marks[len(marks) - 3] + 8)[0]
     return dict(name=name, kind=kind, records=records, games=games, trades=trades, moves=moves, hurt=hurt, blocks=blocks,
                 names=names, rosters=rosters, placed=placed, listed=listed, feed=feed, user=user, history=history,
-                careers=careers, contracts=contracts, positions=positions, born=born, pos_codes=codes, sec_codes=second, ratings=ratings, staff=staff, all_stars=all_stars)
+                careers=careers, contracts=contracts, positions=positions, born=born, pos_codes=codes, sec_codes=second, prospects=prospect, ratings=ratings, staff=staff, all_stars=all_stars)
 
 
 def _line(b):
@@ -1092,7 +1096,7 @@ def _players(x):
             break
     else:
         raise NewsError("this save's player list isn't where it should be")
-    names, hurt, contracts, positions, born, codes, second = {}, [], {}, {}, {}, {}, {}
+    names, hurt, contracts, positions, born, codes, second, prospect = {}, [], {}, {}, {}, {}, {}, {}
     for i in range(3250):
         key, row, _ = struct.unpack_from("<III", x, start + 8 + 12 * i)
         if row >= 3250:
@@ -1107,6 +1111,7 @@ def _players(x):
         if first or last:
             names[key] = " ".join(f"{first} {last}".split())
         f = L.xb_fields(r)
+        prospect[key] = f.get("f17", 0)  # (the top-prospect flag, the database's column 43)
         if f.get("f1F"):
             hurt.append(dict(player=key, kind=f.get("f1E", 0), days=f["f1F"]))
         if f.get("f19"):  # his contract: years left (this season counts) and the salary, in $100,000 steps from
@@ -1126,7 +1131,7 @@ def _players(x):
         second[key] = (bits >> 345) & 15
         positions[key] = ("LHP" if left else "RHP") if code in (0, 10) else \
             {1: "C", 2: "1B", 3: "2B", 4: "3B", 5: "SS", 6: "LF", 7: "CF", 8: "RF", 9: "DH"}.get(code, "")
-    return names, hurt, contracts, (positions, born, codes, second)
+    return names, hurt, contracts, (positions, born, codes, second, prospect)
 
 
 def _careers(x):
@@ -2260,6 +2265,93 @@ def player_value(db, k, bat=None, pit=None):
     return v
 
 
+def current_skill(save, db):
+    """Every rostered player's importance as he is now, not as the game's 2005 database had him: {key: 0..1.3}, on
+    the database's own scale (0.1 + 0.55 x star power + 0.35 x pay + 0.3 x top prospect). Star power is how good he
+    is now, as a rank among the league's players, put on the database's star scale (as many 4s, 3s ... as it has):
+    a hitter by his hitting ratings in this save (contact and power, against right-handers more) and his numbers
+    over this season and the two before it (OPS against the league's); a pitcher by his ERA against the league's
+    over those seasons (the save's pitching ratings aren't read yet), leaning on the database's star power until
+    he's pitched enough to tell. Pay is his contract's now; the prospect flag is the save's."""
+    ratings = save.get("ratings") or {}
+    on = {k for ks in save["rosters"].values() for k in ks}
+    if not on:
+        return {}
+    games = save.get("games") or []
+    year = day(min(g["day"] for g in games)).year if games else None
+    if year is None:
+        return {}
+    norms = archived_norms(save, db)
+    big = len(db.franchises)
+    bat, pit = collections.defaultdict(collections.Counter), collections.defaultdict(collections.Counter)
+    for k in on:
+        for r in save["history"].get(k, []):
+            if r["year"] < year - 2 or r["team"] >= big or not r["stats"]:
+                continue
+            w_ = {year: 1.0, year - 1: 0.8, year - 2: 0.5}.get(r["year"], 0)
+            lgi = int(db.teams.get(db.franchises[r["team"]], {}).get(4, 0))
+            nm_ = norms.get((r["year"], lgi))
+            st = r["stats"]
+            if r["batter"] and st.get("ab") and st.get("tb"):
+                pa = st["ab"] + st.get("bb", 0) + st.get("sf", 0)
+                bat[k].update({"pa": pa * w_, "on": (st["h"] + st.get("bb", 0)) * w_, "tb": st["tb"] * w_,
+                               "ab": st["ab"] * w_})
+                if nm_:
+                    bat[k].update({"lob": nm_["obp"] * pa * w_, "lsl": nm_["slg"] * st["ab"] * w_})
+            elif not r["batter"] and st.get("outs"):
+                pit[k].update({"outs": st["outs"] * w_, "er": st["er"] * w_})
+                if nm_:
+                    pit[k].update({"ler": nm_["era"] * st["outs"] / 27 * w_})
+
+    def pct(vals):  # {key: value} -> {key: 0..1 rank}
+        order = sorted(vals, key=vals.get)
+        n = max(1, len(order) - 1)
+        return {k: i / n for i, k in enumerate(order)}
+
+    def code(k):
+        return listed_code(db, k)
+    hitters = [k for k in on if code(k) not in (0, 10) and k in ratings]
+    pitchers = [k for k in on if code(k) in (0, 10)]
+    rate = {k: 0.3 * (ratings[k][0] + ratings[k][1]) / 2 + 0.7 * (ratings[k][2] + ratings[k][3]) / 2 for k in hitters}
+    r_pct = pct(rate)
+    perf_h = {k: ((b["on"] / b["pa"]) / (b["lob"] / b["pa"]) + (b["tb"] / b["ab"]) / (b["lsl"] / b["ab"]) - 1)
+              for k, b in bat.items() if k in rate and b.get("pa", 0) >= 60 and b.get("lob") and b.get("lsl")}
+    p_pct_h = pct(perf_h)
+    perf_p = {k: p_["ler"] / max(p_["er"], 0.5) for k, p_ in pit.items() if k in pitchers and p_.get("outs", 0) >= 45
+              and p_.get("ler")}
+    p_pct_p = pct(perf_p)
+    num = lambda v: int(v) if str(v).lstrip("-").isdigit() else 0
+    star_db = {k: num((db.players.get(k) or {}).get(42)) for k in pitchers}
+    s_pct_p = pct({k: star_db[k] + 0.001 * i for i, k in enumerate(sorted(pitchers))})
+    # (a rank put on the database's star scale: as many 4s, 3s ... as the database has, hitters and pitchers apart)
+    def scale(group):
+        clubs_ = set(db.franchises)  # (the database's own big-leaguers: the players League News ranks are those)
+        vals = sorted(num(p.get(42)) for k_, p in db.players.items()
+                      if (p.get(5) in ("0", "10")) == (group == "p") and db.team_of.get(k_) in clubs_)
+        if not vals:
+            return lambda q: q * 4
+        return lambda q: vals[min(len(vals) - 1, int(q * (len(vals) - 1) + 0.5))] * 0.7 + q * 4 * 0.3
+    sh, sp_ = scale("h"), scale("p")
+    out = {}
+    pros = save.get("prospects") or {}
+    pays = save.get("contracts") or {}
+    for k in hitters + pitchers:
+        if k in rate:
+            pa = bat[k].get("pa", 0) if k in bat else 0
+            w_ = min(0.45, pa / 1200) if k in p_pct_h else 0  # (the numbers count for more with more of them)
+            q = (1 - w_) * r_pct[k] + w_ * p_pct_h.get(k, 0)
+            star = sh(q)
+        else:
+            outs = pit[k].get("outs", 0) if k in pit else 0
+            w_ = min(0.85, outs / 450) if k in p_pct_p else 0
+            q = (1 - w_) * s_pct_p.get(k, 0) + w_ * p_pct_p.get(k, 0)
+            star = sp_(q)
+        pay = pays.get(k, (db.salary(k), 0))[0]
+        prospect = pros.get(k, num((db.players.get(k) or {}).get(43)))
+        out[k] = 0.1 + 0.55 * star / 4 + 0.35 * min(pay / 15_000_000, 1) + 0.3 * (1 if prospect else 0)
+    return out
+
+
 def club_needs(save, db, stats):
     """Every club's strength at each role and its needs: dict(info {key: (role, hand, value, saves)}, strength {team:
     {role: value}}, avg {role: the league's}, roster_of {team: keys}, needs (team -> [roles, the most needed first])).
@@ -2505,6 +2597,11 @@ def build(save, db):
     db.save_pos = save.get("positions") or {}
     db.save_code = save.get("pos_codes") or {}
     db.save_second = save.get("sec_codes") or {}
+    db.current = {}
+    try:
+        db.current = current_skill(save, db)
+    except Exception:  # (the database's own values, rather than no paper)
+        db.current = {}
     db.save_born = save.get("born") or {}
     teams = db.franchises
     if len(teams) != 30:

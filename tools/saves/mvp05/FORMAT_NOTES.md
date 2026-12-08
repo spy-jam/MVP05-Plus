@@ -199,6 +199,8 @@ beside it, most likely the starting one; income is added to +0x12B7C as a float 
   Bits 341-344 are his position (0/10 SP/RP, 1 C ... 8 RF, 9 DH) and 345-348 his secondary position, the player
   info's second slot (the database's column 6): 1-9 a position, 11 any outfield spot, 12 any infield spot, 13
   utility; the same code as his position for none, and for a pitcher the other role (all of them have it).
+  Field f16 is the database's star power (column 42; the dynasty doesn't change it) and f17 the top-prospect flag
+  (column 43); fields f0C-f15 follow columns 19-28 and do change over a dynasty.
   first name at 8 (12 B), last name at 20 (16 B), latin-1. Field 0x1E is the injury's kind, 0x1F its days left
   (`packe_decomp_layout`; the fields the in-game injury hook reads).
 - **Injury names:** default.xbe 0x1E03A0 maps kind 0..49 to a text id: 0 none, 1..22 = 19700..19721, 23 = 23753
