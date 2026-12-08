@@ -2648,7 +2648,7 @@ def settings_tab(tabs, root, tk, ttk):
     ttk.Separator(lower, orient="vertical").grid(row=0, column=1, sticky="ns", padx=14)
     upf = ttk.Frame(lower)
     upf.grid(row=0, column=2, sticky="nw")
-    ttk.Label(scf, text="Desktop shortcuts", font=("Segoe UI", 10, "bold")).grid(
+    ttk.Label(scf, text="Shortcuts", font=("Segoe UI", 10, "bold")).grid(
         row=0, column=0, columnspan=2, sticky="w", pady=(0, 4))
     sc_rows = [(SC.GAME_NAME, lambda: os.path.join(root, "MVP05.exe"), "the game"),
                (SC.TOOLS_NAME, SC.tools_exe, "this Launcher")]
@@ -2688,6 +2688,51 @@ def settings_tab(tabs, root, tk, ttk):
         lbl.grid(row=1 + i, column=1, sticky="w", padx=(8, 0))
         sc_buttons[name] = (b, lbl)
     sc_refresh()
+
+    # Steam: the game as a non-Steam game, with artwork; under Proton, set to Proton and the adapter's launch option
+    import steam as STM
+    st_btn = ttk.Button(scf, width=8)
+    st_btn.grid(row=1 + len(sc_rows), column=0, sticky="w", pady=2)
+    st_lbl = ttk.Label(scf, wraplength=300, justify="left")
+    st_lbl.grid(row=1 + len(sc_rows), column=1, sticky="w", padx=(8, 0))
+
+    def st_refresh():
+        try:
+            have, total = STM.status(root)
+        except Exception:
+            have, total = 0, 0
+        if not total:
+            st_btn.configure(text="Add", state="disabled")
+            st_lbl.configure(text="Steam: not found here", foreground="#777")
+        elif have:
+            st_btn.configure(text="Remove", state="normal")
+            st_lbl.configure(text="Steam: in your library", foreground="#1a7f37")
+        else:
+            st_btn.configure(text="Add", state="normal")
+            st_lbl.configure(text="Steam: add the game to your library", foreground="#555")
+
+    def st_toggle():
+        if STM.steam_running():
+            note.configure(text="Close Steam first (Steam > Exit), then try again: Steam rewrites its list of games "
+                                "when it closes.", foreground="#8a5a00")
+            return
+        try:
+            if STM.status(root)[0]:
+                STM.remove(root)
+                note.configure(text="Taken out of Steam.", foreground="#1a7f37")
+            else:
+                import title_icon
+                title_icon.ensure(root)
+                STM.add(root)
+                note.configure(text="Added to Steam, with its artwork" + (
+                    ", set to run with Proton and the GameCube adapter's launch option" if STM.on_linux() else "") +
+                    ". Start Steam to see it.", foreground="#1a7f37")
+        except Exception as e:
+            note.configure(text=f"Couldn't change Steam's library: {e}", foreground="#a33")
+        st_refresh()
+
+    st_btn.configure(command=st_toggle)
+    st_refresh()
     updates_section(upf, root, tk, ttk, 0)
 
     bar = ttk.Frame(frm)
