@@ -4765,34 +4765,55 @@ def hit_context(x, g, r, t, opp, seed):
 
 
 def old_club(x, g, k, t, opp, seed, pitcher=False):
-    """A good day against the club that traded him (his last deal: from them to this club, within two years and a
-    half). One sentence, or "" """
+    """A good day against the club he left: the one that traded him, or the one he left as a free agent (his last
+    move: from them to this club, within two years and a half). One sentence, or "" """
     led = x.save.get("ledger") or {}
-    last = None
+    last = None  # (day, from, to, how)
     for tr in list(led.get("trades") or []) + list(x.save.get("trades") or []):
         if tr["day"] > g["day"] or len(tr["sides"]) != 2:
             continue
         for j, sd in enumerate(tr["sides"]):
             if k in sd["players"] and (last is None or tr["day"] > last[0]):
-                last = (tr["day"], sd["team"], tr["sides"][1 - j]["team"])
+                last = (tr["day"], sd["team"], tr["sides"][1 - j]["team"], "trade")
+    for d_ in N.deals_of(led, k):
+        if d_.get("kind") != "signed" or not d_.get("old") or d_["day"] > g["day"]:
+            continue
+        if last is None or d_["day"] > last[0]:
+            last = (d_["day"], d_["old"][2], d_["team"], "winter" if not d_.get("live") else "signed", d_["season"])
     if not last or last[1] != opp or last[2] != t or g["day"] - last[0] > 900:
         return ""
     then, now = N.day(last[0]), N.day(g["day"])
     mon = N.AP_MONTHS[then.month - 1].rstrip(".")
     mon = {"Jan": "January", "Feb": "February", "Aug": "August", "Sept": "September", "Oct": "October",
            "Nov": "November", "Dec": "December"}.get(mon, mon)
-    when = ("less than two weeks ago" if g["day"] - last[0] < 14 else f"in {mon}" if then.year == now.year else f"last {mon}" if then.year == now.year - 1 else
-            f"in {then.year}")
     O, C, nm = x.club(opp), x.club(t), x.last(k)
-    if pitcher:
+    if last[3] == "winter":  # (signed in the offseason before his deal's first season)
+        yr = last[4]
+        when = ("this past winter" if yr == now.year else "the winter before last" if yr == now.year - 1 else
+                f"before the {yr} season")
+    else:
+        when = ("less than two weeks ago" if g["day"] - last[0] < 14 else f"in {mon}" if then.year == now.year
+                else f"last {mon}" if then.year == now.year - 1 else f"in {then.year}")
+    if last[3] == "trade":
+        if pitcher:
+            return pick(seed + "oc", f"It came against his old club; the {O} traded him to the {C} {when}",
+                        f"The {O} saw what they gave up: they dealt {nm} to the {C} {when}",
+                        f"{nm} did it against the {O}, who traded him away {when}")
         return pick(seed + "oc", f"It came against his old club; the {O} traded him to the {C} {when}",
-                    f"The {O} saw what they gave up: they dealt {nm} to the {C} {when}",
-                    f"{nm} did it against the {O}, who traded him away {when}")
-    return pick(seed + "oc", f"It came against his old club; the {O} traded him to the {C} {when}",
-                f"The {O} got a long look at what they gave up: they dealt {nm} to the {C} {when}",
-                f"{nm} did it against the {O}, who traded him away {when}",
-                f"The {O} traded him {when}, and he made them pay for it")
-
+                    f"The {O} got a long look at what they gave up: they dealt {nm} to the {C} {when}",
+                    f"{nm} did it against the {O}, who traded him away {when}",
+                    f"The {O} traded him {when}, and he made them pay for it")
+    if last[3] == "signed":  # (in the season: not the winter's free agency)
+        return pick(seed + "oc", f"It came against his old club; {nm} left the {O} to sign with the {C} {when}",
+                    f"{nm} did it against the {O}, the club he left for the {C} {when}",
+                    f"The {O} got a look at what they let go: {nm} signed with the {C} {when}")
+    o = [f"It came against his old club; {nm} left the {O} as a free agent {when}",
+         f"{nm} did it against the {O}, the club he left in free agency {when}",
+         f"The {O} let him walk in free agency {when}, and he made them pay for it",
+         f"The {O} got a look at what they let go: {nm} signed with the {C} {when}"]
+    if pitcher:
+        o[2] = f"The {O} let him go in free agency {when}; he didn't let them forget it"
+    return pick(seed + "oc", *o)
 
 def pen_context(x, g, box, win, lose, seed):
     """Each bullpen's night against its season (the box scores of its club's games before): a closer's first blown
