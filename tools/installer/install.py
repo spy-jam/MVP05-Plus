@@ -3925,7 +3925,7 @@ def music_tab(tabs, root, tk, ttk):
         m.add_command(label="A disc image (.iso, .gcm)…", command=lambda: open_game(filedialog.askopenfilename(
             title="A game's disc image", parent=frm,
             filetypes=[("Disc images", "*.iso *.gcm *.xiso *.img"), ("All files", "*.*")])))
-        m.add_command(label="A game folder (an extracted Xbox game)…", command=lambda: open_game(
+        m.add_command(label="A game folder (an extracted Xbox or PS3 game)…", command=lambda: open_game(
             filedialog.askdirectory(title="A game's folder", parent=frm, mustexist=True)))
         try:
             m.tk_popup(game_btn.winfo_rootx(), game_btn.winfo_rooty() + game_btn.winfo_height())

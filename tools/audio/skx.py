@@ -1,6 +1,6 @@
 """MLB The Show's music (PS2: MLB 06-11 The Show and MLB 2006, SNDPS2/SOUND/MUSIC.SKX), read for the Music tab.
 
-The archive ("SKEX", its file count at 0x18) is Sony VPK files one after another from 0x800, each on a 0x800
+The archive ("SKEX", its file count at 0x18; on the PS3, MLB 08-11, "XEKS" and big-endian) is Sony VPK files one after another from 0x800, each on a 0x800
 boundary: " KPV", then (little-endian) the bytes of one channel, the data's start (0x800), the interleave of all the
 channels together (0x10000: 0x8000 each, as FFmpeg reads it), the sample rate and the channels. The channels take
 turns, a chunk each, every channel padded to a whole chunk, so the next file starts at start + channels * (bytes
@@ -40,9 +40,9 @@ def info(head):
 def entries(read, total=None):
     """the archive's files, in order: [dict(offset, length, rate, channels, seconds)]"""
     head = read(0, 0x20)
-    if head[:4] != b"SKEX":
+    if head[:4] not in (b"SKEX", b"XEKS"):  # (XEKS: the PS3's, its own numbers big-endian; the VPK files the same)
         raise SkxError("not The Show's sound archive (no SKEX header)")
-    count = struct.unpack_from("<I", head, 0x18)[0]
+    count = struct.unpack_from("<I" if head[:4] == b"SKEX" else ">I", head, 0x18)[0]
     out, p, misses = [], SECTOR, 0
     while (total is None or p + 0x20 <= total) and len(out) < max(count, 1) + 64 and misses < 4096:
         h = read(p, 0x20)

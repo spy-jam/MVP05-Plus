@@ -4,7 +4,8 @@
   MVP Baseball 2003-2005, MVP 06-07 NCAA Baseball (every console, and the PC): data/audio/music/*.asf (PC:
       data/audio/cd/music), EA's SCHl streams (easchl.py); the names from the game's text (FEENG.LOC, or 2003's
       ENGLISH.LOC: "EA SPORTS TRAX", then each song's artist, title and album, in menuN's order)
-  MLB 06-11 The Show and MLB 2006 (PS2): SNDPS2/SOUND/MUSIC.SKX, Sony VPK files (skx.py); the archive has no
+  MLB 06-11 The Show and MLB 2006 (PS2), MLB 08-11 The Show (PS3, a game folder or its disc image):
+      SNDPS2 (or SNDPS3)/SOUND/MUSIC.SKX, Sony VPK files (skx.py); the archive has no
       names: MLB 06's, 08's, 11's and MLB 2006's songs are named here (SHOW_SONGS), the rest by number
 
 The discs are only read. What the Music tab keeps is your own copy, converted into the music folder.
@@ -49,7 +50,8 @@ class Disc:
                     full = os.path.join(d, f)
                     rel = os.path.relpath(full, path).replace("\\", "/")
                     self.files[rel.lower()] = (full, 0, os.path.getsize(full), rel)
-            self.console = "Xbox" if "default.xbe" in self.files else "PS2" if "system.cnf" in self.files else "PC"
+            self.console = ("Xbox" if "default.xbe" in self.files else "PS2" if "system.cnf" in self.files
+                            else "PS3" if "ps3_game/param.sfo" in self.files else "PC")
         else:
             with open(path, "rb") as f:
                 for kind, scan in (("GameCube", self._gc), ("Xbox", self._xdvdfs), (None, self._iso9660)):
@@ -59,7 +61,8 @@ class Disc:
                 else:
                     raise DiscError("that isn't a disc image this reads (a PS2, PC, Xbox or GameCube .iso)")
             if self.console is None:
-                self.console = "PS2" if "system.cnf" in self.files else "PC"
+                self.console = ("PS2" if "system.cnf" in self.files else "PS3" if "ps3_game/param.sfo" in self.files
+                                else "PC")
         self._name()
 
     def read(self, key, start=0, n=None):
@@ -174,6 +177,8 @@ class Disc:
             m = re.search(rb"BOOT2\s*=\s*cdrom0:\\?([A-Z]{4}_[0-9]{3}\.[0-9]{2})", self.read("system.cnf", 0, 512))
             if m and m.group(1).decode() in SERIALS:
                 self.title = SERIALS[m.group(1).decode()]
+        if not self.title and "ps3_game/param.sfo" in self.files:
+            self.title = _sfo_title(self.read("ps3_game/param.sfo"))
         if not self.title and "default.xbe" in self.files:
             try:
                 x = self.read("default.xbe", 0, 0x2000)
@@ -187,6 +192,22 @@ class Disc:
             base = os.path.splitext(base)[0] if os.path.isfile(self.path) else base
             self.title = re.sub(r"[_ ]+", " ", re.sub(r"(?i)_mulleted\d*|\((usa|en.*?|v\d.*?)\)", "", base)).strip()
         self.title = proper_name(self.title)
+
+
+def _sfo_title(b):
+    """a PS3 game's name, from its PARAM.SFO (a key table and a data table; the TITLE key's value)"""
+    try:
+        if b[:4] != b"\0PSF":
+            return None
+        keys, data, n = struct.unpack_from("<III", b, 8)
+        for i in range(n):
+            ko, _, ln, _, do = struct.unpack_from("<HHIII", b, 20 + 16 * i)
+            key = b[keys + ko:b.index(b"\0", keys + ko)]
+            if key == b"TITLE":
+                return b[data + do:data + do + ln].split(b"\0")[0].decode("utf-8", "replace").strip() or None
+    except (struct.error, ValueError):
+        pass
+    return None
 
 
 def proper_name(name):
@@ -203,6 +224,9 @@ def proper_name(name):
         return f"MVP {m.group(1)} NCAA Baseball"
     m = re.search(r"mlb\s*(\d{2})\s*(the\s*show)?", low)
     if m and m.group(2):
+        return f"MLB {m.group(1)} The Show"
+    m = re.search(r"mlb\s*(\d{2})\s*the\s*show", low)
+    if m:
         return f"MLB {m.group(1)} The Show"
     if re.search(r"mlb\s*2006", low):
         return "MLB 2006"
@@ -333,12 +357,17 @@ def soundtrack(path):
         tracks.append(dict(key=f"{disc.console}|{disc.title}|{stem.lower()}", title=title, artist=artist,
                            album=album, secs=round(secs, 1), kind="ea", file=key, index=None))
     for key in sorted(k for k in disc.files if k.endswith("sound/music.skx")):
+        if disc.read(key, 0x800, 4) == b"XVAG":
+            raise DiscError(f"{disc.title}'s music is in Sony's XVAG format (MLB 13 on): the Music tab doesn't read that "
+                            "yet")
         try:
             es = skx.entries(disc.reader(key), disc.files[key][2])
         except skx.SkxError:
             continue
-        names = SHOW_SONGS.get(disc.title, {}) if len(es) > max(SHOW_SONGS.get(disc.title, {0: 0})) else {}
-        hide = SHOW_HIDE.get(disc.title, set())
+        # (the names are the PS2 discs' places: a PS3 disc of the same game has its own)
+        known = SHOW_SONGS.get(disc.title, {}) if disc.console == "PS2" else {}
+        names = known if known and len(es) > max(known) else {}
+        hide = SHOW_HIDE.get(disc.title, set()) if names else set()
         named, rest = [], []
         for i, e in enumerate(es):
             if i in hide:
