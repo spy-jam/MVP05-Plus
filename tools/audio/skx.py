@@ -1,6 +1,6 @@
 """MLB The Show's music (PS2: MLB 06-11 The Show and MLB 2006, SNDPS2/SOUND/MUSIC.SKX), read for the Music tab.
 
-The archive ("SKEX", its file count at 0x18; on the PS3, MLB 08-11, "XEKS" and big-endian) is Sony VPK files one after another from 0x800, each on a 0x800
+The archive ("SKEX", its file count at 0x18; on the PS3, MLB 08 on, "XEKS" and big-endian) is Sony VPK files one after another from 0x800, each on a 0x800
 boundary: " KPV", then (little-endian) the bytes of one channel, the data's start (0x800), the interleave of all the
 channels together (0x10000: 0x8000 each, as FFmpeg reads it), the sample rate and the channels. The channels take
 turns, a chunk each, every channel padded to a whole chunk, so the next file starts at start + channels * (bytes
@@ -11,12 +11,15 @@ archives, sample for sample against FFmpeg's vpk / adpcm_psx.
 
   entries(read)        [dict(offset, length, rate, channels, seconds)]: read(offset, n) gives the archive's bytes
   decode(blob)         one file's bytes (from its " KPV") -> (int16 samples (n, channels), sample rate)
+
+MLB 13 The Show on (PS3) keeps XVAG files in the same archive instead: their audio is MP3 frames, handed to audiodec.
 """
 import struct
 
 import numpy as np
 
 MAGIC = b" KPV"
+XVAG = b"XVAG"
 SECTOR = 0x800
 _XA = np.array([[0, 0], [60, 0], [115, -52], [98, -55], [122, -60]], np.int64)
 
@@ -26,6 +29,8 @@ class SkxError(Exception):
 
 
 def info(head):
+    if head[:4] == XVAG:
+        return _xvag(head)
     if head[:4] != MAGIC:
         raise SkxError("not a VPK file")
     size, start, inter, rate, ch = struct.unpack_from("<5I", head, 4)
@@ -45,10 +50,10 @@ def entries(read, total=None):
     count = struct.unpack_from("<I" if head[:4] == b"SKEX" else ">I", head, 0x18)[0]
     out, p, misses = [], SECTOR, 0
     while (total is None or p + 0x20 <= total) and len(out) < max(count, 1) + 64 and misses < 4096:
-        h = read(p, 0x20)
+        h = read(p, 0x80)
         if len(h) < 0x20:
             break
-        if h[:4] != MAGIC:  # (not where the last one said: look on, a sector at a time)
+        if h[:4] not in (MAGIC, XVAG):  # (not where the last one said: look on, a sector at a time)
             p += SECTOR
             misses += 1
             continue
@@ -108,8 +113,43 @@ def _psx(frames):
     return np.clip(out.reshape(-1)[:n * 28], -32768, 32767).astype(np.int16)
 
 
+def _xvag(head):
+    """MLB 13 on (PS3): an XVAG file, big-endian, its header's length at 4 and its chunks after 0x10 ("fmat": the
+    channels, the codec (8: MPEG, plain MP3 frames), the samples, ..., the rate at 0x14, the data's bytes at 0x18;
+    MLB 13's at 0x20)"""
+    hlen = struct.unpack_from(">I", head, 4)[0]
+    p = head.find(b"fmat", 0x10, min(hlen, len(head)))
+    if p > 0 and p + 8 + 0x1C <= len(head):
+        ch, codec, samples, _, _, rate, size = struct.unpack_from(">7I", head, p + 8)
+        if 0 < ch <= 8 and 4000 <= rate <= 96000 and size:
+            return dict(size=size, start=hlen, rate=rate, channels=ch, length=hlen + size, seconds=samples / rate,
+                        codec=codec)
+    raise SkxError("this XVAG's header doesn't make sense")
+
+
+def _mp3(blob, e):
+    """an XVAG's MP3 frames, decoded as any MP3 (audiodec: Windows' own decoder, or FFmpeg)"""
+    if e["codec"] != 8:
+        raise SkxError(f"this XVAG's audio is codec {e['codec']}, not MP3: the Music tab can't read it")
+    import os
+    import tempfile
+    import audiodec
+    fd, tmp = tempfile.mkstemp(suffix=".mp3")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(blob[e["start"]:e["start"] + e["size"]])
+        return audiodec.decode(tmp)
+    finally:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+
+
 def decode(blob):
-    """one VPK file's bytes -> (int16 array (samples, channels), sample rate)"""
+    """one file's bytes (VPK or XVAG) -> (int16 array (samples, channels), sample rate)"""
+    if blob[:4] == XVAG:
+        return _mp3(blob, _xvag(blob[:0x80]))
     e = info(blob[:0x20])
     ch, inter, size = e["channels"], e["interleave"], e["size"]  # (inter: a channel's chunk)
     data = np.frombuffer(blob, np.uint8)[e["start"]:]

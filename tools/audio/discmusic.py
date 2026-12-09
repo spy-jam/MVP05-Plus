@@ -4,10 +4,11 @@
   MVP Baseball 2003-2005, MVP 06-07 NCAA Baseball (every console, and the PC): data/audio/music/*.asf (PC:
       data/audio/cd/music), EA's SCHl streams (easchl.py); the names from the game's text (FEENG.LOC, or 2003's
       ENGLISH.LOC: "EA SPORTS TRAX", then each song's artist, title and album, in menuN's order)
-  MLB 06-11 The Show and MLB 2006 (PS2), MLB 08-11 The Show (PS3, a game folder or its disc image):
+  MLB 06-11 The Show and MLB 2006 (PS2), MLB 08 The Show to The Show 16 (PS3, a game folder or its disc image):
       SNDPS2 (or SNDPS3)/SOUND/MUSIC.SKX, Sony VPK files (skx.py); the archive has no
       names: MLB 06's, 08's, 11's and MLB 2006's PS2 songs are named here by their files (SHOW_SONGS), and any The Show
-      disc from MLB 07 to 12 by its soundtrack's list (SOUNDTRACKS); the rest by number
+      disc from MLB 07 to The Show 16 by the game's own jukebox list (its sound banks' <SCRIPT> lines, matched by
+      length) or else its soundtrack's list (SOUNDTRACKS); the rest by number
 
 The discs are only read. What the Music tab keeps is your own copy, converted into the music folder.
 """
@@ -214,7 +215,7 @@ def _sfo_title(b):
 def proper_name(name):
     """a game's name as its PS2 disc gives it, from however a disc, a folder or an image file names it
     ("EA-MVPBaseball2005-Eng-Win2000-Disc2", "MVP06NCAABaseball", "MLB 08 THE SHOW") ; else as it is, tidied"""
-    t = re.sub(r"[_\-]+", " ", name.replace("™", ""))
+    t = re.sub(r"[_\-]+", " ", name.replace("™", "").replace("®", ""))
     t = re.sub(r"(?<=[a-z])(?=[A-Z0-9])|(?<=[A-Z])(?=[A-Z][a-z])|(?<=[0-9])(?=[A-Za-z])", " ", t)
     low = t.lower()
     m = re.search(r"mvp\s*(?:baseball)?\s*(20)?(0[3-5])\b", low)
@@ -223,6 +224,9 @@ def proper_name(name):
     m = re.search(r"mvp\s*(0[67])", low)
     if m:
         return f"MVP {m.group(1)} NCAA Baseball"
+    m = re.search(r"mlb\s*the\s*show\s*(\d{2})\b", low)  # (from MLB The Show 16 on)
+    if m:
+        return f"MLB The Show {m.group(1)}"
     m = re.search(r"mlb\s*(\d{2})\s*(the\s*show)?", low)
     if m and m.group(2):
         return f"MLB {m.group(1)} The Show"
@@ -326,7 +330,81 @@ SOUNDTRACKS = {
         ("U Got the Look", "JEFF the Brotherhood"), ("New Lands", "Justice"), ("Gold on the Ceiling", "The Black Keys"),
         ("Struck Dumb", "The Futureheads"), ("Zed and Two Naughts", "The Mars Volta"), ("Into the Sun", "The Parlor Mob"),
         ("Learn My Lesson", "The Sheepdogs")],
+    "MLB 13 The Show": [
+        ("Rips Like a Motor", "A Good Fight"), ("Someone Anyone", "Anberlin"),
+        ("Mama Told Me (feat. Kelly Rowland)", "Big Boi"), ("Heart's All Gone", "Blink-182"),
+        ("Shuffle", "Bombay Bicycle Club"), ("Not Messin'", "Dispatch"), ("Spooky Action at a Distance", "Fenix TX"),
+        ("Radioactive", "Imagine Dragons"), ("Non-State Actor", "Soundgarden"), ("Slowly, Slowly", "The Mowgli's"),
+        ("Doom and Gloom", "The Rolling Stones"), ("World on Fire", "The Royal Concept"), ("Rootless", "Youngblood Hawke"),
+        ("I Gotsta Get Paid", "ZZ Top")],
+    "MLB 14 The Show": [
+        ("Can You Do This", "Aloe Blacc"), ("Asleep at the Wheel", "Band of Skulls"), ("Dangerous", "Big Data"),
+        ("The Hipster", "Black Joe Lewis"), ("Rival", "Black Rebel Motorcycle Club"),
+        ("Holding on for Life", "Broken Bells"), ("On Top", "Flume"), ("Slumville Sunrise", "Jake Bugg"),
+        ("Fire and Brimstone", "Link Wray"), ("Ain't No Future In Yo' Frontin'", "MC Breed"),
+        ("This is a Game", "Nick Waterhouse"), ("Gold", "Sir Sly"), ("Creepin' Jenny", "The Pack A.D.")],
+    "MLB 15 The Show": [
+        ("A Taste of Silver", "Until the Ribbon Breaks"), ("Attack", "Conway"), ("Everything Is Wrong", "Interpol"),
+        ("Freedom (feat. Jack Tyson-Charles)", "Lack of Afro"), ("Fresh Static Snow", "Porter Robinson"),
+        ("Ingredients", "Stillwater Giants"), ("Love the Lie", "Zodiac Death Valley"),
+        ("Nothin' Left", "Death From Above 1979"), ("Rent I Pay", "Spoon"), ("Skye Right (feat. Sharks)", "Harry Fraud")],
+    "MLB The Show 16": [
+        ("Violent Shiver", "Benjamin Booker"), ("Fell In the Sun", "Big Grams"),
+        ("I Feel Love (Every Million Miles)", "The Dead Weather"), ("Got a Woman", "Eagles of Death Metal"),
+        ("Classic Man (Remix) (feat. Kendrick Lamar)", "Jidenna"), ("Bad Business", "Little Hurricane"),
+        ("We're All In This Together", "Sam Roberts Band"), ("Burial Ground", "Stick Figure"),
+        ("Could Have Been Me", "The Struts"), ("Bar, Guitar and a Honky Tonk Crowd", "Whiskey Myers"),
+        ("Moaning Lisa Smile", "Wolf Alice")],
 }
+# (MLB 07's order is its credits'; 08's and 11's are their discs'. The others are sorted the way 08's and 11's discs
+# keep theirs: by artist, a "The" not counted, numbers first)
+_AS_GIVEN = {"MLB 07 The Show", "MLB 08 The Show", "MLB 11 The Show"}
+
+
+def _artist_order(song):
+    return re.sub(r"(?i)^the\s+", "", song[1]).lower()
+
+
+for _g, _songs in SOUNDTRACKS.items():
+    if _g not in _AS_GIVEN:
+        _songs.sort(key=_artist_order)
+
+
+# The Show's jukebox (MLB 07 on the PS2, at least): its sound banks (SNDPS2/SOUND/*.SWD) carry a "<SCRIPT>" line for
+# each licensed song, "artist~title~album~label (year)~m:ss~band~~", in the jukebox's order. The length finds the file.
+_SCRIPT = re.compile(rb"<SCRIPT>([^~\x00]{1,80})~([^~\x00]{1,120})~([^~\x00]{0,120})~[^~\x00]{0,120}~(\d{1,2}):(\d\d)~")
+
+
+def _jukebox(disc):
+    """[(artist, title, album, seconds)] from the first sound bank that has them, else []"""
+    banks = sorted((k for k in disc.files if k.endswith(".swd") and "sound/" in k), key=lambda k: disc.files[k][2])
+    for k in banks:
+        out = []
+        for m in _SCRIPT.finditer(disc.read(k, 0, 4 << 20)):
+            artist, title, album = (x.decode("latin-1").strip() for x in m.groups()[:3])
+            out.append((artist, title, album, int(m.group(4)) * 60 + int(m.group(5))))
+        if out:
+            return out
+    return []
+
+
+def _by_jukebox(songs, es):
+    """{file: (title, artist, album)}: each jukebox song on the file as long as it says (to the second, a second or two
+    either way), the songs taken in order through the archive; then any left over where only one file fits"""
+    fits = lambda e, secs: secs - 1.5 <= e["seconds"] <= secs + 2.5
+    out, at, left = {}, 0, []
+    for artist, title, album, secs in songs:
+        i = next((i for i in range(at, len(es)) if fits(es[i], secs)), None)
+        if i is None:
+            left.append((artist, title, album, secs))
+            continue
+        out[i] = (title, artist, album)
+        at = i + 1
+    for artist, title, album, secs in left:
+        free = [i for i, e in enumerate(es) if i not in out and e["seconds"] >= 60 and fits(e, secs)]
+        if len(free) == 1:
+            out[free[0]] = (title, artist, album)
+    return out
 
 
 def _by_list(title, es):
@@ -416,9 +494,6 @@ def soundtrack(path):
         tracks.append(dict(key=f"{disc.console}|{disc.title}|{stem.lower()}", title=title, artist=artist,
                            album=album, secs=round(secs, 1), kind="ea", file=key, index=None))
     for key in sorted(k for k in disc.files if k.endswith("sound/music.skx")):
-        if disc.read(key, 0x800, 4) == b"XVAG":
-            raise DiscError(f"{disc.title}'s music is in Sony's XVAG format (MLB 13 on): the Music tab doesn't read that "
-                            "yet")
         try:
             es = skx.entries(disc.reader(key), disc.files[key][2])
         except skx.SkxError:
@@ -427,6 +502,11 @@ def soundtrack(path):
         known = SHOW_SONGS.get(disc.title, {}) if disc.console == "PS2" else {}
         names = known if known and len(es) > max(known) else {}
         hide = SHOW_HIDE.get(disc.title, set()) if names else set()
+        if not names:
+            songs = _jukebox(disc)
+            names = _by_jukebox(songs, es) if songs else {}
+            if len(names) < len(songs) // 2:
+                names = {}
         if not names:
             names = _by_list(disc.title, es)
         named, rest = [], []
@@ -441,7 +521,7 @@ def soundtrack(path):
         tracks += sorted(named, key=lambda t: (t["artist"].endswith("?"), t["artist"].lower())) + rest
     if not tracks:
         raise DiscError(f"no songs found on it ({disc.title}, {disc.console}): the Music tab reads MVP Baseball "
-                        "2003-2005, MVP 06-07 NCAA Baseball and MLB The Show (PS2) discs")
+                        "2003-2005, MVP 06-07 NCAA Baseball and MLB The Show (PS2 and PS3) discs")
     for t in tracks:
         t["game"] = f"{disc.title} ({disc.console})"
     return dict(game=disc.title, console=disc.console, tracks=tracks, path=path)
