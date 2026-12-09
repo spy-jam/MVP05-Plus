@@ -4767,9 +4767,10 @@ def hit_context(x, g, r, t, opp, seed):
     return old_club(x, g, k, t, opp, sd)
 
 
-def old_club(x, g, k, t, opp, seed, pitcher=False):
+def old_club(x, g, k, t, opp, seed, pitcher=False, pen=None):
     """A good day against the club he left: the one that traded him, or the one he left as a free agent (his last
-    move: from them to this club, within two years and a half). One sentence, or "" """
+    move: from them to this club, within two years and a half; pen: "save" or "win" for a reliever who finished
+    them off or held them down). One sentence, or "" """
     led = x.save.get("ledger") or {}
     last = None  # (day, from, to, how)
     for tr in list(led.get("trades") or []) + list(x.save.get("trades") or []):
@@ -4800,6 +4801,36 @@ def old_club(x, g, k, t, opp, seed, pitcher=False):
     yrs = len(club_years(x, k, opp, 1900, now.year))  # (his seasons with them)
     stay = f"after {N._num(yrs)} seasons" if yrs >= 3 else ""
     sd = seed + "oc"
+    if pen:  # (a reliever against his old club)
+        deal = next((d_ for d_ in reversed(N.deals_of(led, k)) if d_["day"] == last[0]), None)
+        more = last[3] == "winter" and deal and deal["pay"] >= 2_000_000 and deal["old"][0] and \
+            deal["pay"] >= 1.25 * deal["old"][0]
+        how = {"trade": f"the {O} traded him to the {C} {when}",
+               "winter": f"he left the {O} as a free agent {when}",
+               "signed": f"he left the {O} for the {C} {when}"}[last[3]]
+        who_ = {"trade": f"whom the {O} traded to the {C} {when}",
+                "winter": f"who left the {O} as a free agent {when}",
+                "signed": f"who left the {O} for the {C} {when}"}[last[3]]
+        them = {"trade": f"they traded him to the {C} {when}", "winter": f"he left as a free agent {when}",
+                "signed": f"he left for the {C} {when}"}[last[3]]
+        if pen == "save":
+            o = [f"{nm} closed the door on his old club; {how}",
+                 f"{nm} slammed the door on the {O}, who " + ("sent him to the " + C if last[3] == "trade" else
+                                                               "watched him leave") + f" {when}",
+                 f"The last outs came from a familiar face: {nm}, {who_}",
+                 f"The {O} " + ("traded" if last[3] == "trade" else "lost") + f" {nm} {when}, and he finished them off"]
+            if more:
+                o += [f"{nm}, who turned down the {O} for {x.poss(t)} money {when}, slammed the door on them",
+                      f"The {O} couldn't keep him {when}; {nm} got the last outs against them"]
+            if stay:
+                o.append(f"{cap(stay)} with the {O}, {nm} got the last outs against them; {them}")
+        else:
+            o = [f"{nm} held his old club scoreless in relief; {how}",
+                 f"{nm}, {who_}, kept them off the board out of the bullpen",
+                 f"{nm} kept his old club off the board; {how}"]
+            if more:
+                o.append(f"{nm}, who left the {O} for a bigger deal {when}, held them scoreless in relief")
+        return pick(sd, *o)
     if last[3] == "trade":
         o = [f"It came against his old club; the {O} traded him to the {C} {when}",
              f"{nm} did it against the {O}, who traded him away {when}",
@@ -5123,6 +5154,14 @@ def box_paragraphs(x, box, win, lose, seed, g=None):
         else:
             out.append(cap("; ".join(bits)) + ".")
         sn = save_note(x, g, box, win, dec.get("S"), seed) if g and "S" in dec else ""
+        if not sn and g:  # (or a reliever who finished off, or held down, his old club)
+            for role_, kk in (("save", dec.get("S")), ("win", dec.get("W"))):
+                rr = next((r for r in pw[1:] if r[0] == kk), None) if kk is not None else None
+                if rr and not (rr[3] if rr[3] is not None else rr[4]) and rr[1] >= (1 if role_ == "save" else 3):
+                    sn = old_club(x, g, kk, win, lose, seed, pen=role_)
+                    sn = cap(sn) + "." if sn else ""
+                    if sn:
+                        break
         if sn:
             out[-1] += " " + sn
     star = max(stars)[1] if stars else None
