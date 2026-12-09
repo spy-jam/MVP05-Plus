@@ -356,13 +356,14 @@ SOUNDTRACKS = {
         ("Could Have Been Me", "The Struts"), ("Bar, Guitar and a Honky Tonk Crowd", "Whiskey Myers"),
         ("Moaning Lisa Smile", "Wolf Alice")],
 }
-# (MLB 07's order is its credits'; 08's and 11's are their discs'. The others are sorted the way 08's and 11's discs
-# keep theirs: by artist, a "The" not counted, numbers first)
+# (MLB 07's order is its credits'; 08's and 11's are their discs'. The others are sorted the way MLB 07's and MLB
+# 13's discs keep theirs: by artist as it's written, "The" bands under T, numbers first. Checked on MLB 13 (PS3):
+# Soundgarden comes before The Mowgli's)
 _AS_GIVEN = {"MLB 07 The Show", "MLB 08 The Show", "MLB 11 The Show"}
 
 
 def _artist_order(song):
-    return re.sub(r"(?i)^the\s+", "", song[1]).lower()
+    return song[1].lower()
 
 
 for _g, _songs in SOUNDTRACKS.items():
