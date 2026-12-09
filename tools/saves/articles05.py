@@ -5504,7 +5504,9 @@ def play_words(m):
     if w == "sf":
         return "sacrifice fly"
     if w in PLAY_WORDS:
-        return (f"{N._num(rbi)}-run {PLAY_WORDS[w]}" if rbi > 1 else f"RBI {PLAY_WORDS[w]}")
+        # (a hit drives in three at most; more means an error on the play too: no "four-run single")
+        return (f"bases-clearing {PLAY_WORDS[w]}" if rbi > 3 else f"{N._num(rbi)}-run {PLAY_WORDS[w]}" if rbi > 1
+                else f"RBI {PLAY_WORDS[w]}")
     return ""
 
 
