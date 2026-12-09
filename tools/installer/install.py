@@ -4573,6 +4573,49 @@ def save_editor_tool(frm, root, tk, ttk):
     ttk.Spinbox(cgrid, textvariable=cyears, from_=1, to=E.MAX_YEARS, increment=1, width=4).grid(row=0, column=3)
     cinfo = ttk.Label(cf, text="", foreground="#555")
     cinfo.grid(row=3, column=0, columnspan=2, sticky="w", pady=(4, 0))
+    cmoney = ttk.Label(cf, text="", foreground="#555", wraplength=540, justify="left")
+    cmoney.grid(row=6, column=0, columnspan=2, sticky="w", pady=(4, 0))
+
+    def database():
+        """the game's database (team and farm club names, for the payroll), once; None when it can't be read"""
+        if "db" not in st:
+            try:
+                import news05 as N
+                st["db"] = N.Database(root)
+            except Exception:
+                st["db"] = None
+        return st["db"]
+
+    def money_line(e, k, pay=None):
+        """ "Royals payroll (majors and minors): $91.7M of a $91.8M budget." and what the new pay makes it"""
+        db = database()
+        if db is None or k is None:
+            return ""
+        try:
+            now, new = e.payroll(db, k), e.payroll(db, k, pay) if pay is not None else None
+        except Exception:
+            return ""
+        if not now or not now["budget"]:
+            return ""
+        out = f"{now['team']} payroll (majors and minors): ${now['payroll'] / 1e6:.1f}M of a ${now['budget'] / 1e6:.1f}M budget."
+        if new and new["payroll"] != now["payroll"]:
+            out += f" With this contract: ${new['payroll'] / 1e6:.1f}M."
+            if new["payroll"] > new["budget"] and new["user"]:
+                out += (" That's over budget: the game will ask to let the CPU cut your rosters before you can go on "
+                        "(raise the budget in Tools > Budget, or trim the payroll, to avoid it).")
+        return out
+
+    def money_update(*_):
+        if st.get("ck") is None or "ce" not in st:
+            return
+        try:
+            pay = round(float(cpay.get()) * 10) * 100_000
+        except ValueError:
+            return
+        line = money_line(st["ce"], st["ck"], pay)
+        cmoney.configure(text=line, foreground="#a33" if "over budget" in line else "#555")
+
+    cpay.trace_add("write", money_update)
     ttk.Label(cf, foreground="#666", wraplength=540, justify="left", text=(
         f"Players on a roster, big leagues or minors. Pay goes from $0.1M to ${E.MAX_PAY / 1e6:.1f}M in $0.1M steps, "
         f"for 1 to {E.MAX_YEARS} years. League News reads the new deal as one already signed, not a signing.")).grid(
@@ -4587,16 +4630,18 @@ def save_editor_tool(frm, root, tk, ttk):
         if k is None:
             return
         try:
-            c = editor().contract(k)
+            e = editor()
+            c = e.contract(k)
         except Exception as ex:
             return say(f"Can't read that save: {ex}", "#a33")
-        st["ck"] = k
+        st["ck"], st["ce"] = k, e
         if c:
             cpay.set(f"{c[0] / 1e6:.1f}"), cyears.set(min(c[1], E.MAX_YEARS))
             cinfo.configure(text=f"Now ${c[0] / 1e6:.1f}M a year, {c[1]} year{'s' if c[1] != 1 else ''} left.")
         else:
             cpay.set("0.3"), cyears.set(1)
             cinfo.configure(text="No contract now (a minor leaguer the game hasn't signed).")
+        money_update()
         csave.configure(state="normal")
 
     def csave_go():
@@ -4608,13 +4653,16 @@ def save_editor_tool(frm, root, tk, ttk):
                 years = int(float(cyears.get()))
             except ValueError:
                 raise E.EditError("give the pay and the years as numbers")
+            over = "over budget" in money_line(e, k, pay)
             e.set_contract(k, pay, years)
             e.write(root, "Save Editor: contract")
         except Exception as ex:
             return say(f"Nothing was changed: {ex}.", "#a33")
         load_saves()
         cshow()
-        say(f"Saved {e.name(k)}'s contract. The old save is in Saves > Backups.", "#1a7f37")
+        say(f"Saved {e.name(k)}'s contract. The old save is in Saves > Backups." + (
+            " Your team is over its budget now: the game will ask to let the CPU cut your rosters." if over else ""),
+            "#b26b00" if over else "#1a7f37")
 
     clist.bind("<<ListboxSelect>>", cshow)
     clist.bind("<<Cleared>>", lambda _: csave.configure(state="disabled"))

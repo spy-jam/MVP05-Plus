@@ -395,6 +395,32 @@ class Editor:
         self._note(k, contract=[pay, years])
         self.changed.append(f"{self.name(k)}: contract set to ${pay / 1e6:.1f}M a year, {years} years")
 
+    def payroll(self, db, k, pay=None):
+        """his organization's payroll and budget, as the game weighs them: the contracts of every player on its four
+        teams, majors and minors (the Royals' $91.7M against a $91.8M budget in the 2009 Opening Day save; Greinke's
+        $6.2M made $20.0M put them over, and the game asked to cut players). pay: his new pay, in place of his own.
+        dict(team, payroll, budget (dollars; None when the save has no record of it), user (the save's own team))"""
+        import budget05 as BU
+        i = self.save["placed"].get(k)
+        if i is None:
+            return None
+        org_of = lambda i_: db.org_of.get(db.team_at(i_), db.team_at(i_))
+        org = org_of(i)
+        total = 0
+        for k_, i_ in self.save["placed"].items():
+            if org_of(i_) == org:
+                total += pay if k_ == k and pay is not None else (self.save["contracts"].get(k_) or (0, 0))[0]
+        budget = None
+        for r in range(BU.ORGS):
+            o = BU.ORGS_AT + BU.ORG_SIZE * r
+            if struct.unpack_from("<I", self.x, o)[0] == org:
+                budget = struct.unpack_from("<H", self.x, o + BU.BUDGET_AT)[0] * BU.STEP + BU.BASE
+        try:
+            user = BU._team(bytes(self.x))[0] == org
+        except BU.BudgetError:
+            user = False
+        return dict(team=BU.team_name(org), payroll=total, budget=budget, user=user)
+
     def _table(self, t, row):
         o = _tags(bytes(self.x))[t] + 4 + 16 * row
         return o, struct.unpack_from("<I", self.x, o)[0]
