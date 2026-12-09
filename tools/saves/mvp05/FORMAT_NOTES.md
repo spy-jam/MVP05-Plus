@@ -384,6 +384,8 @@ change, 12 knuckle curve (the Pitcher Ratings and Pitching Attributes screens of
 The same codes as database.big's pitcher.dat (the pitch kind every five columns from 8; 1,226 of 1,430 pitchers
 alike in a 2008 spring save), whose pitchers name the rest: 3 knuckleball (Wakefield, Sparks, Niekro, Wilhelm), 4
 screwball (Spahn, Marichal, Mecir), 9 cutter (Rivera, Maddux, Buehrle), 11 forkball (Nomo, Hasegawa, Trachsel), 13
-palmball (Halladay, Palmer, Paige). 14 (Fuentes, Bradford, Choate, Mike Myers: side-armers) isn't named yet. Movement is the low 4 bits at the pitch's own offset (64, 89, 114, 139), 0-15 on the
+palmball (Halladay, Palmer, Paige). 14 is the slurve, from the Trade Players cards of Matt Clement (sinker, slider,
+slurve: 5, 6, 14), Chad Bradford (changeup, sinker, slurve) and Brian Fuentes (changeup, curveball, slurve) in the 2009
+save; in the list order the save keeps. Movement is the low 4 bits at the pitch's own offset (64, 89, 114, 139), 0-15 on the
 same scale as the fielding ratings (8 is 65). The card's overall for a pitch is about 36.8 + 0.311 movement + 0.274
 control + 0.021 velocity (within 3 points for all 24 pitches).
