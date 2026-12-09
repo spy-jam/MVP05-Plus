@@ -138,6 +138,32 @@ def _set_fields(r, **values):
         struct.pack_into("<I", r, o, v)
 
 
+MARKER = b"\x0d\xf0\xef\xbe"
+
+
+def _history_groups(x):
+    """the player history (marker 5, FORMAT_NOTES 3.6): (where its count is, [(key, the group's bytes)] in the order
+    the save keeps them (by key, as signed ints), where the groups end: the stream-end marker)"""
+    import re
+    marks = [m.start() for m in re.finditer(re.escape(MARKER), x)]
+    if len(marks) < 7:
+        raise EditError("this save's sections aren't where they should be")
+    at = marks[5] + 4
+    n = struct.unpack_from("<I", x, at)[0]
+    q, out = at + 4, []
+    for _ in range(n):
+        k, c = struct.unpack_from("<IB", x, q)
+        out.append((k, bytes(x[q:q + 5 + 20 * c])))
+        q += 5 + 20 * c
+    if q != marks[6]:
+        raise EditError("this save's player history isn't laid out as it should be")
+    return at, out, q
+
+
+def _signed(k):
+    return k - (1 << 32) if k >= 1 << 31 else k
+
+
 class Editor:
     def __init__(self, folder):
         C, _ = S._lib()
@@ -229,19 +255,31 @@ class Editor:
         return sorted(((k, n) for k, n in other.save["names"].items() if here.get(k) != n
                        and n not in set(here.values())), key=lambda kn: kn[1])
 
+    def skill(self, k, pitcher):
+        """how good he is, one number: a pitcher's stuff (news05.pitch_score), a hitter's four hitting ratings"""
+        if pitcher:
+            r = self.save["pitch_ratings"].get(k)
+            return N.pitch_score(r) if r else 0
+        return sum(self.save["ratings"].get(k) or (0,)) / 4
+
     def spare(self, pitcher):
-        """the free agent whose record a player brought back takes: one the game itself would let go next, an unsigned
-        player with no big-league or minor-league history and the weakest ratings (a pitcher's place for a pitcher,
-        so he keeps a pitching row). The game's Free Agents screen lists the players on no roster with no contract,
-        and the 25 blank records aren't among them (Wakefield, put in one, didn't show)"""
+        """the free agent whose record a player brought back takes: one who'll never matter. An unsigned player on no
+        roster, isn't a top prospect, and is among the weakest 5% of all the save's players of his kind (pitchers with
+        pitchers, hitters with hitters); one who has never played anywhere first, then the weakest. (His history,
+        if he has one, goes: the player brought back gets his own.) The game's Free Agents screen lists the players on no roster with no contract (the 25
+        blank records aren't among them: Wakefield, put in one, didn't show)"""
         x = bytes(self.x)
         stat = _stat_rows(x)
         sv = self.save
-        pool = [k for k in sv["names"] if k not in sv["placed"] and k not in sv["contracts"]
-                and k not in sv["history"] and (k in stat) == pitcher and k not in self.__dict__.get("_used", ())]
+        kind = [k for k in sv["names"] if (sv.get("positions", {}).get(k) in ("RHP", "LHP")) == pitcher]
+        scores = sorted(self.skill(k, pitcher) for k in kind)
+        line = scores[len(scores) // 20] if scores else 0  # (the weakest 5%)
+        pool = [k for k in kind if k not in sv["placed"] and k not in sv["contracts"]
+                and (k in stat) == pitcher and not sv.get("prospects", {}).get(k)
+                and k not in self.__dict__.get("_used", ()) and self.skill(k, pitcher) <= line]
         if not pool:
-            raise EditError("this save has no spare free agent's record to bring him back in")
-        return min(pool, key=lambda k: (sum(sv["ratings"].get(k) or (0,)), k))
+            raise EditError("this save has no spare free agent weak enough to give up his record")
+        return min(pool, key=lambda k: (k in sv["history"], self.skill(k, pitcher), k))
 
     def unretire(self, other, k):
         """his records from the other save copied over a spare free agent's (spare), the rest of that player's lines
@@ -253,7 +291,7 @@ class Editor:
             raise EditError(f"{name} is still in this save: he hasn't retired")
         ox, x = bytes(other.x), bytes(self.x)
         src = {w: (o, n) for w, o, n in _player_spans(ox, _key_rows(ox)[k], _stat_rows(ox).get(k))}
-        b = self.spare(("pitch", 0) in src)
+        b = self.spare(other.save.get("positions", {}).get(k) in ("RHP", "LHP"))
         self.__dict__.setdefault("_used", set()).add(b)
         gone = self.save["names"].get(b, "")
         for w, do, n in _player_spans(x, _key_rows(x)[b], _stat_rows(x).get(b)):
@@ -266,8 +304,27 @@ class Editor:
         o, r = _record(bytes(self.x), _key_rows(x)[b])
         _set_fields(r, f18=0, f19=0, f1E=0, f1F=0)  # (a free agent: no contract, not hurt)
         self.x[o:o + 60] = bytes(r[36:] + r[:36])
+        old_group = dict(_history_groups(ox)[1]).get(k)
+        self.set_history(b, old_group)  # (his seasons, as the other save has them; the spare's go)
         self.changed.append(f"{name} brought back as a free agent (in place of {gone}, an unsigned free agent)")
         return b, gone
+
+    def set_history(self, k, group):
+        """his history group (the bytes of one, any key) as his, in its place by key, or None for none; the stream
+        after it moves, its end marker says where it now ends, and the save's 0xBB55 filler keeps the length"""
+        x = bytes(self.x)
+        at, groups, end = _history_groups(x)
+        groups = [(g_k, g) for g_k, g in groups if g_k != k]
+        if group:
+            groups.append((k, struct.pack("<I", k) + group[4:]))
+            groups.sort(key=lambda kg: _signed(kg[0]))
+        body = b"".join(g for _, g in groups)
+        new = bytearray(x[:at]) + struct.pack("<I", len(groups)) + body
+        new += MARKER + struct.pack("<I", len(new) + 4)
+        fill = (b"\xbb\x55" * (len(x) // 2 + 2))[:len(x) - len(new)]
+        if len(new) > len(x):
+            raise EditError("the save has no room left for his history")
+        self.x[:] = new + fill
 
     # ---- writing --------------------------------------------------------------------------------------------
     def built(self):
