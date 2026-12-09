@@ -38,7 +38,13 @@ PITCHES = {1: "changeup", 2: "curveball", 3: "knuckleball", 4: "screwball", 5: "
            8: "two-seam fastball", 9: "cutter", 10: "circle change", 11: "forkball", 12: "knuckle curve",
            13: "palmball", 14: "slurve"}
 SLOTS = ((64, 59), (89, 85), (114, 110), (139, 135))  # (each pitch's first bit, its type's)
-PITCH_BITS = (59, 164)  # (pitches 2-5, their types to the last velocity: what restore_pitches copies)
+PITCH_BITS = (59, 160)  # (pitches 2-5, their types to the last velocity: what restore_pitches copies)
+# the pitching table is a 4-byte head and then 1800 records of 20 bytes, five words each (the decomp's
+# Unk80089894_PackD): its row's 20 bytes from the head on are the record before's last word, then the pitcher's words
+# 0-3 (bit 32 on: stamina, fastball, pitches). His last word follows them: bits 167-173 counted from there are his
+# current stamina (the hooks' field 27), never more than his stamina rating (every pitcher's equals it on Opening Day,
+# none is over it in the season). The editor reads and writes those 24 bytes
+CURRENT = 167
 # a player's rows in the save's per-player tables (FORMAT_NOTES 3.3; mvp05/lib/tablesconv): the tagged tables 8-15 by
 # his row in the 3250-entry key list (table 8 his 60-byte record), region 16's tables by it too (a 12-byte table, five
 # 4-byte ones, a 16-byte one, each after a 4-byte head), and the 1800-row ones by his row in the 1800-entry key list
@@ -132,7 +138,7 @@ def _player_spans(x, row3, row18):
     out += [(("r16", off), tg[16] + off + 4 + size * row3, size) for off, size in R16]
     if row18 is not None:
         _, base = _stats_list(x)
-        out.append((("pitch", 0), base + 20 * row18, 20))
+        out.append((("pitch", 0), base + 4 + 20 * row18, 20))  # (his own five words: see CURRENT)
         out += [(("t", t), tg[t] + 4 + size * row18, size) for t, size in T1800]
     return out
 
@@ -222,7 +228,7 @@ class Editor:
         at = _pitch_rows(bytes(self.x)).get(k)
         if at is None:
             raise EditError(f"{self.name(k)} has no pitching record in this save")
-        return at, int.from_bytes(self.x[at:at + 20], "little")
+        return at, int.from_bytes(self.x[at:at + 24], "little")
 
     def pitches(self, k):
         try:
@@ -237,7 +243,7 @@ class Editor:
             kind = (v >> t) & 15
             out.append(dict(kind=kind, name=PITCHES.get(kind, ""), movement=f(p) & 15, control=f(p + 7),
                             velocity=f(p + 14)) if kind else None)
-        return dict(stamina=f(32), fastball=dict(control=f(45), velocity=f(52)), pitches=out)
+        return dict(stamina=f(32), current=f(CURRENT), fastball=dict(control=f(45), velocity=f(52)), pitches=out)
 
     def set_pitch(self, k, slot, kind, movement, control, velocity):
         if not 0 <= slot < 4:
@@ -253,7 +259,7 @@ class Editor:
                 raise EditError(f"{val} is out of range (0-{top})")
             v &= ~(127 << (p + off))
             v |= (val & 127) << (p + off)
-        self.x[at:at + 20] = v.to_bytes(20, "little")
+        self.x[at:at + 24] = v.to_bytes(24, "little")
         self._note(k, ratings=True)
         self.changed.append(f"{self.name(k)}: pitch {slot + 2} set to {PITCHES.get(kind, 'none')}")
 
@@ -264,7 +270,7 @@ class Editor:
         lo, hi = PITCH_BITS
         mask = ((1 << (hi - lo)) - 1) << lo
         v = (v & ~mask) | (w & mask)
-        self.x[at:at + 20] = v.to_bytes(20, "little")
+        self.x[at:at + 24] = v.to_bytes(24, "little")
         self._note(k, ratings=True)
         self.changed.append(f"{self.name(k)}: pitches restored from {other.meta.get('name', 'another save')}")
 
@@ -430,14 +436,19 @@ class Editor:
         self.changed.append(f"{self.name(k)}: ratings changed")
 
     def set_pitching(self, k, stamina, control, velocity):
-        """his stamina and his fastball's control and velocity, 0-100 each (Greinke's stamina and control are 100)"""
+        """his stamina and his fastball's control and velocity, 0-100 each (Greinke's stamina and control are 100).
+        His current stamina goes with it: full stays full, and it's never left above the rating (Greinke's 100 over a
+        70 rating, 142% on the Edit Player screen, crashed the game when the day was simmed)"""
         at, v = self._bits(k)
+        old, cur = (v >> 32) & 127, (v >> CURRENT) & 127
+        cur = stamina if cur >= old else min(cur, stamina)
+        v = (v & ~(127 << CURRENT)) | (cur << CURRENT)
         for p, val, what in ((32, stamina, "Stamina"), (45, control, "Fastball control"),
                              (52, velocity, "Fastball velocity")):
             if not 0 <= val <= 100:
                 raise EditError(f"{what}: {val} is out of range (0-100)")
             v = (v & ~(127 << p)) | (val << p)
-        self.x[at:at + 20] = v.to_bytes(20, "little")
+        self.x[at:at + 24] = v.to_bytes(24, "little")
         self._note(k, ratings=True)
         self.changed.append(f"{self.name(k)}: stamina and fastball set")
 
@@ -466,7 +477,23 @@ class Editor:
             pass
 
     # ---- writing --------------------------------------------------------------------------------------------
+    def settle_stamina(self):
+        """any pitcher whose current stamina is above his stamina rating (which the game never makes, and which crashed
+        it) brought down to the rating: [names]"""
+        x, out = bytes(self.x), []
+        for k, at in _pitch_rows(x).items():
+            v = int.from_bytes(x[at:at + 24], "little")
+            st, cur = (v >> 32) & 127, (v >> CURRENT) & 127
+            if cur > st:
+                v = (v & ~(127 << CURRENT)) | (st << CURRENT)
+                self.x[at:at + 24] = v.to_bytes(24, "little")
+                out.append(self.name(k))
+        return out
+
     def built(self):
+        fixed = self.settle_stamina()
+        if fixed:
+            self.changed.append("current stamina brought down to the rating: " + ", ".join(fixed))
         C, _ = S._lib()
         out = C.build_xbox(self.file, dict(name=self.meta["name"], typ=self.meta["typ"], flags=self.meta["flags"],
                                            payload=bytes(self.x)))
@@ -510,8 +537,9 @@ def earlier_copies(root, folder):
 
 
 def movement_shown(v):
-    """the record's movement (0-15) as the game shows it: 0-50 by tens, then 55-100 by fives"""
-    return 10 * v if v <= 5 else 50 + 5 * (v - 5)
+    """the record's movement (0-15) as the game shows it: 0-50 by tens, then 55-95 by fives, and 99 at the top (Mike
+    Sweeney's fielding and durability set to 15 read 99 on the Edit Player screen)"""
+    return 10 * v if v <= 5 else 99 if v == 15 else 50 + 5 * (v - 5)
 
 
 def movement_kept(shown):

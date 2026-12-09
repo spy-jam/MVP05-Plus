@@ -1170,8 +1170,8 @@ def _players(x):
 
 
 def _rating_15(v):
-    """a 0-15 rating as the game shows it: 0, 10 ... 50, then 55, 60 ... 100"""
-    return 10 * v if v <= 5 else 50 + 5 * (v - 5)
+    """a 0-15 rating as the game shows it: 0, 10 ... 50, then 55, 60 ... 95, and 99 at the top"""
+    return 10 * v if v <= 5 else 99 if v == 15 else 50 + 5 * (v - 5)
 
 
 def _careers(x):

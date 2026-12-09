@@ -95,6 +95,11 @@ HMAC-SHA1s over 0x50..0x108 and 0x108..). MVP05-Plus `tools/saves/saves05.py` (`
   change). Checked on the game's Edit Player screen (Carpenter, Greinke) and against pitcher.dat (0.72-0.88 alike
   two seasons in). `news05._pitch_ratings`. League News's scouting reports compare them with a backup from before the
   season.
+  The table is a 4-byte head, then the 1800 records (the decomp's `Unk80089894_PackD`, five words), so "by that row"
+  above is 4 bytes early: those bit numbers count from the record before's last word, and the pitcher's own last word
+  comes after his 20 bytes. Its bits 7-13 are his current stamina (the hooks' field 27): equal to the stamina rating
+  for all 1,464 pitchers on Opening Day, below it for those who've pitched, never above. A save with one above (Greinke
+  100 over a lowered 70, 142% on the Edit Player screen) crashed the game when the day was simmed.
 - Region 16-18 (fixed 0x34288 B): Rec70004 table, 5 x 4 B word tables, 16 B `Unk80071170_Rec` table, an
   1800-entry stats keylist, PackD table (20 B).
 - Tables 18-24: 1800 x 12 B season-stat packs (PackC/PackB/Pack). Player stats show correctly in game.
@@ -374,7 +379,7 @@ Webb, $2.8M, "vastly underpaid"), so League News doesn't guess at it.
 
 ## Fielding / Running ratings (the Edit Player screen)
 
-Player record fields, each 0-15, shown as 0-50 by tens and then 55-100 by fives (6 is 55, 15 is 100): fielding f10,
+Player record fields, each 0-15, shown as 0-50 by tens and then 55-95 by fives, 15 as 99 (6 is 55; 15 read 99 on the screen): fielding f10,
 range f11, throwing strength f0E, throwing accuracy f0F, durability f12, stealing aggressiveness f14, baserunning f15
 (speed is f0D, 0-100 as shown). Checked against the screens of 25 Royals in the 2009 Opening Day save: every value.
 f0C and f13 are other ratings, not on this page.
