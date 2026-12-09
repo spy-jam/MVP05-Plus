@@ -2925,18 +2925,38 @@ def skills_note(x, k, seed, used=None):
         say("p", "He does his damage against right-handers; lefties give him more trouble.",
             "He's much better against right-handed pitching.", "Left-handed pitching is his weak spot.",
             "He's at his best against right-handers.", "Lefties have been his problem.")
-    if pow_ - con >= 12 and pow_ >= 80:
-        say("w", "He's a power bat first.", "The power is what stands out.", "He's in the lineup for his power.")
+    if con >= 85 and pow_ >= 85:
+        say("w", "He's a complete hitter: he hits for average and power.", "He can beat you with contact or with "
+            "power.", "There's no easy way to pitch to him.", "He's as complete a hitter as there is.")
+    elif pow_ >= 90:
+        say("w", "He has light-tower power.", "His power is as good as anyone's.", "He has some of the best raw "
+            "power in the game.", "Few hitters can match his power.")
+    elif con >= 90:
+        say("w", "He has excellent bat-to-ball skills.", "He rarely swings and misses.", "He's one of the best pure "
+            "hitters in the game.", "He puts the bat on the ball as well as anyone.")
+    elif pow_ - con >= 12 and pow_ >= 80:
+        say("w", "He's a power bat first.", "The power is what stands out.", "He's in the lineup for his power.",
+            "He's a slugger.")
     elif con - pow_ >= 14 and con >= 85:
         say("w", "He's a contact hitter more than a slugger.", "He gets on base by putting the ball in play, not by "
-            "hitting it out.", "His game is contact, not power.")
+            "hitting it out.", "His game is contact, not power.", "He's a good contact hitter.",
+            "He makes a lot of contact.")
+    elif pow_ >= 75 and con <= 55:
+        say("w", "It's an all-or-nothing swing.", "He'll hit it a long way, but he swings and misses a lot.",
+            "There's power there, and strikeouts with it.")
+    elif con >= 70 and pow_ <= 40:
+        say("w", "He's a slap hitter with little power.", "Don't expect home runs from him.",
+            "He sprays singles; the power isn't there.")
     n_bat = len(out)
     d = defense_note(x, k)
     if d:
         say("d" + d, *DEFENSE_LINES[d])
     sp_ = (x.save.get("speeds") or {}).get(k, 0)
     fr = (x.save.get("fielding") or {}).get(k)
-    if sp_ >= 92:
+    if sp_ >= 97:
+        say("s", "He might be the fastest player in the game.", "He's a true speed freak.",
+            "His speed is elite, among the best in baseball.", "Nobody gets from first to third faster.")
+    elif sp_ >= 92:
         if fr and fr[5] >= 80 and fr[6] >= 80:
             say("s", "He can really run, and he knows what to do on the bases.", "His speed is a weapon, and he uses "
                 "it: he'll steal and take the extra base.", "He's one of the fastest players around, and a smart "
@@ -2945,6 +2965,9 @@ def skills_note(x, k, seed, used=None):
             say("s", "He can really run.", "His speed is a weapon.", "He's one of the fastest players around.")
     elif fr and fr[6] >= 85 and fr[5] >= 70:
         say("b", "He's a smart, aggressive baserunner.", "He takes the extra base whenever he can.")
+    elif sp_ and sp_ <= 38:
+        say("s", "He's slow.", "Speed isn't part of his game.", "He's a station-to-station runner.",
+            "He won't beat out many ground balls.", "He's one of the slower runners around.")
     if fr and fr[4] <= 20:
         say("h", "Staying on the field has been a question for him.", "Durability is a concern.")
     return " ".join(out[:max(2, min(3, n_bat + 1))])
@@ -2953,7 +2976,8 @@ def skills_note(x, k, seed, used=None):
 # (the Fielding / Running page in words: an elite glove, a big arm, a catcher runners respect, a liability ...)
 DEFENSE_LINES = {
     "elite": ("He's an elite defender.", "His glove is a real asset.", "He's one of the best defenders at his position.",
-              "He takes hits away with his glove."),
+              "He takes hits away with his glove.", "He's a Gold Glove-caliber defender.",
+              "He's a plus defender, and then some."),
     "range": ("He covers a lot of ground.", "His range stands out.", "He gets to balls most players don't."),
     "arm": ("He has a cannon for an arm.", "Few players have a stronger arm.", "His arm is a weapon.",
             "Runners don't take chances on his arm."),
@@ -2961,7 +2985,8 @@ DEFENSE_LINES = {
                 "He shuts down the running game with his arm."),
     "wild": ("His throws can be an adventure.", "His throwing accuracy is a weak spot.",
              "His arm is strong, but the throws aren't always on target."),
-    "poor": ("Defense isn't his strength.", "His glove is a liability.", "He's below average in the field."),
+    "poor": ("Defense isn't his strength.", "His glove is a liability.", "He's below average in the field.",
+             "He's a poor defender.", "The defense is a problem."),
     "bat": ("He's in the lineup for his bat, not his glove.", "He won't win any awards for his defense.",
             "The glove is the weak part of his game."),
 }
