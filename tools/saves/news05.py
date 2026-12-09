@@ -4951,7 +4951,7 @@ def render(news):
     out.append("</div></div><a href='#scores'>Scoreboard</a><a href='#standings'>Standings</a>"
                + ("<a href='#stats'>Stats</a>" if news["stats"] else "") +
                "<a href='#matchups'>Schedule</a><a href='#transactions'>Transactions</a>"
-               + ("<a href='#trade'>Trade machine</a>" if (news.get("machine") or {}).get("players") else "")
+               + ("<a href='#trade'>Trade Machine</a>" if (news.get("machine") or {}).get("players") else "")
                + "<a href='#injuries'>Injuries</a>"
                + ("<a href='#farm'>Farm</a>" if news.get("farm") else "")
                + ("<a href='#playoffs'>Playoffs</a>" if news.get("playoffs") else "") + "<a href='#news'>News</a>"
@@ -5631,7 +5631,7 @@ def team_pages(news, lg, gid, PL, TM, story):
         if not played:
             out.append("<tr><td>No games yet.</td></tr>")
         out.append("</table>" + (f"<a href='#sched-{i}'>Full schedule and season series &rsaquo;</a>" if mine else "")
-                   + (f"<br><a href='#trade-{i}'>Trade machine &rsaquo;</a>"
+                   + (f"<br><a href='#trade-{i}'>Trade Machine &rsaquo;</a>"
                       if (news.get("machine") or {}).get("players") else "")
                    + "</div></div>"
                    "<div class=mod><div class=mh>Coming up</div><div class=mb><table class=res>")
@@ -6131,7 +6131,7 @@ def transactions_page(news, lg, story):
     out = [f"<div class=teampage id=transactions><a class=back href='#top'>&lsaquo; Back to the front page</a>"
            f"<div class=mod><div class=mh>Transactions</div><div class=mb><p class=date>{len(items)} moves{since}"
            + (f", from this save and {n_back} of the game's backups of it" if n_back else "") + "."
-           + (" <a href='#trade'>Try a deal in the trade machine &rsaquo;</a>" if (news.get("machine") or {}).get("players")
+           + (" <a href='#trade'>Try a deal in the Trade Machine &rsaquo;</a>" if (news.get("machine") or {}).get("players")
               else "") + "</p>"
            "<div class=tfilter><select id=tteam onchange='filterT()'><option value=''>All clubs</option>"]
     for t in sorted(db.franchises, key=db.city):
@@ -6275,10 +6275,14 @@ def trade_page(news):
     data = json.dumps(m, separators=(",", ":")).replace("</", "<\\/")
     return (
         "<div class=teampage id=trade><a class=back href='#top'>&lsaquo; Back to the front page</a>"
-        "<div class=mod><div class=mh>Trade machine</div><div class=mb>"
-        "<p class=date style='margin:0 0 6px'>Pick two clubs and check the players each would give up. Each side is "
-        "graded its own way: a contender values what a player gives it now, a club out of the race his years of "
-        "control and his youth.</p>"
+        "<div class=mod><div class=mh>Trade Machine</div><div class=mb>"
+        "<p style='margin:0 0 4px'>Build a deal before you make it. Pick two clubs, check the players each would "
+        "give up, and see how it grades for both sides, what it does to each payroll, and how the players stack up: "
+        "this season's line, OPS+ or ERA+, pay, how long he's signed and when he can leave.</p>"
+        "<p class=date style='margin:0 0 6px'>Each side is graded its own way, like the trades in League News: a "
+        "contender values what a player gives it now, a club out of the race his years of control and his youth. "
+        "Player values come from this season, the two before it and his current ratings. Load a past trade to see "
+        "how it looks today, or open the machine from a team page with that club picked.</p>"
         "<div class=tmtop><select id=tmpast onchange='tmLoad(this.value)'><option value=''>Load a past trade&hellip;"
         "</option></select> <button onclick='tmSwap()'>Swap sides</button> <button onclick='tmClear()'>Clear</button>"
         "</div><div id=tmsum></div></div></div>"

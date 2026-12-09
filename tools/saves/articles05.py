@@ -2908,7 +2908,8 @@ def trade_article(x, tr):
     if art and snap and not snap.get("preseason"):
         since = since_trade(x, tr, snap)
         if since:
-            art[6].append(("h", "Since the deal"))
+            d_ = N.day(x.today)
+            art[6].append(("h", f"Since the deal (through {N.AP_MONTHS[d_.month - 1]} {d_.day})"))
             art[6].append(("p", " ".join(since)))
     return art
 
@@ -4125,6 +4126,48 @@ def bat_words(x, r, sd="", second=False):
     return pk("b", *opts)
 
 
+def gem_context(x, g, k, r, opp, seed):
+    """A strong start (seven innings or more, a run or none) against what the lineup he faced had done this season
+    before the game: its runs a game, how often it had been held to a run, where it ranks in scoring. A sentence
+    (no period), or "" """
+    outs, runs, er = r[1], r[3], r[4]
+    allowed = runs if runs is not None else er
+    if outs < 21 or allowed is None or allowed > 1:
+        return ""
+    before = [q for q in x.save.get("games") or [] if q.get("played") and q["day"] < g["day"] and opp in
+              (q["home"], q["away"])]
+    if len(before) < 8:
+        return ""
+    scored = [q["hr"] if q["home"] == opp else q["ar"] for q in before]
+    avg = sum(scored) / len(scored)
+    held = sum(1 for v in scored if v <= 1)
+    # (where that offense ranks: runs a game, every club, before this day)
+    per = collections.defaultdict(list)
+    for q in x.save.get("games") or []:
+        if q.get("played") and q["day"] < g["day"]:
+            per[q["home"]].append(q["hr"])
+            per[q["away"]].append(q["ar"])
+    order = sorted(per, key=lambda t: -sum(per[t]) / max(1, len(per[t])))
+    rk = order.index(opp) + 1 if opp in order else None
+    O, last = x.club(opp), x.last(k)
+    pk = lambda *o: pick_new(f"{seed}{k}gem", None, *o)
+    if rk and rk <= 3:
+        best = "the best" if rk == 1 else f"the {('second', 'third')[rk - 2]}-best"
+        return pk(f"The {O} came in with {best} offense in baseball, scoring {avg:.1f} runs a game",
+                  f"That was against {best} lineup in the majors: the {O} had been averaging {avg:.1f} runs a game",
+                  f"Few have done that to the {O}, who came in scoring {avg:.1f} runs a game, {best} in baseball")
+    if held == 0:
+        return pk(f"No one had held the {O} to a run or less all season",
+                  f"It was the first time all season the {O} were held to one run or fewer",
+                  f"The {O} hadn't been held to a run in any of their first {len(before)} games")
+    if held <= 2 and avg >= 4.8:
+        return pk(f"The {O}, who came in averaging {avg:.1f} runs a game, had been held to a run or less only "
+                  f"{N._num(held)} time{'s' if held > 1 else ''} before",
+                  f"It doesn't happen often to the {O}: they'd scored a run or less just {N._num(held)} "
+                  f"time{'s' if held > 1 else ''} all season")
+    return ""
+
+
 def pit_words(x, r, sd="", opp=None):
     """ "Zack Greinke allowed one run on four hits over seven innings, striking out eight", and other ways to say a
     pitcher's day: a gem, scoreless innings, a complete game or shutout, a short or rough outing (opp: the club he
@@ -4583,6 +4626,9 @@ def box_paragraphs(x, box, win, lose, seed, g=None):
         lines.append(words)
         if t == win:
             stars.append((pit_score(r) - 10, k))
+            ctx_ = gem_context(x, g, k, r, o_, seed)  # (a strong start: against what that lineup has done)
+            if ctx_:
+                lines.append(ctx_)
     if lines:
         out.append(" ".join(cap(l) + "." for l in lines))
     extra = pen_lines(x, box, g, win, lose, seed)
@@ -4642,15 +4688,18 @@ def next_line(x, t, g, v=0):
     d = N.day(ng["day"])
     when = d.strftime("%A") + (f" ({N.AP_MONTHS[d.month - 1]} {d.day})" if ng["day"] - g["day"] > 6 else "")
     T, O = x.club(t), x.club(opp)
+    shared = sum(1 for f in x.db.franchises if x.db.city(f) == x.db.city(opp)) > 1  # (New York: which club)
     if not ng["played"]:
         home = ng["home"] == t
         opts = (f"The {T} {'host' if home else 'visit'} the {O} on {when}.",
                 f"On {when}, the {T} {'are home against' if home else 'play at'} the {O}." if home else
                 f"On {when}, the {T} visit the {O}.",
                 f"Next up for the {T}: the {O} at home on {when}." if home else
-                f"Next up for the {T}: a trip to {x.db.city(opp)} on {when}.",
+                f"Next up for the {T}: a trip to {x.db.city(opp)} on {when}." if not shared else
+                f"Next up for the {T}: a trip to face the {O} on {when}.",
                 f"The {O} come to town on {when} for the {T}." if home else
-                f"The {T} head to {x.db.city(opp)} to face the {O} on {when}.",
+                f"The {T} head to {x.db.city(opp)} to face the {O} on {when}." if not shared else
+                f"The {T} head out to face the {O} on {when}.",
                 f"The {T} are back at it on {when}, home against the {O}." if home else
                 f"The {T} are back at it on {when}, at the {O}.")
         return opts[v % len(opts)]
