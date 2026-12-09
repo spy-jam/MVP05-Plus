@@ -264,8 +264,9 @@ class Editor:
 
     def spare(self, pitcher):
         """the free agent whose record a player brought back takes: one who'll never matter. An unsigned player on no
-        roster, isn't a top prospect, and is among the weakest 5% of all the save's players of his kind (pitchers with
-        pitchers, hitters with hitters); one who has never played anywhere first, then the weakest. (His history,
+        roster, isn't a top prospect, and is among the weakest 20% of all the save's players of his kind (pitchers with
+        pitchers, hitters with hitters): the weakest 10% first, among them one who has never played anywhere first,
+        then the weakest. (His history,
         if he has one, goes: the player brought back gets his own.) The game's Free Agents screen lists the players on no roster with no contract (the 25
         blank records aren't among them: Wakefield, put in one, didn't show)"""
         x = bytes(self.x)
@@ -273,13 +274,14 @@ class Editor:
         sv = self.save
         kind = [k for k in sv["names"] if (sv.get("positions", {}).get(k) in ("RHP", "LHP")) == pitcher]
         scores = sorted(self.skill(k, pitcher) for k in kind)
-        line = scores[len(scores) // 20] if scores else 0  # (the weakest 5%)
+        line10 = scores[len(scores) // 10] if scores else 0  # (the weakest 10%, and at most 20%)
+        line = scores[len(scores) // 5] if scores else 0
         pool = [k for k in kind if k not in sv["placed"] and k not in sv["contracts"]
                 and (k in stat) == pitcher and not sv.get("prospects", {}).get(k) and sv.get("born", {}).get(k)
                 and k not in self.__dict__.get("_used", ()) and self.skill(k, pitcher) <= line]
         if not pool:
             raise EditError("this save has no spare free agent weak enough to give up his record")
-        return min(pool, key=lambda k: (k in sv["history"], self.skill(k, pitcher), k))
+        return min(pool, key=lambda k: (self.skill(k, pitcher) > line10, k in sv["history"], self.skill(k, pitcher), k))
 
     def unretire(self, other, k):
         """his records from the other save copied over a spare free agent's (spare), the rest of that player's lines
