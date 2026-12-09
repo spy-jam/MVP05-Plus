@@ -2045,7 +2045,7 @@ def mood_articles(x, c):
                   f"In {x.poss(t)} {G} games he's been to the plate for {ab_} at-bats, a part-time player's share.",
                   f"He's played in {g_n} of {x.poss(t)} {G} games, with {ab_} at-bats.",
                   f"Just {ab_} at-bats in {G} games: that's his share so far.",
-                  f"He's come to the plate {ab_} times over {x.poss(t)} {G} games.")
+                  f"He has just {ab_} at-bats over {x.poss(t)} {G} games.")
         quote = P("q", *MOOD_QUOTES_BAT).replace("{L}", L)
         role_ = x.role(k)[0]
         ahead = sorted((q for q in x.save["rosters"][x.db.franchises.index(t)] if q != k and not x.is_pitcher(q)
@@ -2056,12 +2056,13 @@ def mood_articles(x, c):
             q = ahead[0]
             spot = POS_PLACE_WORD.get(role_, "his position")
             sl = x.short_line(q)
-            why = P("w", f"{x.name(q)} has gotten most of the time at {spot}" + (f" ({sl})." if sl else "."),
-                    f"The {club} have gone with {x.name(q)} at {spot}" + (f", who's at {sl}." if sl else "."),
-                    f"{x.name(q)} is the one playing at {spot}" + (f", at {sl}." if sl else "."),
-                    f"The job at {spot} has gone to {x.name(q)}" + (f" ({sl})." if sl else "."),
-                    f"{x.name(q)} has been the choice at {spot}" + (f" ({sl})." if sl else "."),
-                    f"Ahead of him at {spot}: {x.name(q)}" + (f", at {sl}." if sl else "."))
+            at_ = "in" if spot.endswith("field") else "at"
+            why = P("w", f"{x.name(q)} has gotten most of the time {at_} {spot}" + (f" ({sl})." if sl else "."),
+                    f"The {club} have gone with {x.name(q)} {at_} {spot}" + (f", who's at {sl}." if sl else "."),
+                    f"{x.name(q)} is the one playing {at_} {spot}" + (f", at {sl}." if sl else "."),
+                    f"The job {at_} {spot} has gone to {x.name(q)}" + (f" ({sl})." if sl else "."),
+                    f"{x.name(q)} has been the choice {at_} {spot}" + (f" ({sl})." if sl else "."),
+                    f"Ahead of him {at_} {spot}: {x.name(q)}" + (f", at {sl}." if sl else "."))
     else:
         st = x.stats["pit"][k]
         head = P("h", f"{L} wants more work", f"{L} unhappy with his role in the {club} bullpen",
@@ -2071,11 +2072,12 @@ def mood_articles(x, c):
                  f"{nm} is tired of waiting in the bullpen.", f"{nm} wants more innings, and he isn't shy about it.",
                  f"The {full} have a reliever who wants the ball: {nm}.")
         apps = st.get("g", 0)
-        facts = P("f", f"He's pitched {ip(st.get('outs', 0))} innings in {x.poss(t)} {G} games.",
-                  f"He's been in {apps} of {x.poss(t)} {G} games, for {ip(st.get('outs', 0))} innings.",
+        ipw = lambda o_: N._num(o_ // 3) if not o_ % 3 else ip(o_)  # ("six innings", "5 1/3 innings")
+        facts = P("f", f"He's pitched {ipw(st.get('outs', 0))} innings in {x.poss(t)} {G} games.",
+                  f"He's been in {apps} of {x.poss(t)} {G} games, for {ipw(st.get('outs', 0))} innings.",
                   f"In {G} games, the {club} have used him {apps} time{'s' if apps != 1 else ''}.",
-                  f"He's thrown just {ip(st.get('outs', 0))} innings in {G} games.",
-                  f"{apps} appearance{'s' if apps != 1 else ''} in {G} games is all he's had.",
+                  f"He's thrown just {ipw(st.get('outs', 0))} innings in {G} games.",
+                  f"He's made just {apps} appearance{'s' if apps != 1 else ''} in {G} games.",
                   f"The {club} have called on him {apps} time{'s' if apps != 1 else ''} in {G} games.")
         quote = P("q", *MOOD_QUOTES_PEN).replace("{L}", L)
         pen = sorted((q for q in x.save["rosters"][x.db.franchises.index(t)] if q != k and x.role(q)[0] == "RP"
@@ -3178,16 +3180,24 @@ def skills_note(x, k, seed, used=None):
         ov = r.get("overall") or [sum(q) / 2 for q in r["pitches"]]  # (each pitch's overall, as the card shows it)
         good = sum(1 for o_ in ov if o_ >= 80)
         avg_ctl = (ctl + sum(q[0] for q in r["pitches"])) / (1 + len(r["pitches"]))
-        if vel >= 97:
+        knuckle = 3 in (r.get("types") or [])  # (a knuckleballer: his fastball's numbers say little about him)
+        if knuckle:
+            say("k", "He's a knuckleballer.", "He lives on the knuckleball.", "The knuckleball is his game.",
+                "Hitters have to deal with his knuckleball, and so do his catchers.",
+                "He throws a knuckleball, and on its good days nobody can hit it.",
+                "He's one of the few who throw the knuckleball.")
+        elif vel >= 97:
             say("v", "He throws as hard as anyone in the game.", "He brings real heat.",
                 "His fastball is among the hardest in the league.", "He can light up the radar gun.",
                 "His fastball has elite velocity.",
                 "Few pitchers throw harder.")
-        elif vel <= 86 and avg_ctl >= 84:
+        elif vel <= 86 and avg_ctl >= 84 and not knuckle:
             say("f", "He gets by on command rather than velocity.", "He's a finesse pitcher who lives on the corners.",
                 "He won't blow anyone away, but he locates.", "He pitches with precision, not power.",
                 "He wins with location, not velocity.", "He hits his spots instead of overpowering hitters.")
-        if avg_ctl >= 88 or ctl >= 92:
+        if knuckle:
+            pass
+        elif avg_ctl >= 88 or ctl >= 92:
             say("c", "He has pinpoint command.", "He rarely misses his spot.", "His control is outstanding.",
                 "He doesn't walk many.", "He puts the ball where he wants it.",
                 "He paints the corners.")
@@ -3195,10 +3205,13 @@ def skills_note(x, k, seed, used=None):
             say("c", "Command can be a problem for him.", "He doesn't always know where it's going.",
                 "Walks can get him in trouble.", "His control comes and goes.",
                 "He can lose the strike zone.", "Free passes are his weakness.")
-        named = {1: "changeup", 2: "curveball", 5: "sinker", 6: "slider", 7: "splitter", 8: "two-seam fastball",
-                 10: "circle change", 12: "knuckle curve"}
+        # (pitch types by the game's own lists: 3 Wakefield's, Niekro's, Wilhelm's; 4 Spahn's, Marichal's, Mecir's; 9
+        # Rivera's, Maddux's, Buehrle's; 11 Nomo's, Hasegawa's, Trachsel's. 13 and 14 aren't named yet)
+        named = {1: "changeup", 2: "curveball", 3: "knuckleball", 4: "screwball", 5: "sinker", 6: "slider",
+                 7: "splitter", 8: "two-seam fastball", 9: "cutter", 10: "circle change", 11: "forkball",
+                 12: "knuckle curve"}
         best_ = max(((o_, ty) for o_, ty in zip(ov, r.get("types") or [])), default=(0, 0))
-        if best_[0] >= 85 and named.get(best_[1]):
+        if best_[0] >= 85 and named.get(best_[1]) and not (knuckle and best_[1] == 3):
             pn_ = named[best_[1]]
             say("x", f"His {pn_} is a real weapon.", f"He has a plus {pn_}.", f"Hitters have trouble with his {pn_}.",
                 f"The {pn_} is his best pitch, and it's a good one.",
@@ -3215,11 +3228,11 @@ def skills_note(x, k, seed, used=None):
         if good >= 3:
             say("r", "He has a deep repertoire to work with.", "He can beat hitters with several pitches.",
                 "Few pitchers have as many weapons.", "He has more than one way to get you out.", "He mixes in plenty of pitches.", "He can throw anything in any count.")
-        elif not r["pitches"] or max(ov) < 70:
+        elif (not r["pitches"] or max(ov) < 70) and not knuckle:
             say("r", "He leans heavily on his fastball.", "It's mostly fastballs with him.",
                 "His secondary stuff needs work.", "He needs a better second pitch.", "He's mostly a one-pitch pitcher.",
                 "Without a reliable second pitch, he's predictable.")
-        if not out and zlib.crc32(f"{seed}{k}mid".encode()) % 2:  # (nothing stands out: now and then, say so)
+        if not out and not knuckle and zlib.crc32(f"{seed}{k}mid".encode()) % 2:  # (nothing stands out: now and then, say so)
             say("m", "He doesn't overpower anyone, but he competes.", "He's a solid arm without one standout pitch.",
                 "There's nothing flashy about his stuff; he gets by on mixing it up.",
                 "He's a steady, if unspectacular, pitcher.", "His stuff is about average across the board.", "He gets by on guile more than stuff.")
@@ -4060,7 +4073,7 @@ def move_article(x, mv, s):
                                      f"He'll make {N.money(pay)} a season" + (f" for {yw}." if yw else "."),
                                      f"Terms: {N.money(pay)} a season" + (f", {yw}." if yw else "."),
                                      f"The contract: {N.money(pay)} a season" + (f" for {yw}." if yw else "."),
-                                     f"He signed for {N.money(pay)} a season" + (f", {yw}." if yw else "."))))
+                                     (f"He signed for {yw} at {N.money(pay)} a season." if yw else f"He signed for {N.money(pay)} a season."))))
         need = x.needs(org)
         if need:
             blocks.append(("p", f"{cap(x.poss(org))} biggest needs: {listed([NEED_WORDS.get(r, r) for r in need[:2]])}."))
@@ -4278,7 +4291,7 @@ def deadline_day_articles(x, c):
             need = listed([N.ROLE_NAMES.get(q, q) for q in mine["needs"][:2]])
             fits = [b for b in market if user in (b.get("fits") or []) and b["team"] != user
                     and fits_need(b, mine["needs"][:2])][:3]
-            txt = P("u", f"The {x.club(user)} are buyers" + (f", and the holes are {need}." if need else "."),
+            txt = P("u", f"The {x.club(user)} are buyers" + ((f", and the hole is {need}." if len(mine["needs"][:2]) == 1 else f", and the holes are {need}.") if need else "."),
                     f"At {mine['w']}-{mine['l']}, the {x.club(user)} are in it" + (f"; {need} would help." if need else "."),
                     f"The {x.club(user)} ({mine['w']}-{mine['l']}) are buying" + (f", with {need} at the top of the list." if need else "."),
                     f"In the race at {mine['w']}-{mine['l']}, the {x.club(user)} could add" + (f" {need}." if need else " depth."),
@@ -5331,9 +5344,12 @@ def pit_words(x, r, sd="", opp=None):
         if into:
             o.append(f"{n} pitched into {into}, allowing {rs} on {hs}")
         return pk(*o) + ks
-    return pk(f"{n} allowed {rs} on {hs} over {ins}", f"{n} gave up {rs} on {hs} in {ins}",
+    out_ = pk(f"{n} allowed {rs} on {hs} over {ins}", f"{n} gave up {rs} on {hs} in {ins}",
               f"{n} worked {ins}, allowing {rs} on {hs}", f"{n} was touched for {rs} on {hs} in {ins}", f"{n} lasted {ins}, giving up {rs} on {hs}",
-              f"{them[0].upper() + them[1:]} got {rs} on {hs} off {n} in {ins}") + ks
+              f"{them[0].upper() + them[1:]} got {rs} on {hs} off {n} in {ins}")
+    if ks and out_.startswith(them[0].upper() + them[1:]):  # (the other club's the subject: whose strikeouts?)
+        return out_
+    return out_ + ks
 
 
 def rare_lines(x, box, win, lose, seed):
@@ -8976,8 +8992,8 @@ def recent_game(x, boxes, k, up, seed):
             return ""
         d, opp, r = max(best, key=lambda z: (score(z[2]), z[0]))
         w = said(d, opp, r)
-        return pk("u", f" Most recently, {w}.", f" It hasn't let up: {w}.", f" The latest example: {w}.",
-                  f" Just this week, {w}." if x.today - d <= 5 else f" Most recently, {w}.",
+        return pk("u", f" Last time out: {w}.", f" It hasn't let up: {w}.", f" The latest example: {w}.",
+                  f" Just this week, {w[0].lower() + w[1:] if w.startswith('The ') else w}." if x.today - d <= 5 else f" Last time out: {w}.",
                   f" The latest: {w}.", f" And again: {w}.") if w else ""
     rough = [z for z in games if bad(z[2])]
     life = [z for z in games if good(z[2])]
@@ -8990,7 +9006,7 @@ def recent_game(x, boxes, k, up, seed):
     if rough:
         d, opp, r = max(rough, key=lambda z: z[0])
         w = said(d, opp, r)
-        return pk("d", f" It hasn't gotten better: {w}.", f" The latest: {w}.", f" Most recently, {w}.",
+        return pk("d", f" It hasn't gotten better: {w}.", f" The latest: {w}.", f" Last time out: {w}.",
                   f" It's still a struggle: {w}.", f" No sign of a turnaround: {w}.", f" It hasn't turned: {w}.") if w else ""
     return ""
 
@@ -9114,12 +9130,12 @@ def form_item(x, k, kind, used, seed):
         bits.append(say(seed + "s", f"Over {n} {unit}, it's starting to look like more than a hot streak." if up else
                         f"Over {n} {unit}, it's more than a slow start.",
                         f"After {n} {unit}, it's no longer a small sample.",
-                        f"{n} {unit} in, it's more than a few good games." if up else
-                        f"{n} {unit} in, it's more than a few bad games.",
+                        f"With {n} {unit} in, it's more than a few good games." if up else
+                        f"With {n} {unit} in, it's more than a few bad games.",
                         f"That's {n} {unit} now, enough to take seriously.",
                         f"There's enough here, {n} {unit}, to start believing it." if up else
                         f"There's enough here, {n} {unit}, for his club to be concerned.",
-                        f"{n} {unit} is a real sample.",
+                        f"At {n} {unit}, it's a real sample.",
                         f"This isn't a few weeks anymore: {n} {unit}."))
     else:
         bits.append(say(seed + "s", f"With {n} {unit}, it's who he's been this season.",

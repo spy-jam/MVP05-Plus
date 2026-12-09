@@ -3374,7 +3374,7 @@ def build(save, db):
                         key=lambda r: r["gb"])
             od_ = odds.get(t, (None,))[0]
             head = _pick(f"{t}{today}mg", f"{db.club(t)}' magic number: {m_}" if db.club(t).endswith("s") else
-                         f"{db.club(t)}'s magic number: {m_}", f"{db.club(t)} {m_} away from the {dv_} title"
+                         f"{db.club(t)}'s magic number: {m_}", f"{db.club(t)} closing in: magic number {m_} in the {dv_}"
                          if m_ > 1 else f"{db.club(t)} one away from the {dv_} title",
                          f"{db.club(t)} close in on the {dv_}: magic number {m_}",
                          f"Countdown to the {dv_} title: {m_} for the {db.club(t)}",
@@ -3564,7 +3564,7 @@ def build(save, db):
                          f"with {_an(fin[0])} {fin[0]}-{fin[1]} win.",
                          (f"The {db.club(w)} swept the {db.club(l_)} in the {sr['name']}, closing it out "
                           f"{fin[0]}-{fin[1]}." if lw == 0 else
-                          f"The {db.club(w)} beat the {db.club(l_)} in {ww + lw} games to win the {sr['name']}; the "
+                          f"The {db.club(w)} beat the {db.club(l_)} in {_num(ww + lw)} games to win the {sr['name']}; the "
                           f"clincher was {fin[0]}-{fin[1]}."),
                          f"The {sr['name']} belongs to the {db.club(w)}, who beat the {db.club(l_)} {ww}-{lw}; the last "
                          f"game ended {fin[0]}-{fin[1]}.",
@@ -5254,6 +5254,7 @@ def ap_possessives(page):
     """AP style for a name ending in s: "Giles'", not "Giles's" (everywhere on the page: the player data's text too;
     nothing in the scripts' code is a capitalized word ending in s's)"""
     page = page.replace("Jr..", "Jr.").replace("Sr..", "Sr.")  # (a sentence ending in a name's "Jr.")
+    page = page.replace("Sox's", "Sox'")  # (the Red Sox' and White Sox', as everywhere else in the paper)
     return _ONE_S.sub(lambda m: (m.group(1) + _ONE_WORDS[m.group(2)]) if m.group(1) else
                       (m.group(3) + _ONE_WORDS[m.group(4)]), _POSS_S.sub(r"\1\2", page))
 
