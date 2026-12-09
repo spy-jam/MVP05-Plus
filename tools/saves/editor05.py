@@ -275,7 +275,7 @@ class Editor:
         scores = sorted(self.skill(k, pitcher) for k in kind)
         line = scores[len(scores) // 20] if scores else 0  # (the weakest 5%)
         pool = [k for k in kind if k not in sv["placed"] and k not in sv["contracts"]
-                and (k in stat) == pitcher and not sv.get("prospects", {}).get(k)
+                and (k in stat) == pitcher and not sv.get("prospects", {}).get(k) and sv.get("born", {}).get(k)
                 and k not in self.__dict__.get("_used", ()) and self.skill(k, pitcher) <= line]
         if not pool:
             raise EditError("this save has no spare free agent weak enough to give up his record")
