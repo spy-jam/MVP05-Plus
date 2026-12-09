@@ -4764,7 +4764,7 @@ def hit_context(x, g, r, t, opp, seed):
                           f"That came against {staff} pitching staff in the majors: the {O} had been giving up "
                           f"{avg:.1f} runs a game",
                           f"Not many hitters have done that to the {O}, who have allowed {best} runs in baseball")
-    return old_club(x, g, k, t, opp, sd)
+    return vs_team(x, g, r, t, opp, seed) or old_club(x, g, k, t, opp, sd)
 
 
 def old_club(x, g, k, t, opp, seed, pitcher=False, pen=None):
@@ -4871,6 +4871,66 @@ def old_club(x, g, k, t, opp, seed, pitcher=False, pen=None):
     if stay:
         o.append(f"{cap(stay)} with the {O}, {nm} signed with the {C} {when}; his old club got a good look at him")
     return pick(sd, *o)
+
+def vs_team(x, g, r, t, opp, seed, pitcher=False):
+    """His season against this club, from his club's box scores (every game this season, and with the club all
+    year): a starter's record and ERA in his starts against them, a hitter's average and homers. One sentence when
+    it stands out (and fits the day he had), or "" """
+    k = r[0]
+    run, full = club_boxes(x, t, g)
+    if not full or not run or moved_this_year(x, g, k):
+        return ""
+    num, O, nm = N._num, x.club(opp), x.last(k)
+    sd = f"{seed}{k}vs"
+    games = [(q, bx) for q, bx in run if opp in (q["home"], q["away"])]
+    if pitcher:
+        starts = [bx["pit"][t][0] for _, bx in games if bx["pit"].get(t) and bx["pit"][t][0][0] == k]
+        starts.append(r)
+        if len(starts) < 3 or any(s_[4] is None for s_ in starts):
+            return ""
+        outs, er = sum(s_[1] for s_ in starts), sum(s_[4] for s_ in starts)
+        if outs < 45:
+            return ""
+        era = 27 * er / outs
+        w = sum(1 for s_ in starts if len(s_) > 7 and s_[7] == "W")
+        l_ = sum(1 for s_ in starts if len(s_) > 7 and s_[7] == "L")
+        e_ = f"{era:.2f}"
+        rec = f"{w}-{l_} with {an(e_)} {e_} ERA" if w + l_ else f"{an(e_)} {e_} ERA"
+        n, today = len(starts), (r[3] if r[3] is not None else r[4])
+        if era <= 2.5 and today <= 3:
+            o = [f"He's {rec} in {num(n)} starts against the {O} this season",
+                 f"That's {num(n)} starts against the {O} this year, and {nm} has allowed {num(er)} earned "
+                 f"run{'s' if er != 1 else ''} in {ip(outs)} innings",
+                 f"The {O} haven't solved him this year: {rec} in {num(n)} starts"]
+            if w >= 3 and not l_:
+                o += [f"{nm} has owned the {O} this year, {w}-0 in {num(n)} starts",
+                      f"He's beaten the {O} {num(w)} times this season without a loss"]
+            return pick(sd, *o)
+        if era >= 6 and today >= 4:
+            return pick(sd, f"The {O} have his number: {rec} in {num(n)} starts against them this year",
+                        f"He's {rec} in {num(n)} starts against the {O} this season",
+                        f"It's been a tough matchup all year for {nm}: {an(e_)} {e_} ERA in {num(n)} starts against "
+                        f"the {O}")
+        return ""
+    lines = [row for _, bx in games for row in bx["bat"].get(t, []) if row[0] == k and (row[1] or row[6])]
+    lines.append(r)
+    ab, h, hr = sum(q[1] for q in lines), sum(q[3] for q in lines), sum(q[5] for q in lines)
+    n = len(lines)
+    if n < 4 or ab < 16:
+        return ""
+    avg = f"{h / ab:.3f}".lstrip("0")
+    if h / ab >= 0.38:
+        o = [f"He's hitting {avg} against the {O} this season ({h}-for-{ab})",
+             f"The {O} haven't figured him out: {nm} is {h}-for-{ab} against them this year",
+             f"{nm} has hit the {O} hard all season, {h}-for-{ab} in {num(n)} games"]
+        if hr >= 3:
+            o.append(f"{nm} is hitting {avg} with {num(hr)} homers against the {O} this year")
+        return pick(sd, *o)
+    if hr >= 4 and hr * 4 >= n:
+        return pick(sd, f"That's {num(hr)} homers in {num(n)} games against the {O} this season",
+                    f"{nm} has taken the {O} deep {num(hr)} times this year")
+    return ""
+
 
 def moved_this_year(x, g, k):
     """traded, or signed with a new club, this season before this game (his season's lines aren't all his club's)"""
@@ -5122,6 +5182,8 @@ def box_paragraphs(x, box, win, lose, seed, g=None):
         if t == win:
             stars.append((pit_score(r) - 10, k))
         ctx_ = gem_context(x, g, k, r, o_, seed, t, x.c.get("box")) if g else ""  # (against the season)
+        if not ctx_ and g:  # (his season against them)
+            ctx_ = vs_team(x, g, r, t, o_, seed, pitcher=True)
         if not ctx_ and g and r[1] >= 18 and (r[3] if r[3] is not None else (r[4] or 0)) <= 2:
             ctx_ = old_club(x, g, k, t, o_, seed, pitcher=True)
         if ctx_:
