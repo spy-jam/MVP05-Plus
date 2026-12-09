@@ -8,6 +8,10 @@
                                         (0-15, as the record keeps it) and its control and velocity (0-99)
   Editor.restore_pitches(key, other)    his pitches 2-5 as another save of the dynasty has them (an earlier one:
                                         Tim Wakefield's knuckleball, which the game took from him in the 2008 spring)
+  Editor.retired(other)                 [(key, name)] of the players in another (earlier) save of the dynasty who are
+                                        gone from this one: retired, their keys given to new players
+  Editor.unretire(other, key)           one of them brought back as a free agent: his record from the other save in
+                                        one of the 25 blank player records every save has; the new key
   Editor.write(root, folder, why)       the changed save signed and written, backed up first (Saves > Backups)
 
 Where it is (FORMAT_NOTES.md, "Pitch types and movement"): the 20-byte pitching records after the 1800-entry stats
@@ -25,6 +29,20 @@ PITCHES = {1: "changeup", 2: "curveball", 3: "knuckleball", 4: "screwball", 5: "
            13: "palmball", 14: "slurve"}
 SLOTS = ((64, 59), (89, 85), (114, 110), (139, 135))  # (each pitch's first bit, its type's)
 PITCH_BITS = (59, 164)  # (pitches 2-5, their types to the last velocity: what restore_pitches copies)
+# a player's rows in the save's per-player tables (FORMAT_NOTES 3.3; mvp05/lib/tablesconv): the tagged tables 8-15 by
+# his row in the 3250-entry key list (table 8 his 60-byte record), region 16's tables by it too (a 12-byte table, five
+# 4-byte ones, a 16-byte one, each after a 4-byte head), and the 1800-row ones by his row in the 1800-entry key list
+# (region 16's 20-byte pitching records, tables 18-24 his pitching stats)
+T3250 = ((8, 60), (9, 16), (10, 16), (11, 4), (12, 12), (13, 12), (14, 4), (15, 12))
+R16 = ((0, 12),) + tuple((39004 + 13004 * i, 4) for i in range(5)) + ((39004 + 5 * 13004, 16),)
+T1800 = tuple((t, 12) for t in range(18, 25))
+# what a player brought back keeps from the save he's copied from: his record (8), his hitting ratings (9, 10), his
+# career hitting totals (region 16's 16-byte table: it grows in the season and over the winter, never zero), his
+# pitching ratings and career pitching (table 24). His this-season and last-season lines stay the blank record's
+# zeros: they'd be another year's (checked on 300 hitters from the 2008 Opening Day, deadline and 2009 spring saves:
+# tables 14, 15 and region 16's 12-byte and 4-byte tables 2-4 are zero on Opening Day and grow in the season; 11, 12,
+# 13 and the first 4-byte table change only over the winter)
+KEEP = {("t", 8), ("t", 9), ("t", 10), ("r16", 39004 + 5 * 13004), ("pitch", 0), ("t", 24)}
 
 
 class EditError(Exception):
@@ -54,6 +72,69 @@ def _pitch_rows(x):
         if r1 == r2 and r1 < 1800:
             rows[k] = base + 20 * r1
     return rows
+
+
+def _tags(x):
+    import dynasty05 as DY
+    with DY._in_lib():
+        import tablesconv as T
+    return T.tags(x, T.TX)
+
+
+def _key_rows(x):
+    """{key: row} of the 3250-entry player key list (region 6-8)"""
+    tg = _tags(x)
+    for a in range(tg[6], tg[6] + 1024, 4):
+        if struct.unpack_from("<II", x, a) == (3250, 3250):
+            return {struct.unpack_from("<I", x, a + 8 + 12 * i)[0]: struct.unpack_from("<I", x, a + 12 + 12 * i)[0]
+                    for i in range(3250)}
+    raise EditError("this save's player list isn't where it should be")
+
+
+def _stat_rows(x):
+    start, _ = _stats_list(x)
+    out = {}
+    for i in range(1800):
+        k, r1, r2 = struct.unpack_from("<III", x, start + 12 * i)
+        if r1 == r2 and r1 < 1800 and k:
+            out[k] = r1
+    return out
+
+
+def _player_spans(x, row3, row18):
+    """[(offset, length)] of a player's bytes in every per-player table"""
+    tg = _tags(x)
+    out = [(("t", t), tg[t] + 4 + size * row3, size) for t, size in T3250]
+    out += [(("r16", off), tg[16] + off + 4 + size * row3, size) for off, size in R16]
+    if row18 is not None:
+        _, base = _stats_list(x)
+        out.append((("pitch", 0), base + 20 * row18, 20))
+        out += [(("t", t), tg[t] + 4 + size * row18, size) for t, size in T1800]
+    return out
+
+
+def _record(x, row3):
+    """his 60-byte record as the field layout reads it (turned by 24: FORMAT_NOTES 3.3)"""
+    o = _tags(x)[8] + 4 + 60 * row3
+    raw = x[o:o + 60]
+    return o, bytearray(raw[24:] + raw[:24])
+
+
+def _set_fields(r, **values):
+    import dynasty05 as DY
+    with DY._in_lib():
+        import packe_decomp_layout as L
+    for wi, w in enumerate(L.WORDS):
+        if w[0][1] == "u16":
+            continue
+        o = L.WOFF[wi]
+        v = struct.unpack_from("<I", r, o)[0]
+        pos = 0
+        for n, wd in w:
+            if n in values:
+                v = (v & ~(((1 << wd) - 1) << pos)) | ((values[n] & ((1 << wd) - 1)) << pos)
+            pos += wd
+        struct.pack_into("<I", r, o, v)
 
 
 class Editor:
@@ -127,6 +208,50 @@ class Editor:
         v = (v & ~mask) | (w & mask)
         self.x[at:at + 20] = v.to_bytes(20, "little")
         self.changed.append(f"{self.name(k)}: pitches restored from {other.meta.get('name', 'another save')}")
+
+    # ---- retired players ------------------------------------------------------------------------------------
+    def blanks(self):
+        """the keys of the blank player records (no name: 25 in every save), the ones not used yet"""
+        x = bytes(self.x)
+        rows = _key_rows(x)
+        out = []
+        for k, row in rows.items():
+            _, r = _record(x, row)
+            if not r[8:36].strip(b"\0") and k not in self.save["placed"] and k not in self.save["contracts"]:
+                out.append(k)
+        return sorted(out)
+
+    def retired(self, other):
+        """the players in another save (earlier) who are in no record of this one under their names: their keys now
+        someone else's (or gone)"""
+        here = self.save["names"]
+        return sorted(((k, n) for k, n in other.save["names"].items() if here.get(k) != n
+                       and n not in set(here.values())), key=lambda kn: kn[1])
+
+    def unretire(self, other, k):
+        """his records from the other save copied into a blank record of this one, as a free agent (no team, no
+        contract): the key he has now"""
+        name = other.save["names"].get(k)
+        if not name:
+            raise EditError("that player isn't in the other save")
+        if name in self.save["names"].values():
+            raise EditError(f"{name} is still in this save: he hasn't retired")
+        free = self.blanks()
+        if not free:
+            raise EditError("this save has no blank player record left to bring him back in")
+        b = free[0]
+        ox, x = bytes(other.x), bytes(self.x)
+        src = {w: (o, n) for w, o, n in _player_spans(ox, _key_rows(ox)[k], _stat_rows(ox).get(k))}
+        for w, do, n in _player_spans(x, _key_rows(x)[b], _stat_rows(x).get(b)):
+            if w in KEEP and w in src:  # (a hitter has no pitching row: the blank's stays)
+                so, m = src[w]
+                assert n == m
+                self.x[do:do + n] = ox[so:so + n]
+        o, r = _record(bytes(self.x), _key_rows(x)[b])
+        _set_fields(r, f18=0, f19=0, f1E=0, f1F=0)  # (a free agent: no contract, not hurt)
+        self.x[o:o + 60] = bytes(r[36:] + r[:36])
+        self.changed.append(f"{name} brought back as a free agent")
+        return b
 
     # ---- writing --------------------------------------------------------------------------------------------
     def built(self):
