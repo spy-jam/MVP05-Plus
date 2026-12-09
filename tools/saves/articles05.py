@@ -4126,45 +4126,117 @@ def bat_words(x, r, sd="", second=False):
     return pk("b", *opts)
 
 
-def gem_context(x, g, k, r, opp, seed):
-    """A strong start (seven innings or more, a run or none) against what the lineup he faced had done this season
-    before the game: its runs a game, how often it had been held to a run, where it ranks in scoring. A sentence
-    (no period), or "" """
+def gem_context(x, g, k, r, opp, seed, mine=None, box=None):
+    """A starter's day against the season around it: how good the lineup he faced has been (its runs a game, its
+    rank, how often it's been held down or broken out), his own starts before (his longest outing or first scoreless
+    one, a bounce-back, the most runs he's allowed, a rare bad night for a good pitcher), and a hard-luck loss. For
+    a strong start or a rough one; one sentence (no period), or "" (mine: his club; box: every box score)"""
     outs, runs, er = r[1], r[3], r[4]
     allowed = runs if runs is not None else er
-    if outs < 21 or allowed is None or allowed > 1:
+    if allowed is None:
         return ""
-    before = [q for q in x.save.get("games") or [] if q.get("played") and q["day"] < g["day"] and opp in
-              (q["home"], q["away"])]
+    good = (outs >= 21 and allowed <= 1) or (outs >= 18 and allowed <= 2) or (outs >= 15 and allowed == 0)
+    bad = allowed >= 6 or (allowed >= 5 and outs <= 12)
+    if not good and not bad:
+        return ""
+    games = [q for q in x.save.get("games") or [] if q.get("played") and q["day"] < g["day"]]
+    before = [q for q in games if opp in (q["home"], q["away"])]
     if len(before) < 8:
         return ""
     scored = [q["hr"] if q["home"] == opp else q["ar"] for q in before]
     avg = sum(scored) / len(scored)
-    held = sum(1 for v in scored if v <= 1)
-    # (where that offense ranks: runs a game, every club, before this day)
     per = collections.defaultdict(list)
-    for q in x.save.get("games") or []:
-        if q.get("played") and q["day"] < g["day"]:
-            per[q["home"]].append(q["hr"])
-            per[q["away"]].append(q["ar"])
+    for q in games:
+        per[q["home"]].append(q["hr"])
+        per[q["away"]].append(q["ar"])
     order = sorted(per, key=lambda t: -sum(per[t]) / max(1, len(per[t])))
     rk = order.index(opp) + 1 if opp in order else None
-    O, last = x.club(opp), x.last(k)
-    pk = lambda *o: pick_new(f"{seed}{k}gem", None, *o)
-    if rk and rk <= 3:
-        best = "the best" if rk == 1 else f"the {('second', 'third')[rk - 2]}-best"
-        return pk(f"The {O} came in with {best} offense in baseball, scoring {avg:.1f} runs a game",
-                  f"That was against {best} lineup in the majors: the {O} had been averaging {avg:.1f} runs a game",
-                  f"Few have done that to the {O}, who came in scoring {avg:.1f} runs a game, {best} in baseball")
-    if held == 0:
-        return pk(f"No one had held the {O} to a run or less all season",
-                  f"It was the first time all season the {O} were held to one run or fewer",
-                  f"The {O} hadn't been held to a run in any of their first {len(before)} games")
-    if held <= 2 and avg >= 4.8:
-        return pk(f"The {O}, who came in averaging {avg:.1f} runs a game, had been held to a run or less only "
-                  f"{N._num(held)} time{'s' if held > 1 else ''} before",
-                  f"It doesn't happen often to the {O}: they'd scored a run or less just {N._num(held)} "
-                  f"time{'s' if held > 1 else ''} all season")
+    n_cl = len(order)
+    O, nm = x.club(opp), x.last(k)
+    words = {1: "the best", 2: "the second-best", 3: "the third-best"}
+    low = {0: "the worst", 1: "the second-worst", 2: "the third-worst"}
+    sd = f"{seed}{k}gx"
+    pk = lambda tag, *o: pick(sd + tag, *o)
+    # (his own starts before this one, in the box scores)
+    prior = []
+    for key_, bx in sorted((box or {}).items()):
+        if key_[0] >= g["day"] or N.day(key_[0]).year != N.day(g["day"]).year:
+            continue
+        for t_, rows in bx["pit"].items():
+            if rows and rows[0][0] == k:
+                q = rows[0]
+                prior.append((key_[0], q[1], q[3] if q[3] is not None else q[4], q[4],
+                              key_[1] if key_[2] == t_ else key_[2]))
+    in_game = g["hr"] if g["home"] == opp else g["ar"]
+    my_runs = (g["hr"] if g["home"] == mine else g["ar"]) if mine is not None else None
+    if good:
+        if outs >= 21 and allowed <= 1:
+            if rk and rk <= 3:
+                return pk("a", f"The {O} came in with {words[rk]} offense in baseball, scoring {avg:.1f} runs a game",
+                          f"That was against {words[rk]} lineup in the majors: the {O} had been averaging {avg:.1f} "
+                          "runs a game",
+                          f"Few have done that to the {O}, who came in scoring {avg:.1f} runs a game, "
+                          f"{words[rk].replace('the ', '')} in baseball")
+            held = sum(1 for v in scored if v <= 1)
+            if held == 0:
+                return pk("b", f"No one had held the {O} to a run or less all season",
+                          f"It was the first time all season the {O} were held to one run or fewer",
+                          f"The {O} hadn't been held to a run in any of their first {len(before)} games")
+            if held <= 2 and avg >= 4.8:
+                return pk("c", f"The {O}, who came in averaging {avg:.1f} runs a game, had been held to a run or less "
+                               f"only {N._num(held)} time{'s' if held > 1 else ''} before",
+                          f"It doesn't happen often to the {O}: they'd scored a run or less just {N._num(held)} "
+                          f"time{'s' if held > 1 else ''} all season")
+        if mine is not None and my_runs is not None and my_runs <= 1 and g["day"] and \
+                ((g["hr"] < g["ar"]) if g["home"] == mine else (g["ar"] < g["hr"])):
+            return pk("h", f"He deserved better: the {x.club(mine)} scored {runs_word(my_runs) if my_runs else 'nothing'} "
+                           "for him",
+                      f"A hard-luck loss; the {x.club(mine)} gave him {runs_word(my_runs) if my_runs else 'no runs'} to "
+                      "work with",
+                      f"The {x.club(mine)} just didn't hit for him")
+        if rk and rk <= 5:
+            return pk("d", f"The {O} came in {N._ord(rk)} in baseball in scoring",
+                      f"That's no easy lineup: the {O} had been scoring {avg:.1f} runs a game",
+                      f"He did it against one of the league's best offenses, the {O} ({avg:.1f} runs a game)")
+        if len(prior) >= 3:
+            if outs >= 27 and max(p_[1] for p_ in prior) < 27:
+                return pk("n", "It was his first complete game of the season", "He'd never gone the distance this "
+                          "season", "It was the first time all year he finished what he started")
+            if outs > max(p_[1] for p_ in prior):
+                return pk("e", "It was his longest outing of the season", "He'd never gone that deep this season",
+                          "No start of his this season had lasted longer")
+            if allowed == 0 and all(p_[2] for p_ in prior):
+                return pk("f", "It was his first scoreless start of the year", "He hadn't thrown a scoreless start "
+                          "until now")
+            last_ = prior[-1]
+            if last_[2] >= 5:
+                return pk("g", f"A bounce-back: the {x.club(last_[4])} had hit him for {runs_word(last_[2])} last time out",
+                          f"Last time out, the {x.club(last_[4])} scored {runs_word(last_[2])} off him. Not this time",
+                          f"It made up for his last start, when the {x.club(last_[4])} got to him for "
+                          f"{runs_word(last_[2])}")
+        return ""
+    # (a rough day)
+    if rk and n_cl - rk <= 2:
+        return pk("i", f"And the {O} came in with {low[n_cl - rk]} offense in baseball, at {avg:.1f} runs a game",
+                  f"That was against a lineup scoring {avg:.1f} runs a game, {low[n_cl - rk].replace('the ', '')} in "
+                  "the majors",
+                  f"The {O} don't usually do that: they came in averaging {avg:.1f} runs a game")
+    if in_game > max(scored):
+        return pk("j", f"It was the most runs the {O} had scored in a game all season",
+                  f"The {O} hadn't scored that many all season", f"It was a season high for the {O}")
+    if len(prior) >= 3:
+        if allowed > max(p_[2] for p_ in prior):
+            return pk("k", "It was the most runs he's allowed in a start this season",
+                      "No one had hit him that hard all season", "It was his worst start of the season")
+        o_ = sum(p_[1] for p_ in prior)
+        e_ = sum(p_[3] or 0 for p_ in prior)
+        if o_ >= 90 and 27 * e_ / o_ <= 3.2:
+            return pk("l", f"It was a rare off night: he came in with {an(f'{27 * e_ / o_:.2f}')} {27 * e_ / o_:.2f} ERA",
+                      f"That's not like him; his ERA had been {27 * e_ / o_:.2f}",
+                      f"An off night for a pitcher who'd had {an(f'{27 * e_ / o_:.2f}')} {27 * e_ / o_:.2f} ERA")
+    if avg <= 4.0:
+        return pk("m", f"The {O} had been averaging only {avg:.1f} runs a game",
+                  f"That from a lineup that had been scoring {avg:.1f} runs a game")
     return ""
 
 
@@ -4626,9 +4698,9 @@ def box_paragraphs(x, box, win, lose, seed, g=None):
         lines.append(words)
         if t == win:
             stars.append((pit_score(r) - 10, k))
-            ctx_ = gem_context(x, g, k, r, o_, seed)  # (a strong start: against what that lineup has done)
-            if ctx_:
-                lines.append(ctx_)
+        ctx_ = gem_context(x, g, k, r, o_, seed, t, x.c.get("box")) if g else ""  # (against the season)
+        if ctx_:
+            lines.append(ctx_)
     if lines:
         out.append(" ".join(cap(l) + "." for l in lines))
     extra = pen_lines(x, box, g, win, lose, seed)
