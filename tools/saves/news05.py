@@ -1656,7 +1656,7 @@ def on_pace(stats, season_len):
     for side, stat, label, mark in PACE:
         for k, x in stats[side].items():
             g = stats["games"].get(x.team, 0)
-            if not g or g < PACE_FROM * season_len or not x[stat]:
+            if not g or g < PACE_FROM * season_len or g >= season_len or not x[stat]:  # (done: no pace)
                 continue
             pace = x[stat] * 162 / g
             if pace < mark:
@@ -3385,7 +3385,7 @@ def build(save, db):
                       f"The {db.club(win)} beat the {db.club(lose)} by {wr - lr}, {wr}-{lr}.",
                       f"The {db.club(win)} piled it on, {wr}-{lr} over the {db.club(lose)}.",
                       f"It was never close: {db.club(win)} {wr}, {db.club(lose)} {lr}.",
-                      f"The {db.club(lose)} had no answer in a {wr}-{lr} loss to the {db.club(win)}."), g["day"],
+                      f"The {db.club(lose)} had no answer in {_an(wr)} {wr}-{lr} loss to the {db.club(win)}."), g["day"],
                 [win, lose])
             stories[-1]["game"] = g
     for t in teams:
@@ -4138,6 +4138,14 @@ def recaps(games, db, user=None, postseason=False, days=7):
     meet = collections.defaultdict(lambda: collections.Counter())
     hist = collections.defaultdict(list)  # (each club's games so far: (day, scored, allowed, innings))
     pair_n = collections.Counter(frozenset((g["away"], g["home"])) for g in games)
+    pair_best = {}  # (the postseason: a Division Series starts with the postseason, a best of five)
+    if postseason and games:
+        first_day = min(g["day"] for g in games)
+        starts = {}
+        for g in games:
+            p_ = frozenset((g["away"], g["home"]))
+            starts[p_] = min(starts.get(p_, g["day"]), g["day"])
+        pair_best = {p_: 5 if d_ <= first_day + 2 and pair_n[p_] <= 5 else 7 for p_, d_ in starts.items()}
     div_of = {t: int(db.teams[t].get(5, -1)) for t in db.franchises if t in db.teams}
     out = collections.OrderedDict((d, []) for d in reversed(keep))
     i = 0
@@ -4160,8 +4168,8 @@ def recaps(games, db, user=None, postseason=False, days=7):
             hist[win].append((d, wr_, lr_, g["innings"]))
             hist[lose].append((d, lr_, wr_, g["innings"]))
             if d >= first_kept:
-                notes.append((g, win, lose, before, dict(meet[frozenset((a, h))], _n=pair_n[frozenset((a, h))]),
-                              prior))
+                notes.append((g, win, lose, before, dict(meet[frozenset((a, h))], _n=pair_n[frozenset((a, h))],
+                                                          _best=pair_best.get(frozenset((a, h)), 7)), prior))
         if d < first_kept:
             continue
         snap = {t: tuple(rec[t]) for t in db.franchises}
@@ -4431,7 +4439,7 @@ def _recap(g, win, lose, before, season, series, snap, div_of, db, user, postsea
                       f"{cap(c(win))} {hv} now won {_num(ws)} in a row.",
                       f"The streak is up to {_num(ws)} for {c(win)}."))
         weight += 0.1 * ws
-    tn = team_note(g, win, lose, prior or {}, c, cap, v)  # (the game against each club's season so far)
+    tn = "" if postseason else team_note(g, win, lose, prior or {}, c, cap, v)  # (the game against each club's season so far)
     if tn:
         text.append(tn)
         weight += 0.1
@@ -4443,16 +4451,37 @@ def _recap(g, win, lose, before, season, series, snap, div_of, db, user, postsea
     size = f"{_num(n_all)}-game" if n_all > 1 else ""
     if postseason:  # the playoff series, from every meeting of the two (the schedule then holds only the playoffs)
         sw, sl = season.get(win, 0), season.get(lose, 0)
-        need = 3 if season.get("_n", 7) <= 5 else 4  # (a Division Series is 5 games on the schedule)
+        need = 3 if season.get("_best", 7) == 5 else 4  # (a Division Series: best of five)
+        lg_ = lambda t: int(db.teams.get(t, {}).get(4, -1))
+        al = ("AL", "NL")[lg_(win)] if lg_(win) in (0, 1) else ""
+        ws = lg_(win) != lg_(lose)
+        rnd = "the World Series" if ws else f"the {al}{'DS' if need == 3 else 'CS'}" if al else "the series"
+        nxt = "the World Series" if need == 4 else f"the {al}CS" if al else "the next round"
+        pl = c(win).startswith("the ")
         if sw >= need:
-            text.append(f"{cap(c(win))} {'win' if c(win).startswith('the ') else 'wins'} the series {sw}-{sl}.")
+            if ws:
+                text.append(v(f"{cap(c(win))} {'win' if pl else 'wins'} the World Series, {sw} games to {sl}.",
+                              f"{cap(c(win))} {'are' if pl else 'is'} the World Series champion, {sw}-{sl}.",
+                              f"That's the World Series: {c(win)} {'take' if pl else 'takes'} it {sw}-{sl}."))
+            else:
+                text.append(v(f"{cap(c(win))} {'win' if pl else 'wins'} {rnd} {sw}-{sl} and {'move' if pl else 'moves'} "
+                              f"on to {nxt}.",
+                              f"{cap(c(win))} {'take' if pl else 'takes'} {rnd}, {sw} games to {sl}; next is {nxt}.",
+                              f"On to {nxt} for {c(win)}, {sw}-{sl} winners of {rnd}."))
             weight += 0.6
         elif sw == sl:
-            text.append(f"The series is tied {sw}-{sl}.")
+            text.append(v(f"{rnd[0].upper() + rnd[1:]} is tied {sw}-{sl}.", f"It's {sw}-{sl} in {rnd}.",
+                          f"All even in {rnd}, {sw}-{sl}."))
         else:
             lead = win if sw > sl else lose
-            text.append(f"{cap(c(lead))} {'lead' if c(lead).startswith('the ') else 'leads'} the series "
-                        f"{max(sw, sl)}-{min(sw, sl)}.")
+            pl_ = c(lead).startswith("the ")
+            one = max(sw, sl) == need - 1
+            text.append(v(f"{cap(c(lead))} {'lead' if pl_ else 'leads'} {rnd} {max(sw, sl)}-{min(sw, sl)}.",
+                          f"It's {max(sw, sl)}-{min(sw, sl)} {c(lead)} in {rnd}." if not pl_ else
+                          f"The {C(lead)} are up {max(sw, sl)}-{min(sw, sl)} in {rnd}.",
+                          (f"{cap(c(lead))} {'are' if pl_ else 'is'} one win from "
+                           f"{'the title' if ws else nxt}, up {max(sw, sl)}-{min(sw, sl)}.") if one else
+                          f"{cap(c(lead))} {'lead' if pl_ else 'leads'} {rnd} {max(sw, sl)}-{min(sw, sl)}."))
     elif n_all > 1:
         if k == n_all:
             if b_w == 0:

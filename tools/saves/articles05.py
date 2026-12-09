@@ -233,6 +233,9 @@ class Ctx:
             inn_ = ip(pit["outs"])  # ("4 1/3")
             if pit.get("sv", 0) >= 5:
                 return f"{pit['sv']} saves and {an(f'{era:.2f}')} {era:.2f} ERA"
+            if (pit.get("gs", 0) or pit["outs"] >= 12 * max(pit.get("g", 1), 1)) and not pit.get("w") and \
+                    not pit.get("l"):  # (no decision yet: "0-0" reads oddly)
+                return f"{an(f'{era:.2f}')} {era:.2f} ERA in {inn_} inning{'s' if pit['outs'] != 3 else ''}"
             if pit.get("gs", 0) or pit["outs"] >= 12 * max(pit.get("g", 1), 1):
                 return f"{pit['w']}-{pit['l']} with {an(f'{era:.2f}')} {era:.2f} ERA in {inn_} inning{'s' if pit['outs'] != 3 else ''}"
             return f"{an(f'{era:.2f}')} {era:.2f} ERA in {pit.get('g', 0)} games"
@@ -290,7 +293,8 @@ class Ctx:
         if self.is_pitcher(k) and pit and pit.get("outs"):
             era = 27 * pit["er"] / pit["outs"]
             return (f"{pit['sv']} SV, {era:.2f} ERA" if pit.get("sv", 0) >= 5 else
-                    f"{pit['w']}-{pit['l']}, {era:.2f} ERA")
+                    f"{pit['w']}-{pit['l']}, {era:.2f} ERA" if pit.get("w", 0) + pit.get("l", 0) else
+                    f"{era:.2f} ERA in {ip(pit['outs'])} IP")
         if bat and bat.get("ab"):
             return f"{N.rate3(bat['h'] / bat['ab'])}, {bat['hr']} HR, {bat['rbi']} RBI"
         return ""
@@ -954,8 +958,73 @@ def build(save, c, add):
             stories[-1]["art"] = art["id"]
     # (an article with nothing in it: none)
     arts = [a for a in arts if a["blocks"]]
+    for a in arts:
+        unrepeat(a)
     arts.sort(key=lambda a: -a["day"])
     return arts
+
+
+# (sentences that two players in one story can both get: said again, another way)
+_OUTLOOK = [["He projects as a useful big-leaguer, more role player than star.",
+             "The ceiling looks like a bench or depth role.", "He's more depth than difference-maker.",
+             "He's a useful part, not a cornerstone.", "Think of him as a role player."],
+            ["For now he's organizational depth.", "He's a long shot to be more than depth.", "He's a depth piece.",
+             "He's roster filler for now."],
+            ["He's more organizational depth than prospect.", "He's a long shot to be more than depth.",
+             "He's more of a throw-in than a centerpiece.", "Don't expect to see him in the big leagues soon."]]
+_AGAIN = [(re.compile(r"Free agency is years away for him: not until after (\d{4})\."),
+           ["He can't become a free agent until after \\1.", "He's under club control through \\1."]),
+          (re.compile(r"He looks like ((?:a|an) .+)\."), ["Scouts see \\1.", "He has the look of \\1."]),
+          (re.compile(r"He could be ((?:a|an) .+)\."), ["He has a real shot at being \\1.", "He's close to being \\1."]),
+          (re.compile(r"He has a real shot at being ((?:a|an) .+)\."), ["He could be \\1.", "He's close to being \\1."]),
+          (re.compile(r"He projects as (.+), and maybe more\."), ["Scouts see \\1, with room to grow.",
+                                                                 "He has the look of \\1 for years to come."]),
+          (re.compile(r"He can't become a free agent until after (\d{4})\."),
+           ["Free agency is years away for him: not until after \\1.", "He's under club control through \\1.",
+            "The club controls him through \\1."]),
+          (re.compile(r"The club has him through (\d{4}); he's pre-arbitration\."),
+           ["He's pre-arbitration, under club control through \\1.", "He's cheap for now, and theirs through \\1."]),
+          (re.compile(r"He's pre-arbitration, under club control through (\d{4})\."),
+           ["The club has him through \\1; he's pre-arbitration.", "He's cheap for now, and theirs through \\1."]),
+          (re.compile(r"His contract pays him (\S+) this season and runs through (\d{4}); free agency isn't until "
+                      r"after (\d{4})\."),
+           ["He's under contract through \\2 at \\1 a season, and free agency waits until after \\3.",
+            "He's signed through \\2 ({\\1} this year); he can't leave as a free agent until after \\3."
+            .replace("{", "").replace("}", "")])]
+
+
+def unrepeat(a):
+    """A sentence said twice in one article (two players in a trade can draw the same line): the second time, said
+    another way where there is one"""
+    seen = set()
+
+    def fix(text):
+        parts = re.split(r"(?<=[.!?]) (?=[A-Z])", text)
+        changed = False
+        for j, sent in enumerate(parts):
+            if sent in seen:
+                alt = None
+                for group in _OUTLOOK:
+                    if sent in group:
+                        alt = next((o for o in group if o not in seen), None)
+                        break
+                if alt is None:
+                    for pat, outs in _AGAIN:
+                        m = pat.fullmatch(sent)
+                        if m:
+                            alt = next((o2 for o2 in (m.expand(o) for o in outs) if o2 not in seen), None)
+                            break
+                if alt:
+                    parts[j], changed = alt, True
+                    sent = alt
+            seen.add(sent)
+        return " ".join(parts) if changed else text
+    for i, b in enumerate(a["blocks"]):
+        if b[0] == "p" and isinstance(b[1], str):
+            a["blocks"][i] = (b[0], fix(b[1])) + tuple(b[2:])
+        elif b[0] == "ol":
+            a["blocks"][i] = (b[0], [((it[0], fix(it[1])) + tuple(it[2:])) if isinstance(it, tuple) and len(it) > 1
+                                     and isinstance(it[1], str) else it for it in b[1]]) + tuple(b[2:])
 
 
 # ---- preseason predictions, and how they did -------------------------------------------------------------------------
@@ -986,12 +1055,16 @@ def prediction_articles(x, c):
     played = sum(1 for g in x.save["games"] if g["played"])
     teams = list(x.db.franchises)
     out = []
-    if year not in preds and early and not x.post and played <= 30:
+    sched = collections.Counter(t_ for g in x.save["games"] for t_ in (g["home"], g["away"]))
+    length = max(sched.values(), default=162) or 162
+    if x.save["games"] and N.day(max(g["day"] for g in x.save["games"])).month <= 3:
+        # (a spring save: its schedule is spring training's, so the season's length is last season's)
+        length = ((led.get("seasons") or {}).get(str(int(year) - 1)) or {}).get("length") or 162
+    redo = year in preds and preds[year].get("length") != length and played == 0 and not x.post
+    if (year not in preds or redo) and early and not x.post and played <= 30:
         st = {t: team_strength(x, t) for t in teams}
         mean = sum(st.values()) / len(st)
         sd = (sum((v - mean) ** 2 for v in st.values()) / len(st)) ** 0.5 or 1
-        sched = collections.Counter(t_ for g in x.save["games"] for t_ in (g["home"], g["away"]))
-        length = max(sched.values(), default=162) or 162
         wins = {t: round(length / 2 + (st[t] - mean) / sd * 0.065 * length) for t in teams}
         divs = {}
         for t in teams:
@@ -1011,7 +1084,7 @@ def prediction_articles(x, c):
             if not 0 <= int(d) < 6:
                 continue
             blocks.append(("h", N.DIVISIONS[int(d)]))
-            blocks.append(("ol", [f"{x.club(int(t))}: {p['wins'][t]}-{p['length'] - p['wins'][t]}"
+            blocks.append(("ol", [(x.club(int(t)), f"{p['wins'][t]}-{p['length'] - p['wins'][t]}")
                                   for t in p["divisions"][d]]))
         champs = [x.club(int(p["divisions"][d][0])) for d in sorted(p["divisions"], key=int) if 0 <= int(d) < 6]
         head = pick(year + "ph", f"Our {year} picks: {champs[0]}, {champs[1]} and more",
@@ -1093,9 +1166,13 @@ def revisit_articles(x, c):
     names = led.get("names") or {}
     nm = lambda k: x.db.name(k) or (x.save.get("names") or {}).get(k) or names.get(str(k)) or "?"
     deals = []
+    swaps = collections.Counter(frozenset(k for sd in t_["sides"] for k in sd["players"]) for t_ in led["trades"]
+                                if N.day(t_["day"]).year == year - 1)
     for t_ in led["trades"]:
         if N.day(t_["day"]).year != year - 1 or len(t_["sides"]) != 2:
             continue
+        if swaps[frozenset(k for sd in t_["sides"] for k in sd["players"])] > 1:
+            continue  # (the same players traded back later: nothing to judge)
         if not all(sd["team"] in x.db.franchises for sd in t_["sides"]):
             continue
         val = lambda ks: sum(season_runs(x, c, k) for k in ks)
@@ -1596,14 +1673,15 @@ def deal_review_articles(x, c):
         seed = f"{k}{d['season']}{sd}"
         P = lambda tag, *o: pick(seed + tag, *o)
         n, pay, yrs = r["seasons"], N.money(d["pay"]), d["years"]
-        terms = P("t", f"{N._num(yrs)} years at {pay} a season", f"{N._num(yrs)} years and {pay} a year",
-                  f"{pay} a year for {N._num(yrs)} years")
+        terms = (P("t", f"one year at {pay}", f"a one-year deal at {pay}") if yrs == 1 else
+                 P("t", f"{N._num(yrs)} years at {pay} a season", f"{N._num(yrs)} years and {pay} a year",
+                   f"{pay} a year for {N._num(yrs)} years"))
         how = {"signed": P("k", f"Signed as a free agent before {r['first']}: {terms}.",
                            f"The {T} signed him away as a free agent for {r['first']}, {terms}.",
                            f"A free agent signing for {r['first']}: {terms}.",
                            f"He came over as a free agent before {r['first']}, for {terms}."),
                "re-signed": P("k", f"Re-signed before {r['first']} rather than let him walk: {terms}.",
-                              f"Kept as a free agent before {r['first']}: {terms}.",
+                              f"Kept from free agency before {r['first']}: {terms}.",
                               f"The {T} brought him back for {r['first']}: {terms}.",
                               f"The {T} kept him off the market before {r['first']}, for {terms}."),
                "extended": P("k", "Extended " + (f"during the {d['season']} season" if d.get("live") else
@@ -1673,10 +1751,11 @@ def deal_review_articles(x, c):
         proj = ""
         if board and board.get("proj"):
             py, pp = board["proj"]
-            proj = P("p", f" We'd projected {N._num(py)} years at {N.money(pp)}.",
-                     f" Our board had him at {N._num(py)} years and {N.money(pp)} a season.",
-                     f" (We had him down for {N._num(py)} years at {N.money(pp)}.)",
-                     f" Our projection: {N._num(py)} years, {N.money(pp)} a year.")
+            yw = "one year" if py == 1 else f"{N._num(py)} years"
+            proj = P("p", f" We'd projected {yw} at {N.money(pp)}.",
+                     f" Our board had him at {yw} and {N.money(pp)} a season.",
+                     f" (We had him down for {yw} at {N.money(pp)}.)",
+                     f" Our projection: {yw}, {N.money(pp)} a year.")
         items.append((f"{nm(k)}, {T}" + (P("x", " (final year)", " (deal over)") if over else ""),
                       f"{how}{proj} {done} {verdict}{oct_}{rest}"))
     blocks.append(("ol", items))
@@ -1780,8 +1859,40 @@ def extension_articles(x, c):
         val = x.value(k) if live else prev_value(x, wt, k)
         if val < 0.35 and t != c.get("user"):
             continue  # (a depth player's new deal isn't news, but for your club's)
-        out.append(_deal_story(x, c, k, t, d, live, val, wt, pub, led))
-    return [o for o in out if o]
+        st_ = _deal_story(x, c, k, t, d, live, val, wt, pub, led)
+        if st_:
+            out.append((st_, val, k, t, d, live, pub))
+    # (the winter's: a story each for your club's and the biggest; the rest in one roundup, not a flood)
+    winter_ = [o for o in out if not o[5] and o[3] != c.get("user")]
+    keep = set(id(o) for o in sorted(winter_, key=lambda o: -(o[1] + o[4]["pay"] / 8e6))[:20] if o[1] >= 0.55)
+    rest = [o for o in winter_ if id(o) not in keep]
+    stories = [o[0] for o in out if o[5] or o[3] == c.get("user") or id(o) in keep]
+    if len(rest) >= 3:
+        rest.sort(key=lambda o: (x.club(o[3]), -o[4]["pay"]))
+        items = []
+        for _, _, k, t, d, _, _ in rest:
+            yrs = "one year" if d["years"] == 1 else f"{N._num(d['years'])} years"
+            how = "re-signed" if d["kind"] == "re-signed" else "extended"
+            items.append(f"{x.club(t)}: {x.name(k)}, {x.describe(k)}, {how}, {yrs} at {N.money(d['pay'])}"
+                         + ("" if d["years"] == 1 else " a season"))
+        pub = rest[0][6]
+        sd = f"{pub}roundup"
+        head = pick(sd, "Who stayed put this winter", "The rest of the winter's re-signings",
+                    "Around the league: the players who stayed home", "Staying put: the winter's other new deals")
+        n = N._num(len(rest))
+        dek = pick(sd + "d", f"{n.capitalize()} more players signed new deals with their own clubs.",
+                   f"{n.capitalize()} more re-signings and extensions, club by club.")
+        intro = pick(sd + "i", f"Beyond the big names, {n} more players re-signed or extended with their clubs over "
+                               "the winter. Here they are, club by club.",
+                     f"Not every new deal makes headlines. These {n} players stayed with their clubs this winter.",
+                     f"The rest of the winter's business at home: {n} players who re-signed or got extensions.")
+        blocks = [("p", intro), ("ul", items)]
+        clubs = sorted({o[3] for o in rest}, key=lambda t: x.club(t))
+        stories.append((("Re-signed", head, dek, pub, clubs, [o[2] for o in rest][:40], blocks), head, intro,
+                        N.WEIGHTS["trade"] * 0.6))
+    else:
+        stories += [o[0] for o in rest]
+    return stories
 
 
 def _deal_story(x, c, k, t, d, live, val, wt, pub, led):
@@ -1822,7 +1933,7 @@ def _deal_story(x, c, k, t, d, live, val, wt, pub, led):
         head = P("h", f"{last} re-signs with the {club}", f"{club} bring back {last}", f"{last} returns to the {club}",
                  f"{last} back with the {club} on {years}-year deal" if not one else f"{last} back with the {club} for one more year",
                  f"{last} passes on free agency, stays with the {club}", f"{club} re-sign {last}",
-                 f"{last} stays in {x.city(t)}")
+                 f"{last} stays in {x.city(t)}" if not x.city(t).startswith("the ") else f"{last} stays with the {club}")
     else:
         head = P("h", f"{last}, {club} settle on {years}-year deal", f"{last} signs {years}-year deal with the {club}") \
             if end <= old_fa else \
@@ -2131,7 +2242,8 @@ def position_articles(x, c):
         blocks = [("p", lede)]
         line = x.line(k, suffix=False)
         if line and not line[-4:].isdigit():
-            blocks.append(("p", f"He {verb_line(x, k, line, present=True)}.".replace("He is ", "He's ")))
+            blocks.append(("p", (f"He {verb_line(x, k, line + ' in ' + str(x.stats.get('year')))}." if x.stats.get("last_season") and
+                              x.stats.get("year") else f"He {verb_line(x, k, line, present=True)}.".replace("He is ", "He's "))))
         # from the box scores: who'd been starting there, his own starts there, and who's left at his old spot
         if new in N.POS_PLACE and new != 9:
             games = sorted((g for g in x.save["games"] if g["played"] and t in (g["home"], g["away"])
@@ -2255,7 +2367,8 @@ def second_story(x, c, mv, k, t, pub):
         blocks.append(("p", f"The {club} have no one else listed at {listed(open_)}."))
     line = x.line(k, suffix=False)
     if line and not line[-4:].isdigit():
-        blocks.append(("p", f"He {verb_line(x, k, line, present=True)}.".replace("He is ", "He's ")))
+        blocks.append(("p", (f"He {verb_line(x, k, line + ' in ' + str(x.stats.get('year')))}." if x.stats.get("last_season") and
+                              x.stats.get("year") else f"He {verb_line(x, k, line, present=True)}.".replace("He is ", "He's "))))
     dek = f"{N.POS_PLACE.get(code, now)[0].upper() + N.POS_PLACE.get(code, now)[1:]}, and now {spot}."
     return (("Position", head, dek, pub, [t], [k], blocks), head, lede,
             N.WEIGHTS["trade"] * (0.25 + 0.4 * x.value(k)) * (1.5 if t == c.get("user") else 1.0))
@@ -4133,6 +4246,8 @@ def gem_context(x, g, k, r, opp, seed, mine=None, box=None):
     a strong start or a rough one; one sentence (no period), or "" (mine: his club; box: every box score)"""
     outs, runs, er = r[1], r[3], r[4]
     allowed = runs if runs is not None else er
+    if x.post:  # (only October's games on the schedule then)
+        return ""
     if allowed is None:
         return ""
     good = (outs >= 21 and allowed <= 1) or (outs >= 18 and allowed <= 2) or (outs >= 15 and allowed == 0)
@@ -4656,6 +4771,8 @@ def hit_context(x, g, r, t, opp, seed):
     k, ab, h, rbi, hr = r[0], r[1], r[3], r[4], r[5]
     nm = x.last(k)
     sd = f"{seed}{k}hx"
+    if x.post:  # (the schedule holds only October's games then: no season to set it against)
+        return old_club(x, g, k, t, opp, sd)
     pk = lambda tag, *o: pick(sd + tag, *o)
     num = N._num
     run, full = club_boxes(x, t, g)
@@ -4877,6 +4994,8 @@ def vs_team(x, g, r, t, opp, seed, pitcher=False):
     year): a starter's record and ERA in his starts against them, a hitter's average and homers. One sentence when
     it stands out (and fits the day he had), or "" """
     k = r[0]
+    if x.post:
+        return ""
     run, full = club_boxes(x, t, g)
     if not full or not run or moved_this_year(x, g, k):
         return ""
@@ -4947,7 +5066,7 @@ def save_note(x, g, box, t, k, seed):
     """The closer who saved it, against his season (his club's box scores before): a round number of saves, or a
     long run of appearances without a run. A sentence, or "" """
     rr = next((r for r in box["pit"].get(t, []) if r[0] == k), None)
-    if rr is None or (rr[3] if rr[3] is not None else rr[4]):
+    if rr is None or (rr[3] if rr[3] is not None else rr[4]) or x.post:
         return ""
     run, full = club_boxes(x, t, g)
     nm, num = x.last(k), N._num
@@ -4984,6 +5103,8 @@ def pen_context(x, g, box, win, lose, seed):
     """Each bullpen's night against its season (the box scores of its club's games before): a closer's first blown
     save or a rare rough night, a pen that has given up runs in several straight games, or one that hasn't. [sentences]"""
     out = []
+    if x.post:
+        return out
     num = N._num
     pk = lambda tag, *o: pick(f"{seed}px{tag}", *o)
     pen_runs = lambda rows: (sum((rr[3] if rr[3] is not None else (rr[4] or 0)) for rr in rows[1:])
@@ -5259,6 +5380,20 @@ def next_line(x, t, g, v=0):
     when = d.strftime("%A") + (f" ({N.AP_MONTHS[d.month - 1]} {d.day})" if ng["day"] - g["day"] > 6 else "")
     T, O = x.club(t), x.club(opp)
     shared = sum(1 for f in x.db.franchises if x.db.city(f) == x.db.city(opp)) > 1  # (New York: which club)
+    was = g["away"] if g["home"] == t else g["home"]
+    if not ng["played"] and x.post and opp != was:  # (a new postseason series: name it)
+        home = ng["home"] == t
+        lg_ = lambda c_: int(x.db.teams.get(c_, {}).get(4, -1))
+        al = ("AL", "NL")[lg_(t)] if lg_(t) in (0, 1) else ""
+        sr_ = next((sr for sr in x.c.get("series_all") or [] if {t, opp} == {sr.get("top"), sr.get("other")}), None)
+        n_ = sum(1 for q in x.save["games"] if {q["home"], q["away"]} == {t, opp})
+        rnd = (f"the {sr_['name']}" if sr_ and sr_.get("name") else
+               "the World Series" if lg_(t) != lg_(opp) else f"the {al}{'CS' if n_ >= 6 else 'DS'}" if al else
+               "the next round")
+        opts = (f"Game 1 of {rnd} is {when}, {'at home against' if home else 'at'} the {O}.",
+                f"Next for the {T}: the {O} in {rnd}, starting {when}{' at home' if home else ''}.",
+                f"The {T} open {rnd} against the {O} on {when}.")
+        return opts[v % len(opts)]
     if not ng["played"]:
         home = ng["home"] == t
         opts = (f"The {T} {'host' if home else 'visit'} the {O} on {when}.",
@@ -6623,6 +6758,8 @@ def review_paragraphs(x, wt, t, v, got, gave, full, rank_r, rank_e, norms, used=
         pa, pd = plus(a_), plus(d_)
         nm = "He" if lead else x.name(a_)
         r = x.role(a_)[0]
+        if r == "SP" and x.staff_role(a_, t) == "pen":
+            return ""  # (a starter opening in the bullpen doesn't take anyone's rotation spot yet)
         spot = ("in the rotation" if r == "SP" else "in the bullpen" if r == "RP" else
                 f"at {NEED_WORDS.get(r, 'the position')}" if r not in ("LF", "CF", "RF") else "in the outfield")
         gone = where(d_) or "is unsigned"
@@ -6786,22 +6923,36 @@ def review_paragraphs(x, wt, t, v, got, gave, full, rank_r, rank_e, norms, used=
             text += " " + kind
         first.append(text)
         if pair and pair[0] == k:
-            first.append(pair_text(pair, True))
+            first += [pt_ for pt_ in [pair_text(pair, True)] if pt_]
         rest = [q for q in arr[1:4] if not pair or q != pair[0]]
         if rest:  # (each with a word on him: what he's known for, a bargain deal)
             adj = {"power": "power-hitting", "contact": "contact-hitting", "speed": "speedy", "heat": "hard-throwing",
                    "finesse": "crafty", "workhorse": "durable"}
 
-            def desc(q):
-                d = f"{adj.get(trait(x, q), '')} {x.describe(q)} {x.name(q)}".strip()
+            def desc(q):  # (what he is, his name, a bargain note)
+                d = f"{adj.get(trait(x, q), '')} {x.describe(q)}".strip()
                 pay, yrs = x.contracts.get(q, (0, 0))
                 _, pp = projected_contract(prev_value(x, wt, q), x.age(q) or 30)
+                note = ""
                 if q not in got and pay and pp and pay <= 0.75 * pp and pp - pay >= 500_000:
-                    d += f", a bargain at {N.money(pay)} a year"
-                return d
-            ds = [desc(q) for q in rest]
-            first.append(say("rest", f"They also added {listed(ds)}.", f"Also new: {listed(ds)}.",
-                             f"They brought in {listed(ds)} as well.", f"The rest of the haul: {listed(ds)}."))
+                    note = f", a bargain at {N.money(pay)} a year"
+                return d, x.name(q), note
+            ds, parts = [], [desc(q) for q in rest]
+            for i, (d, nm_, note) in enumerate(parts):  # ("right-handed starters Kip Wells and Jason Rincon")
+                same = [p_ for p_ in parts if p_[0] == d]
+                if len(same) > 1:
+                    if same[0][1] == nm_:
+                        pl = d[:-3] + "men" if d.endswith("man") else d + "s"
+                        ds.append(f"{pl} " + listed([p_[1] + (f" ({p_[2][2:]})" if p_[2] else "") for p_ in same]))
+                    continue
+                ds.append(f"{d} {nm_}{note}")
+            if any("," in d_ for d_ in ds):  # (a bargain note inside: its comma closed before the "and")
+                lst = (", ".join(ds[:-1]) if len(ds) > 2 else ds[0]) + \
+                    ("," if "," in ds[-2] or len(ds) > 2 else "") + " and " + ds[-1] if len(ds) > 1 else ds[0]
+            else:
+                lst = listed(ds)
+            first.append(say("rest", f"They also added {lst}.", f"Also new: {lst}.",
+                             f"They brought in {lst} as well.", f"The rest of the haul: {lst}."))
         # (several new arms, none of them an ace: the winter was about pitching depth)
         arms = [q for q in arr if x.is_pitcher(q)]
         paired = set(pair[:2]) if pair else set()
@@ -6840,7 +6991,7 @@ def review_paragraphs(x, wt, t, v, got, gave, full, rank_r, rank_e, norms, used=
                          f"{The} let the winter pass without a move of note.",
                          f"Free agency came and went without {the} landing anyone.",
                          f"{The} watched the market from the sidelines.",
-                         f"No new faces of note in {x.city(t)} this winter.",
+                         f"No new faces of note for the {x.club(t)} this winter.",
                          f"{The} are running it back with last year's group.",
                          f"{The} were bystanders this offseason."))
     if not arr:  # (a quiet winter: who they're counting on, and a prospect who could fill a hole)
@@ -6881,7 +7032,7 @@ def review_paragraphs(x, wt, t, v, got, gave, full, rank_r, rank_e, norms, used=
                                      + (f"; he {ln}" if ln else "") + "."))
                     break
     if pair and not (arr and pair[0] == arr[0]):
-        first.append(pair_text(pair, False))
+        first += [pt_ for pt_ in [pair_text(pair, False)] if pt_]
     if v.get("kept"):
         k, pay, yrs, kind, ext = v["kept"][0]
         thru = wt["year"] + yrs - 1
