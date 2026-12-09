@@ -4969,7 +4969,19 @@ _POSS_S = re.compile(r"\b([A-Z][A-Za-z.\-]*s)('|&#x27;|&#39;)s\b")
 def ap_possessives(page):
     """AP style for a name ending in s: "Giles'", not "Giles's" (everywhere on the page: the player data's text too;
     nothing in the scripts' code is a capitalized word ending in s's)"""
-    return _POSS_S.sub(r"\1\2", page)
+    return _ONE_S.sub(lambda m: (m.group(1) + _ONE_WORDS[m.group(2)]) if m.group(1) else
+                      (m.group(3) + _ONE_WORDS[m.group(4)]), _POSS_S.sub(r"\1\2", page))
+
+
+# (a count of one with a plural noun, wherever a sentence was built from a number: "1 home run", "one game")
+_ONE_WORDS = {"home runs": "home run", "homers": "homer", "games": "game", "innings": "inning", "hits": "hit",
+              "runs": "run", "errors": "error", "saves": "save", "wins": "win", "losses": "loss", "starts": "start",
+              "walks": "walk", "strikeouts": "strikeout", "seasons": "season", "days": "day", "weeks": "week",
+              "at-bats": "at-bat", "appearances": "appearance", "steals": "steal", "doubles": "double",
+              "triples": "triple", "shutouts": "shutout", "years": "year"}
+_ONE_S = re.compile(r"((?<![\d.,$/+-])1 )(" + "|".join(sorted(map(re.escape, _ONE_WORDS), key=len, reverse=True))
+                    + r")\b|((?<!no )(?<!any)(?:\bone|\bOne) )(home runs|games|innings|seasons|weeks|at-bats|appearances|"
+                    r"shutouts|years)\b")
 
 
 def render(news):

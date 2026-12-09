@@ -2634,19 +2634,42 @@ def fa_picks_articles(x, c):
     names = led.get("names") or {}
     nm = lambda k: x.db.name(k) or (x.save.get("names") or {}).get(k) or names.get(str(k)) or "?"
     right, rows = 0, []
+    turn = collections.Counter()
     for ks, p in sorted(picks.items(), key=lambda kv: kv[1]["rank"]):
         k = int(ks)
         now = x.club_of(k)
         said = p["pick"]
+        S, W_ = x.club(said), x.club(p["was"]) if p["was"] in x.db.franchises else ""
+        stay = said == p["was"]
         if now is None:
-            rows.append(f"{nm(k)}: we said {'he would stay with the ' + x.club(said) if said == p['was'] else 'the ' + x.club(said)}; "
-                        "he isn't on a big-league roster.")
+            rows.append(pick(ks + "no", f"{nm(k)}: we said {'he would stay with the ' + S if stay else 'the ' + S}; "
+                             "he isn't on a big-league roster.",
+                             f"{nm(k)}: no big-league job yet. We'd had him {'staying with the ' + S if stay else 'going to the ' + S}.",
+                             f"{nm(k)}: still without a big-league club; we'd said the {S}."))
             continue
         ok = now == said
         right += ok
-        rows.append(f"{nm(k)}: we said {'he would stay with the ' + x.club(said) if said == p['was'] else 'the ' + x.club(said)}; "
-                    + (pick(ks + "ok", "right.", "nailed it.", "that's where he is.") if ok else
-                       f"he's with the {x.club(now)}" + (", where he was" if now == p["was"] else "") + "."))
+        N_ = x.club(now)
+        if ok:
+            o = ([f"{nm(k)}: we said he'd stay with the {S}, and he did.", f"{nm(k)}: back with the {S}, as we said.",
+                  f"{nm(k)}: called it. He stayed with the {S}."] if stay else
+                 [f"{nm(k)}: we said the {S}. Right.", f"{nm(k)}: we had him with the {S}, and that's where he signed.",
+                  f"{nm(k)}: called it, the {S}.", f"{nm(k)}: the {S}, as predicted."])
+        elif now == p["was"]:
+            o = [f"{nm(k)}: we said the {S}; he's with the {N_}, where he was.",
+                 f"{nm(k)}: we had him leaving for the {S}, but he stayed with the {N_}.",
+                 f"{nm(k)}: he stayed put with the {N_}. We'd said the {S}."]
+        elif stay:
+            o = [f"{nm(k)}: we thought he'd stay with the {S}; he left for the {N_}.",
+                 f"{nm(k)}: we said he'd stay put. Instead he signed with the {N_}.",
+                 f"{nm(k)}: not back with the {S}, as we'd said, but with the {N_}."]
+        else:
+            o = [f"{nm(k)}: we said the {S}; he signed with the {N_}.", f"{nm(k)}: not the {S}, as we said, but the {N_}.",
+                 f"{nm(k)}: we missed. He went to the {N_}, not the {S}."]
+        cat_ = ("ok" if ok else "") + ("s" if stay else "") + ("w" if now == p["was"] else "")
+        i_ = (zlib.crc32(f"{year}{cat_}".encode()) + turn[cat_]) % len(o)  # (each kind of line in turn, not twice in a row)
+        turn[cat_] += 1
+        rows.append(o[i_])
     n = len(rows)
     if not n:
         return []
@@ -3713,19 +3736,31 @@ def move_article(x, mv, s):
                              f"The {x.full(org)} have a new {x.describe(k)}: {x.name(k)}" +
                              (f", headed to {x.db.farm(to)}." if to != org else ".")))]
         line = x.line(k, suffix=False)
-        bio = (f"He's {age}" + (f" and {verb_line(x, k, line, present=True)}" if line else "") + "." if age else
-               f"He {verb_line(x, k, line, present=True)}." if line else "")
+        bio = (pick(seed + "bi", f"He's {age}" + (f" and {verb_line(x, k, line, present=True)}" if line else "") + ".",
+                    (f"The {age}-year-old {verb_line(x, k, line, present=True)}." if line else f"He's {age}."),
+                    (f"He {verb_line(x, k, line, present=True)}. He's {age}." if line else f"He's {age}."))
+               if age else f"He {verb_line(x, k, line, present=True)}." if line else "")
         if bio:
             sk = skills_note(x, k, seed + "sk")
             blocks.append(("p", bio.replace("He is ", "He's ") + (" " + sk if sk else "")))
         pay, years = x.pay(k)
         if pay:
-            blocks.append(("p", f"The deal pays him {N.money(pay)} a season" +
-                           (f" for {N._num(years)} season{'s' if years != 1 else ''}." if years else ".")))
+            yw = (f"{N._num(years)} season{'s' if years != 1 else ''}") if years else ""
+            blocks.append(("p", pick(seed + "py", f"The deal pays him {N.money(pay)} a season" + (f" for {yw}." if yw else "."),
+                                     (f"It's a {N._num(years)}-year deal at {N.money(pay)} a season." if years and years > 1 else
+                                      f"It's a one-year deal at {N.money(pay)}." if years == 1 else
+                                      f"He'll make {N.money(pay)} a season."),
+                                     f"He'll make {N.money(pay)} a season" + (f" for {yw}." if yw else "."),
+                                     f"Terms: {N.money(pay)} a season" + (f", {yw}." if yw else "."))))
         need = x.needs(org)
         if need:
             blocks.append(("p", f"{cap(x.poss(org))} biggest needs: {listed([NEED_WORDS.get(r, r) for r in need[:2]])}."))
-        return ("Signing", s["head"], "", mv["day"], [org], [k], blocks)
+        pay_, yrs_ = x.pay(k)
+        dek_ = pick(seed + "dk", (f"{N._num(yrs_).capitalize()} year{'s' if yrs_ != 1 else ''}, {N.money(pay_)} a season."
+                                  if pay_ and yrs_ else f"A new {x.describe(k)} for the {x.club(org)}."),
+                    f"A new {x.describe(k)} for the {x.club(org)}.",
+                    f"The {x.club(org)} add {'depth' if to != org else an(x.describe(k)) + ' ' + x.describe(k)}.")
+        return ("Signing", s["head"], dek_, mv["day"], [org], [k], blocks)
     if sub == "Call-up" and to in x.rec and (x.service(k) <= 1 and imp >= 0.3 or x.db.players.get(k, {}).get(43) == "1"):
         farm = [r for r in x.save["history"].get(k, []) if r["year"] == x.year and r["team"] >= len(x.db.franchises)]
         agg = collections.Counter()
@@ -3763,7 +3798,9 @@ def move_article(x, mv, s):
             blocks.append(("p", first))
         if x.contending(org):
             blocks.append(("p", f"The {x.club(org)}{x.paren(org)} are {x.standing(org)}."))
-        return ("Call-up", s["head"], "", mv["day"], [org], [k], blocks)
+        dek_ = pick(seed + "dk", "From the farm to the big leagues.", f"A first look for the {x.club(org)}.",
+                    "His turn in the big leagues.", f"The {x.club(org)} call on a prospect.")
+        return ("Call-up", s["head"], dek_, mv["day"], [org], [k], blocks)
     return None
 
 
@@ -5996,7 +6033,10 @@ def game_articles(x, c):
                 players = [r[0] for rows in list(box["bat"].values()) + list(box["pit"].values()) for r in rows]
             dek = pick(seed + "dk", f"Star of the game: {x.name(star)}.", f"Player of the game: {x.name(star)}.",
                        f"{x.name(star)} led the way.", f"{x.name(star)} stood out.",
-                       f"{x.name(star)} was the star.") if star else ""
+                       f"{x.name(star)} was the star.") if star else \
+                pick(seed + "dk", f"{N.day(g['day']).strftime('%A')} in {x.db.city(g['home'])}.",
+                     f"From {x.db.city(g['home'])}, {N.day(g['day']).strftime('%A')}.",
+                     f"How the {x.club(win)} won it.", f"The {x.club(lose)} fall to the {x.club(win)}.")
             out.append(("Game story", rc["head"], dek, g["day"], [win, lose], players, blocks, rc))
     return out
 
@@ -6806,7 +6846,8 @@ def season_end_articles(x, c):
             then_ = ""
             if prev_ and w_now is not None and season_games(x, x.year) == season_games(x, x.year - 1):
                 dw = w_now - prev_["w"]
-                then_ = pick(f"{t}{x.year}pv", (f" That's {N._num(dw)} more wins than in {x.year - 1}." if dw >= 4 else
+                then_ = f" The same record as in {x.year - 1}." if dw == 0 else \
+                    pick(f"{t}{x.year}pv", (f" That's {N._num(dw)} more wins than in {x.year - 1}." if dw >= 4 else
                                                 f" That's {N._num(-dw)} fewer wins than in {x.year - 1}." if dw <= -4
                                                 else f" About the same as {x.year - 1} ({prev_['w']}-{prev_['l']})."),
                              (f" A big step up from {prev_['w']}-{prev_['l']} in {x.year - 1}." if dw >= 8 else
@@ -6814,7 +6855,10 @@ def season_end_articles(x, c):
                               f" Last season they went {prev_['w']}-{prev_['l']}."))
             blocks.append(("p", (((f"{cap(x.poss(t))} {x.year} season goes on" if alive else over) +
                                   (f", after {an(rec)} {rec} regular season." if rec else ".")) if post else
-                                 f"The {x.full(t)} finished {rec}.") + then_))
+                                 pick(f"{t}{x.year}fin", f"The {x.full(t)} finished {rec}.",
+                                      f"The {x.full(t)} ended the season at {rec}.",
+                                      f"The {x.full(t)} wrapped up the season {rec}.",
+                                      f"For the {x.full(t)}, the final record: {rec}.")) + then_))
             leaving = fa_by.get(t, [])
             if leaving:
                 blocks.append(("h", "Who could leave"))
@@ -8250,11 +8294,12 @@ def form_item(x, k, kind, used, seed):
     else:
         sl = x.slash(st)
         hl_ = sl or N.rate3(st['h'] / st['ab'])
-        bits.append(say(seed + "l", f"He's hitting {hl_} with {st['hr']} home runs and {st['rbi']} RBI"
+        hrs_ = f"{st['hr']} home run{'s' if st['hr'] != 1 else ''}"
+        bits.append(say(seed + "l", f"He's hitting {hl_} with {hrs_} and {st['rbi']} RBI"
                         + (f", {an(pl)} {pl} OPS+." if pl else "."),
-                        (f"{cap(an(pl))} {pl} OPS+ so far: {hl_}, {st['hr']} home runs, {st['rbi']} RBI." if pl else
-                         f"He's at {hl_} with {st['hr']} home runs and {st['rbi']} RBI."),
-                        f"The line: {hl_}, {st['hr']} home runs, {st['rbi']} RBI" + (f" ({pl} OPS+)." if pl else ".")))
+                        (f"{cap(an(pl))} {pl} OPS+ so far: {hl_}, {hrs_}, {st['rbi']} RBI." if pl else
+                         f"He's at {hl_} with {hrs_} and {st['rbi']} RBI."),
+                        f"The line: {hl_}, {hrs_}, {st['rbi']} RBI" + (f" ({pl} OPS+)." if pl else ".")))
     # against his career and last season
     if pit:
         era = 27 * st["er"] / st["outs"]
@@ -8784,7 +8829,9 @@ def all_star_articles(x, c):
                 blocks.append(("p", f"The {x.club(user)} sent {listed([x.name(k) for k in mine])}" +
                                (f"; {listed([x.name(k) for k in st_])} started." if st_ else ".")))
         head = f"{('AL', 'NL')[wl]} wins the All-Star Game, {hi}-{lo}"
-        out.append((("All-Star Game", head, "", g["day"], [], [k for lg in teams.values() for k in lg["rest"]],
+        dek_ = pick(seed + "dk", "How the Midsummer Classic was won.", "The game, and who stood out.",
+                    f"The {('American', 'National')[wl]} League takes this year's game.")
+        out.append((("All-Star Game", head, dek_, g["day"], [], [k for lg in teams.values() for k in lg["rest"]],
                      blocks), head, "", 0, g))
     return out
 
@@ -9161,21 +9208,18 @@ def power_rankings(x, c):
             role_, k_ = u["hole"]
             ln = x.short_line(k_) if k_ is not None else ""
             pn = x.plus_now(k_) if k_ is not None else ""
-            ln = f"{pn}, {ln}" if pn and ln else ln  # (number first: "88 OPS+, .262, 4 HR, 20 RBI")
-            bits.append(say("hole", f"{cap(NEED_WORDS.get(role_, role_))} has been a soft spot"
-                                    + (f": {x.name(k_)} is at {ln}." if ln else "."),
-                            f"The weak spot is {NEED_WORDS.get(role_, role_)}"
-                            + (f", where {x.name(k_)} is at {ln}." if ln else "."),
-                            f"They could use help at {NEED_WORDS.get(role_, role_)}"
-                            + (f" ({x.name(k_)}: {ln})." if ln else "."),
-                            f"{cap(NEED_WORDS.get(role_, role_))} is the spot to upgrade"
-                            + (f"; {x.name(k_)} is at {ln}." if ln else "."),
-                            f"If they make a move, look at {NEED_WORDS.get(role_, role_)}"
-                            + (f" ({x.name(k_)}: {ln})." if ln else "."),
-                            f"The lineup's weak link is at {NEED_WORDS.get(role_, role_)}"
-                            + (f", where {x.name(k_)} is at {ln}." if ln else "."),
-                            f"{cap(NEED_WORDS.get(role_, role_))} hasn't produced"
-                            + (f" ({x.name(k_)}: {ln})." if ln else ".")))
+            has_ = (f"has {an(int(pn.split()[0]))} {pn} ({ln})" if pn and ln and pn.split()[0].isdigit() else
+                    f"is at {ln}" if ln else "")  # (number first: "has an 88 OPS+ (.262, 4 HR, 20 RBI)")
+            ln = f"{pn}, {ln}" if pn and ln else ln
+            spot_ = NEED_WORDS.get(role_, role_)
+            at_ = ("in " if "field" in spot_ and "infield" not in spot_ else "at ") + spot_  # ("in right field")
+            bits.append(say("hole", f"{cap(spot_)} has been a soft spot" + (f": {x.name(k_)} {has_}." if has_ else "."),
+                            f"The weak spot is {spot_}" + (f", where {x.name(k_)} {has_}." if has_ else "."),
+                            f"They could use help {at_}" + (f" ({x.name(k_)}: {ln})." if ln else "."),
+                            f"{cap(spot_)} is the spot to upgrade" + (f"; {x.name(k_)} {has_}." if has_ else "."),
+                            f"If they make a move, look at {spot_}" + (f" ({x.name(k_)}: {ln})." if ln else "."),
+                            f"The lineup's weak link is {at_}" + (f", where {x.name(k_)} {has_}." if has_ else "."),
+                            f"{cap(spot_)} hasn't produced" + (f" ({x.name(k_)}: {ln})." if ln else ".")))
         # 4. one more thing, if there's room: luck, a streak, a key player hurt, what's next
         gpn = v["w"] + v["l"]
         exp = round(v["pyth"] * gpn)
