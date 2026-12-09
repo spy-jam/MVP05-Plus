@@ -4670,7 +4670,7 @@ def save_editor_tool(frm, root, tk, ttk):
 
     # ---- retired players ---------------------------------------------------------------------------------------
     rf = ttk.Frame(book, padding=10)
-    book.add(rf, text="Bring back a retired player")
+    book.add(rf, text="Retired Players")
     rf.columnconfigure(1, weight=1)
     ttk.Label(rf, foreground="#666", wraplength=540, justify="left", text=(
         "A retired player comes back as a free agent, as an earlier copy of this save had him: his ratings, pitches "
