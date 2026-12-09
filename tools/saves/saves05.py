@@ -7,6 +7,7 @@ projected to 162 games in the save file, for the Launcher's Tools tab. The save 
 import datetime
 import struct
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -95,10 +96,13 @@ def backup_folder(root, folder, why, as_id=None):
     (save backups/<date> before <why>/E/UDATA/<title>/<save>, its list written last), so Saves > Backups lists it
     and brings it back; the game counts it with its own when it prunes them."""
     stamp = datetime.datetime.now().strftime("%Y-%m-%d %H-%M-%S")
-    top = os.path.join(root, "save backups", f"{stamp} before {why}")
+    # (the folder's name without the characters Windows doesn't allow in one: "Save Editor: ..." failed with WinError
+    # 267; nor a trailing dot or space, and not too long)
+    named = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "-", why).strip(" .")[:80].rstrip(" .")
+    top = os.path.join(root, "save backups", f"{stamp} before {named}")
     n = 2
     while os.path.exists(top):  # a second backup in the same second
-        top = os.path.join(root, "save backups", f"{stamp} before {why} ({n})")
+        top = os.path.join(root, "save backups", f"{stamp} before {named} ({n})")
         n += 1
     dest = os.path.join(top, "E", "UDATA", TITLE, as_id or os.path.basename(folder))
     shutil.copytree(folder, dest)

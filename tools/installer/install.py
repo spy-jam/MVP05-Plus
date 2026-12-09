@@ -4492,7 +4492,7 @@ def save_editor_tool(frm, root, tk, ttk):
                     e.set_pitch(k, i, kind, E.movement_kept(m), max(0, min(100, c)), max(0, min(100, v)))
                 else:
                     e.set_pitch(k, i, 0, 0, 0, 0)
-            e.write(root, "Save Editor: pitching")
+            e.write(root, "Save Editor - pitching")
         except Exception as ex:
             return say(f"Nothing was changed: {ex}.", "#a33")
         load_saves()
@@ -4547,7 +4547,7 @@ def save_editor_tool(frm, root, tk, ttk):
             e = editor()
             k = st["ak"]
             e.set_ratings(k, **{n: number(v, E.RATING_NAMES[n]) for n, v in avars.items()})
-            e.write(root, "Save Editor: ratings")
+            e.write(root, "Save Editor - ratings")
         except Exception as ex:
             return say(f"Nothing was changed: {ex}.", "#a33")
         load_saves()
@@ -4655,7 +4655,7 @@ def save_editor_tool(frm, root, tk, ttk):
                 raise E.EditError("give the pay and the years as numbers")
             over = "over budget" in money_line(e, k, pay)
             e.set_contract(k, pay, years)
-            e.write(root, "Save Editor: contract")
+            e.write(root, "Save Editor - contract")
         except Exception as ex:
             return say(f"Nothing was changed: {ex}.", "#a33")
         load_saves()
@@ -4744,7 +4744,7 @@ def save_editor_tool(frm, root, tk, ttk):
         try:
             e, old = editor(), E.open_save(sources[frombox.current()][1])
             _, gone = e.unretire(old, k)
-            e.write(root, f"Save Editor: {n} brought back")
+            e.write(root, f"Save Editor - {n} brought back")
         except Exception as ex:
             return say(f"Nothing was changed: {ex}.", "#a33")
         load_saves()
