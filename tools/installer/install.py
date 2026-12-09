@@ -4231,7 +4231,7 @@ def tools_tab(tabs, root, tk, ttk):
 
 def team_changer_tool(frm, root, tk, ttk, shared=None):
     """Team Changer (tywiggins'): the organization the dynasty's player controls, changed in the running game or in
-    a dynasty or owner mode save; the Save Editor's Team tab. shared: the Save Editor's chosen save or None."""
+    a dynasty or owner mode save; the Save Editor's Team Changer tab. shared: the Save Editor's chosen save or None."""
     import saves05 as S
     import team_changer as TC
 
@@ -4990,7 +4990,7 @@ def save_editor_tool(frm, root, tk, ttk):
     book.add(bf, text="Budget")
     budget_refresh = payroll_tool(bf, root, tk, ttk, shared=shared)
     tf = ttk.Frame(book, padding=10)
-    book.add(tf, text="Team")
+    book.add(tf, text="Team Changer")
     team_changer_refresh = team_changer_tool(tf, root, tk, ttk, shared=shared)
 
     def team_refresh():
