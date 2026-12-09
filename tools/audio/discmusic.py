@@ -428,6 +428,18 @@ def _by_list(title, es):
     return {i: (t, a, "") for i, (t, a) in zip(best, songs)}
 
 
+def _credit_like(row):
+    """a title, artist and album, not a sentence of the game's text ("You currently have a fielder assigned to...")"""
+    title, artist, _ = row
+    for v in row[:2]:
+        if not v or len(v) > 60 or "\n" in v or "^" in v:
+            return False
+        if len(v.split()) > 8 or re.search(r"[.!?:]$", v) and len(v.split()) > 3:
+            return False
+    # (the game's messages talk to you: "You have an injured player in your lineup")
+    return not (re.match(r"(?i)you(r)? ", artist) and len(artist.split()) >= 5)
+
+
 def _credits(disc, count):
     """[(title, artist, album)] for menu1..count from the game's text, or []"""
     for name in ("data/feeng.loc", "feeng.loc", "data/english.loc"):
@@ -446,7 +458,10 @@ def _credits(disc, count):
             i = at + 1 + 3 * k
             if i + 2 >= len(s) or str(s[i]).strip().lower() in ("jukebox", "track", "song"):
                 break
-            out.append((str(s[i + 1]).strip(), str(s[i]).strip(), str(s[i + 2]).strip()))
+            row = (str(s[i + 1]).strip(), str(s[i]).strip(), str(s[i + 2]).strip())
+            if not _credit_like(row):  # (past the list's end: the game's other text, a help line or a message)
+                break
+            out.append(row)
         if out:
             return out
     return []
