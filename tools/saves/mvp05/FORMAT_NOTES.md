@@ -86,7 +86,7 @@ HMAC-SHA1s over 0x50..0x108 and 0x108..). MVP05-Plus `tools/saves/saves05.py` (`
   pitchers, 3250 records of 16 B after the tag, by the key list's first row number. Bits 0-6 are contact and 7-13
   power, as the database's lhattrib/rhattrib columns 2 and 3 (0.84 alike; Uribe 72/96 and 90/74 on the game's
   screen). The same all season (April and September saves); they change between seasons. The player record's f0C-f15
-  follow the database's columns 19-28: f0D speed on its 0-99 scale, the rest on a 0-15 one (the fielding and
+  follow the database's columns 19-28: f0D speed on its 0-100 scale, the rest on a 0-15 one (the fielding and
   running ratings: see "Fielding / Running ratings" below).
 - Pitching ratings (Xbox, MVP05-Plus): after the 1800-entry stats key list in region 16-17 (header (1800, used),
   then (key, row, row) a player), 1800 records of 20 B by that row: bits 32-38 stamina, 45 and 52 the fastball's
@@ -308,7 +308,9 @@ who did what in a game. League News reads box scores from `<game>/league news/bo
   he signs) and "contracts" ({player: [deal]}, `record_contracts`: each deal's first season, club, pay, years and kind
   ("signed", "re-signed", "extended", "renewed"; null for one already running when League News first saw it), and
   "now" when a trade moved it; a new deal also keeps "old" [the pay, seasons left and club of the deal it replaced],
-  "svc" and "live" (seen during the season), for its story).
+  "svc" and "live" (seen during the season), for its story). "edits" ({player: {day, contract [pay, years], ratings
+  day}}): the Save Editor's changes. A contract set there is recorded once seen as a deal already running ("edited",
+  no story), and the scouting reports leave out a player whose ratings it changed after the backup they compare with.
   "positions" ({player: the position code the save lists him at}), "seconds" ({player: his secondary position's
   code, null for none}) and "position_moves" ([{player, old, new, day, season, team, live}]; a new secondary position
   with the position unchanged adds kind "second", was_second, second): a change in the listed position (a move made in the game; left to center field doesn't
@@ -374,7 +376,7 @@ Webb, $2.8M, "vastly underpaid"), so League News doesn't guess at it.
 
 Player record fields, each 0-15, shown as 0-50 by tens and then 55-100 by fives (6 is 55, 15 is 100): fielding f10,
 range f11, throwing strength f0E, throwing accuracy f0F, durability f12, stealing aggressiveness f14, baserunning f15
-(speed is f0D, 0-99 as shown). Checked against the screens of 25 Royals in the 2009 Opening Day save: every value.
+(speed is f0D, 0-100 as shown). Checked against the screens of 25 Royals in the 2009 Opening Day save: every value.
 f0C and f13 are other ratings, not on this page.
 
 ## Pitch types and movement

@@ -450,6 +450,11 @@ def with_backups(root, save):
             # nothing to compare)
             same = lambda d_: {k: v for k, v in (d_ or {}).items() if nm_.get(k) == save["names"].get(k)}
             r, cts, pr_ = same(r), same(cts), same(pr_)
+            # (and not the players changed in the Save Editor since that backup: the editor's, not the game's)
+            eds = read_ledger(root, save).get("edits") or {}
+            r = {k: v for k, v in r.items() if (eds.get(str(k)) or {}).get("ratings", -1) < before[0][1]}
+            pr_ = {k: v for k, v in pr_.items() if (eds.get(str(k)) or {}).get("ratings", -1) < before[0][1]}
+            cts = {k: v for k, v in cts.items() if "contract" not in (eds.get(str(k)) or {})}
             out["ratings_before"] = r or None
             out["pitch_ratings_before"] = pr_ or None
             # (contracts only from last season's: a spring backup's are this season's own, nothing to compare)
@@ -1137,7 +1142,7 @@ def _players(x):
             names[key] = " ".join(f"{first} {last}".split())
         f = L.xb_fields(r)
         prospect[key] = f.get("f17", 0)  # (the top-prospect flag, the database's column 43)
-        speed[key] = f.get("f0D", 0)  # (speed, 0-99 as the Edit Player screen has it; the database's column 23)
+        speed[key] = f.get("f0D", 0)  # (speed, 0-100 as the Edit Player screen has it; the database's column 23)
         # the Edit Player screen's Fielding / Running page, each 0-15 in the record: fielding f10, range f11, throwing
         # strength f0E, throwing accuracy f0F, durability f12, stealing aggressiveness f14, baserunning f15 (checked:
         # 25 Royals in the 2009 Opening Day save, every value). Shown as 0-50 by tens, then 55-100 by fives
@@ -1849,7 +1854,7 @@ def read_ledger(root, save):
                     contracts_seen=led.get("contracts_seen") or [0, 0],
                     positions=led.get("positions") or {}, position_moves=led.get("position_moves") or [],
                     seconds=led.get("seconds") or {}, lines=led.get("lines") or {}, moods=led.get("moods") or {},
-                    ids=led.get("ids") or {}, gone=led.get("gone") or {}, path=path)
+                    ids=led.get("ids") or {}, gone=led.get("gone") or {}, edits=led.get("edits") or {}, path=path)
     except (OSError, ValueError, AttributeError):
         return dict(months={}, honors=[], predictions={}, path=path)
 
@@ -1895,6 +1900,7 @@ def record_contracts(led, save, db):
     store = led.setdefault("contracts", {})
     before = save.get("contracts_before") or {}
     changed = False
+    edits = led.get("edits") or {}
     for k, (pay, years) in cts.items():
         t = club.get(k)
         if t is None or not years:
@@ -1908,6 +1914,14 @@ def record_contracts(led, save, db):
                     last["now"] = t  # (traded: the deal goes with him)
                     changed = True
                 continue
+        ed = (edits.get(str(k)) or {}).get("contract")
+        if ed and list(ed) == [pay, years]:  # (set in the Save Editor: no signing to report)
+            del edits[str(k)]["contract"]
+            store.setdefault(str(k), []).append(dict(season=year, team=t, pay=pay, years=years, kind=None, day=today,
+                                                    edited=True))
+            changed = True
+            continue
+        if deals:
             kind = deal_kind((last.get("now", last["team"]), left), t, service_seasons(save, db, k), years)
             old = [last["pay"], max(left, 0), last.get("now", last["team"])]
         elif k in before and before[k] != (pay, years) and not (before[k][0] == pay and years == before[k][1] - 1):
@@ -2193,7 +2207,7 @@ def _write_ledger(led):
                        "positions": led.get("positions") or {}, "position_moves": led.get("position_moves") or [],
                        "seconds": led.get("seconds") or {}, "lines": led.get("lines") or {},
                        "moods": led.get("moods") or {}, "ids": led.get("ids") or {},
-                       "gone": led.get("gone") or {},
+                       "gone": led.get("gone") or {}, "edits": led.get("edits") or {},
                        "form": {d_: v for d_, v in (led.get("form") or {}).items()
                                 if int(d_) >= max(map(int, led.get("form") or {0: 0})) - 120}}, f)
         os.replace(led["path"] + ".part", led["path"])
@@ -6490,7 +6504,7 @@ def player_data(news, keys):
             thru_ = d_["season"] + d_["years"] - 1
             if d_["kind"] is None:
                 deals_.append(f"{d_['season']}: {money_} a year" + (f" with the {club_}" if club_ else "") +
-                              f" through {thru_} (already signed)" +
+                              f" through {thru_}" + (" (set in the Save Editor)" if d_.get("edited") else " (already signed)") +
                               (f"; traded to the {db.club(d_['now'])}" if d_.get("now") in db.franchises else ""))
                 continue
             what_ = {"extended": "extension", "re-signed": "re-signed", "signed": "signed",

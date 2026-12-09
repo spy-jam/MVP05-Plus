@@ -5,7 +5,7 @@
   Editor.pitches(key)                   his pitching ratings, as League News reads them, or None for a hitter
   Editor.set_pitch(key, slot, kind, movement, control, velocity)
                                         one of pitches 2-5 (slot 0-3) set: its type (editor05.PITCHES), its movement
-                                        (0-15, as the record keeps it) and its control and velocity (0-99)
+                                        (0-15, as the record keeps it) and its control and velocity (0-100)
   Editor.restore_pitches(key, other)    his pitches 2-5 as another save of the dynasty has them (an earlier one:
                                         Tim Wakefield's knuckleball, which the game took from him in the 2008 spring)
   Editor.retired(other)                 [(key, name)] of the players in another (earlier) save of the dynasty who are
@@ -13,7 +13,16 @@
   Editor.unretire(other, key)           one of them brought back as a free agent: his records from the other save over
                                         a spare unsigned free agent's (the game recycles those too); (his key now,
                                         the name of the player he replaced)
-  Editor.write(root, folder, why)       the changed save signed and written, backed up first (Saves > Backups)
+  Editor.contract(key) / set_contract(key, pay, years)
+                                        his contract: pay a year in dollars ($100,000 steps, $100,000 to $25.6M) and
+                                        the years left (this season counts, 1-5); a player on a roster only
+  Editor.ratings(key) / set_ratings(key, **values)
+                                        his hitting ratings (contact and power against left- and right-handers, 0-100),
+                                        speed (0-100) and fielding and running ratings (0-100 as the game shows them)
+  Editor.set_pitching(key, stamina, control, velocity)
+                                        a pitcher's stamina and his fastball's control and velocity (0-100)
+  Editor.write(root, why)               the changed save signed and written, backed up first (Saves > Backups); the
+                                        edits noted in League News' ledger, so it doesn't report them as the game's
 
 Where it is (FORMAT_NOTES.md, "Pitch types and movement"): the 20-byte pitching records after the 1800-entry stats
 key list in tagged region 16-17, by that list's row. Pitches 2-5 are 25 bits each from bit 64 (movement 7 bits,
@@ -44,6 +53,20 @@ T1800 = tuple((t, 12) for t in range(18, 25))
 # tables 14, 15 and region 16's 12-byte and 4-byte tables 2-4 are zero on Opening Day and grow in the season; 11, 12,
 # 13 and the first 4-byte table change only over the winter)
 KEEP = {("t", 8), ("t", 9), ("t", 10), ("r16", 39004 + 5 * 13004), ("pitch", 0), ("t", 24)}
+
+
+# the ratings set_ratings changes: (name, where, what): "c"/"p" contact and power in the hitting records against left-
+# (table 9) and right-handers (10), bits 0-6 and 7-13, 0-100; the rest player record fields: speed 0-100 as it is, the
+# others 0-15, shown 0-50 by tens, then 55-100 by fives (FORMAT_NOTES, "Fielding / Running ratings")
+RATINGS = (("contact_l", 9, 0), ("power_l", 9, 7), ("contact_r", 10, 0), ("power_r", 10, 7),
+           ("speed", "f0D", 100), ("fielding", "f10", 15), ("range", "f11", 15), ("arm", "f0E", 15),
+           ("accuracy", "f0F", 15), ("durability", "f12", 15), ("stealing", "f14", 15), ("baserunning", "f15", 15))
+RATING_NAMES = dict(contact_l="Contact vs LHP", power_l="Power vs LHP", contact_r="Contact vs RHP",
+                    power_r="Power vs RHP", speed="Speed", fielding="Fielding", range="Range",
+                    arm="Throwing strength", accuracy="Throwing accuracy", durability="Durability",
+                    stealing="Stealing aggressiveness", baserunning="Baserunning")
+MAX_PAY = 256 * 100_000  # (f18 is 8 bits: $100,000 to $25.6M)
+MAX_YEARS = 5  # (f19 has room for 7; the game's own deals run 1-5 years, and no save has shown more than 4 left)
 
 
 class EditError(Exception):
@@ -119,6 +142,13 @@ def _record(x, row3):
     o = _tags(x)[8] + 4 + 60 * row3
     raw = x[o:o + 60]
     return o, bytearray(raw[24:] + raw[:24])
+
+
+def _fields(r):
+    import dynasty05 as DY
+    with DY._in_lib():
+        import packe_decomp_layout as L
+    return L.xb_fields(bytes(r))
 
 
 def _set_fields(r, **values):
@@ -218,12 +248,13 @@ class Editor:
         p, t = SLOTS[slot]
         v &= ~(15 << t)
         v |= (kind & 15) << t
-        for off, val, top in ((0, movement, 15), (7, control, 99), (14, velocity, 99)):
+        for off, val, top in ((0, movement, 15), (7, control, 100), (14, velocity, 100)):
             if not 0 <= val <= top:
                 raise EditError(f"{val} is out of range (0-{top})")
             v &= ~(127 << (p + off))
             v |= (val & 127) << (p + off)
         self.x[at:at + 20] = v.to_bytes(20, "little")
+        self._note(k, ratings=True)
         self.changed.append(f"{self.name(k)}: pitch {slot + 2} set to {PITCHES.get(kind, 'none')}")
 
     def restore_pitches(self, k, other):
@@ -234,6 +265,7 @@ class Editor:
         mask = ((1 << (hi - lo)) - 1) << lo
         v = (v & ~mask) | (w & mask)
         self.x[at:at + 20] = v.to_bytes(20, "little")
+        self._note(k, ratings=True)
         self.changed.append(f"{self.name(k)}: pitches restored from {other.meta.get('name', 'another save')}")
 
     # ---- retired players ------------------------------------------------------------------------------------
@@ -328,6 +360,111 @@ class Editor:
             raise EditError("the save has no room left for his history")
         self.x[:] = new + fill
 
+    # ---- contracts and ratings --------------------------------------------------------------------------------
+    def _row(self, k):
+        row = _key_rows(bytes(self.x)).get(k)
+        if row is None or row >= 3250:
+            raise EditError(f"{self.name(k)} isn't in this save's player list")
+        return row
+
+    def _note(self, k, **what):
+        self.__dict__.setdefault("edits", {}).setdefault(k, {}).update(what)
+
+    def contract(self, k):
+        """(pay a year in dollars, years left with this season) or None: no contract"""
+        f = _fields(_record(bytes(self.x), self._row(k))[1])
+        return ((f["f18"] + 1) * 100_000, f["f19"]) if f["f19"] else None
+
+    def set_contract(self, k, pay, years):
+        if k not in self.save["placed"]:
+            raise EditError(f"{self.name(k)} isn't on any roster: a free agent signs in the game")
+        if not 100_000 <= pay <= MAX_PAY:
+            raise EditError(f"the pay goes from $100K to ${MAX_PAY / 1e6:.1f}M a year")
+        if not 1 <= years <= MAX_YEARS:
+            raise EditError(f"a contract runs 1 to {MAX_YEARS} years")
+        o, r = _record(bytes(self.x), self._row(k))
+        _set_fields(r, f18=round(pay / 100_000) - 1, f19=years)
+        self.x[o:o + 60] = bytes(r[36:] + r[:36])
+        pay = (round(pay / 100_000)) * 100_000
+        self._note(k, contract=[pay, years])
+        self.changed.append(f"{self.name(k)}: contract set to ${pay / 1e6:.1f}M a year, {years} years")
+
+    def _table(self, t, row):
+        o = _tags(bytes(self.x))[t] + 4 + 16 * row
+        return o, struct.unpack_from("<I", self.x, o)[0]
+
+    def ratings(self, k):
+        """{name: value} (RATINGS), as the game shows them"""
+        row = self._row(k)
+        f = _fields(_record(bytes(self.x), row)[1])
+        out = {}
+        for n, at, top in RATINGS:
+            if isinstance(at, int):
+                out[n] = (self._table(at, row)[1] >> top) & 127
+            else:
+                out[n] = f[at] if top == 100 else movement_shown(f[at])
+        return out
+
+    def set_ratings(self, k, **values):
+        row = self._row(k)
+        o, r = _record(bytes(self.x), row)
+        fields = {}
+        for n, at, top in RATINGS:
+            if n not in values:
+                continue
+            v = int(values[n])
+            if isinstance(at, int):
+                if not 0 <= v <= 100:
+                    raise EditError(f"{RATING_NAMES[n]}: {v} is out of range (0-100)")
+                to, w = self._table(at, row)
+                w = (w & ~(127 << top)) | (v << top)
+                struct.pack_into("<I", self.x, to, w)
+            else:
+                if not 0 <= v <= 100:
+                    raise EditError(f"{RATING_NAMES[n]}: {v} is out of range (0-100)")
+                fields[at] = v if top == 100 else movement_kept(v)
+        if fields:
+            _set_fields(r, **fields)
+            self.x[o:o + 60] = bytes(r[36:] + r[:36])
+        self._note(k, ratings=True)
+        self.changed.append(f"{self.name(k)}: ratings changed")
+
+    def set_pitching(self, k, stamina, control, velocity):
+        """his stamina and his fastball's control and velocity, 0-100 each (Greinke's stamina and control are 100)"""
+        at, v = self._bits(k)
+        for p, val, what in ((32, stamina, "Stamina"), (45, control, "Fastball control"),
+                             (52, velocity, "Fastball velocity")):
+            if not 0 <= val <= 100:
+                raise EditError(f"{what}: {val} is out of range (0-100)")
+            v = (v & ~(127 << p)) | (val << p)
+        self.x[at:at + 20] = v.to_bytes(20, "little")
+        self._note(k, ratings=True)
+        self.changed.append(f"{self.name(k)}: stamina and fastball set")
+
+    def note_edits(self, root):
+        """the edits into League News' ledger ("edits": {key: dict(day, contract [pay, years], ratings day)}), so it
+        reads a contract set here as one already running and leaves the ratings changed here out of its scouting
+        reports (a ledger with only these in it when League News has none yet)"""
+        eds = self.__dict__.get("edits")
+        if not eds:
+            return
+        games = self.save.get("games") or []
+        played = [g["day"] for g in games if g["played"]]
+        today = max(played) if played else (min(g["day"] for g in games) - 1 if games else 0)
+        try:
+            led = N.read_ledger(root, self.save)
+            book = led.setdefault("edits", {})
+            for k, what in eds.items():
+                e = book.setdefault(str(k), {})
+                e["day"] = today
+                if "contract" in what:
+                    e["contract"] = what["contract"]
+                if what.get("ratings"):
+                    e["ratings"] = today
+            N._write_ledger(led)
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+
     # ---- writing --------------------------------------------------------------------------------------------
     def built(self):
         C, _ = S._lib()
@@ -345,6 +482,7 @@ class Editor:
         with open(dat + ".part", "wb") as f:
             f.write(out)
         os.replace(dat + ".part", dat)
+        self.note_edits(root)
         return b
 
 
