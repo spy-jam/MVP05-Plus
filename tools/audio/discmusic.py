@@ -5,7 +5,7 @@
       data/audio/cd/music), EA's SCHl streams (easchl.py); the names from the game's text (FEENG.LOC, or 2003's
       ENGLISH.LOC: "EA SPORTS TRAX", then each song's artist, title and album, in menuN's order)
   MLB 06-11 The Show and MLB 2006 (PS2): SNDPS2/SOUND/MUSIC.SKX, Sony VPK files (skx.py); the archive has no
-      names: MLB 06's and MLB 2006's songs are named here (SHOW_SONGS), the rest by number
+      names: MLB 06's, 08's, 11's and MLB 2006's songs are named here (SHOW_SONGS), the rest by number
 
 The discs are only read. What the Music tab keeps is your own copy, converted into the music folder.
 """
@@ -248,6 +248,22 @@ SHOW_SONGS = {
         116: ("Track 117", "Thousand Foot Krutch or Bootsy & Friends?", ""),
     },
 }
+SHOW_SONGS["MLB 08 The Show"] = {  # (by artist, as MLB 06's: "Blitzkrieg Bop" 2:12 is 281's 2:12, "Jailbreak",
+    # "Low Rider" and "I'm Bad, I'm Nationwide" match theirs too)
+    274: ("Award Tour", "A Tribe Called Quest", ""), 275: ("Suspicious Character", "The Blood Arm", ""),
+    276: ("The Fallen (Remixed by Justice)", "Franz Ferdinand", ""), 277: ("My Best Fiend", "Hot Hot Heat", ""),
+    278: ("Out of Control (State of Emotion) (XXXChange Remix)", "Kenna", ""), 279: ("Sweep The Leg", "No More Kings", ""),
+    280: ("In the Fade", "Queens of the Stone Age", ""), 281: ("Blitzkrieg Bop", "Ramones", ""),
+    282: ("Jailbreak", "Thin Lizzy", ""), 283: ("Low Rider", "War", ""), 284: ("I'm Bad, I'm Nationwide", "ZZ Top", ""),
+}
+SHOW_SONGS["MLB 11 The Show"] = {  # (by artist; it has one long file more than songs, 221, 6:11)
+    214: ("Beautiful Disaster", "311", ""), 215: ("100%", "Big Pun", ""), 216: ("Go Outside", "Cults", ""),
+    217: ("Free Ride", "Edgar Winter Group", ""), 218: ("New York City Moves to the Sound of L.A.", "Funeral Party", ""),
+    219: ("I've Got Friends", "Manchester Orchestra", ""),
+    220: ("Congratulations (Erol Alkan Remix)", "MGMT", ""), 221: ("Track 222", "MGMT's remix, or another track?", ""),
+    222: ("Little Secrets", "Passion Pit", ""), 223: ("Wild Ones", "The Rassle", ""), 224: ("Let's Go", "The Scissors", ""),
+    225: ("Fader (Adam Freeland Remix)", "The Temper Trap", ""),
+}
 SHOW_HIDE = {"MLB 06 The Show": set(range(16, 31)) | {171}}
 
 
@@ -321,7 +337,7 @@ def soundtrack(path):
             es = skx.entries(disc.reader(key), disc.files[key][2])
         except skx.SkxError:
             continue
-        names = SHOW_SONGS.get(disc.title, {})
+        names = SHOW_SONGS.get(disc.title, {}) if len(es) > max(SHOW_SONGS.get(disc.title, {0: 0})) else {}
         hide = SHOW_HIDE.get(disc.title, set())
         named, rest = [], []
         for i, e in enumerate(es):
