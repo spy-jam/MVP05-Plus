@@ -3957,21 +3957,17 @@ def tools_tab(tabs, root, tk, ttk):
     home.columnconfigure(0, weight=1)
     ttk.Label(home, text="Tools", font=("Segoe UI", 10, "bold")).grid(row=0, column=0, columnspan=2, sticky="w")
     ttk.Label(home, foreground="#666", wraplength=560, justify="left", text=(
-        "Pick a tool to open it. Team Changer, Playoffs Editor and Standings Projector are in the game too: F10, or "
-        "hold Back + Start (Z + Start on a GameCube controller).")).grid(
+        "Pick a tool to open it. The Playoffs Editor, the Standings Projector and the Save Editor's Budget and Team "
+        "are in the game too: F10, or hold Back + Start (Z + Start on a GameCube controller).")).grid(
         row=1, column=0, columnspan=2, sticky="w", pady=(0, 10))
     tools = [
-        ("Dynasty adjustments", "Pitchers' rest, injury length, player development, aging, retirement, contract "
+        ("Dynasty Adjustments", "Pitchers' rest, injury length, player development, aging, retirement, contract "
          "prices, re-signing and rookies. Set here, used the next time the game starts.",
-         adjustments_tool("Dynasty", "Dynasty adjustments",
+         adjustments_tool("Dynasty", "Dynasty Adjustments",
                           "Changes to how a dynasty runs, built into MVP05-Plus. Your game files stay as they "
                           "are.")),
-        ("Payroll Budget", "Your team's payroll budget, and an owner mode's bank balance, changed in the save.",
-         payroll_tool),
-        ("Save Editor", "Change a pitcher's pitches, or bring a retired player back as a free agent, in a dynasty "
-         "save.", save_editor_tool),
-        ("Team Changer", "Take over another organization in your dynasty or owner mode. Based on tywiggins' Team "
-         "Changer.", team_changer_tool),
+        ("Save Editor", "A saved dynasty's players (ratings, pitching, contracts, retired players brought back), "
+         "its payroll budget, and the team you control.", save_editor_tool),
         ("Playoffs Editor", "Swap teams in a playoff round before its first game. Based on tywiggins' Playoffs "
          "Creator.", playoffs_tool),
         ("Standings Projector", "Every team's record projected to 162 games, keeping its winning percentage. Short "
@@ -4017,13 +4013,12 @@ def tools_tab(tabs, root, tk, ttk):
     show_home()
 
 
-def team_changer_tool(frm, root, tk, ttk):
+def team_changer_tool(frm, root, tk, ttk, shared=None):
     """Team Changer (tywiggins'): the organization the dynasty's player controls, changed in the running game or in
-    a dynasty or owner mode save."""
+    a dynasty or owner mode save; the Save Editor's Team tab. shared: the Save Editor's chosen save or None."""
     import saves05 as S
     import team_changer as TC
 
-    ttk.Label(frm, text="Team Changer", font=("Segoe UI", 10, "bold")).grid(row=0, column=0, columnspan=3, sticky="w")
     ttk.Label(frm, foreground="#666", wraplength=540, justify="left", text=(
         "Take over another organization in your dynasty or owner mode: find it here, pick the organization, and take "
         "control. In the running game, save in the game afterwards to keep it. The same tool is in the game's "
@@ -4031,10 +4026,14 @@ def team_changer_tool(frm, root, tk, ttk):
     how = tk.StringVar(value="game")
     ttk.Radiobutton(frm, variable=how, value="game", text="In the running game").grid(row=2, column=0, columnspan=3,
                                                                                        sticky="w")
-    ttk.Radiobutton(frm, variable=how, value="save", text="In a saved dynasty, with the game closed:").grid(
-        row=3, column=0, columnspan=2, sticky="w")
+    ttk.Radiobutton(frm, variable=how, value="save", text=(
+        "In the save picked above, with the game closed" if shared is not None else
+        "In a saved dynasty, with the game closed:")).grid(row=3, column=0, columnspan=2, sticky="w")
     save_box = ttk.Combobox(frm, state="readonly", width=34)
-    save_box.grid(row=3, column=2, sticky="w", padx=(6, 0))
+    if shared is None:
+        save_box.grid(row=3, column=2, sticky="w", padx=(6, 0))
+    else:
+        how.set("save")
     find_b = ttk.Button(frm, text="Find the save")
     find_b.grid(row=4, column=0, sticky="w", pady=(8, 0))
     now = ttk.Label(frm, text="")
@@ -4053,6 +4052,8 @@ def team_changer_tool(frm, root, tk, ttk):
         note.configure(text=text, foreground=colour)
 
     def load_saves(*_):
+        if shared is not None:
+            return reset()
         saves[:] = [x for x in S.list_saves(root) if x["type"] in ("Dynasty", "Owner Mode")]
         save_box.configure(values=[f"{x['name']} ({when_text(x['when'])})" for x in saves])
         if saves and save_box.current() < 0:
@@ -4070,9 +4071,11 @@ def team_changer_tool(frm, root, tk, ttk):
     def look():
         reset()
         if how.get() == "save":
-            if save_box.current() < 0 or not saves:
+            pick_ = shared() if shared is not None else (saves[save_box.current()] if saves and
+                                                         save_box.current() >= 0 else None)
+            if pick_ is None:
                 return say("Pick a dynasty or owner mode save first.", "#a33")
-            folder = saves[save_box.current()]["folder"]
+            folder = pick_["folder"]
             try:
                 got = TC.read_save(folder)
             except (TC.TeamError, S.SaveError, OSError) as e:
@@ -4122,7 +4125,6 @@ def team_changer_tool(frm, root, tk, ttk):
     save_box.bind("<<ComboboxSelected>>", reset)
     load_saves()
     return load_saves  # (the saves listed again each time the page is opened)
-    return None
 
 
 def playoffs_tool(frm, root, tk, ttk):
@@ -4245,23 +4247,22 @@ def playoffs_tool(frm, root, tk, ttk):
     return load_saves
 
 
-def payroll_tool(frm, root, tk, ttk):
-    """Payroll Budget: the budget of a dynasty's or owner mode's own team, and an owner mode's bank balance, changed
-    in its save (budget05.py). The game's Tools menu (F10, Dynasty) does the same in the one that's loaded."""
+def payroll_tool(frm, root, tk, ttk, shared=None):
+    """Payroll budget: the budget of a dynasty's or owner mode's own team, and an owner mode's bank balance, changed
+    in its save (budget05.py); the Save Editor's Budget tab. shared: the Save Editor's chosen save ({folder, type})
+    or None. The game's Tools menu (F10, Dynasty) does the same in the one that's loaded."""
     import budget05 as BU
     import saves05 as S
 
     frm.columnconfigure(1, weight=1)
-    ttk.Label(frm, text="Payroll Budget", font=("Segoe UI", 10, "bold")).grid(row=0, column=0, columnspan=3,
-                                                                            sticky="w")
-    ttk.Label(frm, foreground="#666", wraplength=560, justify="left", text=(
-        "The most your team can pay in salaries, and in owner mode the owner's money in the bank. Change them here "
-        "in a saved dynasty or owner mode, with the game closed. In the game, F10 (Dynasty) does the same for the "
-        "one that's loaded.")).grid(
+    ttk.Label(frm, foreground="#666", wraplength=540, justify="left", text=(
+        "The most your team can pay in salaries (its whole organization, majors and minors), and in owner mode the "
+        "owner's money in the bank. In the game, F10 (Dynasty) does the same for the one that's loaded.")).grid(
         row=1, column=0, columnspan=3, sticky="w", pady=(0, 10))
-    ttk.Label(frm, text="Save").grid(row=2, column=0, sticky="w")
     box = ttk.Combobox(frm, state="readonly", width=40)
-    box.grid(row=2, column=1, sticky="w", padx=(10, 0), pady=2)
+    if shared is None:
+        ttk.Label(frm, text="Save").grid(row=2, column=0, sticky="w")
+        box.grid(row=2, column=1, sticky="w", padx=(10, 0), pady=2)
     ttk.Label(frm, text="Team").grid(row=3, column=0, sticky="w")
     team = ttk.Label(frm, text="")
     team.grid(row=3, column=1, sticky="w", padx=(10, 0), pady=2)
@@ -4286,7 +4287,7 @@ def payroll_tool(frm, root, tk, ttk):
     bank_note.pack(side="left", padx=6)
     bar = ttk.Frame(frm)
     bar.grid(row=7, column=0, columnspan=3, sticky="we", pady=(12, 0))
-    save_b = ttk.Button(bar, text="Save", state="disabled")
+    save_b = ttk.Button(bar, text="Save budget", state="disabled")
     save_b.pack(side="right")
     note = ttk.Label(frm, text="", wraplength=560, justify="left")
     note.grid(row=8, column=0, columnspan=3, sticky="w", pady=(6, 0))
@@ -4295,14 +4296,19 @@ def payroll_tool(frm, root, tk, ttk):
     def say(text, colour="#555"):
         note.configure(text=text, foreground=colour)
 
+    def chosen():
+        if shared is not None:
+            return shared()
+        return saves[box.current()] if saves and box.current() >= 0 else None
+
     def show(*_):
         team.configure(text="")
         now.configure(text="")
         save_b.configure(state="disabled")
-        if box.current() < 0 or not saves:
+        if chosen() is None:
             return
         try:
-            r = BU.read(saves[box.current()]["folder"])
+            r = BU.read(chosen()["folder"])
         except Exception as e:
             return say(f"Can't read that save: {e}", "#a33")
         team.configure(text=r["team"])
@@ -4315,6 +4321,8 @@ def payroll_tool(frm, root, tk, ttk):
         save_b.configure(state="normal")
 
     def load_saves():
+        if shared is not None:
+            return show()
         old = box.get()
         saves[:] = [s for s in S.list_saves(root) if s["type"] in ("Dynasty", "Owner Mode")]
         labels = [f"{s['name']} ({when_text(s['when'])})" for s in saves]
@@ -4333,7 +4341,7 @@ def payroll_tool(frm, root, tk, ttk):
             assert 100000 <= dollars <= 3.3e9
         except (ValueError, AssertionError):
             return say("Enter the new budget in millions of dollars, like 120 or 87.5.", "#a33")
-        s = saves[box.current()]
+        s = chosen()
         money = None
         if s["type"] == "Owner Mode":
             try:
@@ -4357,8 +4365,9 @@ def payroll_tool(frm, root, tk, ttk):
 
 def save_editor_tool(frm, root, tk, ttk):
     """Save Editor (editor05.py): in a dynasty save, with the game closed, a pitcher's pitching, a player's ratings or
-    contract changed, or a retired player brought back as a free agent from an earlier copy of the save. Each change
-    backs the save up first."""
+    contract changed, or a retired player brought back as a free agent from an earlier copy of the save; and in a
+    dynasty or owner mode save the payroll budget (payroll_tool) and the team you control (team_changer_tool). Each
+    change backs the save up first."""
     import editor05 as E
     import saves05 as S
     from tkinter import filedialog
@@ -4367,8 +4376,9 @@ def save_editor_tool(frm, root, tk, ttk):
     ttk.Label(frm, text="Save Editor", font=("Segoe UI", 10, "bold")).grid(row=0, column=0, columnspan=3,
                                                                          sticky="w")
     ttk.Label(frm, foreground="#666", wraplength=560, justify="left", text=(
-        "Changes to the players in a saved dynasty, with the game closed. The save is backed up before each change "
-        "(Saves > Backups brings it back).")).grid(row=1, column=0, columnspan=3, sticky="w", pady=(0, 10))
+        "Changes to a saved dynasty, with the game closed: its players, its budget and the team you control. The "
+        "save is backed up before each change (Saves > Backups brings it back).")).grid(
+        row=1, column=0, columnspan=3, sticky="w", pady=(0, 10))
     ttk.Label(frm, text="Save").grid(row=2, column=0, sticky="w")
     box = ttk.Combobox(frm, state="readonly", width=40)
     box.grid(row=2, column=1, sticky="w", padx=(10, 0), pady=2)
@@ -4602,7 +4612,7 @@ def save_editor_tool(frm, root, tk, ttk):
             out += f" With this contract: ${new['payroll'] / 1e6:.1f}M."
             if new["payroll"] > new["budget"] and new["user"]:
                 out += (" That's over budget: the game will ask to let the CPU cut your rosters before you can go on "
-                        "(raise the budget in Tools > Budget, or trim the payroll, to avoid it).")
+                        "(raise it in the Budget tab, or trim the payroll, to avoid it).")
         return out
 
     def money_update(*_):
@@ -4758,9 +4768,23 @@ def save_editor_tool(frm, root, tk, ttk):
     rlist.bind("<<ListboxSelect>>", rpick)
     rgo.configure(command=rgo_go)
 
+    # ---- the team: budget and control (payroll_tool, team_changer_tool, on the save picked above) ----------------
+    shared = lambda: saves[box.current()] if saves and box.current() >= 0 else None
+    bf = ttk.Frame(book, padding=10)
+    book.add(bf, text="Budget")
+    budget_refresh = payroll_tool(bf, root, tk, ttk, shared=shared)
+    tf = ttk.Frame(book, padding=10)
+    book.add(tf, text="Team")
+    team_changer_refresh = team_changer_tool(tf, root, tk, ttk, shared=shared)
+
+    def team_refresh():
+        for f in (budget_refresh, team_changer_refresh):
+            if f:
+                f()
+
     def load_saves():
         old = box.get()
-        saves[:] = [s for s in S.list_saves(root) if s["type"] == "Dynasty"]
+        saves[:] = [s for s in S.list_saves(root) if s["type"] in ("Dynasty", "Owner Mode")]
         labels = [f"{s['name']} ({when_text(s['when'])})" for s in saves]
         box.configure(values=labels)
         if old in labels:
@@ -4771,9 +4795,10 @@ def save_editor_tool(frm, root, tk, ttk):
             box.set("(no dynasty saves yet: start one and save it)")
         if old != box.get():
             load_sources()
+        team_refresh()
 
     box.bind("<<ComboboxSelected>>", lambda _: (say(""), load_sources(), [(lst.delete(0, "end"), b.configure(
-        state="disabled")) for lst, b in ((plist, psave), (alist, asave), (clist, csave))]))
+        state="disabled")) for lst, b in ((plist, psave), (alist, asave), (clist, csave))], team_refresh()))
     return lambda: (say(""), load_saves())
 
 

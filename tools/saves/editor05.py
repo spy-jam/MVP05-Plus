@@ -210,7 +210,8 @@ class Editor:
             raise EditError("that save's signature doesn't check out; it's left as it is")
         self.meta = C.parse_xbox(self.file)
         if self.meta.get("typ") != "Dynasty":
-            raise EditError("the Save Editor works on dynasty saves")
+            raise EditError("players can be changed in dynasty saves (not owner mode yet); its Budget and Team tabs "
+                            "work in both")
         self.x = bytearray(self.meta["payload"])
         self.save = N.read_save(self.file)
         self.changed = []
