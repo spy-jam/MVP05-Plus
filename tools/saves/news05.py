@@ -1360,9 +1360,10 @@ def _pitch_ratings(x):
             f = lambda p_: (v >> p_) & 127
             if not f(45) or not f(52):
                 continue  # (a hitter's row: no fastball)
-            out[k] = dict(stamina=f(32), fb=(f(45), f(52)),
-                          pitches=[(f(p_ + 7), f(p_ + 14)) for p_, t_ in ((64, 59), (89, 85), (114, 110), (139, 135))
-                                   if (v >> t_) & 15 and f(p_ + 7)])  # (a pitch type of 0: none, whatever follows)
+            slots = [(p_, t_) for p_, t_ in ((64, 59), (89, 85), (114, 110), (139, 135))
+                     if (v >> t_) & 15 and f(p_ + 7)]  # (a pitch type of 0: none, whatever follows)
+            out[k] = dict(stamina=f(32), fb=(f(45), f(52)), pitches=[(f(p_ + 7), f(p_ + 14)) for p_, t_ in slots],
+                          types=[(v >> t_) & 15 for p_, t_ in slots])
         return out
     except (StopIteration, IndexError, struct.error):
         return {}
