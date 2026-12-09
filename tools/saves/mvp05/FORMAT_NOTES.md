@@ -389,3 +389,12 @@ slurve: 5, 6, 14), Chad Bradford (changeup, sinker, slurve) and Brian Fuentes (c
 save; in the list order the save keeps. Movement is the low 4 bits at the pitch's own offset (64, 89, 114, 139), 0-15 on the
 same scale as the fielding ratings (8 is 65). The card's overall for a pitch is about 36.8 + 0.311 movement + 0.274
 control + 0.021 velocity (within 3 points for all 24 pitches).
+
+## Retirement: player keys recycled (MVP05-Plus)
+A retired player isn't flagged anywhere: over the winter the game gives his key, and his 60-byte record, to a player
+of the new draft class (KCR: 367 keys between the 2007 World Series and the 2008 spring, 332 the next winter; Tim
+Wakefield's key is Matt Wall's by 2009, his record's name bytes "Wall\0ield" over "Wakefield"). Undrafted players it
+lets go go the same way. The new player keeps the key: the database's row for it is then someone else (970 of its
+keys two seasons in, every one with a different birth date in the save; `news05.Database.bind`). 25 records are
+blank ("Default Default", born day 11689) in every save. Free agents are simply the players on no roster block, with
+no contract (f19 0).
