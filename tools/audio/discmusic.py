@@ -6,7 +6,8 @@
       ENGLISH.LOC: "EA SPORTS TRAX", then each song's artist, title and album, in menuN's order)
   MLB 06-11 The Show and MLB 2006 (PS2), MLB 08-11 The Show (PS3, a game folder or its disc image):
       SNDPS2 (or SNDPS3)/SOUND/MUSIC.SKX, Sony VPK files (skx.py); the archive has no
-      names: MLB 06's, 08's, 11's and MLB 2006's songs are named here (SHOW_SONGS), the rest by number
+      names: MLB 06's, 08's, 11's and MLB 2006's PS2 songs are named here by their files (SHOW_SONGS), and any The Show
+      disc from MLB 07 to 12 by its soundtrack's list (SOUNDTRACKS); the rest by number
 
 The discs are only read. What the Music tab keeps is your own copy, converted into the music folder.
 """
@@ -290,6 +291,64 @@ SHOW_SONGS["MLB 11 The Show"] = {  # (by artist; it has one long file more than 
 }
 SHOW_HIDE = {"MLB 06 The Show": set(range(16, 31)) | {171}}
 
+# Every The Show soundtrack, (title, artist), in the order the game keeps them: for a disc without a table above (a
+# PS3 disc, another region, a game not checked), its run of full-length songs in MUSIC.SKX (the files of 100 seconds
+# or more, one after another) is named in this order when it's as long as the list. MLB 07's order is its credits'
+# ("The" bands under T): its 19 songs are files 244-262 on the PS2, and My Chemical Romance (3:57) and Wolfmother
+# (4:40) land on theirs. MLB 09, 10 and 12 are by artist as published, not yet checked against a disc.
+SOUNDTRACKS = {
+    "MLB 07 The Show": [
+        ("Hang 'Em High", "A Static Lullaby"), ("This Could Be Anywhere In The World", "Alexisonfire"),
+        ("Anti-Saint", "Chevelle"), ("All Better Now", "Earl Greyhound"), ("Feeding Frenzy", "Early Man"),
+        ("Gravity", "Embassy"), ("Carpal Tunnel Of Love", "Fall Out Boy"), ("Nightmare", "Halifax"),
+        ("Put Your Money Where Your Mouth Is", "Jet"), ("Loud As War", "Maxeen"),
+        ("This Is How I Disappear", "My Chemical Romance"), ("Caught In A Rundown", "Over It"),
+        ("Loud Pipes", "Ratatat"), ("Oh! Gravity", "Switchfoot"), ("Black Hearts", "Test Your Reflex"),
+        ("What You Heard", "The Checks"), ("Red, Orange, Yellow", "The Photo Atlas"),
+        ("Joker And The Thief", "Wolfmother"), ("Yeah Yeah (Stomp the Bleachers)", "Wylde Bunch")],
+    "MLB 08 The Show": [(t, a) for t, a, _ in SHOW_SONGS["MLB 08 The Show"].values()],
+    "MLB 09 The Show": [
+        ("Two Ways Out", "Darker My Love"), ("Wannabe in L.A.", "Eagles of Death Metal"), ("Work", "Hockey"),
+        ("Never Miss a Beat", "Kaiser Chiefs"), ("El Barrio Boricua", "MING"), ("Shine On Me", "Night Horse"),
+        ("Collapse (Post-Amerika)", "Rise Against"), ("Don't You Evah", "Spoon"), ("Man Up", "The Blue Van"),
+        ("Everything You're Breathing For", "The Parlor Mob"), ("Rooibos", "The Stills"),
+        ("Golden Age", "TV on the Radio"), ("Safe to Say", "Valencia"), ("Methadone Mambo", "Zodiac Death Valley")],
+    "MLB 10 The Show": [
+        ("I Know What I Am", "Band of Skulls"), ("Swollen and Halo", "Baroness"),
+        ("All In (Feat. Gift of Gab & Pigeon John)", "The Grouch & Eligh"), ("Come Down Halo", "Night Horse"),
+        ("Your Blood Is Mine", "Scarlet Symphony"), ("It's Nice to Know You Work Alone", "Silversun Pickups"),
+        ("The Proposition", "The Budos Band"), ("How You Like Me Now (Beats Mix)", "The Heavy"),
+        ("Haunt My Mind", "The New Regime"), ("Babel On", "The Soundtrack of Our Lives"), ("Rules", "We Are Scientists"),
+        ("Look Alive!", "Zodiac Death Valley")],
+    "MLB 11 The Show": [(t, a) for k, (t, a, _) in sorted(SHOW_SONGS["MLB 11 The Show"].items()) if k != 221],
+    "MLB 12 The Show": [
+        ("She's Enough", "Atmosphere"), ("Devil Is a Lady", "The Chain Gang of 1974"), ("No Love", "Hooray for Earth"),
+        ("U Got the Look", "JEFF the Brotherhood"), ("New Lands", "Justice"), ("Gold on the Ceiling", "The Black Keys"),
+        ("Struck Dumb", "The Futureheads"), ("Zed and Two Naughts", "The Mars Volta"), ("Into the Sun", "The Parlor Mob"),
+        ("Learn My Lesson", "The Sheepdogs")],
+}
+
+
+def _by_list(title, es):
+    """{file: (title, artist, album)} for a game in SOUNDTRACKS: its list over the first run of full-length files (100
+    seconds or more, one after another) when they're as many; else {}"""
+    songs = SOUNDTRACKS.get(title)
+    if not songs:
+        return {}
+    run, best = [], []
+    for i, e in enumerate(es):
+        if e["seconds"] >= 100:
+            run.append(i)
+            continue
+        if len(run) > len(best):
+            best = run
+        run = []
+    if len(run) > len(best):
+        best = run
+    if len(best) != len(songs):
+        return {}
+    return {i: (t, a, "") for i, (t, a) in zip(best, songs)}
+
 
 def _credits(disc, count):
     """[(title, artist, album)] for menu1..count from the game's text, or []"""
@@ -364,10 +423,12 @@ def soundtrack(path):
             es = skx.entries(disc.reader(key), disc.files[key][2])
         except skx.SkxError:
             continue
-        # (the names are the PS2 discs' places: a PS3 disc of the same game has its own)
+        # (the tables are the PS2 discs' places: a PS3 disc of the same game has its own, named by its list)
         known = SHOW_SONGS.get(disc.title, {}) if disc.console == "PS2" else {}
         names = known if known and len(es) > max(known) else {}
         hide = SHOW_HIDE.get(disc.title, set()) if names else set()
+        if not names:
+            names = _by_list(disc.title, es)
         named, rest = [], []
         for i, e in enumerate(es):
             if i in hide:
