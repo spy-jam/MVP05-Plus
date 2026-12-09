@@ -4192,10 +4192,10 @@ def build(save, db):
 
 def _out_for(days):
     if days <= 10:
-        return f"{days} day{'s' if days != 1 else ''}"
+        return f"{_num(days)} day{'s' if days != 1 else ''}"
     if days < 60:
-        return f"about {round(days / 7)} weeks"
-    return f"about {round(days / 30)} months"
+        return f"about {_num(round(days / 7))} weeks"
+    return f"about {_num(round(days / 30))} months"
 
 
 def _teams_of_players(save, db):
@@ -4555,7 +4555,7 @@ def _recap(g, win, lose, before, season, series, snap, div_of, db, user, postsea
         head, weight = v(f"{W} walk off in the {_inning(inn)}", f"{W} win it in the {_inning(inn)}",
                          f"Walk-off win for {W}", f"{W} walk off on {c(lose)}",
                          f"{W} walk off on {c(lose)}, {wr}-{lr}", f"{W} beat {c(lose)} in their last at-bat",
-                         f"{W} win it late on {c(lose)}, {wr}-{lr}", f"{W} end it in the {_inning(inn)} against "
+                         f"{W} win it late against {c(lose)}, {wr}-{lr}", f"{W} end it in the {_inning(inn)} against "
                          f"{c(lose)}",
                          # (a comeback in the last at-bat: behind going into it)
                          f"Last licks: {W} {wr}, {db.city(lose) if shared[db.city(lose)] == 1 else C(lose)} {lr}"
@@ -5255,6 +5255,8 @@ def ap_possessives(page):
     nothing in the scripts' code is a capitalized word ending in s's)"""
     page = page.replace("Jr..", "Jr.").replace("Sr..", "Sr.")  # (a sentence ending in a name's "Jr.")
     page = page.replace("Sox's", "Sox'")  # (the Red Sox' and White Sox', as everywhere else in the paper)
+    page = re.sub(r"\bwild card (race|spot|berth|lead|chase|standings|hunt|picture|leader|team|contender)",
+                  r"wild-card \1", page)  # (a wild card; the wild-card race)
     return _ONE_S.sub(lambda m: (m.group(1) + _ONE_WORDS[m.group(2)]) if m.group(1) else
                       (m.group(3) + _ONE_WORDS[m.group(4)]), _POSS_S.sub(r"\1\2", page))
 

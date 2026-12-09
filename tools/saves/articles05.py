@@ -99,6 +99,14 @@ def runs_word(n):
 class Ctx:
     """What the articles need from the save and the page, and the ways of saying things about it."""
 
+    def turn(self, site, seed, *options):
+        """pick, but across the whole page: the way of saying it used least so far here, so thirty trade stories don't
+        all say the same few things (ties go the way the seed points)"""
+        used = self.__dict__.setdefault("_turns", {}).setdefault(site, collections.Counter())
+        i = min(range(len(options)), key=lambda j: (used[j], zlib.crc32(f"{seed}|{j}".encode())))
+        used[i] += 1
+        return options[i]
+
     def __init__(self, save, c):
         self.save, self.c = save, c
         self.db = db = c["db"]
@@ -552,7 +560,7 @@ class Ctx:
         earn = f", earning {money} this season" if money else ""
         if after == 0 and (self.final or self.post):  # (the season's over: free agency is this winter)
             paid = f" {'He' if he == 'He' else he} earned {money} this season." if money else ""
-            return pick(k, f"{he}'s at the end of his contract and can become a free agent this winter.",
+            return self.turn("ct1", k, f"{he}'s at the end of his contract and can become a free agent this winter.",
                         f"{he} can become a free agent this winter.{paid}",
                         f"{he}'s headed for free agency unless he re-signs.{paid}",
                         f"His contract is up, and he can test the market this winter." if he == "He" else
@@ -560,7 +568,7 @@ class Ctx:
                         f"{he} can sign anywhere this winter.{paid}", f"{he}'s a free agent this winter unless he re-signs.{paid}")
         if after == 0:
             paid = f" {'He' if he == 'He' else he}'s earning {money} this season." if money else ""
-            return pick(k, f"{he}'s in the last year of his contract{earn}{',' if earn else ''} and can become a free "
+            return self.turn("ct2", k, f"{he}'s in the last year of his contract{earn}{',' if earn else ''} and can become a free "
                            "agent after the season.",
                         f"{he} can become a free agent after the season.{paid}",
                         f"{he}'s playing out the final year of his deal{earn}.",
@@ -568,7 +576,7 @@ class Ctx:
                         f"{he}'s a pending free agent{earn}.", f"{he} can walk after the season{earn}." if earn else f"{he} can walk after the season.",
                         f"{he}'s in a contract year{earn}.")
         if years > 1 and self.year + years - 1 >= fa:
-            return pick(k, f"{he}'s signed through {self.year + years - 1}{earn}.",
+            return self.turn("ct3", k, f"{he}'s signed through {self.year + years - 1}{earn}.",
                         f"{he}'s under contract for {N._num(years - 1)} more season{'s' if years > 2 else ''} after this "
                         f"one{earn}.",
                         (f"His deal, paying him {money} this season, runs through {self.year + years - 1}." if money
@@ -584,7 +592,7 @@ class Ctx:
         status = "pre-arbitration" if svc < N.ARBITRATION_SEASONS else "arbitration-eligible"
         if years > 1:
             thru = self.year + years - 1
-            return pick(k, f"{he}'s signed through {thru}{earn}, and can't become a free agent until after the {fa} "
+            return self.turn("ct4", k, f"{he}'s signed through {thru}{earn}, and can't become a free agent until after the {fa} "
                            "season.",
                         (f"His contract pays him {money} this season and runs through {thru}; free agency isn't until "
                          f"after {fa}." if money else f"His contract runs through {thru}; free agency isn't until after {fa}."),
@@ -594,8 +602,10 @@ class Ctx:
                         f"after {fa}." if pay >= 2_000_000 else
                         f"{he}'s signed through {thru}{earn}{',' if earn else ''} and can't leave as a free agent until "
                         f"after {fa}.",
-                        f"{he}'s signed through {thru}{earn}; free agency will have to wait until after {fa}.")
-        return pick(k, f"{he}'s {status} and can't become a free agent until after the {fa} season.",
+                        f"{he}'s signed through {thru}{earn}; free agency will have to wait until after {fa}.",
+                        f"{he}'s signed through {thru}{earn}, and he's the club's through {fa}.",
+                        f"{he} has a deal through {thru}{earn}; the club controls him through {fa}.")
+        return self.turn("ct5", k, f"{he}'s {status} and can't become a free agent until after the {fa} season.",
                     f"{he}'s {status}; his club has him through {fa}." if he == "He" else
                     f"{he}'s {status}, under club control through {fa}.",
                     f"Free agency is years away for {'him' if he == 'He' else he}: not until after {fa}." if
@@ -603,7 +613,9 @@ class Ctx:
                     f"{he}'s {status}, under club control through {fa}.",
                     f"{he}'s {status}, and the club controls him through {fa}.",
                     f"{he}'s {status}; free agency is a long way off, after {fa}.",
-                    f"The club has him through {fa}; he's {status}.")
+                    f"The club has him through {fa}; he's {status}.",
+                    f"{he} won't reach free agency until after {fa}; for now he's {status}.",
+                    f"Cheap and under control: {'he' if he == 'He' else he} is {status}, with free agency after {fa}.")
 
     def plus(self, st, pit, year=None, team=None):
         """his OPS+ or ERA+ for a season's line (st, with .team unless team is given), or None"""
@@ -1351,7 +1363,8 @@ def tenure(x, k, t, first, last, name_last=False):
         playing = sum(1 for r in rows if r[3]["outs"] >= (120 if r[3].get("gs", 0) or r[3]["outs"] >= 12 * max(
             r[3].get("g", 1), 1) else 45) * season_games(x, r[0]) / 162)
     else:
-        pw_ = (f"{tot['hr']} HR and {tot['rbi']} RBI" if tot["hr"] or tot["rbi"] else "no homers or RBI")
+        pw_ = ((f"{tot['hr']} HR" if tot["hr"] else "no homers") + f" and {tot['rbi']} RBI" if tot["hr"] or tot["rbi"]
+               else "no homers or RBI")
         if tot["ab"] < 25:
             text = f"{N.rate3(tot['h'] / tot['ab'])} in {N._num(tot['ab'])} at-bat{'s' if tot['ab'] != 1 else ''}" + over
         elif plus is not None:
@@ -3518,7 +3531,7 @@ def player_paragraph(x, k, club_to, seed):
         pn = x.plus_now(k) if enough and x.in_majors(k) and not line[-4:].isdigit() else ""
         if pn:  # (number first: "...38 RBI, a 160 OPS+"; this season's, in the big leagues, on enough of a sample)
             vl += f", {an(int(pn.split()[0]))} {pn}"
-        s = pick(seed, f"{who} {vl}.", f"{x.name(k)} {vl}" + (f". He's {age}." if age else "."),
+        s = x.turn("pp", seed, f"{who} {vl}.", f"{x.name(k)} {vl}" + (f". He's {age}." if age else "."),
                  f"At {age}, {x.name(k)} {vl}." if age else f"{who} {vl}.",
                  f"{x.name(k)} {vl}." + (f" The {desc} is {age}." if age else ""),
                  (f"The {age}-year-old {desc} {vl}." if age else f"{who} {vl}."),
@@ -3562,13 +3575,17 @@ def grade_blurb(x, side, other, seed, minors=False, avoid=None):
     The = f"The {x.club(t)}"  # (a plural verb after it: "The Orioles add ...")
     if g.startswith("A"):
         opts = [f"Clearly a win for {city}.", f"{C} did well here.", f"Hard not to like this one for {city}.",
-                f"{The} come out ahead.", f"{C} got the better end of this one."]
+                f"{The} come out ahead.", f"{C} got the better end of this one.", f"{The} won this trade.",
+                f"A good day's work for {city}.", f"{C} should be happy with this one."]
     elif g.startswith("B"):
         if minors:
             opts = [f"It's a depth move for {city}, nothing that changes this season.",
                     f"Nothing flashy, but it makes sense for {city}.",
                     f"Minor leaguers for minor leaguers, at a fair price for {city}.",
-                    f"{The} add some farm depth."]
+                    f"{The} add some farm depth.", f"A fair swap of prospects for {city}.",
+                    f"{The} trade from one spot on the farm to fill another.",
+                    f"It's a small move for {city}, and a reasonable one.",
+                    f"Fair value for {city}; it won't show up in the standings."]
         else:
             opts = [f"{C} paid a fair price" + ((" and got a useful piece for the stretch." if x.trade_day is None else
                                                  f" and got a useful piece {x.when_words(x.trade_day)}.") if racing else
@@ -3585,19 +3602,17 @@ def grade_blurb(x, side, other, seed, minors=False, avoid=None):
         opts = [f"{C} may have paid a little too much.", f"{C} gave more than they needed to.",
                 f"Hard to see what {city} gained" + (" in a race this close." if racing else "."),
                 f"{C} gave up the better player here." if better else f"{C} could have done better here.",
-                f"Not much of a return for {city}."]
+                f"Not much of a return for {city}.", f"{The} came out a little behind on this one.",
+                f"{C} paid full price, and then some."]
     else:
         opts = [f"This one is tough to defend for {city}.", f"{C} lost this one on paper.",
-                f"{C} gave up a lot more than they got."]
+                f"{C} gave up a lot more than they got.", f"{The} will want this one back.",
+                f"A rough deal for {city}.", f"{The} got the short end of this one."]
     # (the line with every name taken out: the other side's line can't be the same but for the names)
     shape = lambda z: re.sub(r"\b[A-Z][a-z.']*(?: [A-Z][a-z.']*)*\b", "", z)
     avoid = {shape(a) for a in ([avoid] if isinstance(avoid, str) else avoid or ())}
-    i = zlib.crc32(str(seed).encode()) % len(opts)
-    for j in range(len(opts)):
-        o = opts[(i + j) % len(opts)]
-        if shape(o) not in avoid:
-            return o
-    return opts[i]
+    ok = [o for o in opts if shape(o) not in avoid] or opts
+    return x.turn("grade" + g[0] + ("m" if minors else ""), seed, *ok)
 
 
 def grade_reasons(x, side, minors, seed):
@@ -3703,11 +3718,25 @@ def grade_reasons(x, side, minors, seed):
         after_l, fa_l = x.control(lost)
         a_lost = x.age(lost) or 0
         if after - after_l >= 1:
-            tips.append((1, f"{peek(star)} is under club control through {fa}, {N._num(after - after_l)} more "
-                            f"season{'s' if after - after_l != 1 else ''} than {peek(lost)}."))
+            more_ = f"{N._num(after - after_l)} more season{'s' if after - after_l != 1 else ''}"
+            tips.append((1, x.turn("ctl+", seed + "c", f"{peek(star)} is under club control through {fa}, {more_} than {peek(lost)}.",
+                                   f"They get {more_} of control: {peek(star)} through {fa}, {peek(lost)} through {fa_l}.",
+                                   f"{peek(star)} is theirs through {fa}; {peek(lost)} would have been gone after {fa_l}.",
+                                   f"The years matter here: {peek(star)} through {fa}, {peek(lost)} only through {fa_l}.",
+                                   f"{peek(star)} comes with {more_} of club control than {peek(lost)} had.",
+                                   f"Control tips it: {peek(star)} through {fa}, against {fa_l} for {peek(lost)}.")))
         elif after_l - after >= 1:
-            tips.append((-1, f"{peek(lost)} was under club control through {fa_l}; {peek(star)} "
-                             + (fa_words(star, " after the season") + "." if after == 0 else f"only through {fa}.")))
+            gone_ = (fa_words(star, " after the season") + "." if after == 0 else f"only through {fa}.")
+            tips.append((-1, x.turn("ctl-", seed + "c", f"{peek(lost)} was under club control through {fa_l}; {peek(star)} " + gone_,
+                                    f"They gave up years: {peek(lost)} was theirs through {fa_l}, {peek(star)} "
+                                    + ("is a rental." if after == 0 else f"is theirs through {fa}."),
+                                    f"{peek(lost)} came with control through {fa_l}; {peek(star)} " + gone_,
+                                    f"The years cut the other way: {peek(lost)} through {fa_l}, {peek(star)} "
+                                    + ("for the rest of this season." if after == 0 else f"through {fa}."),
+                                    f"They traded {peek(lost)}, theirs through {fa_l}, for {peek(star)}, "
+                                    + ("a rental." if after == 0 else f"theirs only through {fa}."),
+                                    f"In years of control, they gave more than they got: {fa_l} for {peek(lost)}, "
+                                    + ("this season only" if after == 0 else str(fa)) + f" for {peek(star)}.")))
         if not racing and a_star and a_lost and a_lost - a_star >= 2:
             tips.append((1, f"They got younger: {peek(star)} is {a_star}, {peek(lost)} {a_lost}."))
         elif not racing and a_star and a_lost and a_star - a_lost >= 2:
@@ -3923,7 +3952,10 @@ def _trade_article(x, tr):
     minors = not any(x.in_majors(k) for k in buyer["got"] + seller["got"])
     if minors and big:  # (a deal of minor leaguers: nobody in it changes a big-league race)
         blocks.append(("h", "The fit"))
-        blocks.append(("p", pick(seed + "m", "A deal of minor leaguers: none of them is in the big leagues this season.",
+        blocks.append(("p", x.turn("farmfit", seed + "m", "A deal of minor leaguers: none of them is in the big leagues this season.",
+                                 "Neither big-league club is any different today.",
+                                 "It's a minor-league deal; the big-league clubs stay as they were.",
+                                 "This is a deal for the player development people, not the pennant race.",
                                  "Nobody in this one is on a big-league roster; it's a swap of farm depth.",
                                  "This one won't touch either big-league club this season; it's about the farm.",
                                  f"A trade between the {x.club(buyer['team'])}' and {x.club(seller['team'])}' "
@@ -3988,7 +4020,12 @@ def _trade_article(x, tr):
                             f"With the {x.club(B)} at {x.record(B)}, this is a move for later.",
                             f"Next year is the target for the {x.club(B)} ({x.record(B)})."))
         else:
-            fit.append(f"For the {x.club(B)}, this one looks ahead more than it helps now.")
+            fit.append(x.turn("ahead", seed + "ah", f"For the {x.club(B)}, this one looks ahead more than it helps now.",
+                              f"The {x.club(B)} are thinking about later more than now.",
+                              f"It's a move for the future in {x.city(B)}.",
+                              f"Don't expect it to change much for the {x.club(B)} this season.",
+                              f"The payoff for the {x.club(B)}, if there is one, comes later.",
+                              f"This one is more about next year than this one for the {x.club(B)}."))
         if need:
             two = [NEED_WORDS.get(r, r) for r in need[:2]]
             fit.append(f"Heading into the winter, their biggest {'need is' if len(two) == 1 else 'needs are'} "
@@ -5512,7 +5549,7 @@ def play_lines(x, box, g, win, lose, seed):
             if w and m["what"] == "hr":
                 o.append(f"{n} sent everyone home with {an(w)} {w} in the {half}.")
             if down > 0 and w:
-                o.append(f"Down {down} in the {half}, the {C} won it on {n}'s {w}.")
+                o.append(f"Down {N._num(down)} in the {half}, the {C} won it on {n}'s {w}.")
             out.append(pk("wo", *o))
         elif kp["kind"] == "ahead":
             inn = inning(m["inn"] + 1)
