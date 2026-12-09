@@ -359,3 +359,13 @@ and the filler after it is `BB` at even and `55` at odd payload offsets. Checksu
 - Only mid-season saves are tested. The game does not save in the offseason; playoff saves are untested.
 - The team table map (`teamconv`) is learned, not from a struct: bits that were constant in the fresh pair
   are written as 0. No visible problem so far.
+
+## Player mood (the Current Contract screen)
+
+The screen's face, status ("MLB Everyday", "AA Ace" ...) and two sentences (the contract, the playing time) aren't
+stored. Checked against 88 players' screens in the 2007-07-31 Royals dynasty save: no bit field of the player records
+(table 8), the 3250-row tables (9-15) or region 16's per-player tables follows the contract or playing-time sentence
+or the status. The playing-time sentence follows a player's at-bats (or innings) a game against his role: the
+"not at all happy" and "really unhappy" players are regulars getting well under a regular's at-bats and relievers
+who've barely pitched. The contract sentence doesn't follow pay against value (Greinke, $3.8M, "paid what he's worth";
+Webb, $2.8M, "vastly underpaid"), so League News doesn't guess at it.

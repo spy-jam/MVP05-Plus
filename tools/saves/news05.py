@@ -1810,7 +1810,7 @@ def read_ledger(root, save):
                     fa_picks=led.get("fa_picks") or {}, contracts=led.get("contracts") or {},
                     contracts_seen=led.get("contracts_seen") or [0, 0],
                     positions=led.get("positions") or {}, position_moves=led.get("position_moves") or [],
-                    seconds=led.get("seconds") or {}, lines=led.get("lines") or {},
+                    seconds=led.get("seconds") or {}, lines=led.get("lines") or {}, moods=led.get("moods") or {},
                     path=path)
     except (OSError, ValueError, AttributeError):
         return dict(months={}, honors=[], predictions={}, path=path)
@@ -2116,6 +2116,7 @@ def _write_ledger(led):
                        "contracts": led.get("contracts") or {}, "contracts_seen": led.get("contracts_seen") or [0, 0],
                        "positions": led.get("positions") or {}, "position_moves": led.get("position_moves") or [],
                        "seconds": led.get("seconds") or {}, "lines": led.get("lines") or {},
+                       "moods": led.get("moods") or {},
                        "form": {d_: v for d_, v in (led.get("form") or {}).items()
                                 if int(d_) >= max(map(int, led.get("form") or {0: 0})) - 120}}, f)
         os.replace(led["path"] + ".part", led["path"])

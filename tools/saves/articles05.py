@@ -936,7 +936,7 @@ def build(save, c, add):
             stories[-1]["art"] = art["id"]
     for a, head, body, score in offseason_review(x, c) + scouting_articles(x, c) + form_articles(x, c) + \
             defense_articles(x, c) + power_rankings(x, c) + notebook_articles(x, c) + prediction_articles(x, c) + \
-            revisit_articles(x, c) + fa_picks_articles(x, c) + extension_articles(x, c) + \
+            revisit_articles(x, c) + fa_picks_articles(x, c) + extension_articles(x, c) + mood_articles(x, c) + \
             position_articles(x, c) + impact_articles(x, c) + deal_review_articles(x, c) + \
             deadline_day_articles(x, c):
         art = new(*a)
@@ -1824,6 +1824,173 @@ def club_moves(x, c):
     return out
 
 
+# ---- unhappy players -------------------------------------------------------------------------------------------------
+# The game's Current Contract screen says how each player feels about his playing time ("He is not at all happy with
+# his amount of playing time"); the save keeps no such value (checked against 88 players' screens from the 2007
+# deadline save: no field in the player records or the per-player tables follows it), the game works it out from his
+# playing time against his role. So League News works out the same thing, for the extreme cases only: a hitter good
+# enough to play every day who's getting well under half a regular's at-bats, or a good reliever who's barely pitched
+# (both checked against those screens: the players it picks are the ones the game has "not at all happy" or "really
+# unhappy"). One story a week across the league at most, one a season for a player; kept in the ledger
+# (led["moods"]) so later stories (a trade, a new contract, a big game) can call back to it.
+MOOD_QUOTES_BAT = (
+    ('"I\'m not happy with the amount of time I\'m playing," {L} said. "I want to be in the lineup every day."'),
+    ('"I feel like I\'m not playing as much as I was told I would," {L} said. "That\'s hard."'),
+    ('"I\'m not going to lie, it\'s been frustrating," {L} said. "I know I can help this club if I\'m out there."'),
+    ('"Right now I\'m not getting the at-bats," {L} said. "All I want is a chance to play."'),
+    ('"You can\'t get into a rhythm sitting on the bench," {L} said. "I just want to play."'))
+MOOD_QUOTES_PEN = (
+    ('"I want the ball," {L} said. "I\'m not getting the innings I expected."'),
+    ('"It\'s hard sitting out there night after night," {L} said. "I want to pitch."'),
+    ('"I\'m not happy with how much I\'m pitching," {L} said. "I feel like I can help."'),
+    ('"You want to be out there when it matters," {L} said. "Right now I\'m not."'))
+
+
+def mood_of(x, k, team=None, within=None):
+    """the ledger's note that a player said he was unhappy with his playing time (this season or last; with this club
+    when team is given; in the last `within` days), or None"""
+    m = ((x.save.get("ledger") or {}).get("moods") or {}).get(str(k))
+    if not m or m.get("season", 0) < x.year - 1:
+        return None
+    if team is not None and x.org(m.get("team")) != x.org(team):
+        return None
+    if within is not None and x.today and x.today - m["day"] > within:
+        return None
+    return m
+
+
+def mood_articles(x, c):
+    """A story for a player unhappy with his playing time, from the extreme cases only (see above): new ones at most
+    once a week, each kept a week as a story. [(article, head, body, score)]"""
+    led = x.save.get("ledger")
+    if led is None or not x.stats or x.stats.get("last_season") or x.post or x.final or not x.today:
+        return []
+    moods = led.setdefault("moods", {})
+    out = []
+    for ks, m in moods.items():  # (the week's stories, as told)
+        if m.get("season") == x.year and 0 <= x.today - m["day"] <= 7 and m.get("art"):
+            a = m["art"]
+            out.append(((a[0], a[1], a[2], m["day"], [m["team"]], [int(ks)], [tuple(b) for b in a[3]]), a[1], a[4],
+                        N.WEIGHTS["trade"] * 0.8))
+    if any(m.get("season") == x.year and 0 <= x.today - m["day"] < 7 for m in moods.values()):
+        return out  # (one a week, league-wide)
+    hurt_now = {h["player"] for h in x.save.get("hurt", [])}
+    hurt_year = {h_["player"] for h_ in ((led.get("seasons") or {}).get(str(x.year)) or {}).get("injuries", [])}
+    g_ = dict(day=x.today)
+    moved = {m_["player"] for m_ in x.save.get("moves") or [] if x.today - m_["day"] <= 30}  # (a call-up: not yet)
+    cands = []
+    for i, ks in x.save["rosters"].items():
+        if i >= len(x.db.franchises):
+            continue
+        t = x.db.franchises[i]
+        G = x.stats["games"].get(t, 0)
+        if G < 20 or not any(not q["played"] and t in (q["home"], q["away"]) for q in x.save["games"]):
+            continue  # (too early, or the club's season is over)
+        for k in ks:
+            m = moods.get(str(k))
+            if m and m.get("season") == x.year or k in hurt_now or k in hurt_year or k in moved or \
+                    moved_this_year(x, g_, k):
+                continue
+            if x.service(k) < 1 and x.age(k) and x.age(k) < 24:
+                continue  # (a rookie learning in a part-time role: not a story)
+            v = x.value(k)
+            if x.is_pitcher(k):
+                st = x.stats["pit"].get(k)
+                if x.role(k)[0] != "RP" or not st or st.team != t or v < 0.4 or st.get("sv", 0) >= 3:
+                    continue  # (a closer's innings are few by design)
+                ipg = st.get("outs", 0) / 3 / G
+                if ipg < 0.25 and 0.1 * G <= st.get("g", 0) < 0.3 * G:
+                    cands.append((v * (0.35 - ipg) * 10, k, t, "pen", ipg))
+            else:
+                st = x.stats["bat"].get(k)
+                if not st or st.team != t or v < 0.5 or st.get("g", 0) < 0.2 * G or st.get("ab", 0) < 15 or \
+                        st.get("ab", 0) >= 2.6 * st.get("g", 1):
+                    continue  # (in and out of the lineup, not called up late or back from an injury: when he
+                    # plays, he isn't starting)
+                use = st.get("ab", 0) / G
+                need = 2.0 if x.db.pos(k) == "C" else 2.4
+                if use >= need:
+                    continue
+                # (good enough to play: no one at his position playing more is clearly better)
+                role_ = x.role(k)[0]
+                ahead = [q for q in ks if q != k and not x.is_pitcher(q) and x.role(q)[0] == role_ and
+                         (x.stats["bat"].get(q) or {}).get("ab", 0) > st.get("ab", 0)]
+                if any(x.value(q) > v + 0.05 for q in ahead):
+                    continue
+                cands.append((v * (need + 0.2 - use), k, t, "bat", use))
+    if not cands:
+        return out
+    sev, k, t, kind, use = max(cands)
+    if sev < 0.5:
+        return out
+    seed = f"{k}{x.year}mood"
+    P = lambda tag, *o: pick(seed + tag, *o)
+    nm, L, club, full = x.name(k), x.last(k), x.club(t), x.full(t)
+    G = x.stats["games"].get(t, 0)
+    if kind == "bat":
+        st = x.stats["bat"][k]
+        head = P("h", f"{L} unhappy with his playing time", f"{L} wants more at-bats with the {club}",
+                 f"Frustrated {L} wants to play every day", f"{L} on his role: he wants more")
+        lede = P("l", f"{nm} isn't happy with how much he's playing.",
+                 f"{nm} wants a bigger role with the {full}, and he isn't hiding it.",
+                 f"{nm} has made it known: he wants to play more.")
+        facts = (f"He has {st.get('ab', 0)} at-bats in {x.poss(t)} {G} games, about {round(use, 1)} a game; an "
+                 f"everyday player gets close to four.")
+        quote = P("q", *MOOD_QUOTES_BAT).replace("{L}", L)
+        role_ = x.role(k)[0]
+        ahead = sorted((q for q in x.save["rosters"][x.db.franchises.index(t)] if q != k and not x.is_pitcher(q)
+                        and x.role(q)[0] == role_ and (x.stats["bat"].get(q) or {}).get("ab", 0) > st.get("ab", 0)),
+                       key=lambda q: -(x.stats["bat"].get(q) or {}).get("ab", 0))
+        why = ""
+        if ahead:
+            q = ahead[0]
+            spot = POS_PLACE_WORD.get(role_, "his position")
+            why = P("w", f"{x.name(q)} has gotten most of the time at {spot}" +
+                    (f" ({x.short_line(q)})." if x.short_line(q) else "."),
+                    f"The {club} have gone with {x.name(q)} at {spot}" +
+                    (f", who's at {x.short_line(q)}." if x.short_line(q) else "."))
+    else:
+        st = x.stats["pit"][k]
+        head = P("h", f"{L} wants more work", f"{L} unhappy with his role in the {club} bullpen",
+                 f"{L} wants the ball more")
+        lede = P("l", f"{nm} wants to pitch more.", f"{nm} isn't happy with how little he's pitched for the {full}.",
+                 f"{nm} has made it known he wants a bigger role in the {club} bullpen.")
+        facts = f"He's pitched {ip(st.get('outs', 0))} innings in {x.poss(t)} {G} games."
+        quote = P("q", *MOOD_QUOTES_PEN).replace("{L}", L)
+        why = ""
+    line = x.line(k, suffix=False)
+    did = f"He {verb_line(x, k, line, present=True)}.".replace("He is ", "He's ") if line else ""
+    pn = x.plus_now(k)
+    if did and pn and pn.split()[0].isdigit() and not line[-4:].isdigit():  # (this season's line: its OPS+/ERA+)
+        did = did[:-1] + f", {an(int(pn.split()[0]))} {pn}."
+    deadline = (datetime.date(N.day(x.today).year, *N.DEADLINE) - N.DAY0).days + 1
+    nxt = ""
+    if 0 < deadline - x.today <= 45:
+        nxt = P("n", "With the trade deadline coming, he's a name to watch.",
+                f"If nothing changes, he could be on the move before the deadline.",
+                f"The deadline is {N._num((deadline - x.today) // 7)} week{'s' if (deadline - x.today) // 7 != 1 else ''} "
+                "away; a player who wants out of a part-time role is one clubs notice." if deadline - x.today >= 7 else
+                "The deadline is days away; a player who wants to play is one clubs notice.")
+    ctl = x.control_text(k)
+    blocks = [("p", lede + " " + facts), ("p", quote)]
+    if did or why:
+        blocks.append(("p", " ".join(z for z in (did, why) if z)))
+    blocks.append(("p", " ".join(z for z in (nxt, ctl) if z)))
+    dek = (P("d", "He wants to play more.", "The playing time isn't what he expected.", "A frustrated player speaks up.")
+           if kind == "bat" else P("d", "He wants to pitch more.", "The innings aren't what he expected.",
+                                   "A frustrated reliever speaks up."))
+    body = lede
+    moods[str(k)] = dict(season=x.year, day=x.today, team=t, kind=kind,
+                         art=[("Clubhouse"), head, dek, [list(b) for b in blocks], body])
+    led["dirty"] = True
+    out.append((("Clubhouse", head, dek, x.today, [t], [k], blocks), head, body, N.WEIGHTS["trade"] * 0.8))
+    return out
+
+
+POS_PLACE_WORD = {"C": "catcher", "1B": "first base", "2B": "second base", "3B": "third base", "SS": "shortstop",
+                  "LF": "left field", "CF": "center field", "RF": "right field", "DH": "designated hitter"}
+
+
 def extension_articles(x, c):
     """A story for each big new deal a club gave one of its own players, from the ledger's contracts
     (N.record_contracts): an extension during the season (in the week after it's seen), or a re-signing or extension
@@ -2167,6 +2334,13 @@ def _deal_story(x, c, k, t, d, live, val, wt, pub, led):
         ("" if live else P("d", " Done over the winter.", " An offseason deal.", ""))
     body = P("bd", f"{nm} is staying with the {club} through {end}.", f"The {club} keep {nm} through {end}.",
              f"{nm} signs on with the {club} through {end}.")
+    md = mood_of(x, k, team=t)
+    if md and md["day"] < d["day"]:  # (he'd said he was unhappy with his role: the deal says they've moved on)
+        blocks.insert(min(2, len(blocks)), ("p", P("md", "Earlier, he'd said he wasn't happy with his playing time. "
+                                                         "The new deal suggests the two sides are past that.",
+                                                   "Not long ago he'd complained about his role. Now he's committed to "
+                                                   "staying.",
+                                                   "He'd said he wanted to play more; staying says he expects to.")))
     kind = "Extension" if ext else "Re-signed"
     return ((kind, head, dek, pub, [t], [k], blocks), head, body,
             N.WEIGHTS["trade"] * (0.6 + val) * (1.3 if t == c.get("user") else 1.0) * (1.0 if live else 0.7))
@@ -2794,6 +2968,15 @@ def player_paragraph(x, k, club_to, seed):
             s += " " + sk
     else:
         s = f"{who} hasn't played in the big leagues this season."
+    md = mood_of(x, k)
+    if md and x.org(md["team"]) != x.org(club_to):  # (he'd said he wanted to play more: the trade's answer)
+        same = x.today and N.day(md["day"]).month == N.day(x.today).month
+        mo = N.AP_MONTHS[N.day(md["day"]).month - 1]
+        when_ = "earlier this month" if same else f"in {mo}"
+        s += " " + pick(seed + "md", f"He'd said {when_} that he wasn't happy with his playing time with the "
+                                     f"{x.club(md['team'])}; the {x.club(club_to)} should have more of it for him.",
+                        f"He'd made it known he wanted to play more, and now he gets a fresh start.",
+                        f"{cap(when_)}, he'd said he wanted a bigger role; this deal may give him one.")
     ahead = outlook(x, k, seed)
     if ahead and age and ahead.startswith(f"At {age}, ") and str(age) in s:  # (his age said once)
         ahead = cap(ahead[len(f"At {age}, "):])
@@ -4881,6 +5064,11 @@ def hit_context(x, g, r, t, opp, seed):
                           f"That came against {staff} pitching staff in the majors: the {O} had been giving up "
                           f"{avg:.1f} runs a game",
                           f"Not many hitters have done that to the {O}, who have allowed {best} runs in baseball")
+    md = mood_of(x, k, team=t, within=30)
+    if md and md["kind"] == "bat" and md["day"] < g["day"]:  # (he'd said he wants to play: making his case)
+        return pick(sd + "md", f"{nm}, who has said he wants to play more, made his case",
+                    f"It was a statement from {nm}, who has said he isn't happy with his playing time",
+                    f"{nm} has said he wants to play every day; games like this help his case")
     return vs_team(x, g, r, t, opp, seed) or old_club(x, g, k, t, opp, sd)
 
 
