@@ -4,8 +4,8 @@
   MVP Baseball 2003-2005, MVP 06-07 NCAA Baseball (every console, and the PC): data/audio/music/*.asf (PC:
       data/audio/cd/music), EA's SCHl streams (easchl.py); the names from the game's text (FEENG.LOC, or 2003's
       ENGLISH.LOC: "EA SPORTS TRAX", then each song's artist, title and album, in menuN's order)
-  MLB 06-11 The Show and MLB 2006 (PS2): SNDPS2/SOUND/MUSIC.SKX, Sony VPK files (skx.py), by number: the archive
-      has no names
+  MLB 06-11 The Show and MLB 2006 (PS2): SNDPS2/SOUND/MUSIC.SKX, Sony VPK files (skx.py); the archive has no
+      names: MLB 06's and MLB 2006's songs are named here (SHOW_SONGS), the rest by number
 
 The discs are only read. What the Music tab keeps is your own copy, converted into the music folder.
 """
@@ -213,6 +213,43 @@ def proper_name(name):
 
 _MUSIC = re.compile(r"(^|/)audio/(cd/)?music/([^/]+)\.asf$")
 
+# MLB The Show's songs, by their place in MUSIC.SKX (from 0): the archive has no names, but the game's menu program
+# (FE.REL) lists each song's artist, title, album and length, and the lengths match these files to within a second
+# or two. MLB 06's are in the order of its list (by artist), Motion City Soundtrack's added at the end; the other
+# files there are the same songs again at half the sample rate (HIDE), then short cues. MLB 2006's are in no order:
+# where songs are about as long as each other, the file is named with each it could be (play it to tell)
+SHOW_SONGS = {
+    "MLB 06 The Show": {
+        1: ("Going Through Changes", "Army of Me", ""), 2: ("Prototype", "City Sleeps", ""),
+        3: ("Winston", "Crimson Crowbar", "MLB '06 The Show Exclusive"), 4: ("Back Again", "Dilated Peoples", "20/20"),
+        5: ("Gotta Reason", "Hard-Fi", "Stars Of CCTV"), 6: ("Heat It Up", "MIDI Mafia & T-Reps", ""),
+        7: ("Going for Adds", "Moving Units", "Dangerous Dreams"), 8: ("Of a Revolution", "O.A.R.", ""),
+        9: ("Hands Together", "Scratch Track", "The Simple"),
+        10: ("The Comeback (Ratatat Remix)", "Shout Out Louds", "Howl Howl Gaff Gaff"),
+        11: ("Low Rider", "Stab The Matador", ""),
+        12: ("We Don't Care Anymore", "Story Of the Year", "In The Wake Of Determination"),
+        13: ("10 AM Automatic", "The Black Keys", "Rubber Factory"), 14: ("Smoke of the Crowd", "Transfer", "Transfer EP"),
+        15: ("Night On Fire", "VHS or BETA", ""),
+        170: ("Everything Is Alright", "Motion City Soundtrack", "Commit This To Memory"),
+    },
+    "MLB 2006": {
+        102: ("Still Running", "Chevelle", "This Type of Thinking Could Do Us In"),
+        103: ("Callin' Out", "Lyrics Born", "Later That Day"), 104: ("Carry On", "Saliva", "Survival of the Sickest"),
+        106: ("We Got the Beat", "Talib Kweli", "Beautiful Struggle"),
+        108: ("The Ace, The Only", "Atlas Plug", "2 Days or Die"), 109: ("Listening", "The Used", "In Love & Death"),
+        111: ("It's Happening", "White Light Motorcade", "Thank You Goodnight"),
+        113: ("Get Your Boogie On", "Young M.C.", "Young Man Moving"),
+        114: ("Bring Me Down", "Pillar", "Where Do We Go From Here"),
+        115: ("Adding to the Noise", "Switchfoot", "Beautiful Letdown"), 117: ("No Way Out", "Theory of a Dead Man", "Gasoline"),
+        105: ("Track 106", "Papa Roach, Acceptance or The High Speed Scene?", ""),
+        107: ("Track 108", "Papa Roach, Acceptance or The High Speed Scene?", ""),
+        112: ("Track 113", "Papa Roach, Acceptance or The High Speed Scene?", ""),
+        110: ("Track 111", "Bootsy & Friends or Thousand Foot Krutch?", ""),
+        116: ("Track 117", "Thousand Foot Krutch or Bootsy & Friends?", ""),
+    },
+}
+SHOW_HIDE = {"MLB 06 The Show": set(range(16, 31)) | {171}}
+
 
 def _credits(disc, count):
     """[(title, artist, album)] for menu1..count from the game's text, or []"""
@@ -284,10 +321,18 @@ def soundtrack(path):
             es = skx.entries(disc.reader(key), disc.files[key][2])
         except skx.SkxError:
             continue
+        names = SHOW_SONGS.get(disc.title, {})
+        hide = SHOW_HIDE.get(disc.title, set())
+        named, rest = [], []
         for i, e in enumerate(es):
-            tracks.append(dict(key=f"{disc.console}|{disc.title}|skx{i}", title=f"Track {i + 1}", artist="",
-                               album="", secs=round(e["seconds"], 1), kind="vpk", file=key, index=i,
-                               offset=e["offset"], length=e["length"]))
+            if i in hide:
+                continue
+            title, artist, album = names.get(i, (f"Track {i + 1}", "", ""))
+            (named if i in names else rest).append(dict(
+                key=f"{disc.console}|{disc.title}|skx{i}", title=title, artist=artist, album=album,
+                secs=round(e["seconds"], 1), kind="vpk", file=key, index=i, offset=e["offset"], length=e["length"]))
+        # (the songs first, by artist; then the rest in the archive's order)
+        tracks += sorted(named, key=lambda t: (t["artist"].endswith("?"), t["artist"].lower())) + rest
     if not tracks:
         raise DiscError(f"no songs found on it ({disc.title}, {disc.console}): the Music tab reads MVP Baseball "
                         "2003-2005, MVP 06-07 NCAA Baseball and MLB The Show (PS2) discs")

@@ -3973,8 +3973,9 @@ def music_tab(tabs, root, tk, ttk):
         ttk.Label(f, wraplength=520, justify="left", foreground="#555", text=(
             f"{len(sound['tracks'])} songs on this disc. Tick the ones to import: they're converted for MVP 05 "
             "and go in their own section of the list, in the same nine slots as your other songs." + (
-                " This disc's songs have no names on it: Play one to hear it, and name it after importing "
-                "(double click its title)." if any(t["kind"] == "vpk" for t in sound["tracks"]) else "") + (
+                " Some of this disc's tracks have no names: Play one to hear it, and name it after importing "
+                "(double click its title)." if any(t["title"].startswith("Track ") for t in sound["tracks"])
+                else "") + (
                 " The short ones (under 90 seconds) start unticked." if many else "") + (
                 " These are MVP 05's own songs, which the game already has." if sound["game"] == "MVP Baseball 2005"
                 else ""))).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 6))
