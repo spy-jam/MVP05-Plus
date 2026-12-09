@@ -142,6 +142,7 @@ class Database:
         self.save_code = {}  # every player's position code as the save lists it (a move made in the game; build sets it)
         self.save_second = {}  # (and his secondary position: build sets it)
         self.save_born = {}
+        self.recycled = set()
         with open(path, "rb") as f:
             d = potd._big_dir(f)
 
@@ -179,6 +180,23 @@ class Database:
                     self.levels[int(v)] = lv
         # (not the All-Star, Legends or Heroes teams: a club's or one of its farm teams')
         self.team_of = {p: t for p, t in team_of.items() if t in self.org_of}
+        self._all = (self.players, self.pitchers, self.team_of)
+
+    def bind(self, save):
+        """The database as this save's players are: each winter the game gives the keys of players who retired (and
+        of undrafted ones it lets go) to the new draft class, so a key the database has can be someone else in the
+        save (Tim Wakefield's, Matt Wall's by 2009: 970 of them two seasons in). Those keys are left out of the
+        database's tables here, so the save's own record (name, birth date, position) tells who he is."""
+        players, pitchers, team_of = self._all
+        born, names = save.get("born") or {}, save.get("names") or {}
+        self.recycled = {k for k, p in players.items()
+                         if k in born and born[k] != int(p.get(45) or 0) and k in names}
+        if self.recycled:
+            self.players = {k: v for k, v in players.items() if k not in self.recycled}
+            self.pitchers = {k: v for k, v in pitchers.items() if k not in self.recycled}
+            self.team_of = {k: v for k, v in team_of.items() if k not in self.recycled}
+        else:
+            self.players, self.pitchers, self.team_of = players, pitchers, team_of
 
     def name(self, key):
         p = self.players.get(key)
@@ -427,7 +445,11 @@ def with_backups(root, save):
     if before:  # (the ratings, for the scouts; the contracts, for the winter's re-signings and extensions)
         try:
             with open(before[1], "rb") as fh:
-                r, cts, pr_ = read_before(fh.read())
+                r, cts, pr_, nm_ = read_before(fh.read())
+            # (a player key the game gave a new player over the winter, in place of one who retired: not the same man,
+            # nothing to compare)
+            same = lambda d_: {k: v for k, v in (d_ or {}).items() if nm_.get(k) == save["names"].get(k)}
+            r, cts, pr_ = same(r), same(cts), same(pr_)
             out["ratings_before"] = r or None
             out["pitch_ratings_before"] = pr_ or None
             # (contracts only from last season's: a spring backup's are this season's own, nothing to compare)
@@ -1389,7 +1411,8 @@ def read_before(data):
     """A backup's hitting ratings, contracts and pitching ratings (last season's, to compare): (ratings, contracts,
     pitch ratings)"""
     x = _payload(data)[2]
-    return _ratings(x), _players(x)[2], _pitch_ratings(x)
+    pl = _players(x)
+    return _ratings(x), pl[2], _pitch_ratings(x), pl[0]
 
 
 def _staff(x):
@@ -1826,7 +1849,7 @@ def read_ledger(root, save):
                     contracts_seen=led.get("contracts_seen") or [0, 0],
                     positions=led.get("positions") or {}, position_moves=led.get("position_moves") or [],
                     seconds=led.get("seconds") or {}, lines=led.get("lines") or {}, moods=led.get("moods") or {},
-                    path=path)
+                    ids=led.get("ids") or {}, gone=led.get("gone") or {}, path=path)
     except (OSError, ValueError, AttributeError):
         return dict(months={}, honors=[], predictions={}, path=path)
 
@@ -1937,11 +1960,48 @@ def deals_of(led, k):
     return list(((led or {}).get("contracts") or {}).get(str(k), []))
 
 
+def recycled_keys(led, save):
+    """Each winter the game gives the keys of the players who retired (and of undrafted ones it lets go) to the new
+    draft class: the same key, a new man. The ledger knows each key's man (led["ids"] {key: name}); when the save's
+    name for a key isn't it, the old man's running records (his contracts, his mood, his positions, his place on our
+    free agent board) are dropped, his name kept for the trades and seasons he's in (led["names"]), and the year noted
+    (led["gone"] {key: [name, year]}): his archived season lines stop there. True when the ledger changed."""
+    ids = led.setdefault("ids", {})
+    names = save.get("names") or {}
+    year = (save.get("history_year") or 0)
+    if not year:
+        try:
+            year = max(r["year"] for rows in save["history"].values() for r in rows)
+        except ValueError:
+            year = 0
+    changed = False
+    gone = led.setdefault("gone", {})
+    for k, n in names.items():
+        sk = str(k)
+        old = ids.get(sk)
+        if old == n:
+            continue
+        ids[sk] = n
+        changed = True
+        if old is None:
+            continue
+        gone[sk] = [old, year]
+        led.setdefault("names", {}).setdefault(sk, old)
+        for part in ("contracts", "moods", "positions", "seconds"):
+            (led.get(part) or {}).pop(sk, None)
+        for picks in (led.get("fa_picks") or {}).values():
+            if isinstance(picks, dict):
+                picks.pop(sk, None)
+    return changed
+
+
 def update_ledger(root, save, db):
     """this save's season lines into the ledger as its month's newest (a month's lines are replaced by a later
     save's from the same month, and never by an earlier one), and its contracts (record_contracts); the ledger, for
     players_of_month"""
     led = read_ledger(root, save)
+    if recycled_keys(led, save):
+        _write_ledger(led)
     if record_contracts(led, save, db):
         _write_ledger(led)
     stats = season_stats(save, db)
@@ -2102,8 +2162,9 @@ def archive_season(save, news):
     lines = led.setdefault("lines", {})
     big = len(db.franchises)
     for k in keep:
+        cut = ((led.get("gone") or {}).get(str(k)) or [None, 9999])[1]
         for r in save["history"].get(k, []):
-            if r["year"] < 2005 or r["team"] >= big or not r["stats"]:
+            if r["year"] < 2005 or r["team"] >= big or not r["stats"] or r["year"] >= cut:
                 continue
             st_ = r["stats"]
             row = lines.setdefault(str(k), {}).setdefault(str(r["year"]), {})
@@ -2131,7 +2192,8 @@ def _write_ledger(led):
                        "contracts": led.get("contracts") or {}, "contracts_seen": led.get("contracts_seen") or [0, 0],
                        "positions": led.get("positions") or {}, "position_moves": led.get("position_moves") or [],
                        "seconds": led.get("seconds") or {}, "lines": led.get("lines") or {},
-                       "moods": led.get("moods") or {},
+                       "moods": led.get("moods") or {}, "ids": led.get("ids") or {},
+                       "gone": led.get("gone") or {},
                        "form": {d_: v for d_, v in (led.get("form") or {}).items()
                                 if int(d_) >= max(map(int, led.get("form") or {0: 0})) - 120}}, f)
         os.replace(led["path"] + ".part", led["path"])
@@ -2672,6 +2734,7 @@ def deadline_watch(save, db, today, rec, leader_gb, wildcard, runs, team_of, sto
 def build(save, db):
     """Everything the page shows: standings, scores, matchups and ranked headlines."""
     mark_doubleheaders(save)
+    db.bind(save)
     db.save_pos = save.get("positions") or {}
     db.save_code = save.get("pos_codes") or {}
     db.save_second = save.get("sec_codes") or {}
@@ -7037,7 +7100,8 @@ def history_page(news, lg, PL, TM):
     if not seasons:
         return ""
     db, e = news["db"], html.escape
-    nm = lambda k: (news["names"].get(k) or db.name(k) or (arch.get("names") or {}).get(str(k)) or "?")
+    nm = lambda k: (((arch.get("gone") or {}).get(str(k)) or [None])[0] or news["names"].get(k) or db.name(k) or
+                    (arch.get("names") or {}).get(str(k)) or "?")
     pl = lambda k: PL(k, nm(k))
     club = lambda t: TM(int(t)) if int(t) in db.franchises else e(db.club(int(t)))
     short = lambda d: f"{AP_MONTHS[d.month - 1]} {d.day}"
@@ -7976,6 +8040,7 @@ def publish(root, data, base):
     import json
     save = with_backups(root, read_save(data))
     db = Database(root)
+    db.bind(save)
     save["box"] = gather_boxes(root, save, db)
     save["snapshots"] = trade_snapshots(root, save, db)
     save["ledger"] = update_ledger(root, save, db)
@@ -8026,6 +8091,7 @@ def make(root, data):
     back through the game's backups of it (with_backups)."""
     save = with_backups(root, read_save(data))
     db = Database(root)
+    db.bind(save)
     save["box"] = gather_boxes(root, save, db)
     save["snapshots"] = trade_snapshots(root, save, db)
     save["ledger"] = update_ledger(root, save, db)

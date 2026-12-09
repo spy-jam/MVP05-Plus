@@ -879,7 +879,7 @@ def trade_machine(x, c):
             break
     players = []
     for k, i in keys.items():
-        if not (x.db.name(k) or (x.save.get("names") or {}).get(k) or names.get(str(k))):
+        if not (((led.get("gone") or {}).get(str(k)) or [None])[0] or x.db.name(k) or (x.save.get("names") or {}).get(k) or names.get(str(k))):
             continue
         pit = x.is_pitcher(k)
         role, hand, closer = x.role(k)
@@ -1198,7 +1198,7 @@ def revisit_articles(x, c):
         return []
     year = x.stats.get("year")
     names = led.get("names") or {}
-    nm = lambda k: x.db.name(k) or (x.save.get("names") or {}).get(k) or names.get(str(k)) or "?"
+    nm = lambda k: ((led.get("gone") or {}).get(str(k)) or [None])[0] or x.db.name(k) or (x.save.get("names") or {}).get(k) or names.get(str(k)) or "?"
     deals = []
     swaps = collections.Counter(frozenset(k for sd in t_["sides"] for k in sd["players"]) for t_ in led["trades"]
                                 if N.day(t_["day"]).year == year - 1)
@@ -1543,7 +1543,7 @@ def impact_articles(x, c):
     year = N.day(start).year
     last = year - 1
     names = led.get("names") or {}
-    nm = lambda k: x.db.name(k) or (x.save.get("names") or {}).get(k) or names.get(str(k)) or "?"
+    nm = lambda k: ((led.get("gone") or {}).get(str(k)) or [None])[0] or x.db.name(k) or (x.save.get("names") or {}).get(k) or names.get(str(k)) or "?"
     deals, seen = [], set()
     for t_ in led["trades"]:
         sig = (t_["day"], tuple(sorted(k for sd in t_["sides"] for k in sd["players"])))
@@ -1702,7 +1702,7 @@ def deal_review_articles(x, c):
         return []
     year = x.stats.get("year")
     names = led.get("names") or {}
-    nm = lambda k: x.db.name(k) or (x.save.get("names") or {}).get(k) or names.get(str(k)) or "?"
+    nm = lambda k: ((led.get("gone") or {}).get(str(k)) or [None])[0] or x.db.name(k) or (x.save.get("names") or {}).get(k) or names.get(str(k)) or "?"
     # (a deal's verdict: how the runs he gives a season rank among the league's this season, against how his pay
     # ranks among every big-leaguer under contract)
     pays = sorted(p_ for k, (p_, y_) in (x.save.get("contracts") or {}).items() if y_ and x.club_of(k))
@@ -1884,7 +1884,7 @@ def club_moves(x, c):
         return {}
     last = x.year if x.final or x.post else x.year - 1
     names = led.get("names") or {}
-    nm = lambda k: x.db.name(k) or (x.save.get("names") or {}).get(k) or names.get(str(k)) or "?"
+    nm = lambda k: ((led.get("gone") or {}).get(str(k)) or [None])[0] or x.db.name(k) or (x.save.get("names") or {}).get(k) or names.get(str(k)) or "?"
     per = collections.defaultdict(list)
     seen = set()
     floor = 10 * season_games(x, last) / 162
@@ -2873,7 +2873,7 @@ def fa_picks_articles(x, c):
     if not picks:
         return []
     names = led.get("names") or {}
-    nm = lambda k: x.db.name(k) or (x.save.get("names") or {}).get(k) or names.get(str(k)) or "?"
+    nm = lambda k: ((led.get("gone") or {}).get(str(k)) or [None])[0] or x.db.name(k) or (x.save.get("names") or {}).get(k) or names.get(str(k)) or "?"
     right, rows = 0, []
     turn = collections.Counter()
     for ks, p in sorted(picks.items(), key=lambda kv: kv[1]["rank"]):
