@@ -3206,10 +3206,11 @@ def skills_note(x, k, seed, used=None):
                 "Walks can get him in trouble.", "His control comes and goes.",
                 "He can lose the strike zone.", "Free passes are his weakness.")
         # (pitch types by the game's own lists: 3 Wakefield's, Niekro's, Wilhelm's; 4 Spahn's, Marichal's, Mecir's; 9
-        # Rivera's, Maddux's, Buehrle's; 11 Nomo's, Hasegawa's, Trachsel's. 13 and 14 aren't named yet)
+        # Rivera's, Maddux's, Buehrle's; 11 Nomo's, Hasegawa's, Trachsel's; 13 Halladay's, Palmer's, Paige's. 14 isn't
+        # named yet)
         named = {1: "changeup", 2: "curveball", 3: "knuckleball", 4: "screwball", 5: "sinker", 6: "slider",
                  7: "splitter", 8: "two-seam fastball", 9: "cutter", 10: "circle change", 11: "forkball",
-                 12: "knuckle curve"}
+                 12: "knuckle curve", 13: "palmball"}
         best_ = max(((o_, ty) for o_, ty in zip(ov, r.get("types") or [])), default=(0, 0))
         if best_[0] >= 85 and named.get(best_[1]) and not (knuckle and best_[1] == 3):
             pn_ = named[best_[1]]
