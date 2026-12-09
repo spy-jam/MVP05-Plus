@@ -3970,13 +3970,16 @@ def music_tab(tabs, root, tk, ttk):
         f.columnconfigure(0, weight=1)
         f.rowconfigure(1, weight=1)
         many = len(sound["tracks"]) > 20
+        named = sum(1 for t in sound["tracks"] if t.get("artist"))
         ttk.Label(f, wraplength=520, justify="left", foreground="#555", text=(
-            f"{len(sound['tracks'])} songs on this disc. Tick the ones to import: they're converted for MVP 05 "
+            (f"{named} songs on this disc, then {len(sound['tracks']) - named} other tracks (the game's short music "
+             "cues and sounds, unticked)." if named and len(sound["tracks"]) - named > 20 else
+             f"{len(sound['tracks'])} songs on this disc.") +
+            " Tick the ones to import: they're converted for MVP 05 "
             "and go in their own section of the list, in the same nine slots as your other songs." + (
-                " Some of this disc's tracks have no names: Play one to hear it, and name it after importing "
-                "(double click its title)." if any(t["title"].startswith("Track ") for t in sound["tracks"])
-                else "") + (
-                " The short ones (under 90 seconds) start unticked." if many else "") + (
+                " Tracks with no names can be played here first, and named after importing (double click the title)."
+                if any(t["title"].startswith("Track ") for t in sound["tracks"]) else "") + (
+                " The short ones (under 90 seconds) start unticked." if many and not named else "") + (
                 " These are MVP 05's own songs, which the game already has." if sound["game"] == "MVP Baseball 2005"
                 else ""))).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 6))
         t2 = ttk.Treeview(f, columns=("artist", "length"), show="tree headings", selectmode="browse", height=14)

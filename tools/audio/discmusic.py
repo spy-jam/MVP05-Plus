@@ -533,7 +533,8 @@ def soundtrack(path):
                 key=f"{disc.console}|{disc.title}|skx{i}", title=title, artist=artist, album=album,
                 secs=round(e["seconds"], 1), kind="vpk", file=key, index=i, offset=e["offset"], length=e["length"]))
         # (the songs first, by artist; then the rest in the archive's order)
-        tracks += sorted(named, key=lambda t: (t["artist"].endswith("?"), t["artist"].lower())) + rest
+        tracks += sorted(named, key=lambda t: (t["artist"].endswith("?"),
+                                               re.sub(r"(?i)^the\s+", "", t["artist"]).lower())) + rest
     if not tracks:
         raise DiscError(f"no songs found on it ({disc.title}, {disc.console}): the Music tab reads MVP Baseball "
                         "2003-2005, MVP 06-07 NCAA Baseball and MLB The Show (PS2 and PS3) discs")
