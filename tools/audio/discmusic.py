@@ -1,0 +1,315 @@
+"""Other games' soundtracks, from your own discs, for the Music tab: soundtrack(path) finds the songs on a disc image
+(PS2 or PC .iso, Xbox .iso, GameCube .iso/.gcm) or an extracted game folder, and track_pcm(path, track) decodes one.
+
+  MVP Baseball 2003-2005, MVP 06-07 NCAA Baseball (every console, and the PC): data/audio/music/*.asf (PC:
+      data/audio/cd/music), EA's SCHl streams (easchl.py); the names from the game's text (FEENG.LOC, or 2003's
+      ENGLISH.LOC: "EA SPORTS TRAX", then each song's artist, title and album, in menuN's order)
+  MLB 06-11 The Show and MLB 2006 (PS2): SNDPS2/SOUND/MUSIC.SKX, Sony VPK files (skx.py), by number: the archive
+      has no names
+
+The discs are only read. What the Music tab keeps is your own copy, converted into the music folder.
+"""
+import os
+import re
+import struct
+
+import easchl
+import skx
+
+# PS2 discs by their boot file (SYSTEM.CNF's BOOT2)
+SERIALS = {
+    "SLUS_206.50": "MVP Baseball 2003", "SLUS_203.66": "MVP Baseball 2003", "SLUS_208.68": "MVP Baseball 2004",
+    "SLUS_211.35": "MVP Baseball 2005", "SLUS_213.67": "MVP 06 NCAA Baseball", "SLUS_215.82": "MVP 07 NCAA Baseball",
+    "SCUS_973.47": "MLB 2006", "SCUS_975.00": "MLB 06 The Show", "SCUS_975.56": "MLB 07 The Show",
+    "SCUS_975.83": "MLB 08 The Show", "SCUS_976.57": "MLB 11 The Show",
+}
+IMAGES = (".iso", ".gcm", ".xiso", ".img")
+# the MVP games by the artist of their first EA SPORTS TRAX song
+BY_FIRST_ARTIST = {"stellastarr*": "MVP Baseball 2004", "...trail of dead": "MVP Baseball 2005",
+                   "action action": "MVP 06 NCAA Baseball"}
+
+
+class DiscError(Exception):
+    pass
+
+
+# ---- reading a disc --------------------------------------------------------------------------------------------
+
+class Disc:
+    """a disc image or a game folder: files {path lower-case: (real path, offset, size, path as it is)}"""
+
+    def __init__(self, path):
+        self.path = path
+        self.files = {}
+        self.console = None
+        self.title = None
+        if os.path.isdir(path):
+            for d, _, fs in os.walk(path):
+                for f in fs:
+                    full = os.path.join(d, f)
+                    rel = os.path.relpath(full, path).replace("\\", "/")
+                    self.files[rel.lower()] = (full, 0, os.path.getsize(full), rel)
+            self.console = "Xbox" if "default.xbe" in self.files else "PS2" if "system.cnf" in self.files else "PC"
+        else:
+            with open(path, "rb") as f:
+                for kind, scan in (("GameCube", self._gc), ("Xbox", self._xdvdfs), (None, self._iso9660)):
+                    if scan(f):
+                        self.console = kind
+                        break
+                else:
+                    raise DiscError("that isn't a disc image this reads (a PS2, PC, Xbox or GameCube .iso)")
+            if self.console is None:
+                self.console = "PS2" if "system.cnf" in self.files else "PC"
+        self._name()
+
+    def read(self, key, start=0, n=None):
+        real, off, size, _ = self.files[key]
+        n = size - start if n is None else min(n, size - start)
+        with open(real, "rb") as f:
+            f.seek(off + start)
+            return f.read(max(n, 0))
+
+    def reader(self, key):
+        """read(offset, n) within one file"""
+        return lambda o, n: self.read(key, o, n)
+
+    # (the three layouts, as scan-roms.ps1 reads them)
+    def _iso9660(self, f):
+        f.seek(16 * 2048)
+        pvd = f.read(2048)
+        if pvd[1:6] != b"CD001":
+            return False
+        todo, seen = [(struct.unpack_from("<I", pvd, 158)[0], struct.unpack_from("<I", pvd, 166)[0], "")], set()
+        while todo:
+            lba, size, prefix = todo.pop()
+            if lba in seen or size <= 0:
+                continue
+            seen.add(lba)
+            f.seek(lba * 2048)
+            buf = f.read(min(size, 8 << 20))
+            p = 0
+            while p < len(buf):
+                ln = buf[p]
+                if ln == 0:
+                    p = (p // 2048 + 1) * 2048
+                    continue
+                if p + 33 > len(buf):
+                    break
+                nl = buf[p + 32]
+                ext, sz, flags = struct.unpack_from("<I", buf, p + 2)[0], struct.unpack_from("<I", buf, p + 10)[0], buf[p + 25]
+                name = buf[p + 33:p + 33 + nl]
+                if not (nl == 1 and name[0] <= 1):
+                    name = name.decode("latin-1").split(";")[0]
+                    if flags & 2:
+                        todo.append((ext, sz, prefix + name + "/"))
+                    else:
+                        self.files[(prefix + name).lower()] = (self.path, ext * 2048, sz, prefix + name)
+                p += ln
+        return True
+
+    def _xdvdfs(self, f):
+        for part in (0, 0x18300000, 0xFD90000, 0x2080000):
+            f.seek(part + 0x10000)
+            vd = f.read(32)
+            if vd[:20] != b"MICROSOFT*XBOX*MEDIA":
+                continue
+            dirs = [(struct.unpack_from("<I", vd, 20)[0], struct.unpack_from("<I", vd, 24)[0], "")]
+            while dirs:
+                sec, size, prefix = dirs.pop()
+                f.seek(part + sec * 2048)
+                tab = f.read(min(size, 8 << 20))
+                todo, seen = [0], set()
+                while todo:
+                    o = todo.pop()
+                    if o in seen or o + 14 > len(tab):
+                        continue
+                    seen.add(o)
+                    left, right, s2, sz, attr, nl = struct.unpack_from("<HHIIBB", tab, o)
+                    if left == 0xFFFF:
+                        continue
+                    name = tab[o + 14:o + 14 + nl].decode("latin-1")
+                    if left:
+                        todo.append(left * 4)
+                    if right:
+                        todo.append(right * 4)
+                    if attr & 0x10:
+                        if sz:
+                            dirs.append((s2, sz, prefix + name + "/"))
+                    else:
+                        self.files[(prefix + name).lower()] = (self.path, part + s2 * 2048, sz, prefix + name)
+            return True
+        return False
+
+    def _gc(self, f):
+        f.seek(0)
+        h = f.read(0x440)
+        if len(h) < 0x440 or struct.unpack_from(">I", h, 0x1C)[0] != 0xC2339F3D:
+            return False
+        fo, fsz = struct.unpack_from(">II", h, 0x424)
+        f.seek(fo)
+        fst = f.read(fsz)
+        n = struct.unpack_from(">I", fst, 8)[0]
+        strs = n * 12
+        dirs = []
+        for i in range(1, n):
+            while dirs and i >= dirs[-1][0]:
+                dirs.pop()
+            e = i * 12
+            kind, no = fst[e], int.from_bytes(fst[e + 1:e + 4], "big")
+            a, b = struct.unpack_from(">II", fst, e + 4)
+            end = fst.find(b"\0", strs + no)
+            name = fst[strs + no:end].decode("latin-1")
+            if kind == 1:
+                dirs.append((b, name + "/"))
+            else:
+                p = "".join(d[1] for d in dirs) + name
+                self.files[p.lower()] = (self.path, a, b, p)
+        self.title = h[0x20:0x60].split(b"\0")[0].decode("latin-1").strip()
+        return True
+
+    def _name(self):
+        """the game's name: a PS2 disc's by its boot file, an Xbox game's from its default.xbe, a GameCube's from its
+        header; else the file's or folder's own name"""
+        if "system.cnf" in self.files:
+            m = re.search(rb"BOOT2\s*=\s*cdrom0:\\?([A-Z]{4}_[0-9]{3}\.[0-9]{2})", self.read("system.cnf", 0, 512))
+            if m and m.group(1).decode() in SERIALS:
+                self.title = SERIALS[m.group(1).decode()]
+        if not self.title and "default.xbe" in self.files:
+            try:
+                x = self.read("default.xbe", 0, 0x2000)
+                base, cert = struct.unpack_from("<I", x, 0x104)[0], struct.unpack_from("<I", x, 0x118)[0]
+                c = cert - base
+                self.title = x[c + 0x0C:c + 0x0C + 80].decode("utf-16-le").split("\0")[0].strip() or None
+            except (struct.error, UnicodeDecodeError, ValueError):
+                pass
+        if not self.title:
+            base = os.path.basename(self.path.rstrip("/\\"))
+            base = os.path.splitext(base)[0] if os.path.isfile(self.path) else base
+            self.title = re.sub(r"[_ ]+", " ", re.sub(r"(?i)_mulleted\d*|\((usa|en.*?|v\d.*?)\)", "", base)).strip()
+        self.title = proper_name(self.title)
+
+
+def proper_name(name):
+    """a game's name as its PS2 disc gives it, from however a disc, a folder or an image file names it
+    ("EA-MVPBaseball2005-Eng-Win2000-Disc2", "MVP06NCAABaseball", "MLB 08 THE SHOW") ; else as it is, tidied"""
+    t = re.sub(r"[_\-]+", " ", name.replace("™", ""))
+    t = re.sub(r"(?<=[a-z])(?=[A-Z0-9])|(?<=[A-Z])(?=[A-Z][a-z])|(?<=[0-9])(?=[A-Za-z])", " ", t)
+    low = t.lower()
+    m = re.search(r"mvp\s*(?:baseball)?\s*(20)?(0[3-5])\b", low)
+    if m and "ncaa" not in low:
+        return f"MVP Baseball 20{m.group(2)}"
+    m = re.search(r"mvp\s*(0[67])", low)
+    if m:
+        return f"MVP {m.group(1)} NCAA Baseball"
+    m = re.search(r"mlb\s*(\d{2})\s*(the\s*show)?", low)
+    if m and m.group(2):
+        return f"MLB {m.group(1)} The Show"
+    if re.search(r"mlb\s*2006", low):
+        return "MLB 2006"
+    return re.sub(r"\s+", " ", t).strip()
+
+
+# ---- the songs on it -------------------------------------------------------------------------------------------
+
+_MUSIC = re.compile(r"(^|/)audio/(cd/)?music/([^/]+)\.asf$")
+
+
+def _credits(disc, count):
+    """[(title, artist, album)] for menu1..count from the game's text, or []"""
+    for name in ("data/feeng.loc", "feeng.loc", "data/english.loc"):
+        if name not in disc.files:
+            continue
+        try:
+            import loc
+            s = loc.read(disc.read(name))
+        except Exception:
+            continue
+        at = next((i for i, v in enumerate(s) if "TRAX" in str(v).upper() and len(str(v)) < 40), None)
+        if at is None:
+            continue
+        out = []
+        for k in range(count):
+            i = at + 1 + 3 * k
+            if i + 2 >= len(s) or str(s[i]).strip().lower() in ("jukebox", "track", "song"):
+                break
+            out.append((str(s[i + 1]).strip(), str(s[i]).strip(), str(s[i + 2]).strip()))
+        if out:
+            return out
+    return []
+
+
+def _pretty(stem):
+    """a file name as a song's name: MENU3 -> "Song 3", PLAY -> "Main theme", TEXAS_AM -> "Texas Am" """
+    m = re.fullmatch(r"(?i)menu(\d+)", stem)
+    if m:
+        return f"Song {int(m.group(1))}"
+    if stem.lower() == "play":
+        return "Main theme"
+    return stem.replace("_", " ").title()
+
+
+def soundtrack(path):
+    """dict(game, console, tracks): a track is dict(key, title, artist, album, secs, kind ("ea" or "vpk"), file,
+    index), in the game's own order: its menu songs first"""
+    disc = Disc(path)
+    tracks = []
+    ea = []
+    for key in disc.files:
+        m = _MUSIC.search(key)
+        if m:
+            ea.append((key, disc.files[key][3].rsplit("/", 1)[-1].rsplit(".", 1)[0]))
+
+    def order(kv):
+        m = re.fullmatch(r"(?i)menu(\d+)", kv[1])
+        return (0, int(m.group(1)), "") if m else (1 if kv[1].lower() == "play" else 2, 0, kv[1].lower())
+    ea.sort(key=order)
+    menus = sum(1 for _, stem in ea if re.fullmatch(r"(?i)menu\d+", stem))
+    names = _credits(disc, menus)
+    if names and not re.match(r"(?i)(mvp|mlb) ", disc.title):
+        # (a folder or an image named some other way: the game by the first song its text credits)
+        disc.title = BY_FIRST_ARTIST.get(names[0][1].lower(), disc.title)
+    for i, (key, stem) in enumerate(ea):
+        try:
+            h = easchl.header(disc.read(key, 0, 256))
+            secs = h["samples"] / h["rate"] if h["rate"] else 0
+        except (easchl.EAError, IndexError, struct.error):
+            continue
+        m = re.fullmatch(r"(?i)menu(\d+)", stem)
+        k = int(m.group(1)) - 1 if m else -1
+        title, artist, album = names[k] if 0 <= k < len(names) else (_pretty(stem), "", "")
+        tracks.append(dict(key=f"{disc.console}|{disc.title}|{stem.lower()}", title=title, artist=artist,
+                           album=album, secs=round(secs, 1), kind="ea", file=key, index=None))
+    for key in sorted(k for k in disc.files if k.endswith("sound/music.skx")):
+        try:
+            es = skx.entries(disc.reader(key), disc.files[key][2])
+        except skx.SkxError:
+            continue
+        for i, e in enumerate(es):
+            tracks.append(dict(key=f"{disc.console}|{disc.title}|skx{i}", title=f"Track {i + 1}", artist="",
+                               album="", secs=round(e["seconds"], 1), kind="vpk", file=key, index=i,
+                               offset=e["offset"], length=e["length"]))
+    if not tracks:
+        raise DiscError(f"no songs found on it ({disc.title}, {disc.console}): the Music tab reads MVP Baseball "
+                        "2003-2005, MVP 06-07 NCAA Baseball and MLB The Show (PS2) discs")
+    for t in tracks:
+        t["game"] = f"{disc.title} ({disc.console})"
+    return dict(game=disc.title, console=disc.console, tracks=tracks, path=path)
+
+
+_open = {}
+
+
+def _disc(path):
+    """the disc, read once (its file list) for the tracks taken from it one after another"""
+    if path not in _open:
+        _open.clear()
+        _open[path] = Disc(path)
+    return _open[path]
+
+
+def track_pcm(path, track):
+    """(int16 samples (n, channels), sample rate) of one track of soundtrack(path)"""
+    disc = _disc(path)
+    if track["kind"] == "ea":
+        return easchl.decode(disc.read(track["file"]))
+    return skx.decode(disc.read(track["file"], track["offset"], track["length"]))

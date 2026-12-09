@@ -2,7 +2,8 @@
 
   music\\              beside the exe (the install folder): your songs as the game's .asf files, and
   music\\music.json    the tab's list: {"on": bool, "songs": [song], "originals": [9 bools]}; a song:
-                      {id, file, title, artist, album, secs, slot (0 Auto, 1-9 its slot), on, source}
+                      {id, file, title, artist, album, secs, slot (0 Auto, 1-9 its slot), on, source}; a song from another
+                      game's disc also has game ("MVP Baseball 2004 (PS2)", its section) and disc (its track's key)
   music\\music.txt     what the game reads (src/common/music.cpp): a line a song,
                       <slot 1-9 or * (shared)> | <file> | <artist> | <title> | <album>
   music\\feeng.loc     the game's text with room after each song's names, which the game then rewrites per song
@@ -137,6 +138,13 @@ def convert(src, dst, progress=None, done=None):
     say("Reading")
     frac(0.0)
     x, rate = audiodec.decode(src)
+    return convert_pcm(x, rate, dst, progress, done)
+
+
+def convert_pcm(x, rate, dst, progress=None, done=None):
+    """samples (int16 or float, (n, channels)) at rate -> dst (the game's .asf), as convert(): -> seconds"""
+    say = progress or (lambda text: None)
+    frac = done or (lambda f: None)
     x = audiodec.stereo(x)
     if not len(x):
         raise ValueError("there's no sound in it")
@@ -168,6 +176,20 @@ def add(root, st, src, progress=None, done=None):
                 slot=0, on=True, source=os.path.basename(src))
     st["songs"].append(song)
     return song
+
+
+def add_track(root, src, track, progress=None, done=None):
+    """a song from another game's disc (discmusic.soundtrack(src)'s track) converted into the music folder: -> the
+    song for the list (Auto, on), kept under its game ("game": "MVP Baseball 2004 (PS2)")"""
+    import discmusic
+    os.makedirs(music_dir(root), exist_ok=True)
+    (progress or (lambda t: None))("Reading the disc")
+    x, rate = discmusic.track_pcm(src, track)
+    sid = uuid.uuid4().hex[:10]
+    file = sid + ".asf"
+    secs = convert_pcm(x, rate, os.path.join(music_dir(root), file), progress, done)
+    return dict(id=sid, file=file, title=track["title"], artist=track["artist"], album=track["album"],
+                secs=round(secs, 1), slot=0, on=True, source=track["title"], game=track["game"], disc=track["key"])
 
 
 def remove(root, st, sid):

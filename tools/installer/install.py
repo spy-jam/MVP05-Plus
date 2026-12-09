@@ -3556,9 +3556,10 @@ def mods_tab(tabs, root, tk, ttk):
 
 def music_tab(tabs, root, tk, ttk):
     """Music: custom songs in the game's nine menu music slots (music05.py; src/common/music.cpp plays them). One
-    list: the custom songs (a checkbox, title, artist, album, length and slot each), then MVP 05's own nine (a
-    checkbox each: in the mix or not). Import, Play and Remove; a click on a slot picks it; a right click on a song
-    for the rest; a double click on a title, artist or album changes it."""
+    list: the custom songs (a checkbox, title, artist, album, length and slot each), then each other game's songs
+    imported from its disc (discmusic.py: MVP 2003-2005, MVP 06-07 NCAA, MLB The Show), a section a game, then MVP
+    05's own nine (a checkbox each: in the mix or not). Import, Import from a game, Play and Remove; a click on a
+    slot picks it; a right click on a song for the rest; a double click on a title, artist or album changes it."""
     import music05 as MU
     import queue
     from tkinter import filedialog
@@ -3567,8 +3568,9 @@ def music_tab(tabs, root, tk, ttk):
     tabs.add(frm, text="Music")
     frm.columnconfigure(0, weight=1)
     ttk.Label(frm, text="Music", font=("Segoe UI", 10, "bold")).grid(row=0, column=0, sticky="w")
-    ttk.Label(frm, text="Your songs in the menus and the Jukebox. Untick any MVP 05 song to deactivate it.",
-              foreground="#555").grid(row=1, column=0, sticky="w", pady=(2, 6))
+    ttk.Label(frm, text="Your songs in the menus and the Jukebox, and other games' soundtracks from your own discs. "
+              "Untick any song to deactivate it.", foreground="#555", wraplength=600, justify="left").grid(
+        row=1, column=0, sticky="w", pady=(2, 6))
     st = MU.read(root)
     st["on"] = True  # (the switch is gone: ticks alone say what plays)
 
@@ -3604,6 +3606,8 @@ def music_tab(tabs, root, tk, ttk):
     bar = ttk.Frame(frm)
     bar.grid(row=3, column=0, sticky="we", pady=(8, 0))
     ttk.Button(bar, text="Import…", command=lambda: pick()).pack(side="left")
+    game_btn = ttk.Button(bar, text="Import from a game…", command=lambda: pick_game())
+    game_btn.pack(side="left", padx=(6, 0))
     play_btn = ttk.Button(bar, text="Play", command=lambda: play())
     play_btn.pack(side="left", padx=(6, 0))
     ttk.Button(bar, text="Remove", command=lambda: remove()).pack(side="left", padx=(6, 0))
@@ -3617,7 +3621,8 @@ def music_tab(tabs, root, tk, ttk):
     note = ttk.Label(frm, text="", foreground="#666", wraplength=560, justify="left")
     note.grid(row=4, column=0, sticky="w", pady=(6, 0))
     rows = {}  # tree item -> ("mine", song id) or ("orig", k)
-    heads = {}  # a section's row -> "mine" or "orig": its checkbox turns all its songs on or off
+    heads = {}  # a section's row -> ("mine", None) custom songs, ("mine", game) a game's, or "orig": its checkbox
+    # turns all its songs on or off
     counts = [0, 0]  # songs started in this batch, and in all
     names = MU.originals(root)
     jobs, results, played = queue.Queue(), queue.Queue(), queue.Queue()
@@ -3646,19 +3651,23 @@ def music_tab(tabs, root, tk, ttk):
 
         def look(ons):  # a section's checkbox: all on, none, or some
             return boxes[True] if ons and all(ons) else part if any(ons) else boxes[False]
-        mine = tree.insert("", "end", text=" Custom songs", open=True, tags=("head",),
-                           image=look([s.get("on", True) for s in st["songs"]]))
-        heads[mine] = "mine"
-        for s in st["songs"]:
-            on = s.get("on", True)
-            slot = f"Slot {s['slot']} ▾" if s.get("slot") else (
-                f"Auto ({where[s['id']]}) ▾" if s["id"] in where else "Auto ▾")
-            iid = tree.insert(mine, "end", text="  " + (s["title"] or s["source"]), image=boxes[on],
-                              values=(s["artist"], s["album"], MU.length_text(s["secs"]), slot),
-                              tags=() if on else ("off",))
-            rows[iid] = ("mine", s["id"])
-        if not st["songs"]:
-            tree.insert(mine, "end", text="  Import songs, or drag them onto this tab", tags=("off",))
+        own = [s for s in st["songs"] if not s.get("game")]
+        games = sorted({s["game"] for s in st["songs"] if s.get("game")})
+        for game_ in [None] + games:
+            ss = own if game_ is None else [s for s in st["songs"] if s.get("game") == game_]
+            sec = tree.insert("", "end", text=" Custom songs" if game_ is None else f" {game_}", open=True,
+                              tags=("head",), image=look([s.get("on", True) for s in ss]))
+            heads[sec] = ("mine", game_)
+            for s in ss:
+                on = s.get("on", True)
+                slot = f"Slot {s['slot']} ▾" if s.get("slot") else (
+                    f"Auto ({where[s['id']]}) ▾" if s["id"] in where else "Auto ▾")
+                iid = tree.insert(sec, "end", text="  " + (s["title"] or s["source"]), image=boxes[on],
+                                  values=(s["artist"], s["album"], MU.length_text(s["secs"]), slot),
+                                  tags=() if on else ("off",))
+                rows[iid] = ("mine", s["id"])
+            if game_ is None and not own:
+                tree.insert(sec, "end", text="  Import songs, or drag them onto this tab", tags=("off",))
         game = tree.insert("", "end", text=" MVP 05 songs", open=True, tags=("head",), image=look(st["originals"]))
         heads[game] = "orig"
         for k, (title, artist, album, secs) in enumerate(names):
@@ -3699,13 +3708,18 @@ def music_tab(tabs, root, tk, ttk):
             m.add_command(label=f"Slot {k}   ({t})", command=lambda k=k: set_slot(sid, k))
         m.tk_popup(x, y)
 
+    def section(which):
+        """a section's songs: ("mine", None) the custom ones, ("mine", game) that game's"""
+        return [s for s in st["songs"] if (s.get("game") or None) == which[1]]
+
     def toggle_all(which):
         """a section's checkbox: every song in it on, or (all on already) off"""
-        if which == "mine":
-            if not st["songs"]:
+        if which != "orig":
+            ss = section(which)
+            if not ss:
                 return
-            on = not all(s.get("on", True) for s in st["songs"])
-            for s in st["songs"]:
+            on = not all(s.get("on", True) for s in ss)
+            for s in ss:
                 s["on"] = on
         else:
             on = not all(st["originals"])
@@ -3788,6 +3802,15 @@ def music_tab(tabs, root, tk, ttk):
     def context(event):
         iid = tree.identify_row(event.y)
         r = rows.get(iid)
+        if iid in heads and heads[iid] != "orig" and heads[iid][1]:
+            game_ = heads[iid][1]
+            m = tk.Menu(frm, tearoff=0)
+            m.add_command(label=f"Remove {game_}'s songs", command=lambda: remove_game(game_))
+            try:
+                m.tk_popup(event.x_root, event.y_root)
+            finally:
+                m.grab_release()
+            return
         if not r:
             return
         tree.selection_set(iid)
@@ -3819,7 +3842,7 @@ def music_tab(tabs, root, tk, ttk):
     # importing: one song at a time, off Tk's thread
     def add_paths(paths):
         for p in paths:
-            if os.path.isfile(p):
+            if isinstance(p, tuple) or os.path.isfile(p):
                 jobs.put(p)
                 counts[1] += 1
         if not busy and not jobs.empty():
@@ -3835,12 +3858,17 @@ def music_tab(tabs, root, tk, ttk):
                 p = jobs.get_nowait()
             except queue.Empty:
                 break
-            name = os.path.basename(p)
+            name = p[2]["title"] if isinstance(p, tuple) else os.path.basename(p)
             results.put(("next", None))
             try:
-                s = MU.add(root, dict(st, songs=[]), p,
-                           lambda text, name=name: results.put(("say", (name, text))),
-                           lambda f: results.put(("frac", f)))
+                if isinstance(p, tuple):  # (a song from another game's disc: ("disc", its path, its track))
+                    s = MU.add_track(root, p[1], p[2],
+                                     lambda text, name=name: results.put(("say", (name, text))),
+                                     lambda f: results.put(("frac", f)))
+                else:
+                    s = MU.add(root, dict(st, songs=[]), p,
+                               lambda text, name=name: results.put(("say", (name, text))),
+                               lambda f: results.put(("frac", f)))
                 results.put(("song", s))
             except Exception as e:  # (one bad file doesn't stop the rest)
                 results.put(("fail", f"{name}: couldn't read it ({e})"))
@@ -3883,10 +3911,197 @@ def music_tab(tabs, root, tk, ttk):
         if ps:
             add_paths(list(ps))
 
+    def remove_game(game_):
+        ss = [s for s in st["songs"] if s.get("game") == game_]
+        for s in ss:
+            MU.remove(root, st, s["id"])
+        if save():
+            refresh()
+            say(f"Removed {game_}'s {len(ss)} song{'s' if len(ss) != 1 else ''}.")
+
+    def pick_game():
+        """another game's soundtrack: a disc image or a game folder, then which of its songs"""
+        m = tk.Menu(frm, tearoff=0)
+        m.add_command(label="A disc image (.iso, .gcm)…", command=lambda: open_game(filedialog.askopenfilename(
+            title="A game's disc image", parent=frm,
+            filetypes=[("Disc images", "*.iso *.gcm *.xiso *.img"), ("All files", "*.*")])))
+        m.add_command(label="A game folder (an extracted Xbox game)…", command=lambda: open_game(
+            filedialog.askdirectory(title="A game's folder", parent=frm, mustexist=True)))
+        try:
+            m.tk_popup(game_btn.winfo_rootx(), game_btn.winfo_rooty() + game_btn.winfo_height())
+        finally:
+            m.grab_release()
+
+    def open_game(path):
+        if not path:
+            return
+        say("Reading the disc…", "#666")
+        found = queue.Queue()
+
+        def go():
+            try:
+                import discmusic
+                found.put(discmusic.soundtrack(path))
+            except Exception as e:
+                found.put(e)
+        threading.Thread(target=go, daemon=True).start()
+
+        def wait():
+            try:
+                got = found.get_nowait()
+            except queue.Empty:
+                frm.after(100, wait)
+                return
+            if isinstance(got, Exception):
+                say(f"Couldn't read that: {got}", "#a33")
+                return
+            say("")
+            choose_tracks(got)
+        frm.after(100, wait)
+
+    def choose_tracks(sound):
+        """the game's songs, ticked to import (the ones already imported greyed out)"""
+        have = {s.get("disc") for s in st["songs"]}
+        win = tk.Toplevel(frm)
+        win.title(f"Songs from {sound['game']} ({sound['console']})")
+        win.transient(frm.winfo_toplevel())
+        f = ttk.Frame(win, padding=12)
+        f.pack(fill="both", expand=True)
+        f.columnconfigure(0, weight=1)
+        f.rowconfigure(1, weight=1)
+        many = len(sound["tracks"]) > 20
+        ttk.Label(f, wraplength=520, justify="left", foreground="#555", text=(
+            f"{len(sound['tracks'])} songs on this disc. Tick the ones to import: they're converted for MVP 05 "
+            "and go in their own section of the list, in the same nine slots as your other songs." + (
+                " This disc's songs have no names on it: Play one to hear it, and name it after importing "
+                "(double click its title)." if any(t["kind"] == "vpk" for t in sound["tracks"]) else "") + (
+                " The short ones (under 90 seconds) start unticked." if many else "") + (
+                " These are MVP 05's own songs, which the game already has." if sound["game"] == "MVP Baseball 2005"
+                else ""))).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 6))
+        t2 = ttk.Treeview(f, columns=("artist", "length"), show="tree headings", selectmode="browse", height=14)
+        t2.heading("#0", text="Song")
+        t2.heading("artist", text="Artist")
+        t2.heading("length", text="Length")
+        t2.column("#0", width=260)
+        t2.column("artist", width=170)
+        t2.column("length", width=60, anchor="e")
+        sb2 = ttk.Scrollbar(f, orient="vertical", command=t2.yview)
+        t2.configure(yscrollcommand=sb2.set)
+        t2.grid(row=1, column=0, sticky="nsew")
+        sb2.grid(row=1, column=1, sticky="ns")
+        t2.tag_configure("off", foreground="#999")
+        ticks, items = {}, {}
+        for tr in sound["tracks"]:
+            done_ = tr["key"] in have
+            on = not done_ and (tr["secs"] >= 90 or not many)
+            iid = t2.insert("", "end", text="  " + tr["title"] + ("   (imported)" if done_ else ""),
+                            image=boxes[on], values=(tr["artist"], MU.length_text(tr["secs"])),
+                            tags=("off",) if done_ else ())
+            ticks[iid], items[iid] = on, tr
+        bar2 = ttk.Frame(f)
+        bar2.grid(row=2, column=0, columnspan=2, sticky="we", pady=(8, 0))
+        go_btn = ttk.Button(bar2, text="Import")
+        go_btn.pack(side="right")
+        ttk.Button(bar2, text="Cancel", command=lambda: (stop2(), win.destroy())).pack(side="right", padx=6)
+        ttk.Button(bar2, text="Tick all", command=lambda: set_all(True)).pack(side="left")
+        ttk.Button(bar2, text="Untick all", command=lambda: set_all(False)).pack(side="left", padx=6)
+        play2 = ttk.Button(bar2, text="Play")
+        play2.pack(side="left", padx=(6, 0))
+        note2 = ttk.Label(f, text="", foreground="#666")
+        note2.grid(row=3, column=0, columnspan=2, sticky="w", pady=(6, 0))
+        heard = []
+
+        def label():
+            n = sum(1 for i, v in ticks.items() if v)
+            go_btn.configure(text=f"Import {n} song{'s' if n != 1 else ''}", state="normal" if n else "disabled")
+
+        def mark(iid, on):
+            if items[iid]["key"] in have:
+                return
+            ticks[iid] = on
+            t2.item(iid, image=boxes[on])
+
+        def set_all(on):
+            for iid in ticks:
+                mark(iid, on)
+            label()
+
+        def click2(event):
+            iid = t2.identify_row(event.y)
+            if iid in ticks and t2.identify_column(event.x) == "#0" and event.x < 44:
+                mark(iid, not ticks[iid])
+                label()
+                return "break"
+
+        def stop2():
+            if heard:
+                import winsound
+                winsound.PlaySound(None, 0)
+                heard.clear()
+                play2.configure(text="Play")
+
+        def play_track():
+            if heard:
+                return stop2()
+            sel = t2.selection()
+            if not sel:
+                return note2.configure(text="Pick a song to play.")
+            tr = items[sel[0]]
+            note2.configure(text="Getting it ready…")
+            out = queue.Queue()
+
+            def go():
+                try:
+                    import discmusic
+                    import tempfile
+                    import wave
+                    pcm, rate = discmusic.track_pcm(sound["path"], tr)
+                    wav = os.path.join(tempfile.gettempdir(), "mvp05-music-preview.wav")
+                    with wave.open(wav, "wb") as w:
+                        w.setnchannels(pcm.shape[1])
+                        w.setsampwidth(2)
+                        w.setframerate(rate)
+                        w.writeframes(pcm.tobytes())
+                    out.put(wav)
+                except Exception as e:
+                    out.put(e)
+            threading.Thread(target=go, daemon=True).start()
+
+            def wait2():
+                try:
+                    got = out.get_nowait()
+                except queue.Empty:
+                    win.after(100, wait2)
+                    return
+                if isinstance(got, Exception):
+                    return note2.configure(text=f"Couldn't play it: {got}")
+                import winsound
+                winsound.PlaySound(got, winsound.SND_FILENAME | winsound.SND_ASYNC)
+                heard.append(1)
+                play2.configure(text="Stop")
+                note2.configure(text=f"Playing {tr['title']} from the disc.")
+            win.after(100, wait2)
+
+        def go_import():
+            stop2()
+            picked = [items[i] for i in t2.get_children() if ticks.get(i)]
+            win.destroy()
+            add_paths([("disc", sound["path"], tr) for tr in picked])
+            say(f"Importing {len(picked)} song{'s' if len(picked) != 1 else ''} from {sound['game']}…", "#666")
+
+        t2.bind("<Button-1>", click2)
+        t2.bind("<space>", lambda e: (t2.selection() and (mark(t2.selection()[0], not ticks[t2.selection()[0]]),
+                                                         label()), "break")[-1])
+        play2.configure(command=play_track)
+        go_btn.configure(command=go_import)
+        win.protocol("WM_DELETE_WINDOW", lambda: (stop2(), win.destroy()))
+        label()
+        win.grab_set()
+
     def remove():
         r = rows.get(tree.selection()[0]) if tree.selection() else None
         if not r or r[0] != "mine":
-            say("Pick a custom song to remove (an MVP 05 song is deactivated with its checkbox).", "#8a5a00")
+            say("Pick one of your songs to remove (an MVP 05 song is deactivated with its checkbox).", "#8a5a00")
             return
         s = song(r[1])
         MU.remove(root, st, r[1])
