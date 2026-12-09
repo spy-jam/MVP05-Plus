@@ -4671,6 +4671,7 @@ def hit_context(x, g, r, t, opp, seed):
         n = sum(1 for _, row, _ in mine if row[5] >= 2)
         if n == 0:
             return pk("m", f"It was the first multi-homer game of the season for {nm}",
+                      f"It took {num(len(mine) + 1)} games, but {nm} finally had a {num(hr)}-homer day",
                       f"{nm} hadn't hit two in a game all year",
                       f"It was {nm}'s first two-homer game this season",
                       f"It was his first multi-homer game of the year")
@@ -4739,6 +4740,7 @@ def hit_context(x, g, r, t, opp, seed):
             n_s += 1
     if h >= 3 and whole and len(mine) >= 20 and h > max(row[3] for _, row, _ in mine):
         return pk("h", f"The {num(h)} hits were a season high for {nm}",
+                  f"No game this season had brought him more than {num(h - 1)} hits",
                   f"It was his first {num(h)}-hit game of the season",
                   f"{nm} hadn't had {num(h)} hits in a game all year")
     if h >= 3 or hr >= 2 or rbi >= 4:
@@ -4758,6 +4760,7 @@ def hit_context(x, g, r, t, opp, seed):
                 staff = {1: "the best", 2: "the second-best", 3: "the third-best"}[rk]
                 return pk("p", f"He did it against the {O}, who came in allowing {best} runs in baseball "
                                f"({avg:.1f} a game)",
+                          f"The {O} don't give up much: {avg:.1f} runs a game coming in, {best} in baseball",
                           f"That came against {staff} pitching staff in the majors: the {O} had been giving up "
                           f"{avg:.1f} runs a game",
                           f"Not many hitters have done that to the {O}, who have allowed {best} runs in baseball")
@@ -4815,6 +4818,54 @@ def old_club(x, g, k, t, opp, seed, pitcher=False):
         o[2] = f"The {O} let him go in free agency {when}; he didn't let them forget it"
     return pick(seed + "oc", *o)
 
+def moved_this_year(x, g, k):
+    """traded, or signed with a new club, this season before this game (his season's lines aren't all his club's)"""
+    yr = N.day(g["day"]).year
+    led = x.save.get("ledger") or {}
+    for tr in list(led.get("trades") or []) + list(x.save.get("trades") or []):
+        if tr["day"] <= g["day"] and N.day(tr["day"]).year == yr and any(k in sd["players"] for sd in tr["sides"]):
+            return True
+    return any(d_.get("kind") == "signed" and d_.get("live") and d_["season"] == yr and d_["day"] <= g["day"]
+               for d_ in N.deals_of(led, k))
+
+
+def save_note(x, g, box, t, k, seed):
+    """The closer who saved it, against his season (his club's box scores before): a round number of saves, or a
+    long run of appearances without a run. A sentence, or "" """
+    rr = next((r for r in box["pit"].get(t, []) if r[0] == k), None)
+    if rr is None or (rr[3] if rr[3] is not None else rr[4]):
+        return ""
+    run, full = club_boxes(x, t, g)
+    nm, num = x.last(k), N._num
+    apps = [next(p for p in bx["pit"][t] if p[0] == k) for _, bx in run if any(p[0] == k for p in bx["pit"].get(t, []))]
+    sd = f"{seed}{k}sv"
+    if full and not moved_this_year(x, g, k):
+        n = sum(1 for p in apps if len(p) > 7 and p[7] == "S") + 1
+        if n in (10, 20, 25, 30, 35, 40, 45, 50) or n > 50:
+            return pick(sd, f"It was his {N._ord(n)} save of the season.",
+                        f"That's {num(n)} saves this year for {nm}.",
+                        f"{nm} is up to {num(n)} saves.",
+                        f"It was save No. {n} for {nm}.")
+    clean = 1
+    for p in apps:
+        if p[3] if p[3] is not None else p[4]:
+            break
+        clean += 1
+    else:
+        if not full or moved_this_year(x, g, k):
+            return ""  # (the boxes ran out before the run did: no telling how long it is)
+        clean = 0  # (no run allowed all season: said only with enough outings)
+        if len(apps) + 1 >= 15:
+            return pick(sd, f"{nm} still hasn't allowed a run this season, {num(len(apps) + 1)} appearances in.",
+                        f"{nm} has yet to be scored on this year in {num(len(apps) + 1)} outings.")
+    if clean >= 8:
+        return pick(sd, f"{nm} hasn't been scored on in {num(clean)} straight appearances.",
+                    f"That's {num(clean)} scoreless outings in a row for {nm}.",
+                    f"{nm} has now gone {num(clean)} straight appearances without allowing a run.",
+                    f"It's been {num(clean)} outings since anyone scored off {nm}.")
+    return ""
+
+
 def pen_context(x, g, box, win, lose, seed):
     """Each bullpen's night against its season (the box scores of its club's games before): a closer's first blown
     save or a rare rough night, a pen that has given up runs in several straight games, or one that hasn't. [sentences]"""
@@ -4861,7 +4912,8 @@ def pen_context(x, g, box, win, lose, seed):
                                         if len(rr) > 7 and rr[7] == "S")
             for rr in rows[1:]:
                 k = rr[0]
-                if saves.get(k, 0) < 8 or saves.most_common(1)[0][0] != k or not runs_of(rr):
+                if saves.get(k, 0) < 8 or saves.most_common(1)[0][0] != k or not runs_of(rr) or \
+                        moved_this_year(x, g, k):
                     continue
                 nm, sv = x.last(k), saves[k]
                 apps = [(q, bx, next(p for p in bx["pit"][t] if p[0] == k)) for q, bx in run
@@ -4905,7 +4957,7 @@ def pen_context(x, g, box, win, lose, seed):
         if not ended:
             continue
         if now > 0 and n + 1 >= 4:
-            out.append(pk2("u", f"The {C} bullpen has now given up runs in {num(n + 1)} straight games.",
+            out.append(pk2(f"u{t}", f"The {C} bullpen has now given up runs in {num(n + 1)} straight games.",
                            f"It's {num(n + 1)} games running now that the {C} bullpen has been scored on.",
                            f"The {C} relievers have allowed at least a run in {num(n + 1)} straight games.",
                            f"That's {num(n + 1)} games in a row the {C} pen has given up runs.",
@@ -4913,7 +4965,7 @@ def pen_context(x, g, box, win, lose, seed):
                            f"The {C} still can't get a clean game from the pen: {num(n + 1)} straight with a run "
                            "allowed."))
         elif now == 0 and n + 1 >= 5:
-            out.append(pk2("z", f"The {C} bullpen hasn't allowed a run in {num(n + 1)} straight games.",
+            out.append(pk2(f"z{t}", f"The {C} bullpen hasn't allowed a run in {num(n + 1)} straight games.",
                            f"That's {num(n + 1)} games running without a run off the {C} pen.",
                            f"The {C} relievers have now gone {num(n + 1)} games without giving up a run.",
                            f"The {C} bullpen has put up zeros in {num(n + 1)} straight games.",
@@ -5047,6 +5099,9 @@ def box_paragraphs(x, box, win, lose, seed, g=None):
             out.append(cap(bits[0]) + " and " + bits[1] + ".")
         else:
             out.append(cap("; ".join(bits)) + ".")
+        sn = save_note(x, g, box, win, dec.get("S"), seed) if g and "S" in dec else ""
+        if sn:
+            out[-1] += " " + sn
     star = max(stars)[1] if stars else None
     return out, star
 
