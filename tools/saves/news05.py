@@ -6504,7 +6504,7 @@ def player_data(news, keys):
             thru_ = d_["season"] + d_["years"] - 1
             if d_["kind"] is None:
                 deals_.append(f"{d_['season']}: {money_} a year" + (f" with the {club_}" if club_ else "") +
-                              f" through {thru_}" + (" (set in the Save Editor)" if d_.get("edited") else " (already signed)") +
+                              f" through {thru_}" + (" (set in the Dynasty Save Editor)" if d_.get("edited") else " (already signed)") +
                               (f"; traded to the {db.club(d_['now'])}" if d_.get("now") in db.franchises else ""))
                 continue
             what_ = {"extended": "extension", "re-signed": "re-signed", "signed": "signed",

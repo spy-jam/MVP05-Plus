@@ -3957,7 +3957,7 @@ def tools_tab(tabs, root, tk, ttk):
     home.columnconfigure(0, weight=1)
     ttk.Label(home, text="Tools", font=("Segoe UI", 10, "bold")).grid(row=0, column=0, columnspan=2, sticky="w")
     ttk.Label(home, foreground="#666", wraplength=560, justify="left", text=(
-        "Pick a tool to open it. The Playoffs Editor, the Standings Projector and the Save Editor's Budget and Team "
+        "Pick a tool to open it. The Playoffs Editor, the Standings Projector and the Dynasty Save Editor's Budget and Team "
         "are in the game too: F10, or hold Back + Start (Z + Start on a GameCube controller).")).grid(
         row=1, column=0, columnspan=2, sticky="w", pady=(0, 10))
     tools = [
@@ -3966,7 +3966,7 @@ def tools_tab(tabs, root, tk, ttk):
          adjustments_tool("Dynasty", "Dynasty Adjustments",
                           "Changes to how a dynasty runs, built into MVP05-Plus. Your game files stay as they "
                           "are.")),
-        ("Save Editor", "A saved dynasty's players (ratings, pitching, contracts, retired players brought back), "
+        ("Dynasty Save Editor", "A saved dynasty's players (ratings, pitching, contracts, retired players brought back), "
          "its payroll budget, and the team you control.", save_editor_tool),
         ("Playoffs Editor", "Swap teams in a playoff round before its first game. Based on tywiggins' Playoffs "
          "Creator.", playoffs_tool),
@@ -4373,7 +4373,7 @@ def save_editor_tool(frm, root, tk, ttk):
     from tkinter import filedialog
 
     frm.columnconfigure(1, weight=1)
-    ttk.Label(frm, text="Save Editor", font=("Segoe UI", 10, "bold")).grid(row=0, column=0, columnspan=3,
+    ttk.Label(frm, text="Dynasty Save Editor", font=("Segoe UI", 10, "bold")).grid(row=0, column=0, columnspan=3,
                                                                          sticky="w")
     ttk.Label(frm, foreground="#666", wraplength=560, justify="left", text=(
         "Changes to a saved dynasty, with the game closed: its players, its budget and the team you control. The "
@@ -4502,7 +4502,7 @@ def save_editor_tool(frm, root, tk, ttk):
                     e.set_pitch(k, i, kind, E.movement_kept(m), max(0, min(100, c)), max(0, min(100, v)))
                 else:
                     e.set_pitch(k, i, 0, 0, 0, 0)
-            e.write(root, "Save Editor - pitching")
+            e.write(root, "Dynasty Save Editor - pitching")
         except Exception as ex:
             return say(f"Nothing was changed: {ex}.", "#a33")
         load_saves()
@@ -4557,7 +4557,7 @@ def save_editor_tool(frm, root, tk, ttk):
             e = editor()
             k = st["ak"]
             e.set_ratings(k, **{n: number(v, E.RATING_NAMES[n]) for n, v in avars.items()})
-            e.write(root, "Save Editor - ratings")
+            e.write(root, "Dynasty Save Editor - ratings")
         except Exception as ex:
             return say(f"Nothing was changed: {ex}.", "#a33")
         load_saves()
@@ -4665,7 +4665,7 @@ def save_editor_tool(frm, root, tk, ttk):
                 raise E.EditError("give the pay and the years as numbers")
             over = "over budget" in money_line(e, k, pay)
             e.set_contract(k, pay, years)
-            e.write(root, "Save Editor - contract")
+            e.write(root, "Dynasty Save Editor - contract")
         except Exception as ex:
             return say(f"Nothing was changed: {ex}.", "#a33")
         load_saves()
@@ -4754,7 +4754,7 @@ def save_editor_tool(frm, root, tk, ttk):
         try:
             e, old = editor(), E.open_save(sources[frombox.current()][1])
             _, gone = e.unretire(old, k)
-            e.write(root, f"Save Editor - {n} brought back")
+            e.write(root, f"Dynasty Save Editor - {n} brought back")
         except Exception as ex:
             return say(f"Nothing was changed: {ex}.", "#a33")
         load_saves()

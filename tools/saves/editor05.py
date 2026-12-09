@@ -528,7 +528,7 @@ class Editor:
             raise EditError("the changed save didn't pass its signature check; nothing written")
         return out
 
-    def write(self, root, why="Save Editor changes"):
+    def write(self, root, why="Dynasty Save Editor changes"):
         S._check_not_running()
         out = self.built()
         b = S.backup_folder(root, self.folder, why)
