@@ -8044,8 +8044,15 @@ def review_paragraphs(x, wt, t, v, got, gave, full, rank_r, rank_e, norms, used=
                                   "A one-year deal gives him a chance to earn a bigger one.",
                                   "One year, and he'll be motivated.", "He's betting on himself with a one-year deal.",
                                   "A one-year deal: prove it, then get paid.")
+            elif age <= 28 and age + years - 1 < 27:  # (a short deal for a young player: done before his prime)
+                text += " " + say("young", f"It covers his age-{age} through age-{age + years - 1} seasons.",
+                                  f"He'll be just {age + years - 1} when it ends, with his prime still ahead.",
+                                  "It's a short commitment to a young player.",
+                                  f"The deal ends at {age + years - 1}; his best years may come after it.",
+                                  "They get him young, and they aren't on the hook for long.",
+                                  f"At {age}, he'll still be young when it's done.")
             elif age <= 28:
-                text += " " + say("prime", f"It covers his age {age} to {age + years - 1} seasons, his prime.",
+                text += " " + say("prime", f"It covers his age-{age} through age-{age + years - 1} seasons, his prime.",
                                   f"{N._num(years).capitalize()} years for {an(age)} {age}-year-old should get his best seasons.",
                                   "They're buying his prime years, not his decline.",
                                   f"The deal runs through age {age + years - 1}, right through his prime.",
@@ -8144,9 +8151,10 @@ def review_paragraphs(x, wt, t, v, got, gave, full, rank_r, rank_e, norms, used=
                         ds.append(f"{pl} " + listed([p_[1] + (f" ({p_[2][2:]})" if p_[2] else "") for p_ in same]))
                     continue
                 ds.append(f"{d} {nm_}{note}")
-            if any("," in d_ for d_ in ds):  # (a bargain note inside: its comma closed before the "and")
-                lst = (", ".join(ds[:-1]) if len(ds) > 2 else ds[0]) + \
-                    ("," if "," in ds[-2] or len(ds) > 2 else "") + " and " + ds[-1] if len(ds) > 1 else ds[0]
+            if any("," in d_ for d_ in ds) and len(ds) > 2:  # (a bargain note inside: semicolons between them)
+                lst = "; ".join(ds[:-1]) + "; and " + ds[-1]
+            elif any("," in d_ for d_ in ds):  # (two: the note's comma closed before the "and")
+                lst = ds[0] + ("," if "," in ds[0] else "") + " and " + ds[1] if len(ds) > 1 else ds[0]
             else:
                 lst = listed(ds)
             first.append(say("rest", f"They also added {lst}.", f"Also new: {lst}.",
@@ -8157,6 +8165,8 @@ def review_paragraphs(x, wt, t, v, got, gave, full, rank_r, rank_e, norms, used=
         paired = set(pair[:2]) if pair else set()
         if len(arms) >= 2 and x.is_pitcher(arr[0]):  # (the big move was an arm, and there's more behind him)
             more = [x.last(q) for q in arms if q != arr[0]]
+            if len(more) > 4:  # (a long list of names: the first three and a count)
+                more = more[:3] + [f"{N._num(len(more) - 3)} others"]
             first.append(say("depthlead", f"Behind {x.last(arr[0])}, the rest was about pitching depth.",
                              f"{listed(more)} {'adds' if len(more) == 1 else 'add'} pitching depth behind {x.last(arr[0])}.",
                              "The staff has more options than it did last season.",
@@ -8249,14 +8259,14 @@ def review_paragraphs(x, wt, t, v, got, gave, full, rank_r, rank_e, norms, used=
         thru = wt["year"] + yrs - 1
         if kind == "re-signed":
             lead_ = say("kept", f"They kept {x.name(k)}, re-signing him for {N._num(yrs)} year{'s' if yrs != 1 else ''}.",
-                        f"{x.name(k)}, who could have left as a free agent, is back on {an(yrs)} {yrs}-year deal.",
+                        f"{x.name(k)}, who could have left as a free agent, is back on {an(N._num(yrs))} {N._num(yrs)}-year deal.",
                         f"They brought back {x.name(k)} through {thru}.",
                         f"They re-signed {x.name(k)}, keeping him through {thru}.",
-                        f"{x.name(k)} stays, on {an(yrs)} {yrs}-year deal.",
+                        f"{x.name(k)} stays, on {an(N._num(yrs))} {N._num(yrs)}-year deal.",
                         f"Rather than let him walk, they brought {x.name(k)} back through {thru}.")
         else:
             lead_ = say("extend", f"They locked up {x.name(k)} through {thru}.",
-                        f"{x.name(k)} signed {an(yrs)} {yrs}-year extension.",
+                        f"{x.name(k)} signed {an(N._num(yrs))} {N._num(yrs)}-year extension.",
                         f"They extended {x.name(k)} through {thru}.",
                         f"{x.name(k)} is signed through {thru} now.",
                         f"They added {N._num(yrs)} year{'s' if yrs != 1 else ''} to {x.name(k)}'s deal.",
@@ -8325,14 +8335,16 @@ def review_paragraphs(x, wt, t, v, got, gave, full, rank_r, rank_e, norms, used=
         second.append(say("past", f"They went {w}-{l} last season.", f"Last season ended at {w}-{l}.",
                           f"They finished {w}-{l} a year ago.", f"Last year's record: {w}-{l}.",
                           f"They were {w}-{l} last season.", f"A year ago, they went {w}-{l}."))
-    nw = lambda rs: listed([NEED_WORDS.get(r, r) for r in rs])
+    # (the rotation and a lefty for it, or the bullpen and a lefty or a closer for it: the specific one says both)
+    nw_ = lambda rs: [r for r in rs if not (r == "SP" and "LSP" in rs) and not (r == "RP" and ({"LRP", "CL"} & set(rs)))]
+    nw = lambda rs: listed([NEED_WORDS.get(r, r) for r in nw_(rs)])
     if v["filled"]:
         second.append(say("filled", f"They filled {nw(v['filled'])}, the "
-                                    f"{'biggest hole' if len(v['filled']) == 1 else 'biggest holes'} on last "
+                                    f"{'biggest hole' if len(nw_(v['filled'])) == 1 else 'biggest holes'} on last "
                                     "season's roster.",
                           f"The additions go right where they were weakest: {nw(v['filled'])}.",
                           f"They addressed their biggest need, {nw(v['filled'])}.",
-                          f"{cap(nw(v['filled']))} {'was' if len(v['filled']) == 1 else 'were'} the priority, and they "
+                          f"{cap(nw(v['filled']))} {'was' if len(nw_(v['filled'])) == 1 else 'were'} the priority, and they "
                           "took care of it.",
                           f"They went after {nw(v['filled'])}, and got it done."))
     still = [r for r in v["still"] if r not in v["filled"]]

@@ -2195,6 +2195,8 @@ RETIRE_SEASONS = 10
 
 def money(v):
     """$13.0M, $800K"""
+    if v >= 1_000_000_000:
+        return f"${v / 1e9:.2f} billion"
     return f"${v / 1e6:.1f}M" if v >= 1_000_000 else f"${v // 1000}K" if v else ""
 
 
