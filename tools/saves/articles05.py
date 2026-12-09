@@ -2211,6 +2211,8 @@ def extension_articles(x, c):
         t = x.org(d["team"])
         if x.club_of(k) != t and not (wt and wt["now"].get(k) == t):
             continue
+        if not live and wt and wt["was"].get(k) not in (None, t):
+            continue  # (he played for another club last season: a new club's deal, not his club keeping him)
         old_pay, left, _ = d["old"]
         if d["season"] + d["years"] - 1 <= d["season"] + max(left, 1) - 1 and not (not live and left <= 0):
             continue  # (no longer than the deal it replaced: a restructured deal, not news)
@@ -2378,6 +2380,17 @@ def _deal_story(x, c, k, t, d, live, val, wt, pub, led):
                 f"He was a free agent after earning {old} last season.",
                 f"After a deal that paid him {old}, he had the chance to shop himself around.",
                 f"He'd earned {old} on his last deal and was free to sign anywhere.")
+    elif end > old_fa and svc >= N.FREE_AGENT_SEASONS:
+        # (a veteran who's been a free agent before: the deal adds seasons, it doesn't buy out free agency)
+        more = end - old_fa
+        m_ = "one more season" if more == 1 else f"{N._num(more)} more seasons"
+        was = P("o", f"He was signed through {old_fa} at {old}; this keeps him {m_}.",
+                f"His old deal paid {old} and ran through {old_fa}. The new one adds {m_}.",
+                f"The {club} already had him through {old_fa}, at {old}; now they have him for {m_}.",
+                f"He had a year left at {old}, through {old_fa}; the extension tacks on {m_}." if old_after == 0 else
+                f"He was under contract through {old_fa} at {old}; the extension tacks on {m_}.",
+                f"The club had him through {old_fa} at {old}; now it has him {m_}.",
+                f"Instead of letting his deal ({old}, through {old_fa}) run out, the {club} added {m_}.")
     elif end > old_fa:
         bought = end - old_fa
         b_ = f"{N._num(bought)} of his free-agent seasons"

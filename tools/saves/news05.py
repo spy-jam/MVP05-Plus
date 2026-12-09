@@ -441,11 +441,12 @@ def with_backups(root, save):
                 (week is None or abs(newest - b["last"] - 7) < abs(newest - week[0] - 7)):
             week = (b["last"], f)
     out = dict(save, trades=trades, moves=moves, from_backups=used, prev=None, regular=None, week=None,
-               ratings_before=None, contracts_before=None, pitch_ratings_before=None, backups=files)
+               ratings_before=None, contracts_before=None, pitch_ratings_before=None, rosters_before=None,
+               backups=files)
     if before:  # (the ratings, for the scouts; the contracts, for the winter's re-signings and extensions)
         try:
             with open(before[1], "rb") as fh:
-                r, cts, pr_, nm_ = read_before(fh.read())
+                r, cts, pr_, nm_, ros_ = read_before(fh.read())
             # (a player key the game gave a new player over the winter, in place of one who retired: not the same man,
             # nothing to compare)
             same = lambda d_: {k: v for k, v in (d_ or {}).items() if nm_.get(k) == save["names"].get(k)}
@@ -459,6 +460,8 @@ def with_backups(root, save):
             out["pitch_ratings_before"] = pr_ or None
             # (contracts only from last season's: a spring backup's are this season's own, nothing to compare)
             out["contracts_before"] = (cts or None) if before[0][0] == 1 else None
+            # (and where each was then: a new deal on a new club isn't his old club's extension)
+            out["rosters_before"] = ros_ if out["contracts_before"] else None
         except (OSError, NewsError, struct.error):
             pass
     if week:
@@ -1414,10 +1417,10 @@ def read_ratings(data):
 
 def read_before(data):
     """A backup's hitting ratings, contracts and pitching ratings (last season's, to compare): (ratings, contracts,
-    pitch ratings)"""
+    pitch ratings, names, rosters)"""
     x = _payload(data)[2]
     pl = _players(x)
-    return _ratings(x), pl[2], _pitch_ratings(x), pl[0]
+    return _ratings(x), pl[2], _pitch_ratings(x), pl[0], _rosters(x)
 
 
 def _staff(x):
@@ -1899,7 +1902,24 @@ def record_contracts(led, save, db):
                 club.setdefault(k, db.org_of.get(db.team_at(i), db.team_at(i)))
     store = led.setdefault("contracts", {})
     before = save.get("contracts_before") or {}
+    was = {}  # (his club in that backup)
+    for i, ks in (save.get("rosters_before") or {}).items():
+        for k in ks:
+            if i < big:
+                was[k] = db.franchises[i]
+            else:
+                was.setdefault(k, db.org_of.get(db.team_at(i), db.team_at(i)))
     changed = False
+    # (a winter deal recorded as his club keeping him, before League News looked at where he was last season: on a
+    # new club it's that club's deal)
+    for ks, deals in store.items():
+        d = deals[-1]
+        t0 = was.get(int(ks))
+        if d["season"] == year and not d.get("live", True) and d.get("kind") in ("extended", "re-signed") and \
+                t0 is not None and t0 != d["team"] and d.get("old"):
+            d["kind"] = "signed"
+            d["old"][2] = t0
+            changed = True
     edits = led.get("edits") or {}
     for k, (pay, years) in cts.items():
         t = club.get(k)
@@ -1926,8 +1946,10 @@ def record_contracts(led, save, db):
             old = [last["pay"], max(left, 0), last.get("now", last["team"])]
         elif k in before and before[k] != (pay, years) and not (before[k][0] == pay and years == before[k][1] - 1):
             # (first seen, with last season's backup to compare: a deal made this winter)
-            kind = deal_kind((t, before[k][1] - 1), t, service_seasons(save, db, k), years)
-            old = [before[k][0], max(before[k][1] - 1, 0), t]
+            # (his club then, when the backup says: traded or let go since, the deal is a new club's, not an extension)
+            t0 = was.get(k, t)
+            kind = deal_kind((t0, before[k][1] - 1), t, service_seasons(save, db, k), years)
+            old = [before[k][0], max(before[k][1] - 1, 0), t0]
         else:
             kind, old = None, None
         deal = dict(season=year, team=t, pay=pay, years=years, kind=kind, day=today)
