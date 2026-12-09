@@ -4608,6 +4608,242 @@ def pen_lines(x, box, g, win, lose, seed):
     return out
 
 
+def club_boxes(x, t, g):
+    """A club's games this season before this one, newest first, with their box scores, as far back as the boxes go
+    without a gap: [(game, box)], and whether they reach its first game of the season (so "first all season" holds)"""
+    yr = N.day(g["day"]).year
+    at = (g["day"], g.get("dh", 1))
+    gs = sorted((q for q in x.save.get("games") or [] if q.get("played") and t in (q["home"], q["away"])
+                 and N.day(q["day"]).year == yr and (q["day"], q.get("dh", 1)) < at),
+                key=lambda q: (q["day"], q.get("dh", 1)), reverse=True)
+    boxes = x.c.get("box") or {}
+    out = []
+    for q in gs:
+        bx = boxes.get(N.game_key(q))
+        if bx is None or t not in bx.get("pit", {}):
+            return out, False
+        out.append((q, bx))
+    return out, True
+
+
+def _ap_date(d):
+    dt = N.day(d)
+    return f"{N.AP_MONTHS[dt.month - 1]} {dt.day}"
+
+
+def _hr_pitchers(bx, k, t):
+    """Who gave up each of a hitter's homers in one game, from the scoring plays and the pitchers' innings (the
+    game's own box): [pitcher key or None (two pitchers in that inning: not known)], or None without the plays"""
+    ms, pen = bx.get("moments"), bx.get("pen")
+    if not ms or not pen:
+        return None
+    opp = next((o for o in pen if o != t), None)
+    arms = pen.get(opp) or []
+    out = []
+    for m in ms:
+        if m.get("batter") != k or m.get("what") != "hr":
+            continue
+        inn = m["inn"]
+        who_ = [p[0] for j, p in enumerate(arms) if p[1] <= inn and (j == len(arms) - 1 or p[2] >= inn)]
+        out.append(who_[0] if len(who_) == 1 else None)
+    return out
+
+
+def hit_context(x, g, r, t, opp, seed):
+    """A big day at the plate against his season (the box scores of his club's games before it) and the staff he
+    did it against: a first multi-homer game, a first homer in a while (or of the season), one off a left-hander, an
+    0-for skid snapped, a season high in hits, the league's best pitching staff. One sentence, or "" """
+    k, ab, h, rbi, hr = r[0], r[1], r[3], r[4], r[5]
+    nm = x.last(k)
+    sd = f"{seed}{k}hx"
+    pk = lambda tag, *o: pick(sd + tag, *o)
+    num = N._num
+    run, full = club_boxes(x, t, g)
+    mine = []  # (his games before this one, newest first: (game, his line, box))
+    for q, bx in run:
+        row = next((rr for rr in bx["bat"].get(t, []) if rr[0] == k), None)
+        if row and (row[1] or row[6]):
+            mine.append((q, row, bx))
+    # (season claims only when he's been with the club since its first game: no line elsewhere missed)
+    first_game = run[-1][1] if run else None
+    whole = full and run and any(rr[0] == k for rr in first_game["bat"].get(t, []))
+    if hr >= 2 and whole and len(mine) >= 10:
+        n = sum(1 for _, row, _ in mine if row[5] >= 2)
+        if n == 0:
+            return pk("m", f"It was the first multi-homer game of the season for {nm}",
+                      f"{nm} hadn't hit two in a game all year",
+                      f"It was {nm}'s first two-homer game this season",
+                      f"It was his first multi-homer game of the year")
+        if n >= 2:
+            nth = N.ORD_WORDS[min(n + 1, len(N.ORD_WORDS) - 1)]
+            return pk("n", f"It's already his {nth} multi-homer game this season",
+                      f"That makes {num(n + 1)} multi-homer games this year for {nm}",
+                      f"{nm} has now hit two or more in a game {num(n + 1)} times this season")
+    if hr:
+        pit = _hr_pitchers(x.c["box"].get(N.game_key(g)) or {}, k, t) if x.c.get("box") else None
+        lefty = [p for p in (pit or []) if p is not None and x.db.pos(p) == "LHP"]
+        if lefty and whole and all("moments" in bx and "pen" in bx for _, _, bx in mine):
+            before = [_hr_pitchers(bx, k, t) or [] for _, row, bx in mine if row[5]]
+            known = all(None not in b_ for b_ in before)
+            off_l = sum(1 for b_ in before for p in b_ if x.db.pos(p) == "LHP")
+            tot = sum(len(b_) for b_ in before)
+            if known and off_l == 0 and tot >= 3:
+                ln = x.name(lefty[0])
+                return pk("l", f"It was his first homer off a lefty this year; the {num(tot)} before it had all "
+                               "come off right-handers",
+                          f"{nm} took {ln} deep for his first home run off a left-hander this season",
+                          f"All {num(tot)} of his homers before that had come off righties")
+        gap = 0
+        st_ = x.stats["bat"].get(k) or {}
+        need = max(12, 2 * st_.get("g", 0) / st_["hr"]) if st_.get("hr") else 12  # (a long wait for him)
+        for q, row, _ in mine:
+            if row[5]:
+                if gap >= need:
+                    return pk("d", f"It was his first homer since {_ap_date(q['day'])}, a stretch of {num(gap)} games",
+                              f"{nm} had gone {num(gap)} games without a home run",
+                              f"That ended {an(gap)} {gap}-game homer drought for {nm}",
+                              f"He hadn't gone deep since {_ap_date(q['day'])}")
+                break
+            gap += 1
+        else:
+            if whole and gap >= 15:
+                return pk("f", f"It was his first homer of the season, in his {N._ord(gap + 1)} game",
+                          f"{nm} had gone his first {num(gap)} games without a home run",
+                          f"It was {nm}'s first home run of the year")
+    if h:
+        n_g = n_ab = 0
+        for _, row, _ in mine:
+            if not row[1]:
+                continue
+            if row[3]:
+                if n_g >= 4 and n_ab >= 12:
+                    return pk("s", f"That snapped an 0-for-{n_ab} skid",
+                              f"{nm} came in 0-for-{n_ab} over his last {num(n_g)} games",
+                              f"It ended a slump for {nm}, who had gone hitless in his last {num(n_g)} games",
+                              f"He'd been 0-for-{n_ab} over his previous {num(n_g)} games")
+                break
+            n_g, n_ab = n_g + 1, n_ab + row[1]
+    if h >= 3 and whole and len(mine) >= 20 and h > max(row[3] for _, row, _ in mine):
+        return pk("h", f"The {num(h)} hits were a season high for {nm}",
+                  f"It was his first {num(h)}-hit game of the season",
+                  f"{nm} hadn't had {num(h)} hits in a game all year")
+    if h >= 3 or hr >= 2 or rbi >= 4:
+        games = [q for q in x.save.get("games") or [] if q.get("played") and q["day"] < g["day"]
+                 and N.day(q["day"]).year == N.day(g["day"]).year]
+        per = collections.defaultdict(list)
+        for q in games:
+            per[q["home"]].append(q["ar"])
+            per[q["away"]].append(q["hr"])
+        if len(per.get(opp, [])) >= 15:
+            order = sorted(per, key=lambda c_: sum(per[c_]) / len(per[c_]))
+            rk = order.index(opp) + 1
+            avg = sum(per[opp]) / len(per[opp])
+            O = x.club(opp)
+            if rk <= 3:
+                best = {1: "the fewest", 2: "the second-fewest", 3: "the third-fewest"}[rk]
+                staff = {1: "the best", 2: "the second-best", 3: "the third-best"}[rk]
+                return pk("p", f"He did it against the {O}, who came in allowing {best} runs in baseball "
+                               f"({avg:.1f} a game)",
+                          f"That came against {staff} pitching staff in the majors: the {O} had been giving up "
+                          f"{avg:.1f} runs a game",
+                          f"Not many hitters have done that to the {O}, who have allowed {best} runs in baseball")
+    return ""
+
+
+def pen_context(x, g, box, win, lose, seed):
+    """Each bullpen's night against its season (the box scores of its club's games before): a closer's first blown
+    save or a rare rough night, a pen that has given up runs in several straight games, or one that hasn't. [sentences]"""
+    out = []
+    num = N._num
+    pk = lambda tag, *o: pick(f"{seed}px{tag}", *o)
+    pen_runs = lambda rows: (sum((rr[3] if rr[3] is not None else (rr[4] or 0)) for rr in rows[1:])
+                             if len(rows) > 1 else None)
+    runs_of = lambda rr: rr[3] if rr[3] is not None else (rr[4] or 0)
+
+    def blown(bx, q, t, k):
+        """did he blow a save here (came on in the seventh or later, ahead by one to three, and left it lost)? None
+        without the game's own record of each change"""
+        pen_ = (bx.get("pen") or {}).get(t)
+        rows = bx["pit"].get(t, [])
+        if not pen_ or len(pen_) != len(rows):
+            return None
+        final = (q["hr"] - q["ar"]) if t == q["home"] else (q["ar"] - q["hr"])
+        for j in range(1, len(pen_)):
+            if pen_[j][0] != k:
+                continue
+            lead_in = pen_[j - 1][3]
+            lead_out = pen_[j][3] if j < len(pen_) - 1 else final
+            return pen_[j][1] >= 6 and 0 < lead_in <= 3 and lead_out <= 0
+        return False
+    for t in (win, lose):
+        rows = box["pit"].get(t, [])
+        if len(rows) < 2 or any(rr[3] is None and rr[4] is None for rr in rows):
+            continue
+        run, full = club_boxes(x, t, g)
+        C = x.club(t)
+        said = False
+        # (the closer: the most saves in the boxes, the whole season's)
+        if full and len(run) >= 20:
+            saves = collections.Counter(rr[0] for _, bx in run for rr in bx["pit"].get(t, [])
+                                        if len(rr) > 7 and rr[7] == "S")
+            for rr in rows[1:]:
+                k = rr[0]
+                if saves.get(k, 0) < 8 or saves.most_common(1)[0][0] != k or not runs_of(rr):
+                    continue
+                nm, sv = x.last(k), saves[k]
+                apps = [(q, bx, next(p for p in bx["pit"][t] if p[0] == k)) for q, bx in run
+                        if any(p[0] == k for p in bx["pit"].get(t, []))]
+                b_now = blown(box, g, t, k)
+                b_then = [blown(bx, q, t, k) for q, bx, _ in apps]
+                if b_now and None not in b_then and not any(b_then):
+                    out.append(pk(f"b{k}", f"It was the first blown save of the season for {nm}, who had converted "
+                                            f"his first {num(sv)} chances",
+                                  f"{nm} had been perfect in save chances, {sv} for {sv}, until then",
+                                  f"Until then {nm} hadn't blown a save all year ({sv} for {sv})") + ".")
+                    said = True
+                    break
+                hit = sum(1 for _, _, p in apps if runs_of(p))
+                if len(apps) >= 15 and hit * 4 <= len(apps) and (t == lose or b_now):
+                    o = [f"It was a rare rough night for {nm}, who came in with {num(sv)} saves and had been scored on "
+                         f"in just {num(hit)} of {num(len(apps))} appearances",
+                         f"That doesn't happen often to {nm}: he'd allowed runs in only {num(hit)} of his "
+                         f"{num(len(apps))} outings before this one"]
+                    if hit == 0:
+                        o = [f"It was the first time all season {nm} had been scored on, in his "
+                             f"{N._ord(len(apps) + 1)} appearance",
+                             f"{nm} hadn't allowed a run all year before that, {num(len(apps))} appearances and "
+                             f"{num(sv)} saves"]
+                    out.append(pk(f"r{k}", *o) + ".")
+                    said = True
+                    break
+        if said:
+            continue
+        now = pen_runs(rows)
+        n = 0
+        ended = False
+        for _, bx in run:
+            pr = pen_runs(bx["pit"].get(t, []))
+            if pr is None:  # (a complete game: no bullpen that day, neither way)
+                continue
+            if (pr > 0) != (now > 0):
+                ended = True
+                break
+            n += 1
+        if not ended:
+            continue
+        if now > 0 and n + 1 >= 4:
+            out.append(pk(f"u{t}", f"The {C} bullpen has now given up runs in {num(n + 1)} straight games.",
+                          f"It's {num(n + 1)} games running now that the {C} bullpen has been scored on.",
+                          f"The {C} relievers have allowed a run in {num(n + 1)} straight games.",
+                          f"That's {num(n + 1)} games in a row the {C} pen has given up runs."))
+        elif now == 0 and n + 1 >= 5:
+            out.append(pk(f"z{t}", f"The {C} bullpen hasn't allowed a run in {num(n + 1)} straight games.",
+                          f"That's {num(n + 1)} games running without a run from the {C} pen.",
+                          f"The {C} relievers have now gone {num(n + 1)} games without giving up a run.",
+                          f"The {C} bullpen has put up zeros in {num(n + 1)} straight games."))
+    return out
+
+
 def box_paragraphs(x, box, win, lose, seed, g=None):
     """What the box score says: the winners' best at the plate, the losers' best, the starters, the decisions; and
     the star of the game ([text], star player or None)"""
@@ -4649,6 +4885,9 @@ def box_paragraphs(x, box, win, lose, seed, g=None):
                 not second.startswith(x.name(hot[1][0]) + "'")
             tail = pick(seed + "t", "", "", " as well", ", too") if plain else ""
             para += " " + cap(second) + tail + "."
+        hx = hit_context(x, g, hot[0], win, lose, seed) if g else ""  # (against his season)
+        if hx:
+            para += " " + cap(hx) + "."
         out.append(para)
         named.update(r[0] for r in hot)
         stars += [(bat_score(r) * 6, r[0]) for r in hot]
@@ -4662,7 +4901,8 @@ def box_paragraphs(x, box, win, lose, seed, g=None):
         if after and not w_.startswith(nm + "'") and not after.startswith("was "):
             opts += [f"The {x.club(lose)} got a good day from {nm}, who {after}.",
                      f"{nm} {after}, but it wasn't enough for the {x.club(lose)}."]
-        out.append(pick(seed + "c", *opts))
+        cx = hit_context(x, g, cold[0], lose, win, seed + "c") if g else ""
+        out.append(pick(seed + "c", *opts) + (" " + cap(cx) + "." if cx else ""))
         named.add(cold[0][0])
     dec = {}
     for rows in (pw, pl):
@@ -4703,7 +4943,7 @@ def box_paragraphs(x, box, win, lose, seed, g=None):
             lines.append(ctx_)
     if lines:
         out.append(" ".join(cap(l) + "." for l in lines))
-    extra = pen_lines(x, box, g, win, lose, seed)
+    extra = pen_lines(x, box, g, win, lose, seed) + (pen_context(x, g, box, win, lose, seed) if g else [])
     if extra:
         out.append(" ".join(extra))
     nm = lambda k: x.last(k) if k in named else x.name(k)

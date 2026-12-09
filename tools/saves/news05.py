@@ -4136,6 +4136,7 @@ def recaps(games, db, user=None, postseason=False, days=7):
     rec = collections.defaultdict(lambda: [0, 0])
     form = collections.defaultdict(list)
     meet = collections.defaultdict(lambda: collections.Counter())
+    hist = collections.defaultdict(list)  # (each club's games so far: (day, scored, allowed, innings))
     pair_n = collections.Counter(frozenset((g["away"], g["home"])) for g in games)
     div_of = {t: int(db.teams[t].get(5, -1)) for t in db.franchises if t in db.teams}
     out = collections.OrderedDict((d, []) for d in reversed(keep))
@@ -4154,14 +4155,19 @@ def recaps(games, db, user=None, postseason=False, days=7):
             form[win].append("W")
             form[lose].append("L")
             meet[frozenset((a, h))][win] += 1
+            prior = {t: list(hist[t]) for t in (win, lose)}
+            wr_, lr_ = max(g["ar"], g["hr"]), min(g["ar"], g["hr"])
+            hist[win].append((d, wr_, lr_, g["innings"]))
+            hist[lose].append((d, lr_, wr_, g["innings"]))
             if d >= first_kept:
-                notes.append((g, win, lose, before, dict(meet[frozenset((a, h))], _n=pair_n[frozenset((a, h))])))
+                notes.append((g, win, lose, before, dict(meet[frozenset((a, h))], _n=pair_n[frozenset((a, h))]),
+                              prior))
         if d < first_kept:
             continue
         snap = {t: tuple(rec[t]) for t in db.franchises}
-        for g, win, lose, before, season in notes:
+        for g, win, lose, before, season, prior in notes:
             out[d].append(_recap(g, win, lose, before, season, series_of.get(id(g), [g]), snap, div_of, db, user,
-                                 postseason, form))
+                                 postseason, form, prior))
         out[d].sort(key=lambda r: -r["weight"])
         if out[d]:
             out[d][0]["gotd"] = True
@@ -4200,7 +4206,72 @@ def _vary(g, *options):
     return options[(g["day"] * 31 + (g["home"] % 997) * 7 + g["away"] % 991) % len(options)]
 
 
-def _recap(g, win, lose, before, season, series, snap, div_of, db, user, postseason, form):
+def team_note(g, win, lose, prior, c, cap, v):
+    """One line on the game against each club's season before it (prior: {club: [(day, scored, allowed, innings)]}):
+    a shutout (the first, the first in a while, the nth), a season high in runs, the record in one-run games or
+    extra innings; for the loser, being shut out or the most runs allowed. The rarest first; or "" """
+    wr, lr = max(g["ar"], g["hr"]), min(g["ar"], g["hr"])
+    pw, pl = prior.get(win, []), prior.get(lose, [])
+    if len(pw) < 8 or len(pl) < 8:
+        return ""
+    has = lambda t: "have" if c(t).startswith("the ") else "has"
+    are = lambda t: "are" if c(t).startswith("the ") else "is"
+    when = lambda d: f"{AP_MONTHS[day(d).month - 1]} {day(d).day}"
+    if lr == 0:
+        sh = [q for q in pw if q[2] == 0]
+        if not sh:
+            return v(f"It was the first shutout of the season for {c(win)}.",
+                     f"{cap(c(win))} {has(win)} their first shutout of the year." if c(win).startswith("the ") else
+                     f"It was {c(win)}'s first shutout of the year.",
+                     f"That's the first time all season {c(win)} kept a team off the board.")
+        if g["day"] - sh[-1][0] >= 25:
+            return v(f"It was the first shutout for {c(win)} since {when(sh[-1][0])}.",
+                     f"{cap(c(win))} hadn't thrown a shutout since {when(sh[-1][0])}.")
+        if len(sh) + 1 >= 4:
+            n_ = len(sh) + 1
+            return v(f"That's shutout No. {n_} for {c(win)} this season.",
+                     f"{cap(c(win))} {has(win)} {_num(n_)} shutouts this season.")
+    if wr >= 9 and wr > max(q[1] for q in pw):
+        return v(f"It was a season high in runs for {c(win)}.", f"{cap(c(win))} hadn't scored that many all season.",
+                 f"No game this season had produced more runs for {c(win)}.")
+    if lr == 0:
+        shut = sum(1 for q in pl if q[1] == 0) + 1
+        if shut == 1:
+            return v(f"It was the first time all season {c(lose)} had been shut out.",
+                     f"{cap(c(lose))} had scored in every game until now.")
+        if shut >= 4:
+            return v(f"{cap(c(lose))} {have_(lose, has)} been shut out {_num(shut)} times now.",
+                     f"That's the {ORD_WORDS[min(shut, len(ORD_WORDS) - 1)]} time {c(lose)} {have_(lose, has)} been "
+                     "blanked.")
+    if wr >= 10 and wr > max(q[2] for q in pl):
+        return v(f"It was the most runs {c(lose)} {have_(lose, has)} allowed all season.",
+                 f"No one had scored that many against {c(lose)} this season.")
+    if wr - lr == 1:
+        one = [q for q in pw if abs(q[1] - q[2]) == 1]
+        w1 = sum(1 for q in one if q[1] > q[2]) + 1
+        l1 = len(one) + 1 - w1
+        if w1 + l1 >= 8 and (w1 >= 2 * l1 or l1 >= 2 * w1):
+            return v(f"{cap(c(win))} {are(win)} {w1}-{l1} in one-run games.",
+                     f"That's {w1}-{l1} in one-run games for {c(win)}.",
+                     f"{cap(c(win))} {'keep' if c(win).startswith('the ') else 'keeps'} winning the close ones: "
+                     f"{w1}-{l1} in one-run games." if w1 > l1 else
+                     f"Close games have been hard on {c(win)}: {w1}-{l1} by a run.")
+    if g["innings"] > 9:
+        ex = [q for q in pw if q[3] > 9]
+        we = sum(1 for q in ex if q[1] > q[2]) + 1
+        le = len(ex) + 1 - we
+        if we + le >= 4:
+            return v(f"{cap(c(win))} {are(win)} {we}-{le} in extra innings.",
+                     f"That's {we}-{le} in extra innings for {c(win)}.",
+                     f"{cap(c(win))} {'improve' if c(win).startswith('the ') else 'improves'} to {we}-{le} in extras.")
+    return ""
+
+
+def have_(t, has):
+    return has(t)
+
+
+def _recap(g, win, lose, before, season, series, snap, div_of, db, user, postseason, form, prior=None):
     wr, lr = max(g["ar"], g["hr"]), min(g["ar"], g["hr"])
     wh, lh = (g["ah"], g["hh"]) if win == g["away"] else (g["hh"], g["ah"])
     home_won = win == g["home"]
@@ -4341,6 +4412,10 @@ def _recap(g, win, lose, before, season, series, snap, div_of, db, user, postsea
                       f"{cap(c(win))} {hv} now won {_num(ws)} in a row.",
                       f"The streak is up to {_num(ws)} for {c(win)}."))
         weight += 0.1 * ws
+    tn = team_note(g, win, lose, prior or {}, c, cap, v)  # (the game against each club's season so far)
+    if tn:
+        text.append(tn)
+        weight += 0.1
     # the series
     played_s = [x for x in series if x["played"] and x["day"] <= g["day"]]
     n_all, k = len(series), len(played_s)
@@ -5048,9 +5123,10 @@ def render(news):
         sl = news.get("season_len", 162)
         out.append("<div class=mod id=pacebox><div class=mh>On pace</div><div class=mb><table>")
         for k, t, label, now_, p162, pseason in news["pace"][:6]:
-            extra = f" ({p162} over 162)" if sl != 162 else ""
-            out.append(f"<tr><td>{lg(t)}{PL(k, abbrev(pn(k)))}<br><span class=date>{now_} {e(label)}: on pace for "
-                       f"{pseason}{e(extra)}</span></td></tr>")
+            extra = f"<br><span class=date>{p162} over 162 games</span>" if sl != 162 else ""  # (its own line: the
+            # sidebar is narrow)
+            out.append(f"<tr><td>{lg(t)}{PL(k, abbrev(pn(k)))}<br><span class=date>{now_} {e(label)}, on pace for "
+                       f"{pseason}</span>{extra}</td></tr>")
         out.append("</table></div></div>")
     if news.get("farm", {}).get("prospects"):  # the farm's best young players
         out.append("<div class=mod id=farmbox><div class=mh>Down on the farm</div><div class=mb><table>")
