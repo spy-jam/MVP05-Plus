@@ -1,57 +1,21 @@
 # MVP05-Plus Beta 4.0
 
-The Dynasty Save Editor, your own music and other games' soundtracks, Add to Steam, and the biggest League News update yet: story pages, box scores, dynasty history, contracts and the Trade Machine.
+The Dynasty Save Editor, custom soundtracks, Add to Steam, and League News reworked from the ground up.
 
 ## Highlights
-- **Dynasty Save Editor** (*Tools*): change a saved dynasty's players with the game closed. A pitcher's pitching (stamina, fastball, and any of the game's 14 pitch types with its movement, control and velocity), a player's ratings (contact and power against lefties and righties, speed, fielding and running) or contract (pay and years left, with the team's payroll against its budget). Bring a retired player back as a free agent from a backup of the save, with his ratings, pitches and career. The save is backed up before each change, and League News doesn't report your edits as signings.
+- **Dynasty Save Editor** (*Tools*): change a saved dynasty's players with the game closed. A pitcher's pitching (stamina, fastball, and any of the game's 14 pitch types with its movement, control and velocity), a player's ratings (contact and power against lefties and righties, speed, fielding and running) or contract (pay and years left, with the team's payroll against its budget). Bring a retired player back as a free agent from a backup of the save, with his ratings, pitches and career. The save is backed up before each change.
 - **Tools, tidied up:** the Payroll Budget and the Team Changer are now the Save Editor's *Budget* and *Team* tabs (they still work on owner mode saves), so *Tools* lists four: Dynasty Adjustments, Dynasty Save Editor, Playoffs Editor and Standings Projector.
-- **Music** (new *Music* tab): your own songs in the game's menu music. Import MP3, WMA, M4A, FLAC or WAV files (or drag them in), and they're converted to the game's format, as loud as the game's own songs, with their title, artist and album in the Jukebox and the Now Playing pop-up. Untick any MVP 05 song to turn it off, leave a song on Auto or pick its slot, play it as the game will, and rename it in place. Up to nine songs each keep a Jukebox row. The game's files are never changed.
-- **Other games' soundtracks** (*Music → Import from a game*): the menu music from your own discs, each game in its own section of the Music list, in the same nine slots.
-  - *MVP Baseball 2003, 2004 and 2005, MVP 06 and 07 NCAA Baseball:* PS2, Xbox, GameCube or PC disc images, or an extracted Xbox game folder.
-  - *MLB 2006 and MLB 06-11 The Show* (PS2).
-  - *MLB 08 The Show to MLB The Show 16* (PS3, a game folder or its disc image; being tested).
-  - Songs come in with their artists and titles: The Show's licensed songs are named from the game's own jukebox list when the disc has one, or else from its published soundtrack, and other tracks are numbered. Play any song first, then tick the ones you want. Your discs are only read.
-- **Add to Steam** (*Settings*): one button puts the game in your Steam library, with a capsule, banner, logo and icon made from your own disc's title image. On SteamOS and Linux it's set to run with Proton, with the GameCube adapter's launch option. Close Steam first; *Remove* takes it back out.
+- **Custom soundtracks** (new *Music* tab): import your own music files (MP3, WMA, M4A, FLAC or WAV), or the soundtrack from any MVP game (2003, 2004, 2005, MVP 06 and 07 NCAA, on any console) and any PS2 MLB The Show game, with experimental support for the PS3 Show games. Songs keep their titles and artists, show up in the Jukebox, and each game gets its own section. Turn any song on or off, including MVP 05's own. The game's files are never changed.
+- **Add to Steam** (*Settings*): one button puts the game in your Steam library, with artwork made from your own disc. On SteamOS and Linux it's set to run with Proton, with the GameCube adapter's launch option. Close Steam first.
 
-## League News
-### Story pages
-The big stories have their own pages now, linked from the headlines, recaps, transactions and team pages, with an *All stories* page.
-- **Trades:** what each club gets, the players' numbers on the day of the deal, why it makes sense for each side, and a grade for each. Each player gets his OPS+ or ERA+ and a word on what kind of player he is, and the money is noted when it matters (a salary dump, an overpaid contract).
-- **Trade deadline:** on deadline day, the week's deals, the contenders still shopping and who fits them. After it, the winners and losers and every deal ranked.
-- **Game stories:** how the game went (who scored first, lead changes, comebacks, walk-offs), set against each player's season: a top offense shut down, a first homer in weeks, a hard-luck loss, a big day against his old club.
-- **Power rankings:** every club each week, with last week's rank, its strength and weak spot, the player carrying it and its playoff chances.
-- **Offseason grades** (spring): every club's winter graded, its signings next to what analysts expected, and the needs still open.
-- **Scouting reports** (the first two weeks): which hitters and pitchers look different from last season, in the scouts' words.
-- **Excelling and struggling**, **team defense**, the **All-Star Game**, **walk-offs**, **awards**, and late in the season **report cards**, the **free agent big board** and an **offseason preview** for every club.
-
-### Box scores
-- **Every game gets a box score**, with each hitter's and pitcher's line. Games you play are read by the Launcher while the game runs (on by default). Simulated games get theirs when you save after a single game day.
-- **From the box scores:** stars of the game, "Big game" headlines (multi-homer games, shutouts, cycles, no-hitters), who made each error, bullpens that couldn't hold a lead, game logs on player pages, and the key plays of games you play (walk-off hits, go-ahead hits, grand slams).
-- **Probable pitchers** on Matchups, team pages and your club's notebook, from each club's rotation.
-
-### Races
-- **The stretch run:** a pennant race section with magic and elimination numbers, clinched and eliminated stories, series to watch, on-pace leaders, players of the week, and postseason series previews.
-- **Playoff chances** for each club in the expanded standings.
-
-### Dynasty history
-- **History page:** each season's standings, postseason results and champions, award winners, big games, long injuries and every trade, kept after the game lets them go. Team pages show a club's seasons through the years, and stories call back to them ("their third straight division title", "a rematch of the 2008 ALDS").
-- **Contracts:** every contract signed is kept. Player pages list them, stories know where a player is in his deal, and a big new deal gets its own story.
-- **Looking back:** a year later a "deal revisited" story says who won a trade, series previews give the clubs' history against each other, and big contracts are judged against what they paid.
-
-### Trade Machine
-- A new page to try out a trade: pick two clubs, check the players each would give up, and see each side's grade, the payroll it adds or sheds, and the players side by side. A contender values help now; a club out of the race values youth. Past trades load from a menu to see how they look now.
-
-### Players
-- **Valued as they are now:** a player's worth comes from his current ratings in your save and his last three seasons, not the game's 2005 database alone. Players the dynasty created get real values too.
-- **Scouting words:** fielding and running ratings are read from the save, so stories say what kind of player he is: an elite glove, a cannon for an arm, a speed freak, light-tower power, a plus slider. Every pitch type is named, knuckleball and slurve included.
-- **Positions:** a player you move in the game counts at his new spot, a move gets its own story, and secondary positions (IF, OF and utility too) count when judging a club's needs.
-- **Unhappy players:** when a player good enough to play every day barely plays, a "Clubhouse" story says so, and later stories remember it.
-- **Recycled players:** the game hands retired players' ids to new draft picks. League News now goes by the save for those players and no longer mixes the two.
-
-### Other changes
-- Almost every line now has at least six ways of saying it.
-- Players of the Month, players back from injury, hitting and scoreless streaks, your club's weekly notebook, Series MVPs and preseason picks graded at season's end.
-- The gray bar has the pages used most; the black bar has the rest.
+## League News, reworked
+League News has been rebuilt for 4.0. It now writes full stories with far more depth than before, and remembers your whole dynasty.
+- **Full stories:** trades with grades for each side, game stories, weekly power rankings, the trade deadline, offseason grades, scouting reports, awards, the All-Star Game, report cards and the free agent big board, each on its own page.
+- **Box scores:** every game gets one, and stories use them: stars of the game, big games, key hits, errors, blown leads and probable pitchers.
+- **Players as they are now:** players are judged by their current ratings in your save and their recent seasons, and described like a scout would ("an elite glove", "a plus slider").
+- **Dynasty history:** every season, champion, award, trade and contract is kept, so stories call back to them ("a rematch of the 2008 ALDS") and a year later a trade gets revisited.
+- **Pennant races:** magic and elimination numbers, playoff chances, clinching stories and postseason previews.
+- **Trade Machine:** try out a trade between any two clubs and see how each side grades it.
 
 ## Updating
 From Beta 2 through 3.4: *Settings → Updates*. From Beta 1: unzip into a new folder and bring your old one over when the Launcher asks.
