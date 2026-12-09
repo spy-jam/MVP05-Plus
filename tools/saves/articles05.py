@@ -1838,12 +1838,17 @@ MOOD_QUOTES_BAT = (
     ('"I feel like I\'m not playing as much as I was told I would," {L} said. "That\'s hard."'),
     ('"I\'m not going to lie, it\'s been frustrating," {L} said. "I know I can help this club if I\'m out there."'),
     ('"Right now I\'m not getting the at-bats," {L} said. "All I want is a chance to play."'),
-    ('"You can\'t get into a rhythm sitting on the bench," {L} said. "I just want to play."'))
+    ('"You can\'t get into a rhythm sitting on the bench," {L} said. "I just want to play."'),
+    ('"I\'m a competitor. I want to be out there," {L} said. "It\'s not easy watching."'),
+    ('"I feel like I\'ve earned a chance," {L} said. "I\'m ready whenever they want me."'),
+    ('"I\'m not going to complain every day, but I want to play," {L} said. "That\'s no secret."'))
 MOOD_QUOTES_PEN = (
     ('"I want the ball," {L} said. "I\'m not getting the innings I expected."'),
     ('"It\'s hard sitting out there night after night," {L} said. "I want to pitch."'),
     ('"I\'m not happy with how much I\'m pitching," {L} said. "I feel like I can help."'),
-    ('"You want to be out there when it matters," {L} said. "Right now I\'m not."'))
+    ('"You want to be out there when it matters," {L} said. "Right now I\'m not."'),
+    ('"My arm feels great. I just need the innings," {L} said.'),
+    ('"It\'s tough to stay sharp when you go a week without pitching," {L} said. "I want to help this team."'))
 
 
 def mood_of(x, k, team=None, within=None):
@@ -1929,13 +1934,23 @@ def mood_articles(x, c):
     G = x.stats["games"].get(t, 0)
     if kind == "bat":
         st = x.stats["bat"][k]
+        ab_, g_n = st.get("ab", 0), st.get("g", 0)
         head = P("h", f"{L} unhappy with his playing time", f"{L} wants more at-bats with the {club}",
-                 f"Frustrated {L} wants to play every day", f"{L} on his role: he wants more")
+                 f"Frustrated {L} wants to play every day", f"{L} on his role: he wants more",
+                 f"{L} wants a bigger role in {x.city(t)}" if not x.city(t).startswith("the ") else
+                 f"{L} wants a bigger role with the {club}",
+                 f"{L} speaks up about his playing time")
         lede = P("l", f"{nm} isn't happy with how much he's playing.",
                  f"{nm} wants a bigger role with the {full}, and he isn't hiding it.",
-                 f"{nm} has made it known: he wants to play more.")
-        facts = (f"He has {st.get('ab', 0)} at-bats in {x.poss(t)} {G} games, about {round(use, 1)} a game; an "
-                 f"everyday player gets close to four.")
+                 f"{nm} has made it known: he wants to play more.",
+                 f"{nm} is tired of watching from the bench.",
+                 f"The {full} have a player who wants more at-bats: {nm}.")
+        regular = "an everyday catcher gets well over three" if x.db.pos(k) == "C" else \
+            "an everyday player gets close to four"
+        facts = P("f", f"He has {ab_} at-bats in {x.poss(t)} {G} games, about {round(use, 1)} a game; {regular}.",
+                  f"He's gotten {ab_} at-bats in {G} games, and he's appeared in just {g_n} of them.",
+                  f"In {x.poss(t)} {G} games he's been to the plate for {ab_} at-bats, a part-time player's share.",
+                  f"He's played in {g_n} of {x.poss(t)} {G} games, with {ab_} at-bats.")
         quote = P("q", *MOOD_QUOTES_BAT).replace("{L}", L)
         role_ = x.role(k)[0]
         ahead = sorted((q for q in x.save["rosters"][x.db.franchises.index(t)] if q != k and not x.is_pitcher(q)
@@ -1945,32 +1960,66 @@ def mood_articles(x, c):
         if ahead:
             q = ahead[0]
             spot = POS_PLACE_WORD.get(role_, "his position")
-            why = P("w", f"{x.name(q)} has gotten most of the time at {spot}" +
-                    (f" ({x.short_line(q)})." if x.short_line(q) else "."),
-                    f"The {club} have gone with {x.name(q)} at {spot}" +
-                    (f", who's at {x.short_line(q)}." if x.short_line(q) else "."))
+            sl = x.short_line(q)
+            why = P("w", f"{x.name(q)} has gotten most of the time at {spot}" + (f" ({sl})." if sl else "."),
+                    f"The {club} have gone with {x.name(q)} at {spot}" + (f", who's at {sl}." if sl else "."),
+                    f"{x.name(q)} is the one playing at {spot}" + (f", at {sl}." if sl else "."),
+                    f"The job at {spot} has gone to {x.name(q)}" + (f" ({sl})." if sl else "."))
     else:
         st = x.stats["pit"][k]
         head = P("h", f"{L} wants more work", f"{L} unhappy with his role in the {club} bullpen",
-                 f"{L} wants the ball more")
+                 f"{L} wants the ball more", f"{L} speaks up about his role", f"Frustrated {L} wants to pitch more")
         lede = P("l", f"{nm} wants to pitch more.", f"{nm} isn't happy with how little he's pitched for the {full}.",
-                 f"{nm} has made it known he wants a bigger role in the {club} bullpen.")
-        facts = f"He's pitched {ip(st.get('outs', 0))} innings in {x.poss(t)} {G} games."
+                 f"{nm} has made it known he wants a bigger role in the {club} bullpen.",
+                 f"{nm} is tired of waiting in the bullpen.")
+        apps = st.get("g", 0)
+        facts = P("f", f"He's pitched {ip(st.get('outs', 0))} innings in {x.poss(t)} {G} games.",
+                  f"He's been in {apps} of {x.poss(t)} {G} games, for {ip(st.get('outs', 0))} innings.",
+                  f"In {G} games, the {club} have used him {apps} time{'s' if apps != 1 else ''}.")
         quote = P("q", *MOOD_QUOTES_PEN).replace("{L}", L)
+        pen = sorted((q for q in x.save["rosters"][x.db.franchises.index(t)] if q != k and x.role(q)[0] == "RP"
+                      and (x.stats["pit"].get(q) or {}).get("outs", 0) > st.get("outs", 0)),
+                     key=lambda q: -(x.stats["pit"].get(q) or {}).get("outs", 0))
         why = ""
+        if len(pen) >= 2:
+            a1, a2 = pen[0], pen[1]
+            why = P("w", f"{x.name(a1)} and {x.name(a2)} have gotten most of the work in relief.",
+                    f"The {club} have leaned on {x.name(a1)} and {x.name(a2)} instead.",
+                    f"The innings have gone to {x.name(a1)} and {x.name(a2)}.")
+    for words_ in ("I want the ball", "I want to pitch", "I just want to play", "I want to play"):
+        if words_ in quote and pick(seed + "hq", 0, 1):  # (a headline from his own words, now and then)
+            head = f"{L}: '{words_}'"
+            break
     line = x.line(k, suffix=False)
     did = f"He {verb_line(x, k, line, present=True)}.".replace("He is ", "He's ") if line else ""
     pn = x.plus_now(k)
     if did and pn and pn.split()[0].isdigit() and not line[-4:].isdigit():  # (this season's line: its OPS+/ERA+)
         did = did[:-1] + f", {an(int(pn.split()[0]))} {pn}."
+        pl_ = int(pn.split()[0])
+        if pl_ < 80:  # (the numbers, his side of it or not)
+            did += " " + P("x", "He hasn't done much with the chances he's gotten, though.",
+                           "The numbers haven't made his case.", "He hasn't forced the issue with his play.")
+        elif pl_ >= 120:
+            did += " " + P("x", "He's made the most of his chances.", "He's done plenty with the time he's gotten.",
+                           "The numbers are on his side.")
     deadline = (datetime.date(N.day(x.today).year, *N.DEADLINE) - N.DAY0).days + 1
-    nxt = ""
+    mine = t == c.get("user")
+    nxt = P("o", f"The {club} haven't said whether his role will change.",
+            f"Whether that changes is up to the {club}.", "For now, nothing has changed.",
+            f"It's a situation to watch in {x.city(t)}." if not x.city(t).startswith("the ") else
+            f"It's a situation to watch for the {club}.")
+    if mine:
+        nxt = P("o", "How he's used from here is the manager's call.", "The next move is the manager's.",
+                "It's up to the manager now: more at-bats, a trade, or more of the same." if kind == "bat" else
+                "It's up to the manager now: more innings, a trade, or more of the same.")
     if 0 < deadline - x.today <= 45:
         nxt = P("n", "With the trade deadline coming, he's a name to watch.",
                 f"If nothing changes, he could be on the move before the deadline.",
                 f"The deadline is {N._num((deadline - x.today) // 7)} week{'s' if (deadline - x.today) // 7 != 1 else ''} "
                 "away; a player who wants out of a part-time role is one clubs notice." if deadline - x.today >= 7 else
-                "The deadline is days away; a player who wants to play is one clubs notice.")
+                f"The deadline is days away; a player who wants to {'play' if kind == 'bat' else 'pitch'} is one clubs "
+                "notice.",
+                f"Clubs looking for {'a bat' if kind == 'bat' else 'bullpen help'} before the deadline will have noticed.")
     ctl = x.control_text(k)
     blocks = [("p", lede + " " + facts), ("p", quote)]
     if did or why:
@@ -1985,6 +2034,16 @@ def mood_articles(x, c):
     led["dirty"] = True
     out.append((("Clubhouse", head, dek, x.today, [t], [k], blocks), head, body, N.WEIGHTS["trade"] * 0.8))
     return out
+
+
+def _pen_words(md, text):
+    """a mood callback for a reliever: pitching, not playing"""
+    if md.get("kind") != "pen":
+        return text
+    for a_, b_ in (("wanted to play more", "wanted to pitch more"), ("wanting to play more", "wanting to pitch more"),
+                   ("his playing time", "his role in the bullpen"), ("more of it for him", "more innings for him")):
+        text = text.replace(a_, b_)
+    return text
 
 
 POS_PLACE_WORD = {"C": "catcher", "1B": "first base", "2B": "second base", "3B": "third base", "SS": "shortstop",
@@ -2336,11 +2395,13 @@ def _deal_story(x, c, k, t, d, live, val, wt, pub, led):
              f"{nm} signs on with the {club} through {end}.")
     md = mood_of(x, k, team=t)
     if md and md["day"] < d["day"]:  # (he'd said he was unhappy with his role: the deal says they've moved on)
-        blocks.insert(min(2, len(blocks)), ("p", P("md", "Earlier, he'd said he wasn't happy with his playing time. "
+        blocks.insert(min(2, len(blocks)), ("p", _pen_words(md, P("md", "Earlier, he'd said he wasn't happy with his playing time. "
                                                          "The new deal suggests the two sides are past that.",
                                                    "Not long ago he'd complained about his role. Now he's committed to "
                                                    "staying.",
-                                                   "He'd said he wanted to play more; staying says he expects to.")))
+                                                   "He'd said he wanted to play more; staying says he expects to.",
+                                                   "Not long ago he was unhappy with his role. A new contract usually "
+                                                   "means a bigger one."))))
     kind = "Extension" if ext else "Re-signed"
     return ((kind, head, dek, pub, [t], [k], blocks), head, body,
             N.WEIGHTS["trade"] * (0.6 + val) * (1.3 if t == c.get("user") else 1.0) * (1.0 if live else 0.7))
@@ -2869,10 +2930,75 @@ def skills_note(x, k, seed, used=None):
     elif con - pow_ >= 14 and con >= 85:
         say("w", "He's a contact hitter more than a slugger.", "He gets on base by putting the ball in play, not by "
             "hitting it out.", "His game is contact, not power.")
+    n_bat = len(out)
+    d = defense_note(x, k)
+    if d:
+        say("d" + d, *DEFENSE_LINES[d])
     sp_ = (x.save.get("speeds") or {}).get(k, 0)
+    fr = (x.save.get("fielding") or {}).get(k)
     if sp_ >= 92:
-        say("s", "He can really run.", "His speed is a weapon.", "He's one of the fastest players around.")
-    return " ".join(out[:2])
+        if fr and fr[5] >= 80 and fr[6] >= 80:
+            say("s", "He can really run, and he knows what to do on the bases.", "His speed is a weapon, and he uses "
+                "it: he'll steal and take the extra base.", "He's one of the fastest players around, and a smart "
+                "baserunner too.")
+        else:
+            say("s", "He can really run.", "His speed is a weapon.", "He's one of the fastest players around.")
+    elif fr and fr[6] >= 85 and fr[5] >= 70:
+        say("b", "He's a smart, aggressive baserunner.", "He takes the extra base whenever he can.")
+    if fr and fr[4] <= 20:
+        say("h", "Staying on the field has been a question for him.", "Durability is a concern.")
+    return " ".join(out[:max(2, min(3, n_bat + 1))])
+
+
+# (the Fielding / Running page in words: an elite glove, a big arm, a catcher runners respect, a liability ...)
+DEFENSE_LINES = {
+    "elite": ("He's an elite defender.", "His glove is a real asset.", "He's one of the best defenders at his position.",
+              "He takes hits away with his glove."),
+    "range": ("He covers a lot of ground.", "His range stands out.", "He gets to balls most players don't."),
+    "arm": ("He has a cannon for an arm.", "Few players have a stronger arm.", "His arm is a weapon.",
+            "Runners don't take chances on his arm."),
+    "catcher": ("Runners think twice about stealing on him.", "He controls the running game.",
+                "He shuts down the running game with his arm."),
+    "wild": ("His throws can be an adventure.", "His throwing accuracy is a weak spot.",
+             "His arm is strong, but the throws aren't always on target."),
+    "poor": ("Defense isn't his strength.", "His glove is a liability.", "He's below average in the field."),
+    "bat": ("He's in the lineup for his bat, not his glove.", "He won't win any awards for his defense.",
+            "The glove is the weak part of his game."),
+}
+
+
+def defense_note(x, k):
+    """His defense in a word, from the save's Fielding / Running ratings and his position: "elite", "range", "arm",
+    "catcher", "wild", "poor", "bat", or None (an ordinary glove says nothing)"""
+    fr = (x.save.get("fielding") or {}).get(k)
+    if not fr or x.is_pitcher(k):
+        return None
+    fld, rng, arm, acc = fr[:4]
+    pos = x.db.pos(k)
+    role = x.role(k)[0]
+    spot = role if role in ("C", "1B", "2B", "3B", "SS", "LF", "CF", "RF") else pos
+    if spot == "DH":
+        return None
+    if spot == "C":
+        if arm >= 85 and acc >= 80:
+            return "catcher"
+        if fld <= 40:
+            return "poor"
+        if acc <= 30:
+            return "wild"
+        return "elite" if fld >= 85 else None
+    if fld >= 85 and rng >= 80:
+        return "elite"
+    if rng >= 85 and spot in ("SS", "2B", "CF"):
+        return "range"
+    if arm >= 90 and spot in ("RF", "3B", "SS", "CF"):
+        return "arm"
+    if fld <= 40:
+        pl = x.plus(x.stats.get("bat", {}).get(k), False) if x.stats else None
+        return "bat" if spot in ("1B", "LF") and (pl or 0) >= 105 else "poor"  # (his bat has to be worth it)
+    if acc <= 30 and arm >= 60 and spot in ("SS", "3B"):
+        return "wild"
+    return None
 
 
 def pay_ranks(x):
@@ -2973,10 +3099,14 @@ def player_paragraph(x, k, club_to, seed):
         same = x.today and N.day(md["day"]).month == N.day(x.today).month
         mo = N.AP_MONTHS[N.day(md["day"]).month - 1]
         when_ = "earlier this month" if same else f"in {mo}"
-        s += " " + pick(seed + "md", f"He'd said {when_} that he wasn't happy with his playing time with the "
+        s += " " + _pen_words(md, pick(seed + "md", f"He'd said {when_} that he wasn't happy with his playing time with the "
                                      f"{x.club(md['team'])}; the {x.club(club_to)} should have more of it for him.",
                         f"He'd made it known he wanted to play more, and now he gets a fresh start.",
-                        f"{cap(when_)}, he'd said he wanted a bigger role; this deal may give him one.")
+                        f"{cap(when_)}, he'd said he wanted a bigger role; this deal may give him one.",
+                        f"He'd been vocal about wanting to play more with the {x.club(md['team'])}. He gets his wish "
+                        "of a new start, at least.",
+                        f"He'd spoken up {when_} about his playing time. The {x.club(club_to)} should give him more of "
+                        "a chance."))
     ahead = outlook(x, k, seed)
     if ahead and age and ahead.startswith(f"At {age}, ") and str(age) in s:  # (his age said once)
         ahead = cap(ahead[len(f"At {age}, "):])
@@ -5068,7 +5198,9 @@ def hit_context(x, g, r, t, opp, seed):
     if md and md["kind"] == "bat" and md["day"] < g["day"]:  # (he'd said he wants to play: making his case)
         return pick(sd + "md", f"{nm}, who has said he wants to play more, made his case",
                     f"It was a statement from {nm}, who has said he isn't happy with his playing time",
-                    f"{nm} has said he wants to play every day; games like this help his case")
+                    f"{nm} has said he wants to play every day; games like this help his case",
+                    f"That's the kind of day {nm}, who has said he wants more playing time, has been waiting for",
+                    f"{nm} has been asking for more at-bats. This is how to get them")
     return vs_team(x, g, r, t, opp, seed) or old_club(x, g, k, t, opp, sd)
 
 
@@ -6871,7 +7003,12 @@ def trait(x, k):
     if r:
         power, contact = 0.3 * r[1] + 0.7 * r[3], 0.3 * r[0] + 0.7 * r[2]
         best += [(power - 82, "power"), (contact - 84, "contact")]
-    best.append((speed - 86, "speed"))
+    best.append(((x.save.get("speeds") or {}).get(k, speed) - 86, "speed"))
+    d = defense_note(x, k)
+    if d in ("elite", "range", "catcher"):
+        best.append((2, "glove"))
+    elif d == "arm":
+        best.append((1, "arm"))
     top = max(best)
     return top[1] if top[0] >= 0 else None
 
@@ -6883,6 +7020,10 @@ TRAIT_LINES = {
                 "He's a professional hitter, tough to strike out.", "He sprays line drives to all fields."),
     "speed": ("He's a burner on the bases.", "His speed changes games.", "He's one of the fastest players in the game.",
               "He'll steal bases and run down balls in the gap."),
+    "glove": ("He's a standout defender.", "His glove plays every day.", "He makes the hard plays look easy.",
+              "He saves runs with his defense."),
+    "arm": ("He has one of the strongest arms around.", "His arm is a weapon in the field.",
+            "Runners think twice about testing his arm."),
     "heat": ("He's a hard thrower with a big fastball.", "He brings a power arm.", "He lights up the radar gun.",
              "He can blow it past hitters."),
     "finesse": ("He's a finesse pitcher who lives on location.", "He gets by on command more than velocity.",
@@ -7115,6 +7256,7 @@ def review_paragraphs(x, wt, t, v, got, gave, full, rank_r, rank_e, norms, used=
         rest = [q for q in arr[1:4] if not pair or q != pair[0]]
         if rest:  # (each with a word on him: what he's known for, a bargain deal)
             adj = {"power": "power-hitting", "contact": "contact-hitting", "speed": "speedy", "heat": "hard-throwing",
+                   "glove": "slick-fielding", "arm": "strong-armed",
                    "finesse": "crafty", "workhorse": "durable"}
 
             def desc(q):  # (what he is, his name, a bargain note)

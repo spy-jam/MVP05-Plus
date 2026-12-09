@@ -369,3 +369,10 @@ or the status. The playing-time sentence follows a player's at-bats (or innings)
 "not at all happy" and "really unhappy" players are regulars getting well under a regular's at-bats and relievers
 who've barely pitched. The contract sentence doesn't follow pay against value (Greinke, $3.8M, "paid what he's worth";
 Webb, $2.8M, "vastly underpaid"), so League News doesn't guess at it.
+
+## Fielding / Running ratings (the Edit Player screen)
+
+Player record fields, each 0-15, shown as 0-50 by tens and then 55-100 by fives (6 is 55, 15 is 100): fielding f10,
+range f11, throwing strength f0E, throwing accuracy f0F, durability f12, stealing aggressiveness f14, baserunning f15
+(speed is f0D, 0-99 as shown). Checked against the screens of 25 Royals in the 2009 Opening Day save: every value.
+f0C and f13 are other ratings, not on this page.
