@@ -86,6 +86,8 @@ def an(n):
     if t[:1].isalpha():
         if t.startswith(("RBI", "ERA", "MVP", "NL ", "AL ", "SS", "LF", "RF", "LHP", "RHP")):  # (said letter by letter)
             return "an"
+        if t.lower().startswith(("one", "once", "uni", "use", "usu", "eu")):  # (said with a "w" or "y": a one-year deal)
+            return "a"
         return "an" if t[0].lower() in "aeio" else "a"
     lead = t.split(".")[0].split("-")[0]
     return "an" if lead.startswith("8") or lead in ("11", "18") or (len(lead) in (5, 6) and lead[:2] in ("11", "18")) \
@@ -7773,7 +7775,10 @@ def offseason_review(x, c):
         pay, years = x.pay(k)
         if not pay or not years:
             return ""
-        return f" ({N._num(years) if years < 10 else years} year{'s' if years != 1 else ''}, {N.money(pay * years)})"
+        # (the whole deal: one year's pay, or the total and what it pays a season)
+        if years == 1:
+            return f" (one year, {N.money(pay)})"
+        return f" ({N._num(years) if years < 10 else years} years, {N.money(pay * years)} total, {N.money(pay)} a season)"
 
     blocks = []
     ranked = sorted(clubs, key=lambda t: -clubs_info[t]["score"])
@@ -8419,7 +8424,7 @@ def review_paragraphs(x, wt, t, v, got, gave, full, rank_r, rank_e, norms, used=
     still = [r for r in v["still"] if r not in v["filled"]]
     still = [r for r in still if not (r == "LRP" and "RP" in still) and not (r == "LSP" and "SP" in still)][:2]
     fieldish = all(r in ROLE_WORDS or r == "C" for r in still)
-    one = len(still) == 1
+    one = len(nw_(still)) == 1  # (two needs said as one, "closer": one)
     if still:
         second.append(say("still", f"Still missing: {nw(still)}.",
                           f"{cap(nw(still))} could still use {'an upgrade' if one else 'upgrades'}." if fieldish else
