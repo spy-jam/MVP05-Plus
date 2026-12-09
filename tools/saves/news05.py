@@ -5074,7 +5074,8 @@ def render(news):
            + "<div><b>MVP Baseball</b><span>League News</span></div></a>"
            # (the top bar: the pages looked at now and then; the gray bar under it, beside Team Sites: the ones
            # used most. No link in both)
-           f"<div class=top><a href='#news'>Headlines</a>"
+           "<div class=top>"
+           + ("<a href='#trade'>Trade Machine</a>" if (news.get("machine") or {}).get("players") else "")
            + (f"<a href='#stories'>Stories</a>" if news.get("articles") else "")
            + ("<a href='#farm'>Farm</a>" if news.get("farm") else "")
            + ("<a href='#history'>History</a>" if (news.get("archive") or {}).get("seasons") else "") + "</div></div>"]
@@ -5089,14 +5090,12 @@ def render(news):
         for t in sorted(leagues[i], key=db.city):
             out.append(f"<a href='#team-{db.franchises.index(t)}'>{lg(t)}{e(db.city(t))}</a>")
         out.append("</div>")
-    out.append("</div></div>"
+    out.append("</div></div><a href='#news'>Headlines</a>"
                + f"<a href='#{'recaps' if news['days'] else 'scores'}'>Scores</a>"
                + "<a href='#standings'>Standings</a><a href='#matchups'>Schedule</a>"
                + ("<a href='#stats'>Stats</a>" if news["stats"] else "")
                + ("<a href='#playoffs'>Playoffs</a>" if news.get("playoffs") else "")
-               + "<a href='#transactions'>Transactions</a><a href='#injuries'>Injuries</a>"
-               + ("<a href='#trade'>Trade Machine</a>" if (news.get("machine") or {}).get("players") else "")
-               + "</div>")
+               + "<a href='#transactions'>Transactions</a><a href='#injuries'>Injuries</a></div>")
     out.append("<div class=cols><div class=left>")
 
     # ---- left: scoreboard, your club, hot and cold
