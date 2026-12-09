@@ -4689,7 +4689,7 @@ def hit_context(x, g, r, t, opp, seed):
             tot = sum(len(b_) for b_ in before)
             if known and off_l == 0 and tot >= 3:
                 ln = x.name(lefty[0])
-                return pk("l", f"It was his first homer off a lefty this year; the {num(tot)} before it had all "
+                return pk("l", f"The homer was his first off a lefty this year; the {num(tot)} before it had all "
                                "come off right-handers",
                           f"{nm} took {ln} deep for his first home run off a left-hander this season",
                           f"All {num(tot)} of his homers before that had come off righties")
@@ -4699,17 +4699,19 @@ def hit_context(x, g, r, t, opp, seed):
         for q, row, _ in mine:
             if row[5]:
                 if gap >= need:
-                    return pk("d", f"It was his first homer since {_ap_date(q['day'])}, a stretch of {num(gap)} games",
-                              f"{nm} had gone {num(gap)} games without a home run",
-                              f"That ended {an(gap)} {gap}-game homer drought for {nm}",
-                              f"He hadn't gone deep since {_ap_date(q['day'])}")
+                    return pk("d", f"The homer was his first since {_ap_date(q['day'])}, a stretch of {num(gap)} games",
+                              f"{nm} had gone {num(gap)} games without a home run before that one",
+                              f"The homer ended {an(gap)} {gap}-game drought for {nm}",
+                              f"{nm} hadn't gone deep since {_ap_date(q['day'])}",
+                              f"It was {nm}'s first home run in {num(gap)} games")
                 break
             gap += 1
         else:
             if whole and gap >= 15:
-                return pk("f", f"It was his first homer of the season, in his {N._ord(gap + 1)} game",
+                return pk("f", f"The homer was his first of the season, in his {N._ord(gap + 1)} game",
                           f"{nm} had gone his first {num(gap)} games without a home run",
-                          f"It was {nm}'s first home run of the year")
+                          f"It was {nm}'s first home run of the year",
+                          f"{nm} finally got his first homer of the season, in game No. {gap + 1}")
     if h:
         n_g = n_ab = 0
         for _, row, _ in mine:
@@ -4723,6 +4725,18 @@ def hit_context(x, g, r, t, opp, seed):
                               f"He'd been 0-for-{n_ab} over his previous {num(n_g)} games")
                 break
             n_g, n_ab = n_g + 1, n_ab + row[1]
+        n_s = 1
+        for _, row, _ in mine:
+            if not row[1]:
+                continue
+            if not row[3]:
+                if n_s >= 10:
+                    return pk("t", f"He has hit safely in {num(n_s)} straight games",
+                              f"That's {num(n_s)} straight games with a hit for {nm}",
+                              f"His hitting streak is up to {num(n_s)} games",
+                              f"{nm} has a hit in {num(n_s)} games in a row now")
+                break
+            n_s += 1
     if h >= 3 and whole and len(mine) >= 20 and h > max(row[3] for _, row, _ in mine):
         return pk("h", f"The {num(h)} hits were a season high for {nm}",
                   f"It was his first {num(h)}-hit game of the season",
@@ -4747,7 +4761,37 @@ def hit_context(x, g, r, t, opp, seed):
                           f"That came against {staff} pitching staff in the majors: the {O} had been giving up "
                           f"{avg:.1f} runs a game",
                           f"Not many hitters have done that to the {O}, who have allowed {best} runs in baseball")
-    return ""
+    return old_club(x, g, k, t, opp, sd)
+
+
+def old_club(x, g, k, t, opp, seed, pitcher=False):
+    """A good day against the club that traded him (his last deal: from them to this club, within two years and a
+    half). One sentence, or "" """
+    led = x.save.get("ledger") or {}
+    last = None
+    for tr in list(led.get("trades") or []) + list(x.save.get("trades") or []):
+        if tr["day"] > g["day"] or len(tr["sides"]) != 2:
+            continue
+        for j, sd in enumerate(tr["sides"]):
+            if k in sd["players"] and (last is None or tr["day"] > last[0]):
+                last = (tr["day"], sd["team"], tr["sides"][1 - j]["team"])
+    if not last or last[1] != opp or last[2] != t or g["day"] - last[0] > 900:
+        return ""
+    then, now = N.day(last[0]), N.day(g["day"])
+    mon = N.AP_MONTHS[then.month - 1].rstrip(".")
+    mon = {"Jan": "January", "Feb": "February", "Aug": "August", "Sept": "September", "Oct": "October",
+           "Nov": "November", "Dec": "December"}.get(mon, mon)
+    when = ("less than two weeks ago" if g["day"] - last[0] < 14 else f"in {mon}" if then.year == now.year else f"last {mon}" if then.year == now.year - 1 else
+            f"in {then.year}")
+    O, C, nm = x.club(opp), x.club(t), x.last(k)
+    if pitcher:
+        return pick(seed + "oc", f"It came against his old club; the {O} traded him to the {C} {when}",
+                    f"The {O} saw what they gave up: they dealt {nm} to the {C} {when}",
+                    f"{nm} did it against the {O}, who traded him away {when}")
+    return pick(seed + "oc", f"It came against his old club; the {O} traded him to the {C} {when}",
+                f"The {O} got a long look at what they gave up: they dealt {nm} to the {C} {when}",
+                f"{nm} did it against the {O}, who traded him away {when}",
+                f"The {O} traded him {when}, and he made them pay for it")
 
 
 def pen_context(x, g, box, win, lose, seed):
@@ -4775,6 +4819,14 @@ def pen_context(x, g, box, win, lose, seed):
             lead_out = pen_[j][3] if j < len(pen_) - 1 else final
             return pen_[j][1] >= 6 and 0 < lead_in <= 3 and lead_out <= 0
         return False
+    used = set()
+
+    def pk2(tag, *o):  # (two clubs' streaks in one story: told two ways)
+        i = zlib.crc32(f"{seed}px{tag}".encode()) % len(o)
+        while i in used and len(used) < len(o):
+            i = (i + 1) % len(o)
+        used.add(i)
+        return o[i]
     for t in (win, lose):
         rows = box["pit"].get(t, [])
         if len(rows) < 2 or any(rr[3] is None and rr[4] is None for rr in rows):
@@ -4832,15 +4884,19 @@ def pen_context(x, g, box, win, lose, seed):
         if not ended:
             continue
         if now > 0 and n + 1 >= 4:
-            out.append(pk(f"u{t}", f"The {C} bullpen has now given up runs in {num(n + 1)} straight games.",
-                          f"It's {num(n + 1)} games running now that the {C} bullpen has been scored on.",
-                          f"The {C} relievers have allowed a run in {num(n + 1)} straight games.",
-                          f"That's {num(n + 1)} games in a row the {C} pen has given up runs."))
+            out.append(pk2("u", f"The {C} bullpen has now given up runs in {num(n + 1)} straight games.",
+                           f"It's {num(n + 1)} games running now that the {C} bullpen has been scored on.",
+                           f"The {C} relievers have allowed at least a run in {num(n + 1)} straight games.",
+                           f"That's {num(n + 1)} games in a row the {C} pen has given up runs.",
+                           f"The {C} bullpen has been scored on in {num(n + 1)} consecutive games.",
+                           f"The {C} still can't get a clean game from the pen: {num(n + 1)} straight with a run "
+                           "allowed."))
         elif now == 0 and n + 1 >= 5:
-            out.append(pk(f"z{t}", f"The {C} bullpen hasn't allowed a run in {num(n + 1)} straight games.",
-                          f"That's {num(n + 1)} games running without a run from the {C} pen.",
-                          f"The {C} relievers have now gone {num(n + 1)} games without giving up a run.",
-                          f"The {C} bullpen has put up zeros in {num(n + 1)} straight games."))
+            out.append(pk2("z", f"The {C} bullpen hasn't allowed a run in {num(n + 1)} straight games.",
+                           f"That's {num(n + 1)} games running without a run off the {C} pen.",
+                           f"The {C} relievers have now gone {num(n + 1)} games without giving up a run.",
+                           f"The {C} bullpen has put up zeros in {num(n + 1)} straight games.",
+                           f"Nobody has scored off the {C} bullpen in {num(n + 1)} games."))
     return out
 
 
@@ -4878,6 +4934,9 @@ def box_paragraphs(x, box, win, lose, seed, g=None):
             pick(seed + "b", "For the {W}, ", "", "At the plate for the {W}, ", "Leading {P} offense, ", "", "") \
             .replace("{W}", x.club(win)).replace("{P}", x.poss(win))
         para = cap(lead + first) + "."
+        hx = hit_context(x, g, hot[0], win, lose, seed) if g else ""  # (against his season)
+        if hx:
+            para += " " + cap(hx) + "."
         if len(hot) > 1:
             second = words_for(hot[1], True)
             end = second.split()[-1]
@@ -4885,9 +4944,6 @@ def box_paragraphs(x, box, win, lose, seed, g=None):
                 not second.startswith(x.name(hot[1][0]) + "'")
             tail = pick(seed + "t", "", "", " as well", ", too") if plain else ""
             para += " " + cap(second) + tail + "."
-        hx = hit_context(x, g, hot[0], win, lose, seed) if g else ""  # (against his season)
-        if hx:
-            para += " " + cap(hx) + "."
         out.append(para)
         named.update(r[0] for r in hot)
         stars += [(bat_score(r) * 6, r[0]) for r in hot]
@@ -4939,6 +4995,8 @@ def box_paragraphs(x, box, win, lose, seed, g=None):
         if t == win:
             stars.append((pit_score(r) - 10, k))
         ctx_ = gem_context(x, g, k, r, o_, seed, t, x.c.get("box")) if g else ""  # (against the season)
+        if not ctx_ and g and r[1] >= 18 and (r[3] if r[3] is not None else (r[4] or 0)) <= 2:
+            ctx_ = old_club(x, g, k, t, o_, seed, pitcher=True)
         if ctx_:
             lines.append(ctx_)
     if lines:

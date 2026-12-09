@@ -4222,7 +4222,7 @@ def team_note(g, win, lose, prior, c, cap, v):
         if not sh:
             return v(f"It was the first shutout of the season for {c(win)}.",
                      f"{cap(c(win))} {has(win)} their first shutout of the year." if c(win).startswith("the ") else
-                     f"It was {c(win)}'s first shutout of the year.",
+                     f"It was {c(win)}{chr(39) if c(win).endswith('s') else chr(39) + 's'} first shutout of the year.",
                      f"That's the first time all season {c(win)} kept a team off the board.")
         if g["day"] - sh[-1][0] >= 25:
             return v(f"It was the first shutout for {c(win)} since {when(sh[-1][0])}.",
@@ -4231,6 +4231,15 @@ def team_note(g, win, lose, prior, c, cap, v):
             n_ = len(sh) + 1
             return v(f"That's shutout No. {n_} for {c(win)} this season.",
                      f"{cap(c(win))} {has(win)} {_num(n_)} shutouts this season.")
+    big = [q[1] - q[2] for q in pw if q[1] > q[2]]
+    if wr - lr >= 8 and big and wr - lr > max(big):
+        return v(f"It was the most lopsided win of the season for {c(win)}.",
+                 f"{cap(c(win))} hadn't won by that much all year.",
+                 f"No win this season had come by more for {c(win)}.")
+    worst = [q[2] - q[1] for q in pl if q[2] > q[1]]
+    if wr - lr >= 8 and worst and wr - lr > max(worst):
+        return v(f"It was the worst loss of the season for {c(lose)}.",
+                 f"{cap(c(lose))} hadn't lost by that much all year.")
     if wr >= 9 and wr > max(q[1] for q in pw):
         return v(f"It was a season high in runs for {c(win)}.", f"{cap(c(win))} hadn't scored that many all season.",
                  f"No game this season had produced more runs for {c(win)}.")
@@ -4251,19 +4260,29 @@ def team_note(g, win, lose, prior, c, cap, v):
         w1 = sum(1 for q in one if q[1] > q[2]) + 1
         l1 = len(one) + 1 - w1
         if w1 + l1 >= 8 and (w1 >= 2 * l1 or l1 >= 2 * w1):
-            return v(f"{cap(c(win))} {are(win)} {w1}-{l1} in one-run games.",
-                     f"That's {w1}-{l1} in one-run games for {c(win)}.",
-                     f"{cap(c(win))} {'keep' if c(win).startswith('the ') else 'keeps'} winning the close ones: "
-                     f"{w1}-{l1} in one-run games." if w1 > l1 else
-                     f"Close games have been hard on {c(win)}: {w1}-{l1} by a run.")
+            if w1 > l1:
+                return v(f"{cap(c(win))} {are(win)} {w1}-{l1} in one-run games.",
+                         f"That's {w1}-{l1} in one-run games for {c(win)}.",
+                         f"{cap(c(win))} {'keep' if c(win).startswith('the ') else 'keeps'} winning the close ones: "
+                         f"{w1}-{l1} in one-run games.",
+                         f"Another close one for {c(win)}, now {w1}-{l1} in games decided by a run.")
+            return v(f"It was {'only ' if w1 > 1 else ''}the {ORD_WORDS[min(w1, len(ORD_WORDS) - 1)]} one-run win in "
+                     f"{_num(w1 + l1)} tries for {c(win)}.",
+                     f"A rare close win for {c(win)}, now {w1}-{l1} in one-run games.",
+                     f"{cap(c(win))} {are(win)} still just {w1}-{l1} in one-run games.")
     if g["innings"] > 9:
         ex = [q for q in pw if q[3] > 9]
         we = sum(1 for q in ex if q[1] > q[2]) + 1
         le = len(ex) + 1 - we
         if we + le >= 4:
-            return v(f"{cap(c(win))} {are(win)} {we}-{le} in extra innings.",
-                     f"That's {we}-{le} in extra innings for {c(win)}.",
-                     f"{cap(c(win))} {'improve' if c(win).startswith('the ') else 'improves'} to {we}-{le} in extras.")
+            if we > le:
+                return v(f"{cap(c(win))} {are(win)} {we}-{le} in extra innings.",
+                         f"That's {we}-{le} in extra innings for {c(win)}.",
+                         f"{cap(c(win))} {'improve' if c(win).startswith('the ') else 'improves'} to {we}-{le} in "
+                         "extras.")
+            return v(f"It was {'only ' if we > 1 else ''}the {ORD_WORDS[min(we, len(ORD_WORDS) - 1)]} extra-inning "
+                     f"win in {_num(we + le)} tries for {c(win)}.",
+                     f"{cap(c(win))} {are(win)} now {we}-{le} in extra innings.")
     return ""
 
 
