@@ -5621,7 +5621,7 @@ def render(news):
             out.append("<div class=more>")
             for i, h in enumerate(heads[1:5], 1):
                 t = next((t for t in h["teams"] if t in db.franchises), None)
-                out.append(f"<div>{lg(t) if t else ''}<a href='#s{i}'>{e(h['head'])}</a></div>")
+                out.append(f"<div>{lg(t) if t else ''}<a href='#{h.get('art') or f's{i}'}'>{e(h['head'])}</a></div>")
             out.append("</div>")
     else:
         out.append("<p>No news yet: play a few days and come back.</p>")
@@ -5970,7 +5970,8 @@ def render(news):
     # ---- right: the navy rail
     out.append("</div><div class=rail><div class=mod><div class=mh>News<span class=r>Your league</span></div><ul>")
     for i, h in enumerate(heads[:10]):
-        out.append(f"<li class='{'mine' if h['mine'] else ''}'><a href='#s{i}'>{e(h['head'])}</a></li>")
+        # (to the story's own page when it has one, else to its place in the headlines)
+        out.append(f"<li class='{'mine' if h['mine'] else ''}'><a href='#{h.get('art') or f's{i}'}'>{e(h['head'])}</a></li>")
     if not heads:
         out.append("<li>Nothing yet.</li>")
     out.append("</ul><a class=x href='#news'>More news &rsaquo;</a></div>")
