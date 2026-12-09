@@ -2908,6 +2908,10 @@ def skills_note(x, k, seed, used=None):
                 "Few pitchers have as many weapons.")
         elif not r["pitches"] or max(sum(q) / 2 for q in r["pitches"]) < 65:
             say("r", "He leans heavily on his fastball.", "It's mostly fastballs with him.")
+        if not out and zlib.crc32(f"{seed}{k}mid".encode()) % 2:  # (nothing stands out: now and then, say so)
+            say("m", "He doesn't overpower anyone, but he competes.", "He's a solid arm without one standout pitch.",
+                "There's nothing flashy about his stuff; he gets by on mixing it up.",
+                "He's a steady, if unspectacular, pitcher.", "His stuff is about average across the board.")
         return " ".join(out[:2])
     r = (x.save.get("ratings") or {}).get(k)
     if not r:
@@ -2968,6 +2972,14 @@ def skills_note(x, k, seed, used=None):
     elif sp_ and sp_ <= 38:
         say("s", "He's slow.", "Speed isn't part of his game.", "He's a station-to-station runner.",
             "He won't beat out many ground balls.", "He's one of the slower runners around.")
+    if not out and zlib.crc32(f"{seed}{k}mid".encode()) % 2:  # (no tool stands out: now and then, said plainly)
+        if 55 <= con <= 80 and 50 <= pow_ <= 80:
+            say("m", "He's a solid hitter without a standout tool.", "He does a little of everything at the plate.",
+                "There's nothing flashy about his bat, but nothing missing either.",
+                "He's an average hitter, for better or worse.", "He won't carry a lineup, but he won't sink one.")
+        elif fr and 60 <= fr[0] <= 75 and not x.is_pitcher(k):
+            say("m", "He's a steady glove.", "He's dependable in the field, if not spectacular.",
+                "He makes the routine plays.", "He's an average defender.")
     if fr and fr[4] <= 20:
         say("h", "Staying on the field has been a question for him.", "Durability is a concern.")
     return " ".join(out[:max(2, min(3, n_bat + 1))])
@@ -2985,6 +2997,12 @@ DEFENSE_LINES = {
                 "He shuts down the running game with his arm."),
     "wild": ("His throws can be an adventure.", "His throwing accuracy is a weak spot.",
              "His arm is strong, but the throws aren't always on target."),
+    "weak": ("His arm is below average.", "Runners take the extra base on his arm.", "His arm is a weakness.",
+             "He doesn't have much of an arm."),
+    "weak_c": ("Runners like to test his arm.", "He has trouble throwing out base stealers.",
+               "Teams run on him."),
+    "slow_glove": ("He doesn't get to many balls.", "His range is limited.", "Balls get by him that others reach.",
+                   "He's a liability in the field."),
     "poor": ("Defense isn't his strength.", "His glove is a liability.", "He's below average in the field.",
              "He's a poor defender.", "The defense is a problem."),
     "bat": ("He's in the lineup for his bat, not his glove.", "He won't win any awards for his defense.",
@@ -3007,6 +3025,8 @@ def defense_note(x, k):
     if spot == "C":
         if arm >= 85 and acc >= 80:
             return "catcher"
+        if arm <= 45:
+            return "weak_c"
         if fld <= 40:
             return "poor"
         if acc <= 30:
@@ -3018,6 +3038,10 @@ def defense_note(x, k):
         return "range"
     if arm >= 90 and spot in ("RF", "3B", "SS", "CF"):
         return "arm"
+    if arm <= 40 and spot in ("RF", "3B", "SS", "CF"):
+        return "weak"
+    if rng <= 40 and spot in ("SS", "2B", "CF"):
+        return "slow_glove"
     if fld <= 40:
         pl = x.plus(x.stats.get("bat", {}).get(k), False) if x.stats else None
         return "bat" if spot in ("1B", "LF") and (pl or 0) >= 105 else "poor"  # (his bat has to be worth it)
