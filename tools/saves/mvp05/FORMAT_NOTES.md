@@ -85,9 +85,9 @@ HMAC-SHA1s over 0x50..0x108 and 0x108..). MVP05-Plus `tools/saves/saves05.py` (`
 - Tables 9 and 10 (Xbox, MVP05-Plus): each player's hitting ratings against left-handed (9) and right-handed (10)
   pitchers, 3250 records of 16 B after the tag, by the key list's first row number. Bits 0-6 are contact and 7-13
   power, as the database's lhattrib/rhattrib columns 2 and 3 (0.84 alike; Uribe 72/96 and 90/74 on the game's
-  screen). The same all season (April and September saves); they change between seasons. Pitch ratings, speed,
-  arm and fielding are not found yet (the player record's f0C-f15 follow the database's columns 19-28, f0D speed
-  on its 0-99 scale, the rest on a 0-15 one).
+  screen). The same all season (April and September saves); they change between seasons. The player record's f0C-f15
+  follow the database's columns 19-28: f0D speed on its 0-99 scale, the rest on a 0-15 one (the fielding and
+  running ratings: see "Fielding / Running ratings" below).
 - Pitching ratings (Xbox, MVP05-Plus): after the 1800-entry stats key list in region 16-17 (header (1800, used),
   then (key, row, row) a player), 1800 records of 20 B by that row: bits 32-38 stamina, 45 and 52 the fastball's
   control and velocity, then pitches 2-5 each 25 bits on from 64 (movement, control +7, velocity +14), each pitch's
