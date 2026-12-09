@@ -1,6 +1,6 @@
 # MVP05-Plus
 
-MVP Baseball 2005 on Windows, and on SteamOS (Linux) through Proton, built on [Mad Dog's](#credits) PC port of the Original Xbox game. spy_jam's MVP05-Plus keeps Xbox controller support and adds GameCube and PlayStation controller support with full control layouts and button labels. Includes a launcher for easy installation, save imports/exports, season schedules and a schedule creator, tools, save backups, display settings and updates, plus mods, game tweaks and League News.
+MVP Baseball 2005 on Windows, and on SteamOS (Linux) through Proton, built on [Mad Dog's](#credits) PC port of the Original Xbox game. spy_jam's MVP05-Plus keeps Xbox controller support and adds GameCube and PlayStation controller support with full control layouts and button labels. Includes a launcher for easy installation, save imports/exports, season schedules and a schedule creator, tools, save backups, display settings and updates, plus mods, music, game tweaks and League News.
 
 > **You need your own copy of the Xbox game.** No game files or game art are included. The Launcher builds what's needed from your own discs.
 
@@ -12,13 +12,14 @@ MVP Baseball 2005 on Windows, and on SteamOS (Linux) through Proton, built on [M
 * **Import and export saves**: rosters, dynasties and owner modes to and from the PS2, GameCube, PC and Xbox versions of MVP 2005, straight from and onto PCSX2 and Dolphin memory cards too.
 * **Custom season schedules**: the real 2005 season, or its 162 games shuffled each time you play. Create your own at any length, or import one. A 64-game season made for MVP05-Plus balances division, league and interleague games, and basic 60, 30 and 15-game schedules are included. Shorter seasons end on their own and go on to the playoffs.
 * **MVP05-Plus Launcher**: install from your discs, launch the game, import and restore saves, pick the season schedule, run the tools, adjust display settings, and update MVP05-Plus.
-* **League News**: your dynasty as a 2000s-style baseball website, with scores, recaps, standings, leaders, and team and player pages.
+* **League News**: your dynasty as a 2000s-style baseball website, with scores, recaps, box scores, standings, leaders, story pages, a Trade Machine, dynasty history, and team and player pages.
+* **Music**: your own songs in the game's menu music, and the soundtracks of MVP Baseball 2003 and 2004, MVP 06 and 07 NCAA and MLB The Show from your own discs, each with its own Jukebox section.
 * **Save library**: keep more than the game's 4 saves of each type, and choose which are active with a checkbox.
 * **Mods**: add mods from a folder, files or a zip, and turn each on or off with a checkbox.
 * **Game Tweaks**: optional changes to how the game plays, like pitchers' rest, injury length and player aging. All are off by default.
 * **Fixes**: a shader cache to prevent mid-game stutter, SteamOS support through Proton, and a fix for a crash during stolen bases, found while testing the original recomp.
 * **Save backups**: a full save backup menu in the Launcher. Your saves are backed up automatically when the game starts, keeping the latest 30 backups by default, and you can view and restore them in the Launcher.
-* **Tools**: extra tools for your seasons and saves, in the Launcher's Tools tab and in the game (F10, or hold Back + Start / Z + Start). A Team Changer, a Playoffs Editor and a Standings Projector.
+* **Tools**: extra tools for your seasons and saves, in the Launcher's Tools tab and in the game (F10, or hold Back + Start / Z + Start). The Dynasty Save Editor (ratings, pitches, contracts, retired players brought back, payroll budget and the team you control), a Playoffs Editor and a Standings Projector.
 
 ## Compatible controllers
 
@@ -75,6 +76,10 @@ sh -c 'B="/home/deck/Games/MVP05-Plus/gcbridge"; chmod +x "$B"; "$B" & exec "$@"
 
 ## Adding to Steam (optional)
 
+The easy way: *Add* beside Steam in the Launcher's *Settings* (close Steam first). It adds the game with artwork made from your disc, and on SteamOS sets up Proton and the GameCube adapter's launch option.
+
+By hand:
+
 1. In Steam: *Games → Add a Non-Steam Game to My Library*, and choose `MVP05.exe`.
 2. Playing with a PlayStation or Switch controller? In the game's *Properties → Controller*, choose *Disable Steam Input*. Otherwise Steam passes it to the game as an Xbox controller, with the Xbox layout and buttons.
 3. On SteamOS, also follow the Proton steps above.
@@ -85,9 +90,10 @@ sh -c 'B="/home/deck/Games/MVP05-Plus/gcbridge"; chmod +x "$B"; "$B" & exec "$@"
 * **Saves**: *Your saves*, with *Import a save…* for saves from the PS2, GameCube, PC or another Xbox, and *Export…* to send one of yours there (built on a save of yours from that console: a .psu or PCSX2 card, a .gci or Dolphin card, or a PC .sav); a checkbox on each save to keep more than the game's 4 of a type and swap them in and out; and *Backups* by date. Restore single saves or a whole date; your saves become a backup first, so a restore can be undone.
 * **League News**: the button at the bottom right of *Play*, or right-click a save in *Saves*.
 * **Mods**: *Add a mod…*, then turn each on or off with its checkbox.
+* **Music**: *Import…* (or drag them in) for your own MP3, WMA, M4A, FLAC or WAV files, and *Import from a game…* for another game's soundtrack from your disc: MVP Baseball 2003-2005 and MVP 06-07 NCAA (PS2, Xbox, GameCube, PC), MLB 2006 and MLB 06-11 The Show (PS2), and MLB 08 The Show to MLB The Show 16 (PS3, being tested). Untick any MVP 05 song to turn it off, and pick a song's Jukebox slot or leave it on Auto.
 * **Schedule**: the season schedule new seasons play; *Create a schedule…* (any even number of games from 12 to 162, interleague as in 2005, matchups you choose, a new matchup each year or none, natural rivals, the All-Star Game's host, a different season each dynasty year, previewed team by team before you save it); and *Import a schedule…*.
 * **Tools**: Dynasty Adjustments (pitchers' rest, injury length, development, aging, retirement, contract prices, re-signing, rookies); the Dynasty Save Editor, for a saved dynasty's players (ratings, pitching, contracts, retired players brought back), its payroll budget (and an owner mode's bank balance) and the team you control (tywiggins' Team Changer); the Playoffs Editor and the Standings Projector. The budget, Team Changer, Playoffs Editor and Standings Projector work in the running game too (F10).
-* **Settings**: display mode, aspect ratio (16:9, or 4:3 with black bars at the sides), resolution (default: fullscreen at your desktop's resolution), render scale, frame rate cap, texture filtering, VSync, low latency, Xbox 720p mode; desktop shortcuts for the game ("MVP 05 Plus") and the Launcher, if you want them; and *Updates*: check for a new release, install it, or go back to the version before.
+* **Settings**: display mode, aspect ratio (16:9, or 4:3 with black bars at the sides), resolution (default: fullscreen at your desktop's resolution), render scale, frame rate cap, texture filtering, VSync, low latency, Xbox 720p mode; desktop shortcuts for the game ("MVP 05 Plus") and the Launcher, if you want them; adding the game to Steam; and *Updates*: check for a new release, install it, or go back to the version before.
 
 For the least delay between a button and the screen, as on a console: turn on *Low latency* in Settings (turn it back off if the game stutters), and use your monitor's G-Sync / FreeSync or your TV's game mode if it has one.
 
