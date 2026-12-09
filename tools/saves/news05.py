@@ -3188,11 +3188,11 @@ def build(save, db):
                                       f"position, could slide over {IN_AT(at)}.",
                                       f"The likely fill-in is {who(backup, False)}, who can play {IN_AT(at)} as his "
                                       "secondary position.",
-                                      f"{who(backup, False)}, whose secondary position is there, is the best bet to "
+                                      f"{who(backup, False)}, who lists it as his secondary position, is the best bet to "
                                       f"cover {IN_AT(at)}.",
                                       f"{who(backup, False)} can slide over {IN_AT(at)}; it's listed as his secondary position.",
-                                      f"There's no natural backup, but {who(backup, False)} has played {IN_AT(at)} as his "
-                                      "second position."))
+                                      f"There's no natural backup, but {who(backup, False)} has {at} "
+                                      "as his secondary position."))
                     named_.append(backup)
         since = today - min(days, 15) if today else 0
         ups = [s_ for s_ in stories if s_["sub"] == "Call-up" and s_["raw_teams"][:1] == [t] and s_["day"] >= since
@@ -3353,7 +3353,7 @@ def build(save, db):
             what = "without allowing an earned run" if st_["earned"] else "scoreless innings"
             head = _pick(f"{k}{today}sc", f"{last(k)} runs scoreless streak to {ins} innings",
                          f"{ins} straight scoreless innings for {last(k)}", f"{last(k)} keeps putting up zeros",
-                         f"{last(k)} hasn't allowed a run in {ins} innings", f"{ins} zeros in a row from {last(k)}",
+                         f"{last(k)} hasn't allowed a run in {ins} innings", f"{ins} scoreless innings in a row for {last(k)}",
                          f"Nobody is scoring off {last(k)}")
             if st_["earned"]:
                 head = _pick(f"{k}{today}sc", f"{last(k)}: {ins} innings without an earned run",
@@ -3375,7 +3375,7 @@ def build(save, db):
                          f"{db.club(t)}'s magic number: {m_}", f"{db.club(t)} {m_} away from the {dv_} title"
                          if m_ > 1 else f"{db.club(t)} one away from the {dv_} title",
                          f"{db.club(t)} close in on the {dv_}: magic number {m_}",
-                         f"Countdown to a {dv_} title: {m_} for the {db.club(t)}",
+                         f"Countdown to the {dv_} title: {m_} for the {db.club(t)}",
                          f"{db.club(t)} can almost taste the {dv_} title" if m_ <= 3 else
                          f"{db.club(t)} closing in on the {dv_}",
                          f"Magic number {m_} for the {db.club(t)}")
@@ -3941,7 +3941,7 @@ def build(save, db):
                 add((0.5 + (ALL_TIME_MOST - rank) / ALL_TIME_MOST) * WEIGHTS["milestone"], "Milestone",
                     f"{last(k)} passes {top[1]} on the all-time {label} list",
                     f"{who(k)} of the {db.full(on[k])} has {now:,} career {label}, past {top[1]}'s {top[0]:,}: "
-                    f"{_ord(rank)} all-time.", last_day, [on[k]], [k])
+                    f"{_inning(rank)} all-time.", last_day, [on[k]], [k])
         stories.sort(key=lambda s_: -s_["score"])
     award_races = awards(save, db, stats, archived_norms(save, db)) if stats else {}
     pace = [] if postseason else on_pace(stats, season_len)
@@ -4483,7 +4483,7 @@ def team_note(g, win, lose, prior, c, cap, v):
                      f"{_num(w1 + l1)} tries for {c(win)}.",
                      f"A rare close win for {c(win)}, now {w1}-{l1} in one-run games.",
                      f"{cap(c(win))} {are(win)} still just {w1}-{l1} in one-run games.",
-                     f"Close games haven't been kind to {c(win)}, who {'are' if c(win).startswith('the ') else 'is'} {w1}-{l1} in them.",
+                     f"Close games haven't been kind to {c(win)}: {w1}-{l1} in them.",
                      f"{cap(c(win))} finally won a close one; {'they are' if c(win).startswith('the ') else 'that makes it'} {w1}-{l1} by a run.",
                      f"Even after this one, {c(win)} {are(win)} {w1}-{l1} in one-run games.")
     if g["innings"] > 9:
@@ -4716,7 +4716,7 @@ def _recap(g, win, lose, before, season, series, snap, div_of, db, user, postsea
                 text.append(v(f"{cap(c(win))} {'win' if pl else 'wins'} the World Series, {sw} games to {sl}.",
                               f"{cap(c(win))} {'are' if pl else 'is'} the World Series champion, {sw}-{sl}.",
                               f"That's the World Series: {c(win)} {'take' if pl else 'takes'} it {sw}-{sl}.",
-                              f"{cap(c(win))} {'are' if pl else 'is'} champions of baseball, {sw} games to {sl}.",
+                              f"{cap(c(win))} {'are' if pl else 'is'} baseball's {'champions' if pl else 'champion'}, {sw} games to {sl}.",
                               f"The title belongs to {c(win)}, {sw}-{sl} winners of the World Series.",
                               f"{cap(c(win))} {'finish' if pl else 'finishes'} off the World Series, {sw}-{sl}."))
             else:
@@ -5251,6 +5251,7 @@ _POSS_S = re.compile(r"\b([A-Z][A-Za-z.\-]*s)('|&#x27;|&#39;)s\b")
 def ap_possessives(page):
     """AP style for a name ending in s: "Giles'", not "Giles's" (everywhere on the page: the player data's text too;
     nothing in the scripts' code is a capitalized word ending in s's)"""
+    page = page.replace("Jr..", "Jr.").replace("Sr..", "Sr.")  # (a sentence ending in a name's "Jr.")
     return _ONE_S.sub(lambda m: (m.group(1) + _ONE_WORDS[m.group(2)]) if m.group(1) else
                       (m.group(3) + _ONE_WORDS[m.group(4)]), _POSS_S.sub(r"\1\2", page))
 
