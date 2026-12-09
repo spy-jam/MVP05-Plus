@@ -2915,7 +2915,8 @@ def build(save, db):
                                  f" It's title number {n_} for them.",
                                  f" The trophy case is getting full: {_num(n_)} titles now." if n_ >= 3 else
                                  f" A second title for them, after {won[-1]}.",
-                                 f" It's their {ORD_WORDS[min(n_, len(ORD_WORDS) - 1)]} championship.")
+                                 f" It's their {ORD_WORDS[min(n_, len(ORD_WORDS) - 1)]} championship.",
+                                 f" The {this_year} title is number {n_} for them.")
                 return _pick(sd, f" It's their first title since {won[-1]}.",
                              f" Their first championship since {won[-1]}.", f" They hadn't won it all since {won[-1]}.",
                              f" It's been since {won[-1]}.", f" The last time they won it was {won[-1]}.",
@@ -2950,7 +2951,8 @@ def build(save, db):
                              f" It's been since {trips[-1]}.", f" Back in the Fall Classic, for the first time since {trips[-1]}.")
             if len(past) >= 3:
                 return _pick(sd, f" It's their first trip to the World Series in the {len(past) + 1} seasons "
-                                 "League News has kept.", " It's their first pennant of the dynasty.", " A first pennant, at last.", " They've never been this far before.", " They're in the World Series for the first time.")
+                                 "League News has kept.", " It's their first pennant of the dynasty.", " A first pennant, at last.", " They've never been this far before.", " They're in the World Series for the first time.",
+                                 " For the first time, they're playing for it all.")
         return ""
 
     def rematch_note(a_, b_, name):
@@ -3245,9 +3247,10 @@ def build(save, db):
                     _pick(sd_, f"{db.club(t)} lose {L_} for {short_out}", f"{L_} sidelined {short_out}",
                           f"{L_} to miss {short_out}", f"{db.club(t)} without {L_} for {short_out}", f"{L_} out {short_out}", f"{L_} hurt, out {short_out}"))
         else:
-            head = (_pick(sd_, f"{L_} out for {span}", f"{L_} done for {span}", f"{L_} sidelined for {span}", f"{L_} lost for {span}", f"Bad news for {db.club(t)}: {L_} out for {span}") if rest_of_year else
+            head = (_pick(sd_, f"{L_} out for {span}", f"{L_} done for {span}", f"{L_} sidelined for {span}", f"{L_} lost for {span}", f"Bad news for {db.club(t)}: {L_} out for {span}",
+                          f"{L_} won't be back for {span}") if rest_of_year else
                     _pick(sd_, f"{L_} out {short_out}", f"{L_} sidelined {short_out}", f"{L_} to miss {short_out}",
-                          f"{L_} hurt, out {short_out}", f"{db.club(t)}' {L_} out {short_out}".replace("s' ", "s' ") if db.club(t).endswith("s") else
+                          f"{L_} hurt, out {short_out}", f"{db.club(t)}' {L_} out {short_out}" if db.club(t).endswith("s") else
                           f"{db.club(t)}'s {L_} out {short_out}", f"Injury sidelines {L_} {short_out}"))
         if h["kind"] == 49:  # a suspension, not an injury
             left_ = _out_for(days)
@@ -4103,7 +4106,8 @@ def build(save, db):
                 rc_["body"] = parts_[0].rstrip(".") + ". " + (_pick(f"{m_['batter']}{g_['day']}wo",
                                                                    f"{names.get(m_['batter']) or db.name(m_['batter'])}'s {w_} won it.",
                                                                    f"{L_}'s {w_} ended it.", f"{L_} ended it with {_an(w_)} {w_}.", f"It ended on {L_}'s {w_}.",
-                                                                   f"The {w_} that won it came from {L_}.") if w_ else
+                                                                   f"The {w_} that won it came from {L_}.",
+                                                                   f"{L_} won it with {_an(w_)} {w_}.") if w_ else
                                                              f"{L_} drove in the winning run.") + \
                     (" " + parts_[1] if len(parts_) > 1 else "")
                 if m_["what"] == "hr":

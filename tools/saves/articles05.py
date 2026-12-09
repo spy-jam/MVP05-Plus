@@ -593,7 +593,8 @@ class Ctx:
                         f"{he}'s locked up through {thru}{earn}{',' if earn else ''} and can't leave as a free agent until "
                         f"after {fa}." if pay >= 2_000_000 else
                         f"{he}'s signed through {thru}{earn}{',' if earn else ''} and can't leave as a free agent until "
-                        f"after {fa}.")
+                        f"after {fa}.",
+                        f"{he}'s signed through {thru}{earn}; free agency will have to wait until after {fa}.")
         return pick(k, f"{he}'s {status} and can't become a free agent until after the {fa} season.",
                     f"{he}'s {status}; his club has him through {fa}." if he == "He" else
                     f"{he}'s {status}, under club control through {fa}.",
@@ -1211,7 +1212,8 @@ def revisit_articles(x, c):
                          f"came out ahead in {year}.",
                          f"A season later, here's who came out ahead in the biggest trades of {year - 1}.",
                          f"The {year - 1} trades, judged by {year}: who got the better end of each.",
-                         f"Last year's deals, a year on. Some look better, some worse."))]
+                         f"Last year's deals, a year on. Some look better, some worse.",
+                         f"Hindsight is kinder to some trades than others. The biggest of {year - 1}, judged by {year}."))]
     items, winners = [], collections.Counter()
     for _, t_, got_a, got_b in deals[:6]:
         a_, b_ = t_["sides"]
@@ -1423,7 +1425,8 @@ def legacy_note(x, t, ty, last, got, gave_away=None, seed=""):
                      f"It was a key piece of the {C}'s {_years(pens)} pennant.",
                      f"The {C} reached the World Series in {_years(pens)} with a lot of help from it.",
                      f"The {_years(pens)} pennant owes a lot to this deal.", f"It helped carry the {C} to the {_years(pens)} World Series.",
-                     f"Without it, the {_years(pens)} pennant run might look different.")
+                     f"Without it, the {_years(pens)} pennant run might look different.",
+                     f"The {C} don't win the {_years(pens)} pennant without it, or at least not as easily.")
         if len(posts) >= 2:
             pre = sum(v_["w"] for v_ in before) / max(1, sum(v_["w"] + v_["l"] for v_ in before)) if before else None
             if pre is not None and pre < 0.5:
@@ -1435,7 +1438,7 @@ def legacy_note(x, t, ty, last, got, gave_away=None, seed=""):
                          f"in {_years(posts)}.",
                          f"The {C} were a losing club when they made it; by {_years(posts)} they were in the postseason.",
                          f"From there, the {C} climbed into the postseason in {_years(posts)}.",
-                         f"It's where the {C}' turnaround began: October in {_years(posts)}.".replace("s' turnaround", "s' turnaround"))
+                         f"It's where the {C}' turnaround began: October in {_years(posts)}.")
             return P("o", f"The {C} made the postseason in {_years(posts)} with it.",
                      f"It helped keep the {C} in October: {_years(posts)}.",
                      f"Postseason trips in {_years(posts)} followed for the {C}.",
@@ -1448,7 +1451,8 @@ def legacy_note(x, t, ty, last, got, gave_away=None, seed=""):
                      f"It played a part in the {C}' {posts[0]} postseason trip." if C.endswith("s") else
                      f"It played a part in the {C}'s {posts[0]} postseason trip.",
                      f"The {C} were in October in {posts[0]}, and this deal was part of it.",
-                     f"A {posts[0]} postseason trip followed for the {C}.")
+                     f"A {posts[0]} postseason trip followed for the {C}.",
+                     f"It was part of the push that put the {C} in the {posts[0]} postseason.")
         return ""
     # (the club that gave the better players away: what came after)
     if len(after) < 2 or not before:
@@ -1551,7 +1555,9 @@ def impact_articles(x, c):
                   f"Every spring we look back before we look ahead. These are the trades since {first_y} that left "
                   "the biggest mark.",
                   f"Trade deadlines and winter deals come and go, but a few leave a mark for years. Here are the ones "
-                  f"since {first_y} that did."))
+                  f"since {first_y} that did.",
+                  f"Some deals fade fast; others are still paying off. Here are the trades since {first_y} that mattered "
+                  f"most, by what each player gave his new club through {last}."))
     if older:
         intro += " " + pick(sd + "o", f"With {N._num(span) if span < 10 else span} seasons of the dynasty on the books, "
                                       "some of the older deals look very different now.",
@@ -1569,15 +1575,18 @@ def impact_articles(x, c):
         if not v:
             return pick(seed, f"{nm(k)}, who never played for them in the majors",
                         f"{nm(k)}, who never made it to the big club", f"{nm(k)}, who never reached the majors with them",
-                        f"{nm(k)}, who never got to the big leagues for them", f"{nm(k)}, a minor leaguer who never came up")
+                        f"{nm(k)}, who never got to the big leagues for them", f"{nm(k)}, a minor leaguer who never came up",
+                        f"{nm(k)}, who never played in the majors for them")
         mine = now == x.org(t)
         verb = ("posted" if x.is_pitcher(k) else pick(seed + "v", "put up", "posted", "gave them")) if mine else \
             ("posted" if x.is_pitcher(k) else pick(seed + "v", "put up", "gave them"))
         where = ("" if mine else
                  pick(seed, f" before moving on to the {x.club(now)}", f" before ending up with the {x.club(now)}",
-                      f" (he's with the {x.club(now)} now)", f" before going to the {x.club(now)}", f" and is now with the {x.club(now)}") if now else
+                      f" (he's with the {x.club(now)} now)", f" before going to the {x.club(now)}", f" and is now with the {x.club(now)}",
+                      f" until he moved on to the {x.club(now)}") if now else
                  pick(seed, " before dropping out of the majors", " before leaving the big leagues",
-                      " (he's out of the majors now)", " before falling out of the majors", " before his big-league days ended"))
+                      " (he's out of the majors now)", " before falling out of the majors", " before his big-league days ended",
+                      " until he fell out of the big leagues"))
         still = pick(seed + "s", "", " and is still there", "") if mine and v["seasons"] and \
             v["seasons"][0][0] < last else ""
         return f"{nm(k)}, who {verb} {v['text']}{where}{still}"
@@ -1717,7 +1726,8 @@ def deal_review_articles(x, c):
                          f"books and what each player has given back through {year}.",
                          f"Another season in the books means another look at the money. Here's who has earned his "
                          f"contract and who hasn't, through {year}.",
-                         f"The biggest contracts in the game, checked against what they've produced through {year}."))]
+                         f"The biggest contracts in the game, checked against what they've produced through {year}.",
+                         f"Big money, big expectations. Here's how the largest contracts on the books stack up through {year}."))]
     items, used, good, bad = [], set(), [], []
     cs_all = club_seasons(x)
     for r in rows:
@@ -1748,7 +1758,13 @@ def deal_review_articles(x, c):
                              "An extension " + (f"signed in {d['season']}" if d.get("live") else
                                                 f"signed before {r['first']}") + f", {terms}.",
                              f"The {T} locked him up " + (f"during the {d['season']} season" if d.get("live") else
-                                                          f"before {r['first']}") + f": {terms}.")}[d["kind"]]
+                                                          f"before {r['first']}") + f": {terms}.",
+                             f"He signed an extension " + (f"during the {d['season']} season" if d.get("live") else
+                                                           f"before {r['first']}") + f": {terms}.",
+                             f"The {T} extended him " + (f"during the {d['season']} season" if d.get("live") else
+                                                         f"before {r['first']}") + f", {terms}.",
+                             f"Extension " + (f"({d['season']} season)" if d.get("live") else f"(before {r['first']})")
+                             + f": {terms}.")}[d["kind"]]
         over = r["end"] == year
         if over:
             done = P("s", f"Over the life of it: {v['text']}.", f"All told, he gave them {v['text']}.",
@@ -1788,7 +1804,7 @@ def deal_review_articles(x, c):
         if champs:
             oct_ = P("o", f" And there's a ring: the {T} won it all in {_years(champs)}.",
                      f" The {T} won the World Series in {_years(champs)} with him.", f" He's a champion with them: {_years(champs)}.",
-                     f" He was part of the {T}' {_years(champs)} title team.".replace("s' ", "s' ") if T.endswith("s") else f" He was part of the {T}'s {_years(champs)} title team.",
+                     f" He was part of the {T}' {_years(champs)} title team." if T.endswith("s") else f" He was part of the {T}'s {_years(champs)} title team.",
                      f" It came with a ring: {_years(champs)}.", f" The {T} won it all with him in {_years(champs)}.")
         elif posts and len(posts) >= 2:
             oct_ = P("o", f" The {T} have made the postseason in {_years(posts)} with him.",
@@ -2082,11 +2098,13 @@ def mood_articles(x, c):
         if pl_ < 80:  # (the numbers, his side of it or not)
             did += " " + P("x", "He hasn't done much with the chances he's gotten, though.",
                            "The numbers haven't made his case.", "He hasn't forced the issue with his play.", "His numbers don't help his argument.",
-                           "He hasn't hit enough to demand more." if kind == "bat" else "He hasn't pitched well enough to demand more.")
+                           "He hasn't hit enough to demand more." if kind == "bat" else "He hasn't pitched well enough to demand more.",
+                           "His production hasn't backed him up.")
         elif pl_ >= 120:
             did += " " + P("x", "He's made the most of his chances.", "He's done plenty with the time he's gotten.",
                            "The numbers are on his side.", "He's produced when he's played." if kind == "bat" else "He's been good when they've used him.",
-                           "He has a case.")
+                           "He has a case.",
+                           "He's done his part when he's been out there.")
     deadline = (datetime.date(N.day(x.today).year, *N.DEADLINE) - N.DAY0).days + 1
     mine = t == c.get("user")
     nxt = P("o", f"The {club} haven't said whether his role will change.",
@@ -2098,7 +2116,8 @@ def mood_articles(x, c):
         nxt = P("o", "How he's used from here is the manager's call.", "The next move is the manager's.",
                 "It's up to the manager now: more at-bats, a trade, or more of the same." if kind == "bat" else
                 "It's up to the manager now: more innings, a trade, or more of the same.",
-                "The manager has a decision to make.", "It's the manager's move.")
+                "The manager has a decision to make.", "It's the manager's move.",
+                "The ball's in the manager's court.")
     if 0 < deadline - x.today <= 45:
         nxt = P("n", "With the trade deadline coming, he's a name to watch.",
                 f"If nothing changes, he could be on the move before the deadline.",
@@ -2314,7 +2333,8 @@ def _deal_story(x, c, k, t, d, live, val, wt, pub, led):
                  f"{nm} won't reach free agency anytime soon. The {full} extended the {desc} this winter, {n_} years "
                  f"at {money} a season.",
                  f"The {full} spent part of the winter securing {nm}'s future: {a_} {yrs} extension worth {total}."
-                 if years >= 3 else f"The {full} and {nm} settled on {a_} {yrs} deal over the winter, {money} a season.")
+                 if years >= 3 else f"The {full} and {nm} settled on {a_} {yrs} deal over the winter, {money} a season.",
+                 f"The {full} made sure {nm} isn't going anywhere: {a_} {yrs} extension, {total} through {end}.")
     blocks = [("p", lede)]
     # the deal it replaces, and how close he was to leaving
     if live and old_after == 0:
@@ -2322,7 +2342,8 @@ def _deal_story(x, c, k, t, d, live, val, wt, pub, led):
                 f"His old deal ({old}) was up after this season, and free agency was next.",
                 f"He was headed for free agency after the season, on a deal paying {old}.",
                 f"Free agency was only months away; he was making {old} in the final year of his contract.",
-                f"He was making {old} in the last year of his deal, and the open market was waiting.")
+                f"He was making {old} in the last year of his deal, and the open market was waiting.",
+                f"He was due to hit free agency after the season, with {old} left on his old deal.")
     elif live and old_after == 1:
         was = P("o", f"He was a season from free agency, earning {old}.",
                 f"He had one more season on his deal ({old}) before he could leave as a free agent.",
@@ -2348,7 +2369,8 @@ def _deal_story(x, c, k, t, d, live, val, wt, pub, led):
                 f"He wasn't close to free agency: the club controlled him through {old_fa}. The new deal runs "
                 f"{N._num(bought)} season{'s' if bought != 1 else ''} past that.",
                 f"It covers {b_}; the club already controlled him through {old_fa}, when he was making {old}.",
-                f"The club had him through {old_fa} at {old}; now it also has {b_}.")
+                f"The club had him through {old_fa} at {old}; now it also has {b_}.",
+                f"The {club} weren't in a hurry, with control through {old_fa} at {old}, but now they have {b_} too.")
     elif svc < N.FREE_AGENT_SEASONS and left <= 1:  # (club control, but year to year: the deal settles his pay)
         was = P("o", f"The club already controlled him through {old_fa}; the deal sets his pay instead of going year to "
                      f"year. He was making {old}.",
@@ -2382,7 +2404,9 @@ def _deal_story(x, c, k, t, d, live, val, wt, pub, led):
                            f"It's {N.money(ch)} a season less than he was making.",
                            f"He's taking less to stay: {N.money(ch)} a season below his old deal.",
                            f"The {club} got him for {N.money(ch)} a season less than " +
-                           ("he made last season." if not live else "his old deal."))
+                           ("he made last season." if not live else "his old deal."),
+                           f"He'll make {N.money(ch)} a season less to stay with the {club}.",
+                           f"Staying cost him: {N.money(ch)} a season less than before.")
     elif old_pay:
         was += " " + P("r", f"The pay stays at {money} a season.", f"He'll keep making {money} a season.",
                        f"No raise: still {money} a season.", f"His salary doesn't change: {money} a season.",
@@ -2432,7 +2456,7 @@ def _deal_story(x, c, k, t, d, live, val, wt, pub, led):
     if mates and not above and pay >= 3_000_000:
         blocks.append(("p", P("$", f"He's now {x.poss(t)} highest-paid player.",
                               f"Nobody on the {club} makes more.", f"It makes him the top earner on the {club}.", f"No one on the {club} earns more now.",
-                              f"He tops the {club} payroll.", f"He's the {club}' highest-paid player now.".replace("s' highest", "s' highest"))))
+                              f"He tops the {club} payroll.", f"He's the {club}' highest-paid player now.")))
     elif len(above) == 1 and pay >= 3_000_000:
         blocks.append(("p", P("$", f"Only {x.name(above[0][1])} makes more on the {club}.",
                               f"Among the {club}, only {x.name(above[0][1])} is paid more.", f"He's second on the {club} payroll, behind {x.name(above[0][1])}.",
@@ -2488,26 +2512,30 @@ def _deal_story(x, c, k, t, d, live, val, wt, pub, led):
                 say += " " + (P("b", f"Our free agent board had him No. {p_['rank']} and picked him to stay.",
                                 f"He was No. {p_['rank']} on our free agent board, and we had him staying put.",
                                 f"We'd ranked him No. {p_['rank']} and expected him to stay.",
-                                f"No. {p_['rank']} on our board, and we figured he'd be back. Good call so far.")
+                                f"No. {p_['rank']} on our board, and we figured he'd be back. Good call so far.",
+                                f"We had him staying put, at No. {p_['rank']} on our free agent board.")
                               if stayed else
                               P("b", f"Our free agent board had him No. {p_['rank']} and picked him to sign with the "
                                      f"{x.club(p_['pick'])}; that won't happen now.",
                                 f"We had him No. {p_['rank']} on the board, headed to the {x.club(p_['pick'])}. "
                                 "Not anymore.",
                                 f"We had No. {p_['rank']} signing with the {x.club(p_['pick'])}; he's staying put instead.",
-                                f"Our pick for him (No. {p_['rank']}) was the {x.club(p_['pick'])}. That's off now."))
+                                f"Our pick for him (No. {p_['rank']}) was the {x.club(p_['pick'])}. That's off now.",
+                                f"We picked the {x.club(p_['pick'])} for our No. {p_['rank']} free agent. Scratch that."))
             else:
                 say += " " + (P("b", f"We had him No. {p_['rank']} on our free agent board and figured he'd stay, and he did.",
                                 f"Our board (No. {p_['rank']}) picked him to stay, and he did.",
                                 f"No. {p_['rank']} on our board, picked to stay. Right on that one.",
-                                f"We called this: No. {p_['rank']} on the board, staying home.")
+                                f"We called this: No. {p_['rank']} on the board, staying home.",
+                                f"Our free agent board had him No. {p_['rank']} and staying. Nailed it.")
                               if stayed else
                               P("b", f"We had him headed to the {x.club(p_['pick'])} (No. {p_['rank']} on our board). "
                                      "We were wrong.",
                                 f"Our free agent board, which had him No. {p_['rank']}, sent him to the "
                                 f"{x.club(p_['pick'])}. He stayed home instead.",
                                 f"Our board (No. {p_['rank']}) had him leaving for the {x.club(p_['pick'])}. He didn't.",
-                                f"So much for our pick of the {x.club(p_['pick'])} for our No. {p_['rank']} free agent."))
+                                f"So much for our pick of the {x.club(p_['pick'])} for our No. {p_['rank']} free agent.",
+                                f"Our No. {p_['rank']} free agent was supposed to land with the {x.club(p_['pick'])}. Missed that one."))
         blocks.append(("p", say))
     if live and x.contending(t) and x.standing(t):
         rec_, st_ = x.record(t), x.standing(t)
@@ -2624,7 +2652,8 @@ def position_articles(x, c):
             lede = P("l", f"The {full} have moved {nm} from the bullpen into the rotation.",
                      f"{nm} is a starter now: the {full} have given him a spot in the rotation.",
                      f"Out of the bullpen and into the rotation: the {full} have made {nm} a starter.",
-                     f"The {full} are giving {nm} a turn in the rotation.", f"{nm} will start for the {full} from here.")
+                     f"The {full} are giving {nm} a turn in the rotation.", f"{nm} will start for the {full} from here.",
+                     f"{nm} moves from relief into the {full} rotation.")
         elif new in (0, 10):
             head = P("h", f"{club} turn {last} into a pitcher", f"{last} moves to the mound for the {club}", f"{last} gives pitching a try", f"{club} move {last} to the mound",
                      f"{last} switches to pitching", f"From the field to the mound: {last}")
@@ -2671,7 +2700,8 @@ def position_articles(x, c):
                                   f"Before the move, {x.name(q)} had started {N._num(n)} of the last "
                                   f"{N._num(len(orders))} games at {place}.",
                                   f"{x.name(q)} had been the regular at {place}: {N._num(n)} of the last {N._num(len(orders))} starts.",
-                                  f"Until now, {place} belonged to {x.name(q)}, with {N._num(n)} of the last {N._num(len(orders))} starts."))
+                                  f"Until now, {place} belonged to {x.name(q)}, with {N._num(n)} of the last {N._num(len(orders))} starts.",
+                                  f"{x.name(q)} had been the man at {place}, starting {N._num(n)} of the last {N._num(len(orders))}."))
                 if mine_:
                     bits.append(f"{last} himself had already started {N._num(mine_)} game{'s' if mine_ != 1 else ''} there.")
                 if bits:
@@ -2685,13 +2715,15 @@ def position_articles(x, c):
                                       f"{N.POS_PLACE[old][0].upper() + N.POS_PLACE[old][1:]} stays on his card as a "
                                       "secondary position, so he's still an option there.",
                                       f"He's not leaving {N.POS_PLACE[old]} behind entirely; it's still on his card.",
-                                      f"If needed, he can still play {N.POS_PLACE[old]}.")))
+                                      f"If needed, he can still play {N.POS_PLACE[old]}.",
+                                      f"{N.POS_PLACE[old][0].upper() + N.POS_PLACE[old][1:]} is still on the table for him.")))
             else:
                 blocks.append(("p", f"His secondary position is {second_place(sc)}."))
         elif new in N.POS_PLACE and old in N.POS_PLACE and sc is None:
             blocks.append(("p", P("2", f"He has no secondary position listed, so it's {place} or the bench.",
                                   f"It's a clean switch: he isn't listed anywhere else.", f"{place[0].upper() + place[1:]} is his only listed position now.",
-                                  "He doesn't have a backup spot listed.", "There's no secondary position on his card.")))
+                                  "He doesn't have a backup spot listed.", "There's no secondary position on his card.",
+                                  f"It's {place} or nothing now; no other spot is listed.")))
         if old in N.POS_PLACE and old not in (6, 7, 8, 9):
             left_ = [q for q in x.cn["roster_of"].get(t, []) if q != k and N.listed_code(x.db, q) == old]
             if left_:
@@ -2700,7 +2732,8 @@ def position_articles(x, c):
                                       f"{x.name(q)} is the {club}' {was} now." if club.endswith("s") else
                                       f"{x.name(q)} is the {club}'s {was} now.",
                                       f"{N.POS_PLACE[old][0].upper() + N.POS_PLACE[old][1:]} now belongs to {x.name(q)}.",
-                                      f"{x.name(q)} takes over at {N.POS_PLACE[old]}.", f"His old spot goes to {x.name(q)}.")))
+                                      f"{x.name(q)} takes over at {N.POS_PLACE[old]}.", f"His old spot goes to {x.name(q)}.",
+                                      f"{x.name(q)} gets the job at {N.POS_PLACE[old]}.")))
             else:
                 blocks.append(("p", f"The {club} have no one else listed at {N.POS_PLACE[old]}."))
         dek = f"From {N.POS_PLACE.get(old, {0: 'the rotation', 10: 'the bullpen'}.get(old, was))} to {place}."
@@ -2750,7 +2783,8 @@ def second_story(x, c, mv, k, t, pub):
                  f"{nm} can move around now: the {full} have him down for anywhere in {spot}, not just "
                  f"{N.POS_PLACE.get(code, now)}.",
                  f"{nm} is now listed anywhere in {spot}, a new secondary position.",
-                 f"More flexibility for the {full}: {nm} can play anywhere in {spot}.")
+                 f"More flexibility for the {full}: {nm} can play anywhere in {spot}.",
+                 f"{nm} is now listed for anywhere in {spot}, giving the {full} more options.")
     else:
         head = P("h", f"{last} adds {spot} for the {club}", f"{last} picks up {spot} as a second position",
                  f"{club} list {last} at {spot}, too", f"{last} learns {spot}", f"{last} gets {spot} as a second position", f"{last} now an option at {spot}")
@@ -2793,7 +2827,8 @@ def second_story(x, c, mv, k, t, pub):
                               "spot before long.",
                               f"{N.POS_PLACE[spots[0]][0].upper() + N.POS_PLACE[spots[0]][1:]} is wide open on the {club}.",
                               f"The {club} need someone at {N.POS_PLACE[spots[0]]}; he could be it.",
-                              f"Nobody else on the roster plays {N.POS_PLACE[spots[0]]}.")))
+                              f"Nobody else on the roster plays {N.POS_PLACE[spots[0]]}.",
+                              f"With no one else listed at {N.POS_PLACE[spots[0]]}, he could get the job.")))
     elif spots and len(there) < len(spots):
         open_ = [N.POS_PLACE[q] for q in spots if q not in dict(there)]
         blocks.append(("p", f"The {club} have no one else listed at {listed(open_)}."))
@@ -2976,7 +3011,9 @@ def notebook_articles(x, c):
                                                        f"from his usual {N.POS_PLACE[N.listed_code(x.db, k)]}.",
                                    f"{x.name(k)}, usually at {N.POS_PLACE[N.listed_code(x.db, k)]}, made {num(n)} starts "
                                    f"at {N.POS_PLACE[code]}.", f"{x.name(k)} played {N.POS_PLACE[code]} in {num(n)} starts this week; he's usually at {N.POS_PLACE[N.listed_code(x.db, k)]}.",
-                                   f"{num(n).capitalize()} starts at {N.POS_PLACE[code]} for {x.name(k)}, who normally plays {N.POS_PLACE[N.listed_code(x.db, k)]}.")
+                                   f"{num(n).capitalize()} starts at {N.POS_PLACE[code]} for {x.name(k)}, who normally plays {N.POS_PLACE[N.listed_code(x.db, k)]}.",
+                                   f"{x.name(k)} moved to {N.POS_PLACE[code]} for {num(n)} starts; he's usually at {N.POS_PLACE[N.listed_code(x.db, k)]}.",
+                                   f"Off his usual {N.POS_PLACE[N.listed_code(x.db, k)]}, {x.name(k)} started {num(n)} games at {N.POS_PLACE[code]}.")
                               for k, code, n in away[:3]]))
     # moves and injuries this week
     news_ = [s_ for s_ in c.get("stories", []) if s_["kind"] in ("Trade", "Roster move", "Injury", "Return", "Suspension")
@@ -3071,13 +3108,15 @@ def outlook(x, k, seed=""):
                 return pick(sd, f"At {age}, time is running short for him to become more than depth.",
                             "He's still in the minors at that age; the window is closing.",
                             "At this point, he's more of a fill-in than a future piece.", "The clock is ticking on his chances.",
-                            "He's running out of time to break through.")
+                            "He's running out of time to break through.",
+                            "He's a depth piece at this stage of his career.")
             if score >= 3:
                 return pick(sd, f"He's one of the better prospects in the deal and could be {what}{soon}.",
                             f"He's a real prospect; {what}{soon} isn't a stretch.",
                             f"He's the kind of prospect clubs hate to give up, with a future as {what}.",
                             f"Scouts like him a lot; he could be {what}{soon}.",
-                            f"He has a real future, as {what}{soon}.")
+                            f"He has a real future, as {what}{soon}.",
+                            f"There's a lot to like; he could be {what}{soon}.")
             if score >= 1:
                 return pick(sd, f"He's a prospect worth watching, with a shot at being {what}.",
                             ("He's young for his level and holding his own, which is a good sign." if perf >= 0 else
@@ -3094,15 +3133,18 @@ def outlook(x, k, seed=""):
     if v >= 0.72:
         return pick(sd, f"He projects as {what}{soon}, and maybe more.", f"He has the look of {what} for years to come.",
                     f"Scouts see {what}{soon}, with room to grow." if age <= 24 else
-                    f"He looks like {what}{soon}.", f"He should be {what}{soon}.", f"The tools say {what}{soon}.")
+                    f"He looks like {what}{soon}.", f"He should be {what}{soon}.", f"The tools say {what}{soon}.",
+                    f"Everything points to {what}{soon}.")
     if v >= 0.5:
         return pick(sd, f"He could be {what}{soon}.", f"Expect him to compete for a regular job{soon}.",
                     f"He has a real shot at being {what}.", f"He's close to being {what}.",
-                    f"With some development, he's {what}.")
+                    f"With some development, he's {what}.",
+                    f"He's on track to be {what}{soon}.")
     if v >= 0.35:
         return pick(sd, "He projects as a useful big-leaguer, more role player than star.",
                     "The ceiling looks like a bench or depth role.", "He's more depth than difference-maker.",
-                    "He's a useful part, not a cornerstone.", "Think of him as a role player.")
+                    "He's a useful part, not a cornerstone.", "Think of him as a role player.",
+                    "He looks like a useful piece, not a star.")
     if age >= 25 and not up:
         return f"At {age}, time is running short for him to become more than depth."
     return pick(sd, "For now he's organizational depth.", "He's a long shot to be more than depth.",
@@ -3133,16 +3175,20 @@ def skills_note(x, k, seed, used=None):
         if vel >= 97:
             say("v", "He throws as hard as anyone in the game.", "He brings real heat.",
                 "His fastball is among the hardest in the league.", "He can light up the radar gun.",
-                "His fastball has elite velocity.")
+                "His fastball has elite velocity.",
+                "Few pitchers throw harder.")
         elif vel <= 86 and avg_ctl >= 84:
             say("f", "He gets by on command rather than velocity.", "He's a finesse pitcher who lives on the corners.",
-                "He won't blow anyone away, but he locates.", "He pitches with precision, not power.")
+                "He won't blow anyone away, but he locates.", "He pitches with precision, not power.",
+                "He wins with location, not velocity.", "He hits his spots instead of overpowering hitters.")
         if avg_ctl >= 88 or ctl >= 92:
             say("c", "He has pinpoint command.", "He rarely misses his spot.", "His control is outstanding.",
-                "He doesn't walk many.", "He puts the ball where he wants it.")
+                "He doesn't walk many.", "He puts the ball where he wants it.",
+                "He paints the corners.")
         elif avg_ctl <= 64:
             say("c", "Command can be a problem for him.", "He doesn't always know where it's going.",
-                "Walks can get him in trouble.", "His control comes and goes.")
+                "Walks can get him in trouble.", "His control comes and goes.",
+                "He can lose the strike zone.", "Free passes are his weakness.")
         named = {1: "changeup", 2: "curveball", 5: "sinker", 6: "slider", 7: "splitter", 8: "two-seam fastball",
                  10: "circle change", 12: "knuckle curve"}
         best_ = max(((o_, ty) for o_, ty in zip(ov, r.get("types") or [])), default=(0, 0))
@@ -3165,7 +3211,8 @@ def skills_note(x, k, seed, used=None):
                 "Few pitchers have as many weapons.", "He has more than one way to get you out.", "He mixes in plenty of pitches.", "He can throw anything in any count.")
         elif not r["pitches"] or max(ov) < 70:
             say("r", "He leans heavily on his fastball.", "It's mostly fastballs with him.",
-                "His secondary stuff needs work.", "He needs a better second pitch.", "He's mostly a one-pitch pitcher.")
+                "His secondary stuff needs work.", "He needs a better second pitch.", "He's mostly a one-pitch pitcher.",
+                "Without a reliable second pitch, he's predictable.")
         if not out and zlib.crc32(f"{seed}{k}mid".encode()) % 2:  # (nothing stands out: now and then, say so)
             say("m", "He doesn't overpower anyone, but he competes.", "He's a solid arm without one standout pitch.",
                 "There's nothing flashy about his stuff; he gets by on mixing it up.",
@@ -3588,7 +3635,7 @@ def grade_reasons(x, side, minors, seed):
             said["lines"].add(star)
             out.append(f"{nm(star)}" + (f", {x.age(star)}," if x.age(star) else "") +
                        f" {verb_line(x, star, x.line(star, suffix=False), present=True)}.")
-        return [o.replace(", who", ", who").replace(" who is ", " who's ") for o in out[:2]]
+        return [o.replace(" who is ", " who's ") for o in out[:2]]
     # who's the better player (names and lines worked out once: every option below is built)
     peek = lambda k: x.last(k) if k in said["names"] else x.name(k)  # (named only if the line picked names him)
     S = peek(star) if star is not None else ""
@@ -3673,7 +3720,10 @@ def grade_reasons(x, side, minors, seed):
                                             f"{peek(lost)} could have walked after the season anyway; {peek(star)} is "
                                             f"under club control through {fa}.",
                                             f"{peek(lost)} was a short-timer; {peek(star)} is theirs through {fa}.",
-                                            f"They lose {peek(lost)}, who could leave after the season, and gain {peek(star)} through {fa}.")))
+                                            f"They lose {peek(lost)}, who could leave after the season, and gain {peek(star)} through {fa}.",
+                                            f"{peek(lost)} {fa_words(lost, ' after the season')}; {peek(star)} won't be "
+                                            f"going anywhere until after {fa}.",
+                                            f"Swapping a short-timer, {peek(lost)}, for {peek(star)}, who's theirs through {fa}.")))
         if bad:  # (said ahead of the other things that went against them)
             tips.insert(0, tips.pop())
     ahead = outlook(x, star, seed) if not racing else ""
@@ -3829,6 +3879,8 @@ def _trade_article(x, tr):
                 f"The {x.full(B)} picked up {got_names or 'a player'} from the {x.full(S)} on {when}, giving up "
                 f"{gave_names or 'nothing of note'}.",
                 f"{when}'s trade sent {got_names or 'a player'} from the {x.full(S)} to the {x.full(B)} for "
+                f"{gave_names or 'future considerations'}.",
+                f"The {x.full(B)} made a trade {when}, getting {got_names or 'a player'} from the {x.full(S)} for "
                 f"{gave_names or 'future considerations'}.")
     blocks.append(("p", lede))
     stood = False  # (the standings said already: "The fit" doesn't repeat them)
@@ -3896,7 +3948,10 @@ def _trade_article(x, tr):
                             f"It's a short-term move for the {x.club(B)}{st_}: {x.last(star)} is signed only through "
                             "this season, unless they keep him.",
                             f"The {x.club(B)}{st_} get {x.last(star)} for the rest of the season; after that, he can "
-                            "become a free agent.") if x.standing(B) else
+                            "become a free agent.",
+                            f"{x.last(star)} is a rental for the {x.club(B)}{st_}: free agency follows the season.",
+                            f"The {x.club(B)}{st_} are renting {x.last(star)}; he can leave when the season ends.",
+                            f"It's a win-now rental for the {x.club(B)}{st_}.") if x.standing(B) else
                        pick(seed + "f", f"For the {x.club(B)}, it's a move for this season; {x.last(star)} can become a "
                                         "free agent when it's over.",
                             f"{x.last(star)} is signed only through this season, so the {x.club(B)} are buying "
@@ -3975,7 +4030,7 @@ def move_article(x, mv, s):
                              (f", starting out at {x.db.farm(to)}." if to != org else "."),
                              f"The {x.full(org)} have a new {x.describe(k)}: {x.name(k)}" +
                              (f", headed to {x.db.farm(to)}." if to != org else "."),
-                             f"{x.name(k)} is the {x.full(org)}' newest {x.describe(k)}".replace("s' newest", "s' newest") +
+                             f"{x.name(k)} is the {x.full(org)}' newest {x.describe(k)}" +
                              (f", assigned to {x.db.farm(to)}." if to != org else "."),
                              f"The {x.full(org)} brought in {x.describe(k)} {x.name(k)}" + farm_))]
         line = x.line(k, suffix=False)
@@ -4106,7 +4161,9 @@ def first_games(x, k, since, seed):
             hr = sum(z[3][5] for z in games)
             if ab >= 10:
                 out += pick(seed + "fs", f" Since the call, he's {h}-for-{ab} ({N.rate3(h / ab)})",
-                            f" Over {N._num(len(games))} games he's hitting {N.rate3(h / ab)} ({h}-for-{ab})") + \
+                            f" Over {N._num(len(games))} games he's hitting {N.rate3(h / ab)} ({h}-for-{ab})",
+                            f" He's {h}-for-{ab} ({N.rate3(h / ab)}) since coming up", f" So far: {h}-for-{ab}, {N.rate3(h / ab)}",
+                            f" In {N._num(len(games))} games up, he's {h}-for-{ab}", f" His line since the call: {h}-for-{ab} ({N.rate3(h / ab)})") + \
                        (f" with {N._num(hr)} home run{'s' if hr != 1 else ''}." if hr else ".")
     return out
 
@@ -4150,10 +4207,12 @@ def deadline_day_articles(x, c):
                    + (f", {N._num(len(week))} of them in the last week." if week else "."),
               f"{when} deadline day, the last chance to deal before the stretch run. Here's where things stand.",
               f"The clock is running out. {when} the trade deadline, and the contenders still have holes to fill.",
-              f"{when} the deadline. Some clubs have made their moves; others are still on the phone.")
+              f"{when} the deadline. Some clubs have made their moves; others are still on the phone.",
+              f"{when} the trade deadline: the last window to deal until the winter.",
+              f"{when} the trade deadline, and the phones are busy.")
     blocks = [("p", intro)]
     if week:
-        blocks.append(("h", P("w", "The week's deals", "Done deals", "What's happened this week")))
+        blocks.append(("h", P("w", "The week's deals", "Done deals", "What's happened this week", "Deals so far", "The trades", "This week's trades")))
         blocks.append(("ul", [f"{s_['head']} ({N.AP_MONTHS[N.day(s_['day']).month - 1]} {N.day(s_['day']).day})"
                               for s_ in week[:6]]))
     market = [b for b in dw["block"] + dw.get("could", []) if b["team"] in x.rec]
@@ -4175,7 +4234,8 @@ def deadline_day_articles(x, c):
         st_ = x.standing(t)
         line = P(f"b{t}", f"The {x.club(t)} ({rec}" + (f", {st_}" if st_ else "") + f") want {need}.",
                  f"The {x.club(t)} ({rec}) could still use {need}.",
-                 f"For the {x.club(t)} ({rec}), it's {need}.")
+                 f"For the {x.club(t)} ({rec}), it's {need}.", f"{need[0].upper() + need[1:]} is the need for the {x.club(t)} ({rec}).",
+                 f"The {x.club(t)} ({rec}) are shopping for {need}.", f"At {rec}, the {x.club(t)} are after {need}.")
         if cand:
             used.add(cand["player"])
             ck, ct = cand["player"], tag(cand["player"])
@@ -4183,14 +4243,17 @@ def deadline_day_articles(x, c):
                             f"One name to watch: {nm(ck)} ({ct}, {x.club(cand['team'])}).",
                             f"The {x.club(cand['team'])}' {nm(ck)} ({ct}) is the kind of player they're after."
                             if x.club(cand['team']).endswith("s") else
-                            f"{nm(ck)} ({ct}) of the {x.club(cand['team'])} is the kind of player they're after.")
+                            f"{nm(ck)} ({ct}) of the {x.club(cand['team'])} is the kind of player they're after.",
+                            f"Keep an eye on {nm(ck)} ({ct}) of the {x.club(cand['team'])}.",
+                            f"{nm(ck)} ({ct}, {x.club(cand['team'])}) would be a match.",
+                            f"A possible target: {nm(ck)} of the {x.club(cand['team'])} ({ct}).")
         shop.append(line)
     if shop:
-        blocks.append(("h", P("s", "Still shopping", "The buyers", "Who's still looking")))
+        blocks.append(("h", P("s", "Still shopping", "The buyers", "Who's still looking", "Looking to add", "The contenders' wish lists", "Buyers")))
         blocks.append(("ul", shop))
     top = sorted(dw["block"], key=lambda b: -x.value(b["player"]))[:5]
     if top:
-        blocks.append(("h", P("k", "Still on the block", "The best players available", "Who could still move")))
+        blocks.append(("h", P("k", "Still on the block", "The best players available", "Who could still move", "Available", "The sellers' best", "On the market")))
         items = []
         for b in top:
             k = b["player"]
@@ -4199,7 +4262,8 @@ def deadline_day_articles(x, c):
             items.append(f"{nm(k)}, {x.describe(k)}, {x.club(b['team'])}" + (f" ({ln})" if ln else "") +
                          (": " + P(f"f{k}", f"the {listed([x.club(f) for f in fits])} could use him.",
                                    f"interest from the {listed([x.club(f) for f in fits])}.",
-                                   f"a fit for the {listed([x.club(f) for f in fits])}.") if fits else "."))
+                                   f"a fit for the {listed([x.club(f) for f in fits])}.", f"the {listed([x.club(f) for f in fits])} have shown interest.",
+                                   f"watch the {listed([x.club(f) for f in fits])}.", f"he'd fit the {listed([x.club(f) for f in fits])}.") if fits else "."))
         blocks.append(("ul", items))
     if user is not None and user in x.rec:
         mine = next((r for r in dw["buyers"] if r["team"] == user), None)
@@ -4209,9 +4273,13 @@ def deadline_day_articles(x, c):
             fits = [b for b in market if user in (b.get("fits") or []) and b["team"] != user
                     and fits_need(b, mine["needs"][:2])][:3]
             txt = P("u", f"The {x.club(user)} are buyers" + (f", and the holes are {need}." if need else "."),
-                    f"At {mine['w']}-{mine['l']}, the {x.club(user)} are in it" + (f"; {need} would help." if need else "."))
+                    f"At {mine['w']}-{mine['l']}, the {x.club(user)} are in it" + (f"; {need} would help." if need else "."),
+                    f"The {x.club(user)} ({mine['w']}-{mine['l']}) are buying" + (f", with {need} at the top of the list." if need else "."),
+                    f"In the race at {mine['w']}-{mine['l']}, the {x.club(user)} could add" + (f" {need}." if need else " depth."),
+                    f"The {x.club(user)} are in the hunt" + (f" and need {need}." if need else "."),
+                    f"Contenders at {mine['w']}-{mine['l']}, the {x.club(user)} are looking" + (f" for {need}." if need else "."))
             if fits:
-                txt += " " + P("v", "Names that fit: ", "On the market: ", "Worth a call: ") + listed(
+                txt += " " + P("v", "Names that fit: ", "On the market: ", "Worth a call: ", "Possible targets: ", "Players who'd fit: ", "Names to watch: ") + listed(
                     [f"{nm(b['player'])} ({tag(b['player'])}, {x.club(b['team'])})" for b in fits]) + "."
             blocks.append(("h", "Your club"))
             blocks.append(("p", txt))
@@ -4219,16 +4287,23 @@ def deadline_day_articles(x, c):
             blocks.append(("h", "Your club"))
             blocks.append(("p", P("u", f"The {x.club(user)} are out of the race; expect calls about their veterans.",
                                   f"At {sell['w']}-{sell['l']}, the {x.club(user)} are sellers. "
-                                  "Contenders will come calling.")))
+                                  "Contenders will come calling.",
+                                  f"The {x.club(user)} ({sell['w']}-{sell['l']}) have veterans other clubs will want.",
+                                  f"Out of it at {sell['w']}-{sell['l']}, the {x.club(user)} could sell.",
+                                  f"The phones should be ringing for the {x.club(user)}, {sell['w']}-{sell['l']} and out of the race.",
+                                  f"Selling season for the {x.club(user)} ({sell['w']}-{sell['l']}).")))
     if len(blocks) < 3:
         return []
     lead = (dw["buyers"][0]["team"] if dw["buyers"] else None)
     head = P("h", "Deadline day: who's buying, who's selling", "Trade deadline: the last-minute shopping list",
              "Down to the wire at the trade deadline", "Deadline day: the holes still to fill",
              f"Deadline day: what the {x.club(user)} need" if user in x.rec and any(r["team"] == user for r in dw["buyers"])
-             else "Deadline day: the market's last hours")
+             else "Deadline day: the market's last hours", "The deadline is here: who needs what",
+             "Last chance to deal: the deadline's final hours")
     body = P("y", "Who's still looking, who's still available and the week's deals.",
-             "The contenders' last needs and the best players still on the block.")
+             "The contenders' last needs and the best players still on the block.",
+             "The buyers, the sellers and the deals so far.", "Every contender's needs and who could fill them.",
+             "Where the market stands as the deadline arrives.", "The last-minute shopping list, club by club.")
     teams = [r["team"] for r in dw["buyers"][:3]]
     return [(("Trade deadline", head, "The buyers, the sellers and the players still available.", today, teams, [],
               blocks), head, body, N.WEIGHTS["trade"] * 3.0)]
@@ -4298,7 +4373,10 @@ def _deadline_articles(x, c):
     blocks = [("p", pick_new_dl(pub, "The deadline has come and gone. Here's how the clubs that dealt did, and who sat it out.",
                          f"{cap(N._num(len(trades)))} deals involving big-league clubs went down in the last weeks before "
                          "the deadline. Some clubs did better than others.",
-                         "Every contender wanted something at the deadline. Not everyone got it."))]
+                         "Every contender wanted something at the deadline. Not everyone got it.",
+                         "The deadline has passed. Here's who helped themselves and who didn't.",
+                         "Now that the dust has settled, here's how every club that dealt came out.",
+                         "Deadline day is over. Grading the buyers, the sellers and the ones who stood still."))]
     def player_bit(k):
         """ "Andy McDonald, a 28-year-old center fielder hitting .290 with ..." """
         age, ln, d = x.age(k), x.line(k, suffix=False), x.describe(k)
@@ -4343,7 +4421,8 @@ def _deadline_articles(x, c):
             bits.append(pick_new_dl(seed + "z", "He's a prospect, not stretch-run help, but the price was right.",
                              "Not help for this year, but a good piece to have, and he didn't cost much.",
                              "It's a deal for later, made at a fair price.",
-                             "He won't help this year, but the cost was low."))
+                             "He won't help this year, but the cost was low.", "A long-term piece at a short-term price.",
+                             "It's about the future, and it didn't cost much."))
         elif racing:
             bits.append(pick_new_dl(seed, (f"At {sit}, the {x.club(t)} went out and got " if sit else f"The {x.club(t)} went out and got ")
                              + player_bit(star) + ".",
@@ -4351,12 +4430,16 @@ def _deadline_articles(x, c):
                              f" and found it in {player_bit(star)}.",
                              f"The {x.club(t)}" + (f" ({sit})" if sit else "") + f" landed {player_bit(star)}.",
                              f"Going for it" + (f" at {x.record(t)}" if sit else "") + f", the {x.club(t)} added "
-                             f"{player_bit(star)}."))
+                             f"{player_bit(star)}.",
+                             f"The {x.club(t)}" + (f" ({sit})" if sit else "") + f" brought in {player_bit(star)}.",
+                             f"Help arrived for the {x.club(t)}" + (f" ({sit})" if sit else "") + f": {player_bit(star)}."))
             bits.append(pick_new_dl(seed + "c", f"All it cost was {cost}.", f"The price: {cost}.",
-                             f"{cap(cost)} went the other way, a fair price for a contender."))
+                             f"{cap(cost)} went the other way, a fair price for a contender.", f"They gave up {cost}.",
+                             f"It cost them {cost}.", f"{cap(cost)} was the cost."))
             bits.append(pick_new_dl(seed + "z", f"{x.name(star)} makes them better right now.",
                              "It's the kind of move a team in the race should make.",
-                             f"They're a better team than they were a week ago."))
+                             f"They're a better team than they were a week ago.", f"It's an upgrade for the stretch.",
+                             f"The {x.club(t)} got better.", "It's a real boost for the stretch run."))
         else:
             after, fa = x.control(star)
             bits.append(pick_new_dl(seed, (f"At {sit}, the {x.club(t)} sold, " if sit else f"The {x.club(t)} sold, ") +
@@ -4365,14 +4448,19 @@ def _deadline_articles(x, c):
                              f"{cost} for {player_bit(star)}.",
                              f"The {x.club(t)}" + (f" ({sit})" if sit else "") + f" cashed in {cost} for "
                              f"{player_bit(star)}.",
-                             f"Looking ahead, the {x.club(t)} turned {cost} into {player_bit(star)}."))
+                             f"Looking ahead, the {x.club(t)} turned {cost} into {player_bit(star)}.",
+                             f"The {x.club(t)}" + (f" ({sit})" if sit else "") + f" traded {cost} and got {player_bit(star)}.",
+                             f"The {x.club(t)}" + (f" ({sit})" if sit else "") + f" sold {cost} for {player_bit(star)}."))
             if after >= 2:
                 bits.append(pick_new_dl(seed + "c", f"{x.last(star)} is under club control through {fa}, which is what a "
                                              "seller wants.",
                                  f"They control {x.last(star)} through {fa}.",
-                                 f"With {x.last(star)} signed up through {fa}, the payoff can wait."))
+                                 f"With {x.last(star)} signed up through {fa}, the payoff can wait.",
+                                 f"{x.last(star)} is theirs through {fa}.", f"They have {x.last(star)} for years: through {fa}.",
+                                 f"{x.last(star)} won't be a free agent until after {fa}."))
             bits.append(pick_new_dl(seed + "z", "A good haul for a club looking ahead.", "That's how a seller does it.",
-                             "They come out of the deadline better set up for next year."))
+                             "They come out of the deadline better set up for next year.", "Next year looks a little brighter.",
+                             "It's a smart sell.", "They sold well."))
         if rest:
             bits.insert(1, f"They also got {listed([x.name(k) for k in rest])} in the deal.")
         if len(deals) > 1:
@@ -4397,10 +4485,14 @@ def _deadline_articles(x, c):
                                     f"The {x.club(t)} are in the race, ") + f"but they gave up {player_bit(lost)}.",
                              f"The {x.club(t)}" + (f" ({sit})" if sit else "") + f" parted with {player_bit(lost)}.",
                              f"The {x.club(t)}" + (f" ({sit})" if sit else "") + f" let {player_bit(lost)}" +
-                             ("," if "," in player_bit(lost) else "") + " go."))
+                             ("," if "," in player_bit(lost) else "") + " go.",
+                             f"The {x.club(t)}" + (f" ({sit})" if sit else "") + f" gave up {player_bit(lost)}.",
+                             f"Losing {player_bit(lost)} hurts the {x.club(t)}" + (f" ({sit})." if sit else "."),
+                             f"The {x.club(t)}" + (f" ({sit})" if sit else "") + f" said goodbye to {player_bit(lost)}."))
             bits.append(pick_new_dl(seed + "b", f"What came back, {back}, doesn't help much this season.",
                              f"{cap(back)} is a thin return for a team trying to win now.",
-                             f"In return: {back}. That's not the help a contender needs."))
+                             f"In return: {back}. That's not the help a contender needs.", f"They got {back} back, which won't move the needle now.",
+                             f"{cap(back)} won't help much this year.", f"The return, {back}, is light for a contender."))
         else:
             after_l, fa_l = x.control(lost)
             at_rec = f" at {x.record(t)}" if sit else ""
@@ -4444,7 +4536,8 @@ def _deadline_articles(x, c):
             blocks.append(("ol", [(x.full(t), p_) for t, p_ in paras]))
     head = pick_new_dl(pub, "Deadline winners and losers", "Who won the trade deadline?",
                 "The trade deadline: winners, losers and the clubs that sat it out" if pat else
-                "The trade deadline: winners and losers")
+                "The trade deadline: winners and losers", "Grading the deadline", "The deadline report card",
+                "Deadline grades: who helped themselves")
     body = ("Winners: " + listed([x.club(t) for t in winners]) + "." if winners else "") + \
            (" Losers: " + listed([x.club(t) for t in losers]) + "." if losers else "")
     out.append((("Trade deadline", head, "Grading every club that made a deal" + (
@@ -4496,7 +4589,8 @@ def _deadline_articles(x, c):
         if k_o is None or x.value(k_b) >= 1.1 * x.value(k_o):
             why = pick_new_dl(f"{best['team']}{k_b}why", f"they got the best player in the deal, {x.name(k_b)}",
                               f"{x.name(k_b)} is the best player in it", f"{x.name(k_b)} was the prize",
-                              f"the top talent, {x.name(k_b)}, went their way")
+                              f"the top talent, {x.name(k_b)}, went their way", f"{x.name(k_b)} was the best player to move",
+                              f"they came away with {x.name(k_b)}")
         elif x.control(k_b)[0] > x.control(k_o)[0]:
             why = f"{x.name(k_b)} comes with more years of club control"
         elif (x.age(k_b) or 30) < (x.age(k_o) or 30):
@@ -4542,7 +4636,8 @@ def _deadline_articles(x, c):
     if rest:
         blocks.append(("h", "The rest"))
         blocks.append(("ul", rest))
-    head = pick_new_dl(pub + 1, "The deadline's deals, ranked", "Ranking every deadline deal")
+    head = pick_new_dl(pub + 1, "The deadline's deals, ranked", "Ranking every deadline deal", "Every deadline deal, best to worst",
+                       "The deadline trades, ranked", "How the deadline deals stack up", "Deadline deals: the rankings")
     teams = list({s["team"] for _, s0, s1 in nets for s in (s0, s1) if s["team"] in x.rec})[:6]
     out.append((("Trade deadline", head, f"All {len(ranked)} of them, the biggest first.", pub, teams,
                  [k for tr, _, _ in ranked for sd in tr["sides"] for k in sd["players"]], blocks),
@@ -4600,7 +4695,8 @@ def _deadline_articles(x, c):
         sup.append(("Biggest name moved", f"{x.name(k)}, now with the {x.club(s['team'])}."))
     if sup:
         head = pick_new_dl(pub + 2, "Deadline superlatives", "The deadline's best, biggest and boldest",
-                    "Handing out awards for the deadline's deals", "The deadline, by the superlatives")
+                    "Handing out awards for the deadline's deals", "The deadline, by the superlatives", "Deadline awards",
+                    "The deadline's standouts")
         out.append((("Trade deadline", head, "The best rental, the biggest bullpen haul and more.", pub, [],
                      [k for tr, _, _ in nets for sd in tr["sides"] for k in sd["players"]],
                      [("p", "A few awards for the deals made before the deadline.")] +
@@ -4625,7 +4721,9 @@ def _deadline_articles(x, c):
                        f"The {x.full(t)}{x.paren(t)} kept the phones busy. How their {N._num(len(per[t]))} deals "
                        "rank, worst first:",
                        f"Nobody can accuse the {x.full(t)}{x.paren(t)} of sitting still. Their deals, from worst "
-                       "to best:"))] + [("ol", items)]), head,
+                       "to best:",
+                       f"The {x.full(t)}{x.paren(t)} were busy. Their deals, ranked from worst to best:",
+                       f"A busy deadline for the {x.full(t)}{x.paren(t)}. Here's each deal, worst to best:"))] + [("ol", items)]), head,
             f"The {x.club(t)} made {N._num(len(per[t]))} deals. How they rank.", N.WEIGHTS["trade"] * 0.6 * fresh))
 
     # bigger roles: the sellers' next men up, and the call-ups since the deadline
@@ -4665,7 +4763,9 @@ def _deadline_articles(x, c):
                                      f"{x.name(k)}'s departure opens the door for {x.name(m)}{ag_[:-1] if ag_ else ''}"
                                      f", who should get {what}. ",
                                      f"Trading {x.name(k)} clears the way for {x.name(m)}{ag_}"
-                                     f" to get {what}. ") + (f"He {verb_line(x, m, x.line(m, suffix=False), present=True)}. ".replace("He is ", "He's ")
+                                     f" to get {what}. ",
+                                     f"Next up for {what}: {x.name(m)}{ag_}, with {x.name(k)} gone. ",
+                                     f"{x.name(m)}{ag_} steps in for {x.name(k)} and should get {what}. ") + (f"He {verb_line(x, m, x.line(m, suffix=False), present=True)}. ".replace("He is ", "He's ")
                                                       if x.line(m, suffix=False) else "") +
                            x.control_text(m)))
         if calls:
@@ -4674,7 +4774,8 @@ def _deadline_articles(x, c):
                                   for mv in calls[:8]]))
         head = pick_new_dl(pub + 3, "After the deadline, young players get their shot",
                     "Deadline fallout: who gets a bigger role", "The sellers' deals open doors for the kids",
-                    "New jobs after the deadline: the next men up")
+                    "New jobs after the deadline: the next men up", "Who replaces the players who were traded",
+                    "Deadline fallout: new roles", "Opportunity knocks after the deadline")
         out.append((("Trade deadline", head, "The next men up on the clubs that sold.", pub + 1,
                      list({t for _, t, _, _, _ in lines})[:4], [m for _, _, m, _, _ in lines] +
                      [k for _, _, _, k, _ in lines] + [mv["player"] for mv in calls], blocks), head,
@@ -4747,7 +4848,8 @@ def game_flow(x, g, seed):
                     f"Neither club scored until {when}. {cap(x.city(t))} finally broke through with {runs_word(r)}.",
                     f"The pitchers ruled until {when}, when {x.city(t)} scored {runs_word(r)}.",
                     f"Zeros filled the scoreboard until {when}; then {x.city(t)} got {runs_word(r)}.",
-                    f"Runs were scarce: nothing until {x.city(t)} scored {runs_word(r)} in {when}.")
+                    f"Runs were scarce: nothing until {x.city(t)} scored {runs_word(r)} in {when}.",
+                    f"A pitchers' duel until {when}, when {x.city(t)} finally scored {runs_word(r)}.")
     for n, (inn, half, t, r) in enumerate(hs):
         if half == "both":  # (both clubs scored somewhere from the 9th to the next-to-last inning)
             score[a] += r[0]
@@ -4775,53 +4877,62 @@ def game_flow(x, g, seed):
                             f"{{T}} got on the board first, scoring {runs_word(r)} {when}.",
                             f"{{T}} opened the scoring {when}" + (f" with {runs_word(r)}." if r > 1 else "."),
                             f"{{T}} drew first blood {when}" + (f", scoring {runs_word(r)}." if r > 1 else "."),
-                            f"{{T}} jumped in front {when}" + (f" with {runs_word(r)}." if r > 1 else ".")), 3
+                            f"{{T}} jumped in front {when}" + (f" with {runs_word(r)}." if r > 1 else "."),
+                            f"{{T}} scored first, {runs_word(r)} {when}.", f"{{T}} got things started {when}" + (f" with {runs_word(r)}." if r > 1 else ".")), 3
         elif before < 0 and after == 0:
             line, pr = pick(k, f"{{T}} tied it {s} {when}.", f"{{T}} pulled even at {s} {when}.",
                             f"{{T}} answered {when} to tie it at {score[t]}.",
-                            f"{{T}} drew level at {s} {when}.", f"{{T}} evened it at {score[t]} {when}."), 2
+                            f"{{T}} drew level at {s} {when}.", f"{{T}} evened it at {score[t]} {when}.", f"{{T}} knotted it at {s} {when}."), 2
         elif before <= 0 < after and r >= 4 and when.startswith("in the ") and "late" not in when:
             line, pr = pick(k, f"{'An' if N._num(r)[0] in 'aeiou' else 'A'} {N._num(r)}-run {when[7:]} put {{t}} ahead {s}.",
                             f"{{T}} scored {N._num(r)} {when} to go ahead {s}.",
                             f"{{T}} took over with {N._num(r)} runs {when}, going up {s}.",
-                            f"{{T}} put up {N._num(r)} {when} to grab {an(s)} {s} lead."), 2
+                            f"{{T}} put up {N._num(r)} {when} to grab {an(s)} {s} lead.", f"{N._num(r).capitalize()} runs {when} put {{t}} ahead {s}.",
+                            f"{{T}} surged ahead {s} with {N._num(r)} {when}."), 2
         elif before <= 0 < after:
             line, pr = pick(k, f"{{T}} went ahead {s} {when}" + (f" with {runs_word(r)}." if r > 1 else "."),
                             f"{{T}} took {an(score[t])} {s} lead {when}.",
-                            f"{{T}} {'scored ' + runs_word(r) + ' to go' if r > 1 else 'went'} ahead {s} {when}."), 2
+                            f"{{T}} {'scored ' + runs_word(r) + ' to go' if r > 1 else 'went'} ahead {s} {when}.",
+                            f"{{T}} moved in front {s} {when}.", f"{{T}} grabbed the lead {when}, {s}.", f"{{T}} pulled ahead {s} {when}."), 2
         elif r >= 3 and before > 0:
             if not opened and after >= 4:
                 line = pick(k, f"{{T}} broke it open with {N._num(r)} more {when}.",
                             f"{'An' if N._num(r)[0] in 'aeiou' else 'A'} {N._num(r)}-run {inning(inn)} made it {s}.",
                             f"{{T}} pulled away with {N._num(r)} {when}, making it {s}.",
-                            f"{{T}} blew it open {when}, scoring {N._num(r)} to make it {s}.")
+                            f"{{T}} blew it open {when}, scoring {N._num(r)} to make it {s}.", f"{{T}} broke the game open {when}: {N._num(r)} runs, {s}.",
+                            f"{N._num(r).capitalize()} runs {when} put it away, {s}.")
                 opened = True
             else:
                 line = pick(k, f"{{T}} added {N._num(r)} more {when} to make it {s}.",
                             f"{{T}} tacked on {N._num(r)} {when}.", f"{{T}} padded the lead with {N._num(r)} {when}.",
-                            f"{N._num(r).capitalize()} more {when} made it {s}.")
+                            f"{N._num(r).capitalize()} more {when} made it {s}.", f"{{T}} extended the lead to {s} {when}.", f"{{T}} kept adding on: {s} after {N._num(r)} {when}.")
         elif before < 0 and after < 0 and r >= 2:
             line = pick(k, f"{{T}} got {N._num(r)} back {when}, cutting it to {score[o]}-{score[t]}.",
                         f"{{T}} pulled within {N._num(-after)} with {runs_word(r)} {when}." if -after <= 3 else
                         f"{{T}} scored {runs_word(r)} {when}, but still trailed {score[o]}-{score[t]}.",
                         f"{{T}} chipped away with {runs_word(r)} {when}, making it {score[o]}-{score[t]}.",
-                        f"{{T}} answered with {runs_word(r)} {when} to close to {score[o]}-{score[t]}.")
+                        f"{{T}} answered with {runs_word(r)} {when} to close to {score[o]}-{score[t]}.",
+                        f"{{T}} trimmed the deficit to {score[o]}-{score[t]} {when}.", f"{runs_word(r)[0].upper() + runs_word(r)[1:]} {when} brought {{t}} within {score[o]}-{score[t]}.")
         elif last_one and before > 0 and inn >= 7:
             line = pick(k, f"{{T}} added {runs_word(r)} {when}.",
                         f"{'An insurance run' if r == 1 else 'Insurance runs'} {when} made it {s}.",
                         f"{{T}} got {'one' if r == 1 else N._num(r)} more {when} for breathing room.",
-                        f"{{T}} tacked on {runs_word(r)} {when}.")
+                        f"{{T}} tacked on {runs_word(r)} {when}.",
+                        f"{{T}} added on {when}, making it {s}.", f"{{T}} got some insurance {when}: {s}.")
         elif last_one and before < 0 and after < 0:
             line = pick(k, f"{{T}} scored {runs_word(r)} {when}, but it wasn't enough.",
                         f"{{T}} made it interesting with {runs_word(r)} {when}, but fell short.",
-                        f"{{T}} rallied for {runs_word(r)} {when}, but came up short.")
+                        f"{{T}} rallied for {runs_word(r)} {when}, but came up short.", f"{{T}} got {runs_word(r)} {when}, too little, too late.",
+                        f"A late push brought {{t}} {runs_word(r)} {when}, but no more.", f"{{T}} scored {runs_word(r)} {when}; it wasn't enough.")
         elif before > 0:  # (a run or two more for the club ahead)
             line = pick(k, f"{{T}} added {runs_word(r)} {when} to make it {s}.", f"{{T}} made it {s} {when}.",
-                        f"{{T}} stretched it to {s} {when}.")
+                        f"{{T}} stretched it to {s} {when}.", f"{{T}} pushed it to {s} {when}.", f"{{T}} added on {when}: {s}.", f"{{T}} kept going {when}, {s}.")
         elif before < 0:  # (a run back for the club behind)
             line = pick(k, f"{{T}} got one back {when}, making it {score[o]}-{score[t]}." if r == 1 else
                         f"{{T}} got {N._num(r)} back {when}, making it {score[o]}-{score[t]}.",
-                        f"{{T}} cut it to {score[o]}-{score[t]} {when}.")
+                        f"{{T}} cut it to {score[o]}-{score[t]} {when}.", f"{{T}} trimmed the gap to {score[o]}-{score[t]} {when}.",
+                        f"{{T}} answered {when}, {score[o]}-{score[t]}.", f"{{T}} got closer {when}: {score[o]}-{score[t]}.",
+                        f"{{T}} pulled within {score[o]}-{score[t]} {when}.")
         if line:
             said.append(dict(pr=3 if last_one or n == 0 else pr, t=t, line=line, start=start,
                              end=(score[a], score[h]), inn=inn, half=half))
@@ -4863,7 +4974,8 @@ def game_flow(x, g, seed):
         out.append(pick(seed + "z", f"{cap(x.city(loser))} never scored.",
                         f"{cap(x.city(loser))} never got on the board.", f"{cap(x.city(loser))} {'were' if x.city(loser).startswith('the ') else 'was'} shut out.",
                         f"{cap(x.poss(loser))} bats were silent all game.".replace("the ", "The ", 1)
-                        if x.poss(loser).startswith("the ") else f"{cap(x.poss(loser))} bats were silent all game."))
+                        if x.poss(loser).startswith("the ") else f"{cap(x.poss(loser))} bats were silent all game.",
+                        f"{cap(x.city(loser))} couldn't push a run across.", f"{cap(x.city(loser))} came up empty."))
     for i_ in range(1, len(out)):  # (the same club opening two sentences in a row: "They" the second time)
         for t_ in (g["home"], g["away"]):
             nm_ = cap(x.city(t_)) + " "
@@ -5031,67 +5143,103 @@ def gem_context(x, g, k, r, opp, seed, mine=None, box=None):
                           f"That was against {words[rk]} lineup in the majors: the {O} had been averaging {avg:.1f} "
                           "runs a game",
                           f"Few have done that to the {O}, who came in scoring {avg:.1f} runs a game, "
-                          f"{words[rk].replace('the ', '')} in baseball")
+                          f"{words[rk].replace('the ', '')} in baseball",
+                          f"The {O} came in scoring {avg:.1f} runs a game, {words[rk].replace('the ', '')} in baseball",
+                          f"It came against {words[rk]} offense in the majors, the {O} ({avg:.1f} runs a game)",
+                          f"The {O} lineup, {words[rk].replace('the ', '')} in the majors at {avg:.1f} runs a game, had no answer")
             held = sum(1 for v in scored if v <= 1)
             if held == 0:
                 return pk("b", f"No one had held the {O} to a run or less all season",
                           f"It was the first time all season the {O} were held to one run or fewer",
-                          f"The {O} hadn't been held to a run in any of their first {len(before)} games")
+                          f"The {O} hadn't been held to a run in any of their first {len(before)} games",
+                          f"The {O} hadn't been held to one run or fewer until now",
+                          f"Nobody had done that to the {O} all season",
+                          f"It was a first for the {O} this season: one run or fewer")
             if held <= 2 and avg >= 4.8:
                 return pk("c", f"The {O}, who came in averaging {avg:.1f} runs a game, had been held to a run or less "
                                f"only {N._num(held)} time{'s' if held > 1 else ''} before",
                           f"It doesn't happen often to the {O}: they'd scored a run or less just {N._num(held)} "
-                          f"time{'s' if held > 1 else ''} all season")
+                          f"time{'s' if held > 1 else ''} all season",
+                          f"The {O} ({avg:.1f} runs a game) don't get held down like that often: {N._num(held)} time{'s' if held > 1 else ''} before this",
+                          f"Only {N._num(held)} time{'s' if held > 1 else ''} before had the {O} been held to a run or less",
+                          f"It was a rare off night for the {O}, who had scored a run or less only {N._num(held)} time{'s' if held > 1 else ''}",
+                          f"The {O}, at {avg:.1f} runs a game, had managed a run or less only {N._num(held)} time{'s' if held > 1 else ''} before")
         if mine is not None and my_runs is not None and my_runs <= 1 and g["day"] and \
                 ((g["hr"] < g["ar"]) if g["home"] == mine else (g["ar"] < g["hr"])):
             return pk("h", f"He deserved better: the {x.club(mine)} scored {runs_word(my_runs) if my_runs else 'nothing'} "
                            "for him",
                       f"A hard-luck loss; the {x.club(mine)} gave him {runs_word(my_runs) if my_runs else 'no runs'} to "
                       "work with",
-                      f"The {x.club(mine)} just didn't hit for him")
+                      f"The {x.club(mine)} just didn't hit for him",
+                      f"He got no help from the {x.club(mine)} offense",
+                      f"The {x.club(mine)} left him on his own, with {runs_word(my_runs) if my_runs else 'no runs'} of support",
+                      f"He pitched well enough to win; the {x.club(mine)} bats didn't")
         if rk and rk <= 5:
             return pk("d", f"The {O} came in {N._ord(rk)} in baseball in scoring",
                       f"That's no easy lineup: the {O} had been scoring {avg:.1f} runs a game",
-                      f"He did it against one of the league's best offenses, the {O} ({avg:.1f} runs a game)")
+                      f"He did it against one of the league's best offenses, the {O} ({avg:.1f} runs a game)",
+                      f"It came against the {O}, {N._ord(rk)} in baseball in runs",
+                      f"The {O} can hit: {avg:.1f} runs a game coming in",
+                      f"The {O} had been one of the best-hitting clubs around ({avg:.1f} runs a game)")
         if len(prior) >= 3:
             if outs >= 27 and max(p_[1] for p_ in prior) < 27:
                 return pk("n", "It was his first complete game of the season", "He'd never gone the distance this "
-                          "season", "It was the first time all year he finished what he started")
+                          "season", "It was the first time all year he finished what he started",
+                          "He hadn't finished a game all year until this one", "It was his first nine-inning start of the year",
+                          "Until this one, he'd never gone the distance this year")
             if outs > max(p_[1] for p_ in prior):
                 return pk("e", "It was his longest outing of the season", "He'd never gone that deep this season",
-                          "No start of his this season had lasted longer")
+                          "No start of his this season had lasted longer",
+                          "He'd never pitched deeper into a game this season", "It was the deepest he'd gone all season",
+                          "He went further than in any start this season")
             if allowed == 0 and all(p_[2] for p_ in prior):
                 return pk("f", "It was his first scoreless start of the year", "He hadn't thrown a scoreless start "
-                          "until now")
+                          "until now",
+                          "It was the first time this season he didn't allow a run", "He hadn't put up a zero in a start all year",
+                          "Every start before this one, he'd allowed at least a run", "He'd given up a run in every start before this one")
             last_ = prior[-1]
             if last_[2] >= 5:
                 return pk("g", f"A bounce-back: the {x.club(last_[4])} had hit him for {runs_word(last_[2])} last time out",
                           f"Last time out, the {x.club(last_[4])} scored {runs_word(last_[2])} off him. Not this time",
                           f"It made up for his last start, when the {x.club(last_[4])} got to him for "
-                          f"{runs_word(last_[2])}")
+                          f"{runs_word(last_[2])}",
+                          f"He bounced back nicely from a rough start against the {x.club(last_[4])} ({runs_word(last_[2])})",
+                          f"A much better outing than his last, when the {x.club(last_[4])} scored {runs_word(last_[2])}",
+                          f"After giving up {runs_word(last_[2])} to the {x.club(last_[4])} last time, he answered")
         return ""
     # (a rough day)
     if rk and n_cl - rk <= 2:
         return pk("i", f"And the {O} came in with {low[n_cl - rk]} offense in baseball, at {avg:.1f} runs a game",
                   f"That was against a lineup scoring {avg:.1f} runs a game, {low[n_cl - rk].replace('the ', '')} in "
                   "the majors",
-                  f"The {O} don't usually do that: they came in averaging {avg:.1f} runs a game")
+                  f"The {O} don't usually do that: they came in averaging {avg:.1f} runs a game",
+                  f"It was an unlikely lineup to do it: the {O} average {avg:.1f} runs a game",
+                  f"The {O} ({avg:.1f} runs a game) don't usually hit like that",
+                  f"That's a lot from the {O}, who came in scoring {avg:.1f} a game")
     if in_game > max(scored):
         return pk("j", f"It was the most runs the {O} had scored in a game all season",
-                  f"The {O} hadn't scored that many all season", f"It was a season high for the {O}")
+                  f"The {O} hadn't scored that many all season", f"It was a season high for the {O}", f"The {O} had their best offensive night of the year",
+                  f"It was the {O}' biggest game at the plate this season",
+                  f"The {O} put up a season high against him")
     if len(prior) >= 3:
         if allowed > max(p_[2] for p_ in prior):
             return pk("k", "It was the most runs he's allowed in a start this season",
-                      "No one had hit him that hard all season", "It was his worst start of the season")
+                      "No one had hit him that hard all season", "It was his worst start of the season", "He'd never been hit harder this season", "It was a start to forget",
+                      "It was the roughest outing of his season")
         o_ = sum(p_[1] for p_ in prior)
         e_ = sum(p_[3] or 0 for p_ in prior)
         if o_ >= 90 and 27 * e_ / o_ <= 3.2:
             return pk("l", f"It was a rare off night: he came in with {an(f'{27 * e_ / o_:.2f}')} {27 * e_ / o_:.2f} ERA",
                       f"That's not like him; his ERA had been {27 * e_ / o_:.2f}",
-                      f"An off night for a pitcher who'd had {an(f'{27 * e_ / o_:.2f}')} {27 * e_ / o_:.2f} ERA")
+                      f"An off night for a pitcher who'd had {an(f'{27 * e_ / o_:.2f}')} {27 * e_ / o_:.2f} ERA",
+                      f"It was out of character for a pitcher with {an(f'{27 * e_ / o_:.2f}')} {27 * e_ / o_:.2f} ERA",
+                      f"It doesn't happen often to him ({27 * e_ / o_:.2f} ERA coming in)",
+                      f"He'll take his {27 * e_ / o_:.2f} ERA and move on")
     if avg <= 4.0:
         return pk("m", f"The {O} had been averaging only {avg:.1f} runs a game",
-                  f"That from a lineup that had been scoring {avg:.1f} runs a game")
+                  f"That from a lineup that had been scoring {avg:.1f} runs a game",
+                  f"It came against a weak offense, too ({avg:.1f} runs a game)", f"The {O} aren't much of an offense ({avg:.1f} runs a game)",
+                  f"That's surprising from a lineup averaging {avg:.1f} runs", f"The {O} had been scoring just {avg:.1f} runs a game")
     return ""
 
 
@@ -5107,7 +5255,8 @@ def pit_words(x, r, sd="", opp=None):
     pk = lambda *o: o[zlib.crc32(f"{sd}{k}p".encode()) % len(o)]
     pk2 = lambda *o: o[zlib.crc32(f"{sd}{k}q".encode()) % len(o)]
     ks = "" if so < 5 else pk2(f", striking out {num(so)}", f", with {num(so)} strikeouts", f", fanning {num(so)}",
-                                f", striking out {num(so)}")
+                                f", striking out {num(so)}",
+                                f", and struck out {num(so)}", f", with {num(so)} strikeouts mixed in")
     if bb >= 5:
         ks = (f", striking out {num(so)} and walking {num(bb)}" if so >= 5 else
               pk2(f", but walked {num(bb)}", f" while walking {num(bb)}"))
@@ -5121,28 +5270,32 @@ def pit_words(x, r, sd="", opp=None):
             return pk(f"{n} went the distance, allowing {ers}", f"{n} threw a complete game, charged with {ers}") + ks
         if not er and outs >= 15:
             return pk(f"{n} didn't allow an earned run in {ins}", f"{n} held {them} without an earned run for {ins}",
-                      f"{n} worked {ins} without an earned run") + ks
+                      f"{n} worked {ins} without an earned run", f"{n} allowed no earned runs over {ins}",
+                      f"{n} kept {them} from an earned run for {ins}", f"No earned runs off {n} in {ins}") + ks
         if er >= 5 and outs < 18:
             return pk(f"{n} was charged with {ers} in {ins}", f"{n} was roughed up for {ers} in {ins}",
-                      f"{n} gave up {ers} and lasted only {ins}")
+                      f"{n} gave up {ers} and lasted only {ins}", f"{n} lasted {ins} and gave up {ers}", f"{n} allowed {ers} before leaving after {ins}",
+                      f"{them[0].upper() + them[1:]} tagged {n} for {ers} in {ins}")
         return pk(f"{n} allowed {ers} over {ins}", f"{n} gave up {ers} in {ins}",
-                  f"{n} worked {ins}, allowing {ers}") + ks
+                  f"{n} worked {ins}, allowing {ers}", f"{n} lasted {ins}, giving up {ers}", f"{n} was charged with {ers} in {ins}",
+                  f"{n} allowed {ers} in {ins} of work") + ks
     rs = "no runs" if not runs else runs_word(runs)
     hs = "no hits" if not h else "one hit" if h == 1 else f"{num(h)} hits"
     if outs >= 27 and not runs:
         return pk(f"{n} threw a {hs.replace('one hit', 'one-hit').replace(' hits', '-hit')} shutout"
                   if h and h <= 4 else f"{n} threw a shutout, scattering {hs}",
                   f"{n} went the distance, blanking {them} on {hs}",
-                  f"{n} shut out {them} on {hs}", f"{n} pitched a complete-game shutout, allowing {hs}") + ks
+                  f"{n} shut out {them} on {hs}", f"{n} pitched a complete-game shutout, allowing {hs}", f"{n} blanked {them} on {hs}, going all nine") + ks
     if outs >= 27:
         return pk(f"{n} went the distance, allowing {rs} on {hs}", f"{n} threw a complete game, giving up {rs} on "
-                  f"{hs}", f"{n} pitched all nine innings, allowing {rs} on {hs}") + ks
+                  f"{hs}", f"{n} pitched all nine innings, allowing {rs} on {hs}", f"{n} finished what he started, allowing {rs} on {hs}",
+                  f"{n} went all the way, giving up {rs} on {hs}", f"{n} needed no help, allowing {rs} on {hs} in a complete game") + ks
     if not runs and outs >= 12:
         return pk(f"{n} threw {ins} of scoreless ball", f"{n} blanked {them} over {ins}",
                   f"{n} kept {them} off the board for {ins}",
                   f"{n} scattered {hs} over {ins} without allowing a run" if h else
                   f"{n} held {them} hitless for {ins}",
-                  f"{n} held {them} scoreless for {ins}") + ks
+                  f"{n} held {them} scoreless for {ins}", f"{n} put up zeros for {ins}") + ks
     if runs >= 5 and outs < 18:
         o = [f"{n} was hit hard, allowing {rs} on {hs} in {ins}", f"{n} gave up {rs} on {hs} and lasted "
              f"only {ins}", f"{n} was roughed up for {rs} on {hs} in {ins}",
@@ -5173,7 +5326,8 @@ def pit_words(x, r, sd="", opp=None):
             o.append(f"{n} pitched into {into}, allowing {rs} on {hs}")
         return pk(*o) + ks
     return pk(f"{n} allowed {rs} on {hs} over {ins}", f"{n} gave up {rs} on {hs} in {ins}",
-              f"{n} worked {ins}, allowing {rs} on {hs}", f"{n} was touched for {rs} on {hs} in {ins}") + ks
+              f"{n} worked {ins}, allowing {rs} on {hs}", f"{n} was touched for {rs} on {hs} in {ins}", f"{n} lasted {ins}, giving up {rs} on {hs}",
+              f"{them[0].upper() + them[1:]} got {rs} on {hs} off {n} in {ins}") + ks
 
 
 def rare_lines(x, box, win, lose, seed):
@@ -5201,18 +5355,26 @@ def rare_lines(x, box, win, lose, seed):
                                                                                else "."),
                               f"Not one {x.club(lose)[:-1] if x.club(lose).endswith('s') else x.club(lose)} reached "
                               f"base against {nm(k)}, who threw a perfect game" +
-                              (f" and struck out {num(ks)}." if ks else ".")))
+                              (f" and struck out {num(ks)}." if ks else "."),
+                              f"{nm(k)} retired every {O.replace('the ', '')} hitter he faced, {outs} in a row" + (f", striking out {num(ks)}." if ks else "."),
+                              f"Perfection: {nm(k)} allowed no one on base" + (f" and struck out {num(ks)}." if ks else "."),
+                              f"{nm(k)} threw the rarest of games, a perfect one" + (f", with {num(ks)} strikeouts." if ks else ".")))
             else:
                 out.append(pk("nh", f"{nm(k)} no-hit the {O}" + (f", {extra}." if extra else "."),
                               f"{nm(k)} threw a no-hitter" + (f", {extra}." if extra else "."),
                               f"The {O} never got a hit off {nm(k)}" + (
                                   ", who " + extra.replace("walking", "walked").replace("striking out", "struck out") + "."
-                                  if extra else ".")))
+                                  if extra else "."),
+                              f"{nm(k)} held the {O} without a hit" + (f", {extra}." if extra else "."),
+                              f"No hits for the {O}: {nm(k)} threw a no-hitter" + (f", {extra}." if extra else "."),
+                              f"{nm(k)} pitched a no-hitter against the {O}" + (f", {extra}." if extra else ".")))
             pit_done.add(k)
         else:
             names = listed([nm(r[0]) for r in pw])
             out.append(pk("cn", f"{names} combined on a no-hitter.", f"{names} combined to no-hit the {O}.",
-                          f"It took {num(len(pw))} pitchers, {names}, but the {O} never got a hit."))
+                          f"It took {num(len(pw))} pitchers, {names}, but the {O} never got a hit.",
+                          f"{names} teamed up on a no-hitter.", f"Combined no-hitter: {names}.",
+                          f"The {O} were held hitless by {names}."))
             pit_done.update(r[0] for r in pw)
         who_ |= pit_done
     for t, rows in ((win, bw), (lose, bl)):
@@ -5226,23 +5388,30 @@ def rare_lines(x, box, win, lose, seed):
                     f" with {num(rbi)} RBI." if rbi > 1 else "."),
                     f"{n} completed the cycle: a single, a double, a triple and a home run" +
                     (f", {num(rbi)} RBI in all." if rbi > 1 else "."),
-                    f"{n} hit for the cycle, about as rare a day as a hitter can have."))
+                    f"{n} hit for the cycle, about as rare a day as a hitter can have.",
+                    f"{n} had the rarest of days: a cycle" + (f", with {num(rbi)} RBI." if rbi > 1 else "."),
+                    f"Single, double, triple, homer: {n} hit for the cycle.", f"{n} cycled, going {h}-for-{ab}."))
                 who_.add(k)
             elif hr >= 4:
                 out.append(pk(f"h4{k}", f"{n} hit {num(hr)} home runs, something only a handful of players have "
-                              "ever done.", f"{n} homered {num(hr)} times, a feat few hitters in history have managed."))
+                              "ever done.", f"{n} homered {num(hr)} times, a feat few hitters in history have managed.",
+                              f"{num(hr).capitalize()} homers for {n}, a feat almost no one has done.",
+                              f"{n} went deep {num(hr)} times, one of the rarest days a hitter can have.",
+                              f"{n} homered {num(hr)} times in one game.", f"A {num(hr)}-homer game for {n}, a near-historic day."))
                 who_.add(k)
             elif h >= 6:
                 out.append(pk(f"h6{k}", f"{n} had {num(h)} hits.", f"{n} went {h}-for-{ab}, as many hits as a "
-                              "player gets in a game."))
+                              "player gets in a game.", f"{num(h).capitalize()} hits for {n}.", f"{n} piled up {num(h)} hits.",
+                              f"{n} had a {num(h)}-hit day.", f"{n} collected {num(h)} hits in {ab} at-bats."))
                 who_.add(k)
             if hr and x.db.pos(k) in ("RHP", "LHP"):
                 out.append(pk(f"ph{k}", f"{n} helped himself with {'a home run' if hr == 1 else num(hr) + ' home runs'}.",
-                              f"Even the pitcher got in on it: {n} homered.", f"{n}, the pitcher, went deep."
+                              f"Even the pitcher got in on it: {n} homered.", f"{n}, the pitcher, went deep.", f"{n} homered from the pitcher's spot.", f"The pitcher, {n}, went yard."
                               ) if t == win else f"{n}, pitching for the {C}, even homered.")
                 who_.add(k)
             if sb >= 4:
-                out.append(pk(f"sb{k}", f"{n} stole {num(sb)} bases.", f"{n} ran wild, stealing {num(sb)} bases."))
+                out.append(pk(f"sb{k}", f"{n} stole {num(sb)} bases.", f"{n} ran wild, stealing {num(sb)} bases.", f"{n} swiped {num(sb)} bases.", f"{num(sb).capitalize()} steals for {n}.",
+                              f"{n} was a menace on the bases, stealing {num(sb)}.", f"{n} stole {num(sb)} times."))
     margin = abs(sum(r[2] for r in bw) - sum(r[2] for r in bl))
     for t in (win, lose):
         for r in box["pit"].get(t, []):
@@ -5252,7 +5421,10 @@ def rare_lines(x, box, win, lose, seed):
                 ins = ((N._num(outs // 3) if not outs % 3 else ip(outs)) + f" inning{'s' if outs != 3 else ''}"
                        if outs else "a batter")
                 out.append(pk(f"pp{k}", f"With the game out of hand, the {x.club(t)} sent {pos} {nm(k)} to the "
-                              f"mound for {ins}.", f"The {x.club(t)} used {pos} {nm(k)} on the mound for {ins}.")
+                              f"mound for {ins}.", f"The {x.club(t)} used {pos} {nm(k)} on the mound for {ins}.",
+                              f"{pos[0].upper() + pos[1:]} {nm(k)} pitched {ins} in mop-up duty for the {x.club(t)}.",
+                              f"The {x.club(t)} saved their bullpen by sending {pos} {nm(k)} out for {ins}.",
+                              f"Position player pitching: {nm(k)} ({pos}) worked {ins}.", f"{nm(k)}, normally the {pos}, took the mound for {ins}.")
                            if margin >= 6 else f"Out of pitchers, the {x.club(t)} turned to {pos} {nm(k)} for {ins}.")
                 pit_done.add(k)
     return out, who_, pit_done
@@ -5328,7 +5500,11 @@ def play_lines(x, box, g, win, lose, seed):
             out.append(pk("ga", *o))
         else:
             out.append(pk(f"gs{m['batter']}", f"{n} hit a grand slam in the {inning(m['inn'] + 1)}.",
-                          f"{n} cleared the bases with a grand slam in the {inning(m['inn'] + 1)}."))
+                          f"{n} cleared the bases with a grand slam in the {inning(m['inn'] + 1)}.",
+                          f"{n} unloaded the bases with a slam in the {inning(m['inn'] + 1)}.",
+                          f"A grand slam by {n} in the {inning(m['inn'] + 1)} did the damage.",
+                          f"{n} launched a grand slam in the {inning(m['inn'] + 1)}.",
+                          f"The big blow: {n}'s grand slam in the {inning(m['inn'] + 1)}."))
         who_.add(m["batter"])
     return out, who_
 
@@ -5377,7 +5553,9 @@ def pen_lines(x, box, g, win, lose, seed):
                             s_ = pk(f"sl{k}", f"{sn} left with {lw}, but {nm} couldn't hold it in the {inn}.",
                                     f"{sn} handed the bullpen {lw}, and {nm} gave it up in the {inn}.",
                                     *([f"{sn} left with {lw}, but {nm} blew the save in the {inn}."] if save_sit
-                                      else []))
+                                      else []),
+                                    f"The lead {sn} left with ({lw.replace('a ', '').replace('an ', '')}) didn't survive the {inn}: {nm} gave it up.",
+                                    f"{nm} let {sn}'s {lw.replace('a ', '').replace('an ', '')} slip away in the {inn}.")
                         else:
                             s_ = f"{sn} left with {lw}. " + s_
                     out.append(s_)
@@ -5390,7 +5568,11 @@ def pen_lines(x, box, g, win, lose, seed):
                 out.append(pk("pen", f"The {x.club(t)} bullpen didn't allow a run over the last {ins}" +
                               (f": {names}." if len(pen) <= 3 else "."),
                               f"{names} combined for {ins} of scoreless relief." if len(pen) > 1 else
-                              f"{names} finished with {ins} of scoreless relief."))
+                              f"{names} finished with {ins} of scoreless relief.",
+                              f"The {x.club(t)} relievers held them scoreless for the last {ins}" + (f": {names}." if len(pen) <= 3 else "."),
+                              f"The bullpen closed it out with {ins} of scoreless work" + (f" from {names}." if len(pen) <= 3 else "."),
+                              f"No runs off the {x.club(t)} bullpen over the last {ins}" + (f" ({names})." if len(pen) <= 3 else "."),
+                              f"The {x.club(t)} relievers finished it, {ins} without a run" + (f": {names}." if len(pen) <= 3 else ".")))
             continue
         home = t == g["home"]
         mine, theirs = (hl, al) if home else (al, hl)
@@ -5414,13 +5596,19 @@ def pen_lines(x, box, g, win, lose, seed):
                     lost = "tie" if own_out == opp_out else "lead"
                     s_ = pk(f"bl{k}", f"{nm} couldn't hold {an(sc)} {sc} lead in the {inning(e_ + 1)}.",
                             f"{nm} came on with {an(sc)} {sc} lead in the {inning(e_ + 1)} and gave it up.",
-                            f"The {x.club(t)} led {sc} until {nm} came on in the {inning(e_ + 1)}.")
+                            f"The {x.club(t)} led {sc} until {nm} came on in the {inning(e_ + 1)}.",
+                            f"The {sc} lead was gone once {nm} pitched the {inning(e_ + 1)}.", f"{nm} gave back {an(sc)} {sc} lead in the {inning(e_ + 1)}.",
+                            f"In the {inning(e_ + 1)}, {nm} let {an(sc)} {sc} lead get away.")
                     if start_lead and start_lead[2] <= e_:
                         sn = x.name(rows[0][0])
                         s_ = pk(f"sl{k}", f"{sn} left with {an(start_lead[0])} {start_lead[0]}-{start_lead[1]} lead, "
                                 f"but {nm} couldn't hold it in the {inning(e_ + 1)}.",
                                 f"{sn} handed the bullpen {an(start_lead[0])} {start_lead[0]}-{start_lead[1]} lead; "
-                                f"{nm} gave it up in the {inning(e_ + 1)}.")
+                                f"{nm} gave it up in the {inning(e_ + 1)}.",
+                                f"The bullpen couldn't protect {sn}'s {start_lead[0]}-{start_lead[1]} lead; {nm} gave it up in the {inning(e_ + 1)}.",
+                                f"{sn} departed up {start_lead[0]}-{start_lead[1]}, and {nm} let it slip in the {inning(e_ + 1)}.",
+                                f"{nm} couldn't hold the {start_lead[0]}-{start_lead[1]} lead {sn} left with; it was gone in the {inning(e_ + 1)}.",
+                                f"{sn} turned over {an(start_lead[0])} {start_lead[0]}-{start_lead[1]} lead, but {nm} lost it in the {inning(e_ + 1)}.")
                     out.append(s_)
                     told = True
             c0 = c1
@@ -5434,7 +5622,9 @@ def pen_lines(x, box, g, win, lose, seed):
                           f"{names} combined for {ins} of scoreless relief." if len(pen) > 1 else
                           f"{names} finished with {ins} of scoreless relief.",
                           f"From there the bullpen took over, {ins} without a run" + (f" from {names}." if len(pen) <= 3
-                                                                                       else ".")))
+                                                                                       else "."),
+                          f"The relievers finished it off: {ins}, no runs" + (f" ({names})." if len(pen) <= 3 else "."),
+                          f"{ins[0].upper() + ins[1:]} of shutout relief closed it out" + (f": {names}." if len(pen) <= 3 else ".")))
     for t in (lose, win):  # (errors, and the unearned runs they cost)
         errs = [(k, n) for k, n in (box.get("err") or {}).get(t, []) if n]
         if not errs:
@@ -5459,7 +5649,9 @@ def pen_lines(x, box, g, win, lose, seed):
             out.append(pk(f"e{t}", *o))
         else:
             out.append(pk(f"e{t}", f"The {x.club(t)} made {made}{by}.",
-                          f"The {x.club(t)} were charged with {made}{by}."))
+                          f"The {x.club(t)} were charged with {made}{by}.", f"The {x.club(t)} committed {made}{by}.",
+                          f"Defense was a problem for the {x.club(t)}: {made}{by}.", f"The gloves let the {x.club(t)} down: {made}{by}.",
+                          f"Sloppy defense hurt the {x.club(t)}: {made}{by}."))
     return out
 
 
@@ -5531,12 +5723,14 @@ def hit_context(x, g, r, t, opp, seed):
                       f"It took {num(len(mine) + 1)} games, but {nm} finally had a {num(hr)}-homer day",
                       f"{nm} hadn't hit two in a game all year",
                       f"It was {nm}'s first two-homer game this season",
-                      f"It was his first multi-homer game of the year")
+                      f"It was his first multi-homer game of the year", f"Two homers in a game, finally, for {nm}")
         if n >= 2:
             nth = N.ORD_WORDS[min(n + 1, len(N.ORD_WORDS) - 1)]
             return pk("n", f"It's already his {nth} multi-homer game this season",
                       f"That makes {num(n + 1)} multi-homer games this year for {nm}",
-                      f"{nm} has now hit two or more in a game {num(n + 1)} times this season")
+                      f"{nm} has now hit two or more in a game {num(n + 1)} times this season",
+                      f"Multi-homer game No. {n + 1} for {nm} this season", f"{nm} has made a habit of it: {num(n + 1)} multi-homer games",
+                      f"It's the {N._ord(n + 1)} time this season {nm} has homered twice or more")
     if hr:
         pit = _hr_pitchers(x.c["box"].get(N.game_key(g)) or {}, k, t) if x.c.get("box") else None
         lefty = [p for p in (pit or []) if p is not None and x.db.pos(p) == "LHP"]
@@ -5550,7 +5744,9 @@ def hit_context(x, g, r, t, opp, seed):
                 return pk("l", f"The homer was his first off a lefty this year; the {num(tot)} before it had all "
                                "come off right-handers",
                           f"{nm} took {ln} deep for his first home run off a left-hander this season",
-                          f"All {num(tot)} of his homers before that had come off righties")
+                          f"All {num(tot)} of his homers before that had come off righties",
+                          f"{nm} had homered only off righties until this one", f"Lefties had kept him in the park all year until now",
+                          f"He finally got a lefty: {nm} took {ln} deep for his first homer off a left-hander this year")
         gap = 0
         st_ = x.stats["bat"].get(k) or {}
         need = max(12, 2 * st_.get("g", 0) / st_["hr"]) if st_.get("hr") else 12  # (a long wait for him)
@@ -5561,7 +5757,7 @@ def hit_context(x, g, r, t, opp, seed):
                               f"{nm} had gone {num(gap)} games without a home run before that one",
                               f"The homer ended {an(gap)} {gap}-game drought for {nm}",
                               f"{nm} hadn't gone deep since {_ap_date(q['day'])}",
-                              f"It was {nm}'s first home run in {num(gap)} games")
+                              f"It was {nm}'s first home run in {num(gap)} games", f"The power drought is over for {nm}: {num(gap)} games")
                 break
             gap += 1
         else:
@@ -5569,7 +5765,8 @@ def hit_context(x, g, r, t, opp, seed):
                 return pk("f", f"The homer was his first of the season, in his {N._ord(gap + 1)} game",
                           f"{nm} had gone his first {num(gap)} games without a home run",
                           f"It was {nm}'s first home run of the year",
-                          f"{nm} finally got his first homer of the season, in game No. {gap + 1}")
+                          f"{nm} finally got his first homer of the season, in game No. {gap + 1}", f"Home run No. 1 for {nm}, finally",
+                          f"{nm} had been waiting all season for that one")
     if h:
         n_g = n_ab = 0
         for _, row, _ in mine:
@@ -5580,7 +5777,8 @@ def hit_context(x, g, r, t, opp, seed):
                     return pk("s", f"That snapped an 0-for-{n_ab} skid",
                               f"{nm} came in 0-for-{n_ab} over his last {num(n_g)} games",
                               f"It ended a slump for {nm}, who had gone hitless in his last {num(n_g)} games",
-                              f"He'd been 0-for-{n_ab} over his previous {num(n_g)} games")
+                              f"He'd been 0-for-{n_ab} over his previous {num(n_g)} games", f"He'd been in a {n_ab}-at-bat funk",
+                              f"Hits had been hard to find for {nm}: 0-for-{n_ab}")
                 break
             n_g, n_ab = n_g + 1, n_ab + row[1]
         n_s = 1
@@ -5592,14 +5790,16 @@ def hit_context(x, g, r, t, opp, seed):
                     return pk("t", f"He has hit safely in {num(n_s)} straight games",
                               f"That's {num(n_s)} straight games with a hit for {nm}",
                               f"His hitting streak is up to {num(n_s)} games",
-                              f"{nm} has a hit in {num(n_s)} games in a row now")
+                              f"{nm} has a hit in {num(n_s)} games in a row now", f"The hitting streak reaches {num(n_s)} for {nm}",
+                              f"{nm} keeps it going: {num(n_s)} straight games with a hit")
                 break
             n_s += 1
     if h >= 3 and whole and len(mine) >= 20 and h > max(row[3] for _, row, _ in mine):
         return pk("h", f"The {num(h)} hits were a season high for {nm}",
                   f"No game this season had brought him more than {num(h - 1)} hits",
                   f"It was his first {num(h)}-hit game of the season",
-                  f"{nm} hadn't had {num(h)} hits in a game all year")
+                  f"{nm} hadn't had {num(h)} hits in a game all year", f"It was {nm}'s best day at the plate this year",
+                  f"{num(h).capitalize()} hits matched nothing else he'd done this season")
     if h >= 3 or hr >= 2 or rbi >= 4:
         games = [q for q in x.save.get("games") or [] if q.get("played") and q["day"] < g["day"]
                  and N.day(q["day"]).year == N.day(g["day"]).year]
@@ -5620,7 +5820,9 @@ def hit_context(x, g, r, t, opp, seed):
                           f"The {O} don't give up much: {avg:.1f} runs a game coming in, {best} in baseball",
                           f"That came against {staff} pitching staff in the majors: the {O} had been giving up "
                           f"{avg:.1f} runs a game",
-                          f"Not many hitters have done that to the {O}, who have allowed {best} runs in baseball")
+                          f"Not many hitters have done that to the {O}, who have allowed {best} runs in baseball",
+                          f"The {O}, with {staff} pitching in the game, rarely give up days like that",
+                          f"Runs are hard to come by against the {O}, who allow {avg:.1f} a game, {best} in baseball")
     md = mood_of(x, k, team=t, within=30)
     if md and md["kind"] == "bat" and md["day"] < g["day"]:  # (he'd said he wants to play: making his case)
         return pick(sd + "md", f"{nm}, who has said he wants to play more, made his case",
@@ -5641,11 +5843,12 @@ def tool_line(x, k, r, seed):
     nm = x.last(k)
     if r[5] >= 2 and pow_ >= 85:
         return pick(seed + "tl", "That's the power the scouts rave about", f"It was a reminder of {nm}'s raw power",
-                    f"Few hitters have {nm}'s kind of power, and it showed", "That's what light-tower power looks like")
+                    f"Few hitters have {nm}'s kind of power, and it showed", "That's what light-tower power looks like", f"{nm} showed why his power is feared", "That's elite power on display")
     if r[3] >= 3 and con >= 85:
         return pick(seed + "tl", f"{nm} does this a lot: few hitters put the bat on the ball like he does",
                     "It was a showcase for one of the best contact hitters around",
-                    f"Bat-to-ball skills like {nm}'s make days like this common")
+                    f"Bat-to-ball skills like {nm}'s make days like this common", f"It was classic {nm}: line drives everywhere",
+                    f"{nm} just keeps putting the ball in play", f"It's what {nm} does: hit")
     return ""
 
 
@@ -5733,7 +5936,11 @@ def old_club(x, g, k, t, opp, seed, pitcher=False, pen=None):
     if last[3] == "signed":  # (in the season: not the winter's free agency)
         return pick(sd, f"It came against his old club; {nm} left the {O} to sign with the {C} {when}",
                     f"{nm} did it against the {O}, the club he left for the {C} {when}",
-                    f"The {O} got a look at what they let go: {nm} signed with the {C} {when}")
+                    f"The {O} got a look at what they let go: {nm} signed with the {C} {when}",
+                    f"{nm} left the {O} for the {C} {when}, and he showed them why",
+                    f"The {O} saw their old teammate {nm} up close; he left for the {C} {when}",
+                    f"Facing the club he left {when}, {nm} delivered" if not pitcher else
+                    f"Facing the club he left {when}, {nm} was sharp")
     deal = next((d_ for d_ in reversed(N.deals_of(led, k)) if d_["day"] == last[0]), None)
     pay, was = (deal["pay"], deal["old"][0]) if deal else (0, 0)
     more = pay >= 2_000_000 and was and pay >= 1.25 * was  # (he left for the money)
@@ -5794,7 +6001,8 @@ def vs_team(x, g, r, t, opp, seed, pitcher=False):
             return pick(sd, f"The {O} have his number: {rec} in {num(n)} starts against them this year",
                         f"He's {rec} in {num(n)} starts against the {O} this season",
                         f"It's been a tough matchup all year for {nm}: {an(e_)} {e_} ERA in {num(n)} starts against "
-                        f"the {O}")
+                        f"the {O}", f"The {O} hit him hard again: {rec} in {num(n)} starts this season",
+                        f"{nm} just can't solve the {O}: {rec} in {num(n)} starts", f"Another rough one against the {O}, now {rec} against them")
         return ""
     lines = [row for _, bx in games for row in bx["bat"].get(t, []) if row[0] == k and (row[1] or row[6])]
     lines.append(r)
@@ -5812,7 +6020,9 @@ def vs_team(x, g, r, t, opp, seed, pitcher=False):
         return pick(sd, *o)
     if hr >= 4 and hr * 4 >= n:
         return pick(sd, f"That's {num(hr)} homers in {num(n)} games against the {O} this season",
-                    f"{nm} has taken the {O} deep {num(hr)} times this year")
+                    f"{nm} has taken the {O} deep {num(hr)} times this year", f"He loves hitting against the {O}: {num(hr)} homers in {num(n)} games",
+                    f"The {O} have seen {num(hr)} homers from {nm} this year", f"{nm} owns the {O}: {num(hr)} homers this season",
+                    f"Against the {O}: {num(hr)} homers in {num(n)} games for {nm}")
     return ""
 
 
@@ -5843,7 +6053,7 @@ def save_note(x, g, box, t, k, seed):
             return pick(sd, f"It was his {N._ord(n)} save of the season.",
                         f"That's {num(n)} saves this year for {nm}.",
                         f"{nm} is up to {num(n)} saves.",
-                        f"It was save No. {n} for {nm}.")
+                        f"It was save No. {n} for {nm}.", f"Save No. {n} on the year for {nm}.", f"{nm} reached {num(n)} saves.")
     clean = 1
     for p in apps:
         if p[3] if p[3] is not None else p[4]:
@@ -5855,12 +6065,17 @@ def save_note(x, g, box, t, k, seed):
         clean = 0  # (no run allowed all season: said only with enough outings)
         if len(apps) + 1 >= 15:
             return pick(sd, f"{nm} still hasn't allowed a run this season, {num(len(apps) + 1)} appearances in.",
-                        f"{nm} has yet to be scored on this year in {num(len(apps) + 1)} outings.")
+                        f"{nm} has yet to be scored on this year in {num(len(apps) + 1)} outings.",
+                        f"{num(len(apps) + 1).capitalize()} appearances, no runs: {nm} has been perfect this season.",
+                        f"Nobody has scored off {nm} this year ({num(len(apps) + 1)} outings).",
+                        f"{nm} has a zero in the runs column all season, {num(len(apps) + 1)} games in.",
+                        f"{nm}'s ERA is still spotless after {num(len(apps) + 1)} appearances.")
     if clean >= 8:
         return pick(sd, f"{nm} hasn't been scored on in {num(clean)} straight appearances.",
                     f"That's {num(clean)} scoreless outings in a row for {nm}.",
                     f"{nm} has now gone {num(clean)} straight appearances without allowing a run.",
-                    f"It's been {num(clean)} outings since anyone scored off {nm}.")
+                    f"It's been {num(clean)} outings since anyone scored off {nm}.", f"{nm}'s scoreless streak is at {num(clean)} appearances.",
+                    f"{nm} has put up zeros {num(clean)} times running.")
     return ""
 
 
@@ -5924,7 +6139,9 @@ def pen_context(x, g, box, win, lose, seed):
                     out.append(pk(f"b{k}", f"It was the first blown save of the season for {nm}, who had converted "
                                             f"his first {num(sv)} chances",
                                   f"{nm} had been perfect in save chances, {sv} for {sv}, until then",
-                                  f"Until then {nm} hadn't blown a save all year ({sv} for {sv})") + ".")
+                                  f"Until then {nm} hadn't blown a save all year ({sv} for {sv})",
+                                  f"{nm} came in {sv} for {sv} in save chances", f"It was {nm}'s first blown save after {num(sv)} straight conversions",
+                                  f"{nm} had converted every chance this season, {num(sv)} of them, until this one") + ".")
                     said = True
                     break
                 hit = sum(1 for _, _, p in apps if runs_of(p))
@@ -5969,7 +6186,7 @@ def pen_context(x, g, box, win, lose, seed):
                            f"That's {num(n + 1)} games running without a run off the {C} pen.",
                            f"The {C} relievers have now gone {num(n + 1)} games without giving up a run.",
                            f"The {C} bullpen has put up zeros in {num(n + 1)} straight games.",
-                           f"Nobody has scored off the {C} bullpen in {num(n + 1)} games."))
+                           f"Nobody has scored off the {C} bullpen in {num(n + 1)} games.", f"The {C} relief corps has {num(n + 1)} straight scoreless games."))
     return out
 
 
@@ -6058,7 +6275,8 @@ def box_paragraphs(x, box, win, lose, seed, g=None):
             told.add(k)
         elif mine in ("W", "L") and "," not in words and pick(f"{seed}{k}dd", 0, 1):  # (or after it)
             words += pick(f"{seed}{k}de", " and got the win", " to earn the win", " and picked up the win") \
-                if mine == "W" else pick(f"{seed}{k}de", " and took the loss", " and was tagged with the loss")
+                if mine == "W" else pick(f"{seed}{k}de", " and took the loss", " and was tagged with the loss",
+                                          " and was charged with the loss")
             told.add(k)
         if t == lose or pick(f"{seed}{k}st", 0, 0, 1):  # ("Giants starter Matt Cain ...")
             words = (f"{x.club(t)} starter {words}" if pick(f"{seed}{k}sp", 0, 1) or t == win else
@@ -6083,10 +6301,12 @@ def box_paragraphs(x, box, win, lose, seed, g=None):
     bits = []
     if "W" in dec and dec["W"] not in told:
         bits.append(pick(seed + "w", f"{nm(dec['W'])} got the win", f"the win went to {nm(dec['W'])}",
-                         f"{nm(dec['W'])} picked up the win", f"{nm(dec['W'])} was credited with the win"))
+                         f"{nm(dec['W'])} picked up the win", f"{nm(dec['W'])} was credited with the win", f"{nm(dec['W'])} earned the win",
+                         f"the victory went to {nm(dec['W'])}"))
     if "L" in dec and dec["L"] not in told:
         bits.append(pick(seed + "l", f"{nm(dec['L'])} took the loss", f"{nm(dec['L'])} was charged with "
-                         "the loss", f"the loss went to {nm(dec['L'])}", f"{nm(dec['L'])} was tagged with the loss"))
+                         "the loss", f"the loss went to {nm(dec['L'])}", f"{nm(dec['L'])} was tagged with the loss", f"{nm(dec['L'])} absorbed the loss",
+                         f"{nm(dec['L'])} took the defeat"))
     if "S" in dec:
         sv = next((r for r in pw if r[0] == dec["S"]), None)
         one = sv is not None and sv[1] == 3 and not (sv[3] or 0)  # (a clean ninth)
@@ -6273,7 +6493,8 @@ def game_articles(x, c):
                     d_ = N.day(ng_w["day"])
                     wd = d_.strftime("%A")
                     ups = [pick(seed + "sc", f"The series continues on {wd}.", f"The teams meet again on {wd}.",
-                                f"The two play again on {wd}.")]
+                                f"The two play again on {wd}.", f"They'll be back at it on {wd}.",
+                                f"The series resumes {wd}.", f"Next meeting: {wd}.")]
                 elif len(ups) == 2 and ng_w is ng_l:
                     ups = ups[:1]
                 elif len(ups) == 2 and ng_w and ng_l and ng_w["day"] == ng_l["day"]:
@@ -6290,7 +6511,9 @@ def game_articles(x, c):
                        f"{x.name(star)} was the star.") if star else \
                 pick(seed + "dk", f"{N.day(g['day']).strftime('%A')} in {x.db.city(g['home'])}.",
                      f"From {x.db.city(g['home'])}, {N.day(g['day']).strftime('%A')}.",
-                     f"How the {x.club(win)} won it.", f"The {x.club(lose)} fall to the {x.club(win)}.")
+                     f"How the {x.club(win)} won it.", f"The {x.club(lose)} fall to the {x.club(win)}.",
+                     f"The {x.club(win)} take one from the {x.club(lose)}.",
+                     f"Game story from {x.db.city(g['home'])}.", f"Inside the {x.club(win)} win.")
             out.append(("Game story", rc["head"], dek, g["day"], [win, lose], players, blocks, rc))
     return out
 
@@ -6334,18 +6557,28 @@ def walkoff_articles(x, c):
             if down and inn > 9:
                 blurb = pick(sd, f"Rallied from {N._num(down)} runs down, then won it in the {inning(inn)}.",
                              f"Erased {an(N._num(down))} {N._num(down)}-run deficit and walked off in the {inning(inn)}.",
-                             f"Came back from {N._num(down)} down and ended it in the {inning(inn)}.")
+                             f"Came back from {N._num(down)} down and ended it in the {inning(inn)}.",
+                             f"Down {N._num(down)}, they stormed back and won it in the {inning(inn)}.",
+                             f"Trailed by {N._num(down)}, then walked off in the {inning(inn)}.",
+                             f"A {N._num(down)}-run hole, and a walk-off in the {inning(inn)}.")
             elif down:
                 blurb = pick(sd, f"Rallied from {N._num(down)} runs down to walk it off.",
                              f"Erased {an(N._num(down))} {N._num(down)}-run deficit against the {opp}.",
-                             f"Down {N._num(down)}, they came all the way back.")
+                             f"Down {N._num(down)}, they came all the way back.",
+                             f"Trailed the {opp} by {N._num(down)} and won anyway.",
+                             f"A {N._num(down)}-run comeback, capped by a walk-off.",
+                             f"Wiped out {an(N._num(down))} {N._num(down)}-run hole and won it in their last at-bat.")
             elif inn > 9:
                 blurb = pick(sd, f"Won it in the {inning(inn)}.", f"Extra innings, settled in the {inning(inn)}.",
                              f"Walked off in the {inning(inn)} after a long night.",
                              f"Outlasted the {opp}, ending it in the {inning(inn)}.",
-                             f"It took {inn} innings, but they got it.")
+                             f"It took {inn} innings, but they got it.",
+                             f"Bonus baseball, and a walk-off in the {inning(inn)}.")
             elif g["ar"] == 0:
-                blurb = pick(sd, "A shutout, finished with a walk-off.", f"Scoreless until the end, then the winning run.")
+                blurb = pick(sd, "A shutout, finished with a walk-off.", f"Scoreless until the end, then the winning run.",
+                             "Nothing on the board until the winning run crossed.", "Zeros all night, then a walk-off.",
+                             f"The {opp} were shut out, and the last run ended it.", "One run was enough, and it came last.",
+                             "A pitchers' duel, decided in the last at-bat.")
             else:
                 blurb = pick(sd, "Won it in the last at-bat.", "A last-inning winner.", "Walked it off in the ninth."
                              if inn == 9 else "Walked it off.", f"Ended it on their final chance against the {opp}.",
@@ -6369,11 +6602,20 @@ def walkoff_articles(x, c):
                              (", the most in baseball." if lead else "."),
                              ("Twice" if len(gs) == 2 else f"{cap(N._num(len(gs)))} times") +
                              f" this season, the {x.full(t)} have walked off a winner" +
-                             (", more than any other club." if lead else "."))),
+                             (", more than any other club." if lead else "."),
+                             f"The {x.full(t)} have {N._num(len(gs))} walk-off wins this season" +
+                             (", tops in the majors." if lead else "."),
+                             f"Walk-offs are becoming a habit for the {x.full(t)}: {N._num(len(gs))} this season" +
+                             (", the most of any club." if lead else "."),
+                             f"No lead is safe in their park: the {x.full(t)} have walked off {N._num(len(gs))} times" +
+                             (", more than anyone." if lead else "."),
+                             f"{cap(N._num(len(gs)))} times this season the {x.full(t)} have won it in their final at-bat" +
+                             (", leading the majors." if lead else "."))),
                   ("ol", items)]
         score = N.WEIGHTS["streak"] * (0.6 + 0.1 * len(gs)) * (1 if lead or t == user else 0.4)
         dek = pick(f"{t}wd", "Every one, in order.", "The last swings, one by one.",
-                   "How each one ended, from the first to the latest.")
+                   "How each one ended, from the first to the latest.",
+                   "Each walk-off, game by game.", "The full list, oldest first.", "From the first to the latest, each final swing.")
         out.append((("Walk-offs", head, dek, gs[-1]["day"], [t], [], blocks), head,
                     f"The {x.club(t)} have {N._num(len(gs))} walk-off wins this season.", score))
     return out
@@ -6402,20 +6644,27 @@ def standout(x, k, pit, plus):
         what = f"{'the lowest ERA' if rank == 1 else inning(rank) + '-lowest ERA'} among {lgn} {group}"
         return pick(f"{k}so", f"One of the best {group[:-1]}s in the league: {what}.",
                     f"Few pitched better anywhere; he had {what}.",
-                    f"That's an elite season, {what}.") if rank <= 5 else \
+                    f"That's an elite season, {what}.",
+                    f"He was among the very best: {what}.", f"An elite year on the mound: {what}.",
+                    f"Few anywhere could match it: {what}.") if rank <= 5 else \
             pick(f"{k}so", "An outstanding season by any measure.", "Elite numbers, in any role.",
-                 "Few pitchers anywhere were better.", "It was a dominant year.")
+                 "Few pitchers anywhere were better.", "It was a dominant year.",
+                 "He was as good as anyone on the mound.", "A standout year, any way you measure it.")
     pool = {q: s2 for q, s2 in x.stats["bat"].items() if same(s2) and s2.get("ab", 0) >= 2.7 * games.get(s2.team, 60)}
     if k not in pool:
         return pick(f"{k}so", "An outstanding season at the plate.", "Elite numbers at the plate.",
-                    "He was one of the most dangerous hitters around.", "A monster year with the bat.")
+                    "He was one of the most dangerous hitters around.", "A monster year with the bat.",
+                    "Few hitters anywhere were better.", "Pitchers had no answer for him all year.")
     ops = lambda s2: N.obp(s2) + N.slg(s2)
     rank = 1 + sum(1 for q, s2 in pool.items() if q != k and ops(s2) > ops(st))
     what = f"{'the best OPS' if rank == 1 else inning(rank) + '-best OPS'} in the {lgn}"
     return pick(f"{k}so", f"One of the best hitters in the league: {what}.", f"He had {what}, an elite season.",
-                f"Few hitters were better; he had {what}.", f"He finished with {what}.") \
+                f"Few hitters were better; he had {what}.", f"He finished with {what}.",
+                f"An elite year at the plate: {what}.", f"Pitchers had few answers for him: {what}.") \
         if rank <= 5 else pick(f"{k}so", "An outstanding season at the plate.", "A monster year with the bat.",
-                               "He was one of the most dangerous hitters around.")
+                               "He was one of the most dangerous hitters around.",
+                               "Elite numbers at the plate.", "Few hitters anywhere were better.",
+                               "Pitchers had no answer for him all year.")
 
 
 def report_grade(plus):
@@ -6471,12 +6720,16 @@ def need_lines(x, t, needs, leaving, retiring, norm, cn=None):
         if not mates:
             return pick(seed + "q", "no one's lined up to play there next year.",
                         "nobody on the roster is set to take it over.", "there's no obvious answer in-house.",
-                        "the cupboard is bare there.")
+                        "the cupboard is bare there.",
+                        "the farm system has no one ready.", "they'll have to look outside the organization.")
         k = max(mates, key=x.value)
         return pick(seed + "q", f"{x.name(k)}, the best they have there for next year, rates below most clubs' "
                                 "starters.",
                     f"{x.name(k)}, next in line, isn't an everyday player in the scouts' eyes.",
-                    f"there's no sure starter for next year; {x.name(k)} is next in line.")
+                    f"there's no sure starter for next year; {x.name(k)} is next in line.",
+                    f"{x.name(k)} is next in line there, and the scouts don't see a regular.",
+                    f"the job would fall to {x.name(k)}, who grades out as a part-timer.",
+                    f"{x.name(k)} is the fallback, and he's no sure thing.")
 
     def off(k):
         """ ", coming off a career year" / ", in an off year by his standards" / "" """
@@ -6484,9 +6737,13 @@ def need_lines(x, t, needs, leaving, retiring, norm, cn=None):
         kind = c and c["kind"]
         if kind in ("best", "career year"):
             return pick(f"{k}o", ", coming off a career year", ", after the best season of his career"
-                        if kind == "best" else ", after a career year")
+                        if kind == "best" else ", after a career year",
+                        ", off the best year he's had", ", fresh off a career year", ", after a season he'll be hard-pressed to top",
+                        ", on the heels of a career year")
         if kind in ("down", "worst"):
-            return pick(f"{k}o", ", in an off year by his standards", ", well off his usual numbers")
+            return pick(f"{k}o", ", in an off year by his standards", ", well off his usual numbers",
+                        ", in a down year", ", after a season below his standards", ", in a year he'd rather forget",
+                        ", off a down season")
         return ""
 
     def join(first, second, strong):
@@ -6522,7 +6779,9 @@ def need_lines(x, t, needs, leaving, retiring, norm, cn=None):
             if plus is None:
                 pos = ROLE_WORDS.get(r, r)
                 first = pick(seed, f"Nobody on the roster is a natural {pos}.", f"There's no real {pos} on the roster.",
-                             f"They never had a regular {pos}.")
+                             f"They never had a regular {pos}.",
+                             f"The {pos} spot has no natural fit on the roster.", f"They've been patching {pos} all year.",
+                             f"No one on the roster was born to play {pos}.")
             else:
                 d = abs(plus - 100)
                 strong = plus >= 105
@@ -6533,23 +6792,31 @@ def need_lines(x, t, needs, leaving, retiring, norm, cn=None):
                                  f"{The} got {an(plus)} {plus} OPS+ out of their {pl}.",
                                  f"Their {pl} were {'well ' if d >= 15 else ''}below average at the plate, "
                                  f"{an(plus)} {plus} OPS+.",
-                                 f"It was one of their weak spots: {an(plus)} {plus} OPS+.")
+                                 f"It was one of their weak spots: {an(plus)} {plus} OPS+.",
+                                 f"Their {pl} didn't hit much: {an(plus)} {plus} OPS+.")
                 elif plus < 105:
                     first = pick(seed, f"Their {pl} were about league average at the plate.",
                                  "The position was close to average for them.",
                                  f"Their {pl} hit about like the league did.",
-                                 "Middle of the pack at the plate this year.")
+                                 "Middle of the pack at the plate this year.",
+                                 f"Their {pl} were about average: not a hole, not a strength.",
+                                 "Nothing special there, but nothing to panic about.")
                 else:
                     first = pick(seed, f"Their {pl} combined for {an(plus)} {plus} OPS+",
                                  f"It was a strength this year, {an(plus)} {plus} OPS+",
-                                 f"Their {pl} were {'among the best in the league' if d >= 30 else 'better than most'}")
+                                 f"Their {pl} were {'among the best in the league' if d >= 30 else 'better than most'}",
+                                 f"Their {pl} gave them {an(plus)} {plus} OPS+",
+                                 f"They got plenty from their {pl}, {an(plus)} {plus} OPS+",
+                                 f"It was one of their best spots, {an(plus)} {plus} OPS+")
             if gone:
                 k = gone[0]["player"]
                 is_reg = k == reg
                 second = (pick(seed + "g", f"{x.name(k)}, who drove much of that, {fa_words(k)}.",
                                f"{x.name(k)}, the main reason, is headed for free agency.",
                                f"Keeping {x.name(k)}, who {fa_words(k)}, is the question.",
-                               f"Most of that was {x.name(k)}, and he {fa_words(k)}.") if strong and is_reg else
+                               f"Most of that was {x.name(k)}, and he {fa_words(k)}.",
+                               f"The big bat there, {x.name(k)}, can leave this winter.",
+                               f"{x.name(k)} carried the load, and he {fa_words(k)}.") if strong and is_reg else
                           pick(seed + "g", f"{x.name(k)}, the regular there, {fa_words(k)}.",
                                f"{x.name(k)}, who played the most there, can leave as a free agent.",
                                f"{x.name(k)} ({x.short_line(k)}) is headed for free agency." if x.short_line(k)
@@ -6561,19 +6828,31 @@ def need_lines(x, t, needs, leaving, retiring, norm, cn=None):
                 second = pick(seed + "o", f"{x.name(old[0]['player'])} is {old[0]['age']} and could retire.",
                               f"And {x.name(old[0]['player'])}, {old[0]['age']}, may not be back.",
                               f"{x.name(old[0]['player'])} turns {old[0]['age'] + 1} next year; retirement is possible.",
-                              f"At {old[0]['age']}, {x.name(old[0]['player'])} may be nearing the end.")
+                              f"At {old[0]['age']}, {x.name(old[0]['player'])} may be nearing the end.",
+                              f"{x.name(old[0]['player'])} is {old[0]['age']}, and his future is up in the air.",
+                              f"Time may be running out for {x.name(old[0]['player'])}, who is {old[0]['age']}.")
             elif plus is not None and plus <= 95 and reg is not None and kp is not None:
                 n = x.name(reg)
                 second = (pick(seed + "r", f"{n} got most of the at-bats and struggled{off(reg)}, dragging the number "
                                            "down.",
                                f"Most of that falls on {n}, who never got going at the plate{off(reg)}.",
-                               f"{n} played the most there and didn't hit{off(reg)}; an upgrade would help.")
+                               f"{n} played the most there and didn't hit{off(reg)}; an upgrade would help.",
+                               f"{n}, the regular, didn't produce{off(reg)}.",
+                               f"The job was mostly {n}'s, and he didn't hit{off(reg)}.",
+                               f"{n} got the bulk of the playing time and came up short{off(reg)}.")
                           if kp <= 85 else
                           (pick(seed + "r", f"{n}, the regular, was below average himself; they could use an upgrade.",
                                 f"{n} held the job without doing much with it.",
-                                f"{n} was the regular and a little short of what they need.") if pl != "outfielders" else
+                                f"{n} was the regular and a little short of what they need.",
+                                f"{n} had the job but not the numbers to go with it.",
+                                f"{n} played every day and was a little below average.",
+                                f"They could do better than {n}, who was a bit below average.") if pl != "outfielders" else
                            pick(seed + "r", f"{n}, who got the most outfield at-bats, was a bit below average himself.",
-                                f"Even {n}, the outfielder who played the most, was a little short at the plate.")))
+                                f"Even {n}, the outfielder who played the most, was a little short at the plate.",
+                                f"{n}, the outfielder who played the most, was a little below average himself.",
+                                f"The outfielder with the most at-bats, {n}, was a bit short too.",
+                                f"{n} got the most outfield playing time and was slightly below average.",
+                                f"Even their busiest outfielder, {n}, came up a little short at the plate.")))
             elif plus is not None or again:
                 second = on_ratings(r, seed)
         else:
@@ -6585,14 +6864,18 @@ def need_lines(x, t, needs, leaving, retiring, norm, cn=None):
                     sv = x.stats["pit"].get(k, {}).get("sv", 0)
                     first = pick(seed, f"{x.name(k)} saved {sv} games and {fa_words(k)}.",
                                  f"Their closer, {x.name(k)}, is headed for free agency.",
-                                 f"{x.name(k)} ({sv} saves) can leave this winter.")
+                                 f"{x.name(k)} ({sv} saves) can leave this winter.",
+                                 f"Their closer can test the market: {x.name(k)} saved {sv} games and {fa_words(k)}.",
+                                 f"{x.name(k)}, who saved {sv}, {fa_words(k)}.",
+                                 f"The closer's job is open: {x.name(k)} ({sv} saves) {fa_words(k)}.")
                 elif closers and closers[0][1].get("sv", 0) >= 10:
                     k, st = closers[0]
                     ep = N.era_plus(st, norm)
                     first = f"{x.name(k)} saved {st['sv']}"
                     if ep and ep < 100:
                         first += pick(seed, ", but he " + runs_vs_league(ep) + ".", " with an ERA worse than the league's.",
-                                      ", though he was shaky doing it.", ", but it was rarely easy.")
+                                      ", though he was shaky doing it.", ", but it was rarely easy.",
+                                      ", though few of them were clean.", ", but he made it hard on himself.")
                     else:
                         second = on_ratings("RP", seed)
                         strong = True
@@ -6600,7 +6883,10 @@ def need_lines(x, t, needs, leaving, retiring, norm, cn=None):
                     most = closers[0][1].get("sv", 0) if closers else 0
                     first = pick(seed, f"Nobody had more than {N._num(most)} save{'s' if most != 1 else ''}.",
                                  f"They never settled on one: their saves leader had {N._num(most)}.",
-                                 f"No one held the job; {N._num(most)} save{'s' if most != 1 else ''} led the club.")
+                                 f"No one held the job; {N._num(most)} save{'s' if most != 1 else ''} led the club.",
+                                 f"Saves were spread around; no one had more than {N._num(most)}.",
+                                 f"The ninth was by committee, and the leader had {N._num(most)} save{'s' if most != 1 else ''}.",
+                                 "The closer's job never had an owner.")
             elif r in ("LSP", "LRP"):
                 lefties = [k for k, _ in players if x.role(k)[1] == "L"]
                 where = "rotation" if r == "LSP" else "bullpen"
@@ -6609,7 +6895,9 @@ def need_lines(x, t, needs, leaving, retiring, norm, cn=None):
                 elif not lefties:
                     first = pick(seed, f"There isn't a left-hander in the {where}.",
                                  f"Every arm in the {where} throws right-handed.",
-                                 f"They didn't have a lefty in the {where} all year.")
+                                 f"They didn't have a lefty in the {where} all year.",
+                                 f"The {where} has no left-hander.", f"Not one left-hander in the {where}.",
+                                 f"They need a lefty in the {where}.")
                 else:
                     first = f"{x.name(lefties[0])} is the only lefty in the {where}."
             else:
@@ -6625,26 +6913,37 @@ def need_lines(x, t, needs, leaving, retiring, norm, cn=None):
                     if strong:
                         first = pick(seed, f"The {what} was {word} this year",
                                      f"Their {who} were {word}, and it showed",
-                                     f"The {what} was {word}; it " + runs_vs_league(ep))
+                                     f"The {what} was {word}; it " + runs_vs_league(ep),
+                                     f"The {what} was {word}, a real strength",
+                                     f"It was a good year for the {what}",
+                                     f"Their {who} held up their end, {word} all year")
                     else:
                         first = pick(seed, f"The {what} was {word}: it {runs_vs_league(ep)}.",
                                      f"Their {who} {runs_vs_league(ep)}.",
                                      f"It was {'a weak spot' if ep < 90 else 'nothing special'}: the {what} "
-                                     f"{runs_vs_league(ep)}.")
+                                     f"{runs_vs_league(ep)}.",
+                                     f"Their {who} were {word}: they {runs_vs_league(ep)}.",
+                                     f"The {what} {runs_vs_league(ep)}, and it showed.")
                 if r == "SP" and players and not gone:
                     good = sum(1 for k, st in players if (N.era_plus(st, norm) or 0) >= 100 and st.get("outs", 0) >= 60)
                     if good <= 2:
                         second = pick(seed + "n", f"Only {N._num(good)} of their starters beat the league's ERA.",
                                       f"Past the top {N._num(good) if good else 'of it'}, the rotation thins out.",
                                       f"They need more than {N._num(good)} reliable starter{'s' if good != 1 else ''}.",
-                                      "Depth is the problem: the back of the rotation struggled.")
+                                      "Depth is the problem: the back of the rotation struggled.",
+                                      f"The rotation is thin after the top {N._num(good)}." if good else "The rotation is thin from top to bottom.",
+                                      "They need another starter they can trust.")
                 if gone:
                     k = gone[0]["player"]
                     second = pick(seed + "g", f"{x.name(k)} ({x.short_line(k)}) {fa_words(k)}."
                                   if x.short_line(k) else f"{x.name(k)} {fa_words(k)}.",
                                   f"{x.name(k)} is headed for free agency.",
                                   f"{x.name(k)}, one of its best arms, can leave this winter." if strong else
-                                  f"{x.name(k)} can leave this winter.")
+                                  f"{x.name(k)} can leave this winter.",
+                                  f"Their top arm, {x.name(k)}, {fa_words(k)}." if strong else
+                                  f"{x.name(k)} {fa_words(k)}.",
+                                  f"And {x.name(k)} can leave this winter.",
+                                  f"Then there's {x.name(k)}, who is headed for free agency.")
                 elif old:
                     second = f"{x.name(old[0]['player'])} is {old[0]['age']} and could retire."
                 elif strong:
@@ -6783,7 +7082,9 @@ def award_articles(x, c):
                    "Rookie": f"is the {lgn}'s Rookie of the Year"}[prize]
             lede = pick(seed, f"{name} of the {x.full(t)} {is_}.",
                         f"{name}, the {x.full(t)}' {x.describe(k)}, {is_}." if x.club(t).endswith(("s", "Sox")) else
-                        f"{name}, {x.describe(k)} for the {x.full(t)}, {is_}.")
+                        f"{name}, {x.describe(k)} for the {x.full(t)}, {is_}.",
+                        f"The {x.full(t)}' {name} {is_}." if x.club(t).endswith("s") else f"The {x.full(t)} have their man: {name} {is_}.",
+                        f"It's official: {name} of the {x.full(t)} {is_}.", f"{name}, of the {x.full(t)}, {is_}.")
             also = [PRIZES[p2] for p2 in ("MVP", "Cy Young", "Rookie") if p2 != prize and (by.get(p2) or [[None]])[0][0] == k]
             if also:
                 lede += f" He's also the league's {listed(['Cy Young Award winner' if a2 == 'Cy Young Award' else a2 for a2 in also])}."
@@ -6823,7 +7124,8 @@ def award_articles(x, c):
                                           f"Against the league, it works out to {an(ep)} {ep} ERA+.",
                                           f"He {runs_vs_league(ep)}" + (", in a class of his own." if ep >= 200 else
                                                                          ", among the league's best." if ep >= 130
-                                                                         else ".")))  # (a 526 ERA+, ...)
+                                                                         else "."),
+                                          f"Adjusted for the league, that's {an(ep)} {ep} ERA+."))  # (a 526 ERA+, ...)
                                if ep >= 100 else ""))
                 if not blocks[-1][1]:
                     blocks.pop()
@@ -6891,7 +7193,8 @@ def award_articles(x, c):
             if behind:
                 blocks.append(("h", "The race"))
                 blocks.append(("p", pick(seed + "r", "He finished ahead of ", "The runners-up: ",
-                                         "Also in the running: ", "He beat out ") +
+                                         "Also in the running: ", "He beat out ",
+                                         "Behind him: ", "He topped ") +
                                listed([f"{x.name(q)}" + (", also of the" if i and qt == behind[0][1] else " of the") +
                                        f" {x.club(qt)}" + (f" ({x.short_line(q)})" if i == 0 and x.short_line(q) else "")
                                        for i, (q, qt, qw) in enumerate(behind)]) + "."))
@@ -6899,7 +7202,10 @@ def award_articles(x, c):
             head = pick(seed + "h", f"{name} is the {lga} {short_t}" if prize != "Cy Young" else
                         f"{name} wins the {lga} Cy Young",
                         f"{last} wins {lga} {short_t}",
-                        f"{name}'s {short_t} season" if prize != "Rookie" else f"{last} takes {lga} Rookie of the Year")
+                        f"{name}'s {short_t} season" if prize != "Rookie" else f"{last} takes {lga} Rookie of the Year",
+                        f"{last} is the {lga} {short_t}" if prize != "Cy Young" else f"{last} takes the {lga} Cy Young",
+                        f"{lga} {short_t}: {name}", f"{name} is your {lga} {short_t}" if prize != "Cy Young" else
+                        f"{name}, {lga} Cy Young winner")
             players = [k] + [q for q, _, _ in behind]
             dek = why
             out.append((("Awards", head, dek, pub, [t] + [qt for _, qt, _ in behind], players, blocks),
@@ -7032,7 +7338,10 @@ def season_end_articles(x, c):
                     led_["dirty"] = True
         blocks.append(("ol", items))
         head = pick(x.year, f"Top {len(board)} free agents of the {x.year}-{str(x.year + 1)[2:]} offseason",
-                    f"The free agent big board: the top {len(board)}")
+                    f"The free agent big board: the top {len(board)}",
+                    f"The top {len(board)} free agents this winter", f"Ranking the top {len(board)} free agents",
+                    f"Free agency {x.year}-{str(x.year + 1)[2:]}: the top {len(board)}",
+                    f"Who's on the market: the top {len(board)} free agents")
         out.append((("Free agents", head, "With contract projections and best fits.", pub,
                      list({r["team"] for r in board[:4]}), [r["player"] for r in board], blocks), head,
                     f"{x.name(board[0]['player'])} leads the class.", N.WEIGHTS["trade"] * (1.6 if post else 0.9)))
@@ -7094,7 +7403,8 @@ def season_end_articles(x, c):
             over = pick(f"{t}{x.year}ov", f"{cap(x.poss(t))} {x.year} season is over",
                         f"The {x.club(t)} are done for {x.year}", f"The {x.year} season is in the books for the "
                         f"{x.club(t)}", f"For the {x.club(t)}, {x.year} is over",
-                        f"Attention turns to {x.year + 1} for the {x.club(t)}")
+                        f"Attention turns to {x.year + 1} for the {x.club(t)}",
+                        f"The curtain falls on {x.poss(t)} {x.year}")
             prev_ = club_seasons(x).get(x.org(t), {}).get(x.year - 1)  # (last season's, from the archive)
             w_now = int(rec.split("-")[0]) if rec and rec.split("-")[0].isdigit() else None
             then_ = ""
@@ -7106,13 +7416,25 @@ def season_end_articles(x, c):
                                                 else f" About the same as {x.year - 1} ({prev_['w']}-{prev_['l']})."),
                              (f" A big step up from {prev_['w']}-{prev_['l']} in {x.year - 1}." if dw >= 8 else
                               f" A step back from {prev_['w']}-{prev_['l']} in {x.year - 1}." if dw <= -8 else
-                              f" Last season they went {prev_['w']}-{prev_['l']}."))
+                              f" Last season they went {prev_['w']}-{prev_['l']}."),
+                             (f" They won {N._num(dw)} more than in {x.year - 1}." if dw >= 4 else
+                              f" They won {N._num(-dw)} fewer than in {x.year - 1}." if dw <= -4 else
+                              f" They went {prev_['w']}-{prev_['l']} in {x.year - 1}."),
+                             (f" In {x.year - 1} they were {prev_['w']}-{prev_['l']}, so it's real progress." if dw >= 8 else
+                              f" In {x.year - 1} they were {prev_['w']}-{prev_['l']}, so it's a step back." if dw <= -8 else
+                              f" That's close to their {prev_['w']}-{prev_['l']} of {x.year - 1}."),
+                             (f" An improvement on {prev_['w']}-{prev_['l']} a year ago." if dw >= 4 else
+                              f" A drop from {prev_['w']}-{prev_['l']} a year ago." if dw <= -4 else
+                              f" A year ago they were {prev_['w']}-{prev_['l']}."),
+                             (f" They went {prev_['w']}-{prev_['l']} the year before."))
             blocks.append(("p", (((f"{cap(x.poss(t))} {x.year} season goes on" if alive else over) +
                                   (f", after {an(rec)} {rec} regular season." if rec else ".")) if post else
                                  pick(f"{t}{x.year}fin", f"The {x.full(t)} finished {rec}.",
                                       f"The {x.full(t)} ended the season at {rec}.",
                                       f"The {x.full(t)} wrapped up the season {rec}.",
-                                      f"For the {x.full(t)}, the final record: {rec}.")) + then_))
+                                      f"For the {x.full(t)}, the final record: {rec}.",
+                                      f"The {x.full(t)} closed the books at {rec}.",
+                                      f"Final record for the {x.full(t)}: {rec}.")) + then_))
             leaving = fa_by.get(t, [])
             if leaving:
                 blocks.append(("h", "Who could leave"))
@@ -7123,7 +7445,9 @@ def season_end_articles(x, c):
                                          "this winter:" if len(leaving) <= 6 else "Among the players who can test the "
                                          "market this winter:",
                                          "Their contracts are up after the season:",
-                                         "Unless they sign again, these players can walk this winter.")))
+                                         "Unless they sign again, these players can walk this winter.",
+                                         "Headed for free agency, unless they re-sign first:",
+                                         "Their deals run out after this season:")))
                 said_ = set()
                 notes_ = {r["player"]: x.career_note(r["player"], f"{t}{x.year}", short=True, used=said_)
                           for r in leaving[:6]}
@@ -7150,7 +7474,9 @@ def season_end_articles(x, c):
                                          f"{x.year + 1}.",
                                          f"They have {N._num(n)} players signed for {x.year + 1}, at {N.money(money)}.",
                                          f"{cap(N._num(n))} players are already under contract for {x.year + 1}, "
-                                         f"totaling {N.money(money)}.") + where_))
+                                         f"totaling {N.money(money)}.",
+                                         f"For {x.year + 1}, {N._num(n)} players are signed, for {N.money(money)}.",
+                                         f"The {x.year + 1} payroll already has {N.money(money)} for {N._num(n)} players.") + where_))
             need = winter["needs"](t)
             if need:
                 lg_ = int(x.db.teams.get(x.org(t), {}).get(4, 0))
@@ -7160,11 +7486,14 @@ def season_end_articles(x, c):
             if len(blocks) <= 1:
                 continue
             head = pick(f"{t}{x.year}hd", f"{x.club(t)} offseason preview", f"Offseason preview: {x.club(t)}",
-                        f"The {x.club(t)} head into the winter")
+                        f"The {x.club(t)} head into the winter",
+                        f"What's next for the {x.club(t)}", f"The {x.club(t)}' winter ahead" if x.club(t).endswith("s") else f"The winter ahead for the {x.club(t)}",
+                        f"{x.club(t)}: the offseason outlook")
             dek = pick(f"{t}{x.year}dk", "Who could leave, the payroll and the needs.",
                        "Free agents, money and the holes to fill.",
                        "What's expiring, what's committed and what's missing.",
-                       "The winter ahead: departures, payroll and needs.")
+                       "The winter ahead: departures, payroll and needs.",
+                       "The departures, the payroll and the shopping list.", "Who's leaving, what's owed and what they need.")
             out.append((("Offseason", head, dek, pub, [t],
                          [r["player"] for r in leaving[:6]] + list(winter["roster_of"].get(t, [])) +
                          [k for k, st in stats.get("bat", {}).items() if st.team == t] +
@@ -7371,11 +7700,18 @@ def offseason_review(x, c):
     the = lambda ts: listed([f"the {x.club(t)}" for t in ts])
     intro = pick(year, f"Spring training is winding down, and the winter's moves are mostly made.",
                  f"Opening Day is here, and with it the end of the offseason.",
-                 f"With spring training wrapping up, it's time to look back at the winter.")
+                 f"With spring training wrapping up, it's time to look back at the winter.",
+                 f"The offseason is over, and Opening Day is close.",
+                 f"Camps are breaking, and the winter's business is done.",
+                 f"Before the first pitch of {year}, a look back at the winter.")
     if signed:
         intro += pick(f"{year}s", f" Clubs signed {signed} players who were in the big leagues last season, for "
                                   f"{N.money(spent)} in all",
-                      f" {signed} big-leaguers changed clubs as free agents, for {N.money(spent)} in all") + \
+                      f" {signed} big-leaguers changed clubs as free agents, for {N.money(spent)} in all",
+                      f" {signed} players with big-league time last season signed new deals elsewhere, for {N.money(spent)} in all",
+                      f" Free agency moved {signed} big-leaguers, for {N.money(spent)} combined",
+                      f" The winter's free agents: {signed} big-leaguers, {N.money(spent)} in all",
+                      f" {signed} big-league free agents found new homes, for {N.money(spent)} in total") + \
             (f", and made {N._num(len(wt['trades']))} trade{'s' if len(wt['trades']) != 1 else ''}." if wt["trades"]
              else ".")
     blocks.append(("p", intro))
@@ -7383,7 +7719,11 @@ def offseason_review(x, c):
     blocks.append(("p", pick(f"{year}h", "Here's every club's winter, graded: who it signed, who it traded for, who it "
                                          "lost and what's still missing.",
                              "Every club graded below, with its signings, trades and losses, and what it still "
-                             "needs.")))
+                             "needs.",
+                             "Below, every club's winter: the additions, the losses, the trades and the grade.",
+                             "Club by club: what each did this winter and how it grades out.",
+                             "Each club's grade is below, along with what it added, what it lost and what it still needs.",
+                             "How each club did, with its signings, trades, losses and remaining needs.")))
     best_move = {}
     used = set()  # (the lines used: each once in the article while there are others)
     for d in DIV_ORDER:
@@ -7428,7 +7768,11 @@ def offseason_review(x, c):
             if v["arrivals"]:
                 best_move[t] = v["arrivals"][0]
     head = pick(year, f"Grading every club's {prev}-{str(year)[2:]} offseason",
-                f"Offseason grades: how all 30 clubs did this winter")
+                f"Offseason grades: how all 30 clubs did this winter",
+                f"Winter report card: grading all 30 clubs",
+                f"Who won the winter? Grades for all 30 clubs",
+                f"The {prev}-{str(year)[2:]} offseason, graded",
+                f"Report card: every club's winter, graded")
     players = [k for t in clubs for k in clubs_info[t]["arrivals"][:3] + clubs_info[t]["departures"][:2]]
     body = f"{cap(the(best[:2]))} had the best winters; {the(worst[:1])} the worst."
     return [(("Offseason review", head, "Who every club signed, traded for and lost, and a grade.", pub, best + worst,
@@ -7555,11 +7899,17 @@ def review_paragraphs(x, wt, t, v, got, gave, full, rank_r, rank_e, norms, used=
         nums = f", with {an(pa)} {pa} {stat} last season to {x.last(d_)}'s {pd}"
         if verdict == "about even":
             return say("pair" + verdict, f"{nm} replaces {x.name(d_)} {spot}, and it's about even{nums}.",
-                       f"{nm} steps in for {x.name(d_)} {spot}; call it even{nums}.")
+                       f"{nm} steps in for {x.name(d_)} {spot}; call it even{nums}.",
+                       f"{nm} for {x.name(d_)} {spot} is a wash{nums}.",
+                       f"{nm} takes over for {x.name(d_)} {spot}, and it's close{nums}.",
+                       f"It's a wash: {nm} replaces {x.name(d_)} {spot}{nums}.",
+                       f"Not much changes {spot} with {nm} in for {x.name(d_)}{nums}.")
         return say("pair" + verdict, f"{nm} takes over {spot} for {x.name(d_)}, who {gone}, and he's {verdict}{nums}.",
                    f"{nm} fills the hole {x.name(d_)} left {spot}, and he's {verdict}{nums}.",
                    f"Swapping {x.name(d_)} for {x.name(a_)} {spot} is {verdict}{nums}." if not lead else
-                   f"{nm} replaces {x.name(d_)} {spot}: {verdict}{nums}.")
+                   f"{nm} replaces {x.name(d_)} {spot}: {verdict}{nums}.",
+                   f"With {x.name(d_)} gone, {nm} is {verdict} {spot}{nums}.",
+                   f"{nm} replaces {x.name(d_)}, who {gone}, {spot}: {verdict}{nums}.")
 
     def contract_take(k, pay, years, extension=0):
         """his contract against what analysts expected him to get (the free agent board's projection: his value, his
@@ -7580,7 +7930,9 @@ def review_paragraphs(x, wt, t, v, got, gave, full, rank_r, rank_e, norms, used=
             text = say("over", f"That's an overpay: he signed for {yr} a year, and analysts expected closer to {mk}.",
                        f"They paid a premium: {yr} a year, when the industry figured he'd get about {mk}.",
                        f"{yr} a year is well above the roughly {mk} most projected for him.",
-                       f"The price is steep at {yr} a year; projections had him nearer {mk}.")
+                       f"The price is steep at {yr} a year; projections had him nearer {mk}.",
+                       f"They paid up: {yr} a year, against projections around {mk}.",
+                       f"At {yr} a year, they paid well over the {mk} or so analysts expected.")
             pit_k = x.is_pitcher(k)
             weak = rank_e[t] if pit_k else rank_r[t]
             if not need and weak >= 20:  # (no single spot, but that side of the game was among the majors' worst)
@@ -7589,7 +7941,10 @@ def review_paragraphs(x, wt, t, v, got, gave, full, rank_r, rank_e, norms, used=
                                   f"Then again, a club that finished {inning(weak)} in "
                                   f"{'ERA' if pit_k else 'runs scored'} had to do something.",
                                   f"{'Pitching' if pit_k else 'Scoring runs'} was their problem last season "
-                                  f"({inning(weak)} in the majors), and fixing it costs money.")
+                                  f"({inning(weak)} in the majors), and fixing it costs money.",
+                                  f"But {'run prevention' if pit_k else 'offense'} was a problem ({inning(weak)} in the majors last season), and they had to address it.",
+                                  f"A club that was {inning(weak)} in {'ERA' if pit_k else 'runs scored'} can't be too picky.",
+                                  f"Still, they were {inning(weak)} in {'ERA' if pit_k else 'runs scored'} last season; they needed the help.")
             if need:
                 needed = {"SP": "rotation help", "RP": "bullpen help", "LSP": "a lefty starter",
                           "LRP": "a lefty reliever", "CL": "a closer"}.get(need) or \
@@ -7597,61 +7952,97 @@ def review_paragraphs(x, wt, t, v, got, gave, full, rank_r, rank_e, norms, used=
                     f"{ROLE_WORDS.get(need, 'regular')}"
                 text += " " + say("overneed", f"But {NEED_WORDS.get(need, need)} was their biggest need, so they paid up.",
                                   f"Then again, they badly needed {needed}.",
-                                  f"Getting {needed} was the priority, and that costs money.")
+                                  f"Getting {needed} was the priority, and that costs money.",
+                                  f"Still, {needed} was the top priority, and they got it.",
+                                  f"They needed {needed} more than anything, and you pay for what you need.",
+                                  f"With {needed} at the top of the list, the price made sense to them.")
         elif r >= 1.15 and over > 1_250_000:
             text = say("rich", f"At {yr} a year, he came in a little above the {mk} or so analysts expected.",
                        f"They paid a bit more than expected: {yr} a year, against projections around {mk}.",
-                       f"{yr} a year is slightly above what the industry figured (about {mk}).")
+                       f"{yr} a year is slightly above what the industry figured (about {mk}).",
+                       f"They paid a little extra: {yr} a year, with projections near {mk}.",
+                       f"{yr} a year is a bit rich next to the roughly {mk} projected.",
+                       f"The price, {yr} a year, runs a little above the {mk} or so analysts expected.")
         elif r >= 0.85 or abs(over) <= 1_250_000:
             text = say("fair", f"He signed for {yr} a year, right about what analysts expected.",
                        f"{yr} a year is in line with projections.", f"The price, {yr} a year, is fair.",
-                       f"At {yr} a year, it's a fair deal.")
+                       f"At {yr} a year, it's a fair deal.",
+                       f"{yr} a year is about what the market said he was worth.",
+                       f"No complaints about the price: {yr} a year, right in line with projections.")
         elif r >= 0.6:
             text = say("value", f"At {yr} a year, it's good value; analysts expected him to get about {mk}.",
                        f"{yr} a year is a good price for what he brings.",
-                       f"It's a smart deal: {yr} a year, below the {mk} or so projected.")
+                       f"It's a smart deal: {yr} a year, below the {mk} or so projected.",
+                       f"{yr} a year comes in under the {mk} or so analysts expected.",
+                       f"They got a good price: {yr} a year, with projections near {mk}.",
+                       f"At {yr} a year, below the roughly {mk} projected, it's a solid deal.")
         else:
             text = say("bargain", f"At {yr} a year, it's a bargain.", f"{yr} a year is a steal for a player like him.",
-                       f"They got him cheap: {yr} a year, well under the {mk} or so analysts expected.")
+                       f"They got him cheap: {yr} a year, well under the {mk} or so analysts expected.",
+                       f"{yr} a year, against projections near {mk}, is a steal.",
+                       f"A real bargain: {yr} a year, far below the {mk} or so projected.",
+                       f"At {yr} a year, they got him for well under what analysts expected (about {mk}).")
         if extension:
             text += " " + say("ext", f"It buys out {N._num(extension)} free-agent year{'s' if extension != 1 else ''}, "
                                      "the real prize in a deal like this.",
                               f"The club gets {N._num(extension)} season{'s' if extension != 1 else ''} it would "
                               "otherwise have had to bid for.",
                               f"It covers {N._num(extension)} year{'s' if extension != 1 else ''} he could have spent "
-                              "on the open market.")
+                              "on the open market.",
+                              f"That's {N._num(extension)} year{'s' if extension != 1 else ''} the club won't have to bid for.",
+                              f"The real value: {N._num(extension)} free-agent year{'s' if extension != 1 else ''} bought out.",
+                              f"He'd have hit the market; now {N._num(extension)} of those year{'s are' if extension != 1 else ' is'} theirs.")
         elif years - py >= 2 and age >= 31:
             text += " " + say("long", f"And {N._num(years)} years takes him through age {age + years - 1}, longer than "
                                       "most clubs would go.",
                               f"The length is the worry: {N._num(years)} years for a player who's {age}.",
-                              f"The back end, through age {age + years - 1}, could be ugly.")
+                              f"The back end, through age {age + years - 1}, could be ugly.",
+                              f"{N._num(years).capitalize()} years for {an(age)} {age}-year-old is a long commitment.",
+                              f"It runs through age {age + years - 1}, and those last years are the risk.",
+                              f"By the end, he'll be {age + years - 1}; that's the risk.")
         elif years <= py and r < 1.15:  # (a sensible length: why, by his age, the years and his last season)
             down = "off year" in prev_kind(x, wt, k) or "down" in prev_kind(x, wt, k)
             if pay < 1_000_000:
                 text += " " + say("cheap", "At that price, there's no real risk.",
                                   "If it doesn't work, it cost them almost nothing.",
-                                  "It's the kind of deal that can only help.")
+                                  "It's the kind of deal that can only help.",
+                                  "The money is small enough that it's all upside.", "It's a low-cost flier.",
+                                  "Little money, little risk.")
             elif down:
                 text += " " + say("bounce", "If he bounces back, it's a bargain; if not, it's short enough to live with.",
                                   "The length protects them if last season wasn't a fluke.",
                                   f"{'One year' if years == 1 else f'{N._num(years).capitalize()} years'} is a "
-                                  "sensible bet on a rebound.")
+                                  "sensible bet on a rebound.",
+                                  "It's a bet on a bounce-back, and a short one.",
+                                  "If last season was an off year, they'll look smart; if not, it's not long.",
+                                  "A short deal is the right way to bet on a rebound.")
             elif years == 1 and age >= 33:
                 text += " " + say("old1", f"One year is the right call for {an(age)} {age}-year-old.",
                                   "A one-year deal limits the risk if age catches up with him.",
-                                  f"At {age}, one year is all anyone should commit.")
+                                  f"At {age}, one year is all anyone should commit.",
+                                  "One year is all the risk they needed to take.",
+                                  f"At {age}, a one-year deal makes sense for both sides.",
+                                  "A short deal for an older player: smart.")
             elif years == 1:
                 text += " " + say("young1", "On a one-year deal, he's playing for his next contract.",
                                   "One year keeps their options open.",
-                                  "A one-year deal gives him a chance to earn a bigger one.")
+                                  "A one-year deal gives him a chance to earn a bigger one.",
+                                  "One year, and he'll be motivated.", "He's betting on himself with a one-year deal.",
+                                  "A one-year deal: prove it, then get paid.")
             elif age <= 28:
                 text += " " + say("prime", f"It covers his age {age} to {age + years - 1} seasons, his prime.",
                                   f"{N._num(years).capitalize()} years for {an(age)} {age}-year-old should get his best seasons.",
-                                  "They're buying his prime years, not his decline.")
+                                  "They're buying his prime years, not his decline.",
+                                  f"The deal runs through age {age + years - 1}, right through his prime.",
+                                  f"At {age}, his best years should be ahead of him, and they're covered.",
+                                  "The timing is right: these should be his peak years.")
             else:
                 text += " " + say("mid", f"{N._num(years).capitalize()} years is a reasonable bet at {age}.",
                                   f"The length is fair for a player who's {age}.",
-                                  f"It ends at age {age + years - 1}, before the decline years.")
+                                  f"It ends at age {age + years - 1}, before the decline years.",
+                                  f"At {age}, {N._num(years)} years is about right.",
+                                  f"The deal ends at {age + years - 1}, which should be fine.",
+                                  f"For {an(age)} {age}-year-old, the length is sensible.")
         return text
 
     def group(k):
@@ -7678,24 +8069,32 @@ def review_paragraphs(x, wt, t, v, got, gave, full, rank_r, rank_e, norms, used=
                        f"{C}'s headline addition is {x.name(k)}, {aged} who {did(k)}.",
                        f"The big move: {'trading for' if k in got else 'signing'} {x.name(k)}, {aged} who {did(k)}.",
                        f"{x.name(k)} is the prize of {x.poss(t)} winter: {aged} who {did(k)}.",
-                       f"{The} went out and got {x.name(k)}, {aged} who {did(k)}.")
+                       f"{The} went out and got {x.name(k)}, {aged} who {did(k)}.",
+                       f"The winter's biggest move for {the}: {x.name(k)}, {aged} who {did(k)}.")
         elif len(arr) == 1:
             text = say("lead1", f"Their one addition of note is {x.name(k)}, {aged} who {did(k)}.",
                        f"{The} {how} {who}, who {did(k)}, and not much else.",
                        f"The only newcomer of note is {x.name(k)}, {aged} who {did(k)}.",
-                       f"{x.name(k)}, {aged} who {did(k)}, is the lone addition of note.")
+                       f"{x.name(k)}, {aged} who {did(k)}, is the lone addition of note.",
+                       f"The lone addition worth noting: {x.name(k)}, {aged} who {did(k)}.",
+                       f"{The} added just one player of note, {x.name(k)}, {aged} who {did(k)}.")
         else:
             text = say("leadn", f"Their top addition is {x.name(k)}, {aged} who {did(k)}.",
                        f"{The} {how} {who}, who {did(k)}.",
                        f"First among the newcomers is {x.name(k)}, {aged} who {did(k)}.",
-                       f"{x.name(k)}, {aged} who {did(k)}, leads the new faces.")
+                       f"{x.name(k)}, {aged} who {did(k)}, leads the new faces.",
+                       f"The headliner is {x.name(k)}, {aged} who {did(k)}.",
+                       f"The biggest of the new names is {x.name(k)}, {aged} who {did(k)}.")
         tr = trait(x, k)
         if tr:
             text += " " + say("trait" + tr, *TRAIT_LINES[tr])
         if x.role(k)[0] == "SP" and x.staff_role(k, t) == "pen":
             text += " " + say("longman", "For now he's in the bullpen, with a rotation spot possible later.",
                               "He's opening the season in the bullpen, not the rotation.",
-                              "They have him working out of the bullpen to start.")
+                              "They have him working out of the bullpen to start.",
+                              "He starts in the bullpen and could move into the rotation.",
+                              "The bullpen is his home for now; the rotation could come later.",
+                              "He'll begin the year as a reliever.")
         pay, yrs = x.contracts.get(k, (0, 0))
         if k not in got and yrs and x.service(k) >= N.FREE_AGENT_SEASONS:  # (a free agent's deal, judged)
             take = contract_take(k, pay, yrs)
@@ -7736,7 +8135,8 @@ def review_paragraphs(x, wt, t, v, got, gave, full, rank_r, rank_e, norms, used=
             else:
                 lst = listed(ds)
             first.append(say("rest", f"They also added {lst}.", f"Also new: {lst}.",
-                             f"They brought in {lst} as well.", f"The rest of the haul: {lst}."))
+                             f"They brought in {lst} as well.", f"The rest of the haul: {lst}.",
+                             f"Other additions: {lst}.", f"They also picked up {lst}."))
         # (several new arms, none of them an ace: the winter was about pitching depth)
         arms = [q for q in arr if x.is_pitcher(q)]
         paired = set(pair[:2]) if pair else set()
@@ -7746,7 +8146,8 @@ def review_paragraphs(x, wt, t, v, got, gave, full, rank_r, rank_e, norms, used=
                              f"{listed(more)} {'adds' if len(more) == 1 else 'add'} pitching depth behind {x.last(arr[0])}.",
                              "The staff has more options than it did last season.",
                              f"{x.last(arr[0])} wasn't the only new arm; the staff is deeper all around.",
-                             "They also added to their pitching depth."))
+                             "They also added to their pitching depth.",
+                             f"After {x.last(arr[0])}, the moves were mostly about depth on the mound."))
         elif len(arms) >= 2 and not any((plus(q) or 0) >= 135 and playing_time(x, wt, q) >= 0.15 for q in arms):
             sps = sum(x.role(q)[0] == "SP" for q in arms)
             unit = "rotation" if sps == len(arms) else "bullpen" if sps == 0 else "staff"
@@ -7763,10 +8164,15 @@ def review_paragraphs(x, wt, t, v, got, gave, full, rank_r, rank_e, norms, used=
               and (plus(arms[0]) or 0) < 105):  # (one arm, not the main move, not a replacement compared below)
             first.append(say("depth1", f"{x.last(arms[0])} is pitching depth more than a difference-maker.",
                              f"{x.last(arms[0])} gives them another arm.",
-                             f"{x.last(arms[0])} adds some depth to the staff."))
+                             f"{x.last(arms[0])} adds some depth to the staff.",
+                             f"{x.last(arms[0])} is more depth than difference-maker.",
+                             f"{x.last(arms[0])} is another option for the staff.",
+                             f"{x.last(arms[0])} gives them one more arm to work with."))
     elif v.get("kept"):  # (no one new, but a deal with one of their own: not "kept the checkbook closed")
         first.append(say("quietkept", f"{The} didn't add anyone of note from another club.",
-                         f"Nobody of note came in for {the}.", f"No new faces of note for {the}."))
+                         f"Nobody of note came in for {the}.", f"No new faces of note for {the}.",
+                         f"{The} added no one of note from outside.", f"It was a quiet winter on the market for {the}.",
+                         f"{The} stayed out of the market for anyone of note."))
     else:
         first.append(say("quiet", f"It was a quiet winter for {the}: no big-leaguer of note came in from another club.",
                          f"{The} didn't add anyone of note from another club.",
@@ -7813,7 +8219,13 @@ def review_paragraphs(x, wt, t, v, got, gave, full, rank_r, rank_e, norms, used=
                                      f"Keep an eye on {x.name(k)}, {an(x.age(k))} {x.age(k)}-year-old who could get a "
                                      f"shot {spot}" + (f"; he {ln}" if ln else "") + ".",
                                      f"{x.name(k)}, {x.age(k)}, is the in-house option {spot}"
-                                     + (f"; he {ln}" if ln else "") + "."))
+                                     + (f"; he {ln}" if ln else "") + ".",
+                                     f"They may look inside {spot}: {x.name(k)}, {x.age(k)}"
+                                     + (f", who {ln}" if ln else "") + ".",
+                                     f"{x.name(k)}, {x.age(k)}, could get his chance {spot}"
+                                     + (f"; he {ln}" if ln else "") + ".",
+                                     f"An internal option {spot} is {x.name(k)}, {x.age(k)}"
+                                     + (f", who {ln}" if ln else "") + "."))
                     break
     if pair and not (arr and pair[0] == arr[0]):
         first += [pt_ for pt_ in [pair_text(pair, False)] if pt_]
@@ -7823,11 +8235,17 @@ def review_paragraphs(x, wt, t, v, got, gave, full, rank_r, rank_e, norms, used=
         if kind == "re-signed":
             lead_ = say("kept", f"They kept {x.name(k)}, re-signing him for {N._num(yrs)} year{'s' if yrs != 1 else ''}.",
                         f"{x.name(k)}, who could have left as a free agent, is back on {an(yrs)} {yrs}-year deal.",
-                        f"They brought back {x.name(k)} through {thru}.")
+                        f"They brought back {x.name(k)} through {thru}.",
+                        f"They re-signed {x.name(k)}, keeping him through {thru}.",
+                        f"{x.name(k)} stays, on {an(yrs)} {yrs}-year deal.",
+                        f"Rather than let him walk, they brought {x.name(k)} back through {thru}.")
         else:
             lead_ = say("extend", f"They locked up {x.name(k)} through {thru}.",
                         f"{x.name(k)} signed {an(yrs)} {yrs}-year extension.",
-                        f"They extended {x.name(k)} through {thru}.")
+                        f"They extended {x.name(k)} through {thru}.",
+                        f"{x.name(k)} is signed through {thru} now.",
+                        f"They added {N._num(yrs)} year{'s' if yrs != 1 else ''} to {x.name(k)}'s deal.",
+                        f"{x.name(k)} isn't going anywhere: he's signed through {thru}.")
         take = contract_take(k, pay, yrs, ext)
         first.append(lead_ + (" " + take if take else ""))
     if dep and not (pair and pair[1] == dep[0]):
@@ -7847,11 +8265,19 @@ def review_paragraphs(x, wt, t, v, got, gave, full, rank_r, rank_e, norms, used=
         elif weight(x, wt, k) >= 0.3:
             first.append(say("unsigned", f"{x.name(k)}, who {did(k)}, hasn't signed anywhere" +
                              (" and may retire." if (x.age(k) or 0) >= 37 else "."),
-                             f"{x.name(k)} is still a free agent" + (f" at {x.age(k)}." if x.age(k) else ".")))
+                             f"{x.name(k)} is still a free agent" + (f" at {x.age(k)}." if x.age(k) else "."),
+                             f"{x.name(k)}, who {did(k)}, is still unsigned" +
+                             (" and could retire." if (x.age(k) or 0) >= 37 else "."),
+                             f"{x.name(k)} hasn't found a new home yet" + (" and may be done." if (x.age(k) or 0) >= 37 else "."),
+                             f"No deal yet for {x.name(k)}, who {did(k)}" + (" and may retire." if (x.age(k) or 0) >= 37 else "."),
+                             f"{x.name(k)} remains on the market" + (f" at {x.age(k)}." if x.age(k) else ".")))
         elif len(dep) >= 2:
             first.append(say("lost", f"They lost {listed([x.name(q) for q in dep[:3]])}.",
                              f"Gone: {listed([x.name(q) for q in dep[:3]])}.",
-                             f"{cap(listed([x.name(q) for q in dep[:3]]))} are gone."))
+                             f"{cap(listed([x.name(q) for q in dep[:3]]))} are gone.",
+                             f"They said goodbye to {listed([x.name(q) for q in dep[:3]])}.",
+                             f"Departures: {listed([x.name(q) for q in dep[:3]])}.",
+                             f"Not back: {listed([x.name(q) for q in dep[:3]])}."))
         else:
             first.append(f"{x.name(k)} {went}." if went else f"{x.name(k)} is still unsigned.")
     out.append(" ".join(first))
@@ -7878,9 +8304,12 @@ def review_paragraphs(x, wt, t, v, got, gave, full, rank_r, rank_e, norms, used=
                                     "keeping it together.",
                           f"They were {listed(strong)} in the majors last season; the core was already there.",
                           f"This is a club that finished {listed(strong)} in the majors, so the goal was to hold steady.",
-                          f"Coming off a year in which they were {listed(strong)}, there wasn't much to fix."))
+                          f"Coming off a year in which they were {listed(strong)}, there wasn't much to fix.",
+                          f"Finishing {listed(strong)} in the majors left little to change."))
     elif past:
-        second.append(say("past", f"They went {w}-{l} last season.", f"Last season ended at {w}-{l}."))
+        second.append(say("past", f"They went {w}-{l} last season.", f"Last season ended at {w}-{l}.",
+                          f"They finished {w}-{l} a year ago.", f"Last year's record: {w}-{l}.",
+                          f"They were {w}-{l} last season.", f"A year ago, they went {w}-{l}."))
     nw = lambda rs: listed([NEED_WORDS.get(r, r) for r in rs])
     if v["filled"]:
         second.append(say("filled", f"They filled {nw(v['filled'])}, the "
@@ -7889,7 +8318,8 @@ def review_paragraphs(x, wt, t, v, got, gave, full, rank_r, rank_e, norms, used=
                           f"The additions go right where they were weakest: {nw(v['filled'])}.",
                           f"They addressed their biggest need, {nw(v['filled'])}.",
                           f"{cap(nw(v['filled']))} {'was' if len(v['filled']) == 1 else 'were'} the priority, and they "
-                          "took care of it."))
+                          "took care of it.",
+                          f"They went after {nw(v['filled'])}, and got it done."))
     still = [r for r in v["still"] if r not in v["filled"]]
     still = [r for r in still if not (r == "LRP" and "RP" in still) and not (r == "LSP" and "SP" in still)][:2]
     fieldish = all(r in ROLE_WORDS or r == "C" for r in still)
@@ -7910,10 +8340,14 @@ def review_paragraphs(x, wt, t, v, got, gave, full, rank_r, rank_e, norms, used=
         second.append(say("noholeworse", "There's no glaring hole, but the roster got thinner, not better.",
                           "Every spot is covered, though with less talent than last year.",
                           "Nothing's missing on paper, but they lost more than they added.",
-                          "Every position has a name on it, but the talent isn't what it was."))
+                          "Every position has a name on it, but the talent isn't what it was.",
+                          "They're covered everywhere, just with less than before.",
+                          "The holes are filled, but the roster is thinner than it was."))
     elif not still and arr:
         second.append(say("nohole", "There's no obvious hole left on the roster.",
-                          "On paper, they've covered every spot.", "It's hard to find a weak spot on this roster now."))
+                          "On paper, they've covered every spot.", "It's hard to find a weak spot on this roster now.",
+                          "Every spot is accounted for.", "There's nothing glaring left to fix.",
+                          "The roster looks complete."))
     if arr and g[0] in "AB" and weight(x, wt, arr[0]) >= 0.3:
         k = arr[0]
         second.append(say("best", f"The best move: {'getting' if k in got else 'signing'} {x.name(k)}.",
@@ -7971,10 +8405,16 @@ def prev_kind(x, wt, k):
     s = f"{k}pk"
     if gap >= big_gap:
         return pick(s, "He's coming off a career year.", "It was the best season he's had in a while.",
-                    "Last season was a career year; the question is whether he can repeat it.")
+                    "Last season was a career year; the question is whether he can repeat it.",
+                    "He's coming off his best year.", "He's coming off the best season of his career.",
+                    "Last season was his best; repeating it is the question.", "He's never been better than last season.")
     if -gap >= big_gap:
         return pick(s, "It was an off year by his standards, so there's a bounce-back bet in it.",
-                    "His numbers were down last season; they're betting on his track record.")
+                    "His numbers were down last season; they're betting on his track record.",
+                    "He's coming off a down year, so it's a bet on a bounce back.",
+                    "Last season was below his norm; they're counting on a rebound.",
+                    "It was a down year, and they're betting it was a blip.",
+                    "They're betting on his track record more than last season.")
     return ""
 
 
@@ -8318,7 +8758,11 @@ def scouting_articles(x, c):
         blocks = [("p", pick(year, "Scouts' reports from the first days of the season: the hitters who look better than a "
                                    "year ago, and the ones who look worse.",
                              "Every spring, some hitters show up stronger and some have lost a step. Here's what the "
-                             "scouts saw."))]
+                             "scouts saw.",
+                             "Some hitters came back better this year, and some didn't. The scouts' notes on both.",
+                             "The scouts have seen enough to notice changes. These hitters look better, or worse, than a year ago.",
+                             "A new season, a new look for some hitters. Here's who the scouts say has changed.",
+                             "Who got better over the winter, and who slipped: the scouts' early reports on the hitters."))]
         if risers:
             blocks.append(("h", "Trending up"))
             blocks.append(("ol", [item(k, b, r, f"{year}{k}", used) for k, dc, dp, b, r in risers]))
@@ -8327,7 +8771,11 @@ def scouting_articles(x, c):
             blocks.append(("ol", [item(k, b, r, f"{year}{k}", used) for k, dc, dp, b, r in fallers]))
         top = (risers or fallers)[0][0]
         head = pick(year, "What the scouts saw: who looks different this season",
-                    "Scouting report: the hitters who changed over the winter")
+                    "Scouting report: the hitters who changed over the winter",
+                    "The scouts' early notes: hitters on the rise and on the slide",
+                    "New season, new looks: what the scouts say about the hitters",
+                    "Who changed over the winter: the scouts on the hitters",
+                    "Up and down: the scouts' early reads on the hitters")
         body = f"{x.name(top)} leads the hitters who look better than a year ago." if risers else \
             f"{x.name(top)} leads the hitters who look worse than a year ago."
         players = [z[0] for z in risers + fallers]
@@ -8341,7 +8789,10 @@ def scouting_articles(x, c):
                                           "and who isn't.",
                              "Some arms come to camp with something new; others have lost a little. Here's what "
                              "the scouts saw on the mound.",
-                             "From the radar guns and the bullpen sessions: the pitchers who changed over the winter."))]
+                             "From the radar guns and the bullpen sessions: the pitchers who changed over the winter.",
+                             "Who added a pitch, who lost some zip: the scouts on the pitchers.",
+                             "The scouts' early reads on the pitchers who changed, for better or worse.",
+                             "Not every arm is the same as last year. Here's who the scouts say has changed."))]
         if a_up:
             blocks.append(("h", "Throwing better"))
             blocks.append(("ol", [p_item(k, b, r, f"{year}{k}p", used) for k, w_, b, r in a_up]))
@@ -8350,7 +8801,9 @@ def scouting_articles(x, c):
             blocks.append(("ol", [p_item(k, b, r, f"{year}{k}p", used) for k, w_, b, r in a_dn]))
         top = (a_up or a_dn)[0][0]
         head = pick(f"{year}ph", "What the scouts saw on the mound", "Scouting report: the arms that changed",
-                    "Scouts' notes: the pitchers who look different")
+                    "Scouts' notes: the pitchers who look different",
+                    "The scouts on the pitchers: better and worse", "Who changed on the mound this winter",
+                    "Up and down on the mound: the scouts' notes")
         body = (f"{x.name(top)} leads the pitchers who look better than a year ago." if a_up else
                 f"{x.name(top)} leads the pitchers who look worse than a year ago.")
         players = [z[0] for z in a_up + a_dn]
@@ -8443,7 +8896,10 @@ def best_game(x, boxes, k, pit, seed):
     vs = "" if x.club(opp) in words else f" against the {x.club(opp)}"
     return pick(seed, f"His best game: {when}{vs}, when he {words}. ",
                 f"The high point came {when}{vs}: he {words}. ",
-                f"Best of all, on {when}{vs}, he {words}. ")
+                f"Best of all, on {when}{vs}, he {words}. ",
+                f"His top game came {when}{vs}, when he {words}. ",
+                f"The standout: {when}{vs}, when he {words}. ",
+                f"On {when}{vs}, he {words}, his best day of the year. ")
 
 
 def recent_game(x, boxes, k, up, seed):
@@ -8494,18 +8950,21 @@ def recent_game(x, boxes, k, up, seed):
         d, opp, r = max(best, key=lambda z: (score(z[2]), z[0]))
         w = said(d, opp, r)
         return pk("u", f" Most recently, {w}.", f" It hasn't let up: {w}.", f" The latest example: {w}.",
-                  f" Just this week, {w}." if x.today - d <= 5 else f" Most recently, {w}.") if w else ""
+                  f" Just this week, {w}." if x.today - d <= 5 else f" Most recently, {w}.",
+                  f" The latest: {w}.", f" And again: {w}.") if w else ""
     rough = [z for z in games if bad(z[2])]
     life = [z for z in games if good(z[2])]
     if life and (not rough or max(z[0] for z in life) > max(z[0] for z in rough)):
         d, opp, r = max(life, key=lambda z: z[0])
         w = said(d, opp, r)
         return pk("l", f" There are signs of life: {w}.", f" Maybe it's turning: {w}.",
-                  f" One good sign: {w}.") if w else ""
+                  f" One good sign: {w}.",
+                  f" He may be coming around: {w}.", f" A hopeful sign: {w}.", f" There's reason for hope: {w}.") if w else ""
     if rough:
         d, opp, r = max(rough, key=lambda z: z[0])
         w = said(d, opp, r)
-        return pk("d", f" It hasn't gotten better: {w}.", f" The latest: {w}.", f" Most recently, {w}.") if w else ""
+        return pk("d", f" It hasn't gotten better: {w}.", f" The latest: {w}.", f" Most recently, {w}.",
+                  f" It's still a struggle: {w}.", f" No sign of a turnaround: {w}.", f" It hasn't turned: {w}.") if w else ""
     return ""
 
 
@@ -8553,14 +9012,19 @@ def form_item(x, k, kind, used, seed):
                         + (f", {an(pl)} {pl} OPS+." if pl else "."),
                         (f"{cap(an(pl))} {pl} OPS+ so far: {hl_}, {hrs_}, {st['rbi']} RBI." if pl else
                          f"He's at {hl_} with {hrs_} and {st['rbi']} RBI."),
-                        f"The line: {hl_}, {hrs_}, {st['rbi']} RBI" + (f" ({pl} OPS+)." if pl else ".")))
+                        f"The line: {hl_}, {hrs_}, {st['rbi']} RBI" + (f" ({pl} OPS+)." if pl else "."),
+                        f"So far: {hl_}, {hrs_}, {st['rbi']} RBI" + (f", {an(pl)} {pl} OPS+." if pl else "."),
+                        f"He's batting {hl_}, with {hrs_} and {st['rbi']} RBI" + (f" ({pl} OPS+)." if pl else "."),
+                        f"His numbers: {hl_}, {hrs_}, {st['rbi']} RBI" + (f", {an(pl)} {pl} OPS+." if pl else ".")))
     # against his career and last season
     if pit:
         era = 27 * st["er"] / st["outs"]
         if tot.get("outs"):
             cera = 27 * tot["er"] / tot["outs"]
             bits.append(say(seed + "c", f"His career ERA coming in was {cera:.2f}.", f"He came in with a career {cera:.2f} ERA.",
-                            f"That's against {an(f'{cera:.2f}')} {cera:.2f} ERA for his career."))
+                            f"That's against {an(f'{cera:.2f}')} {cera:.2f} ERA for his career.",
+                            f"For his career, he was at {cera:.2f} coming in.", f"His career mark coming in: {cera:.2f}.",
+                            f"He entered the season with a career ERA of {cera:.2f}."))
         if c and c.get("last") is not None:
             lp = [r for r in x.save["history"].get(k, []) if r["year"] == x.year - 1 and not r["batter"] and r["stats"]
                   and r["team"] < len(x.db.franchises)]
@@ -8572,7 +9036,10 @@ def form_item(x, k, kind, used, seed):
             bits.append(say(seed + "ls", f"Last season it was {c['last']:.2f}" + (f" ({lpl} ERA+)." if lpl else "."),
                             f"A year ago: {an(f'{c['last']:.2f}')} {c['last']:.2f} ERA" +
                             (f", {an(lpl)} {lpl} ERA+." if lpl else "."),
-                            f"In {x.year - 1} his ERA was {c['last']:.2f}" + (f" ({lpl} ERA+)." if lpl else ".")))
+                            f"In {x.year - 1} his ERA was {c['last']:.2f}" + (f" ({lpl} ERA+)." if lpl else "."),
+                            f"Last year he was at {c['last']:.2f}" + (f", {an(lpl)} {lpl} ERA+." if lpl else "."),
+                            f"His {x.year - 1} ERA: {c['last']:.2f}" + (f" ({lpl} ERA+)." if lpl else "."),
+                            f"He finished last season at {c['last']:.2f}" + (f" ({lpl} ERA+)." if lpl else ".")))
     else:
         if tot.get("ab"):
             avg = tot["h"] / tot["ab"]
@@ -8631,7 +9098,8 @@ def form_item(x, k, kind, used, seed):
         bits.append(say(seed + "s", f"With {n} {unit}, it's who he's been this season.",
                         f"Over {n} {unit}, this is no fluke." if up else f"Over {n} {unit}, it's a lost season so far.",
                         f"{n} {unit} in, it's for real." if up else f"{n} {unit} in, it isn't a slump; it's his season.",
-                        f"At {n} {unit}, there's no more waiting for it to even out."))
+                        f"At {n} {unit}, there's no more waiting for it to even out.",
+                        f"{n} {unit} is plenty to go on.", f"After {n} {unit}, this is who he is this year."))
     # will it last? hitters by their ratings against last season's; pitchers by strikeouts and walks
     if pit:
         if tot.get("outs", 0) >= 150 and st["outs"] >= 45:
@@ -8642,21 +9110,41 @@ def form_item(x, k, kind, used, seed):
                                             "his career." if k9 - ck9 >= 1.0 else
                                 f"He's walking fewer hitters: {b9:.1f} per nine, against {cb9:.1f} for his career.",
                                 f"It isn't just luck: he's striking out {k9:.1f} per nine (career {ck9:.1f})."
-                                if k9 - ck9 >= 1.0 else f"His control is better: {b9:.1f} walks per nine (career {cb9:.1f})."))
+                                if k9 - ck9 >= 1.0 else f"His control is better: {b9:.1f} walks per nine (career {cb9:.1f}).",
+                                f"The strikeouts are up, {k9:.1f} per nine against a career {ck9:.1f}." if k9 - ck9 >= 1.0 else
+                                f"The walks are down, {b9:.1f} per nine against a career {cb9:.1f}.",
+                                f"There's substance to it: {k9:.1f} strikeouts per nine, up from his career {ck9:.1f}." if k9 - ck9 >= 1.0 else
+                                f"There's substance to it: {b9:.1f} walks per nine, down from his career {cb9:.1f}.",
+                                f"He's missing more bats than ever ({k9:.1f} per nine, career {ck9:.1f})." if k9 - ck9 >= 1.0 else
+                                f"He's throwing more strikes ({b9:.1f} walks per nine, career {cb9:.1f})."))
             elif up:
                 bits.append(say(seed + "r", "His strikeouts and walks are about what they've always been, so some of "
                                             "this is luck.",
-                                "Nothing in his strikeouts or walks has changed much; expect some regression."))
+                                "Nothing in his strikeouts or walks has changed much; expect some regression.",
+                                "The strikeouts and walks haven't changed, so some regression is likely.",
+                                "Under the hood, his strikeouts and walks look the same; luck may be helping.",
+                                "His strikeout and walk rates haven't moved, which points to some luck.",
+                                "The peripherals haven't changed much; don't be surprised if he comes back to earth."))
             elif ck9 - k9 >= 1.0 or b9 - cb9 >= 0.8:
                 bits.append(say(seed + "r", f"The strikeouts are down: {k9:.1f} per nine, against {ck9:.1f} for his career."
                                 if ck9 - k9 >= 1.0 else
                                 f"The walks are up: {b9:.1f} per nine, against {cb9:.1f} for his career.",
                                 f"He isn't missing bats like he did ({k9:.1f} strikeouts per nine, career {ck9:.1f})."
-                                if ck9 - k9 >= 1.0 else f"His control has slipped: {b9:.1f} walks per nine (career {cb9:.1f})."))
+                                if ck9 - k9 >= 1.0 else f"His control has slipped: {b9:.1f} walks per nine (career {cb9:.1f}).",
+                                f"He's striking out fewer: {k9:.1f} per nine, down from his career {ck9:.1f}." if ck9 - k9 >= 1.0 else
+                                f"He's walking more: {b9:.1f} per nine, up from his career {cb9:.1f}.",
+                                f"The swing-and-miss is down ({k9:.1f} per nine, career {ck9:.1f})." if ck9 - k9 >= 1.0 else
+                                f"The control is off ({b9:.1f} walks per nine, career {cb9:.1f}).",
+                                f"There's a reason: his strikeouts are down to {k9:.1f} per nine (career {ck9:.1f})." if ck9 - k9 >= 1.0 else
+                                f"There's a reason: his walks are up to {b9:.1f} per nine (career {cb9:.1f})."))
             else:
                 bits.append(say(seed + "r", "His strikeouts and walks are in line with his career, so he should bounce "
                                             "back.",
-                                "The strikeouts and walks look like the old him; the results should follow."))
+                                "The strikeouts and walks look like the old him; the results should follow.",
+                                "His strikeouts and walks haven't changed, so the ERA should come down.",
+                                "Under the hood, he's the same pitcher; expect a rebound.",
+                                "His strikeout and walk rates are normal, which suggests bad luck.",
+                                "The peripherals look fine, so better days should be ahead."))
     else:
         before, now = (x.save.get("ratings_before") or {}).get(k), (x.save.get("ratings") or {}).get(k)
         if before and now:
@@ -8675,29 +9163,55 @@ def form_item(x, k, kind, used, seed):
             if up and best[0] >= 3:
                 bits.append(say(seed + "r", f"The scouts saw it coming: they noticed {what(1)} in spring training.",
                                 f"It's no surprise to the scouts, who saw {what(1)} this spring.",
-                                f"Analysts point to {what(1)}; this looks real."))
+                                f"Analysts point to {what(1)}; this looks real.",
+                                f"The scouts noticed {what(1)} back in the spring, so this may last.",
+                                f"It backs up what the scouts saw in camp: {what(1)}.",
+                                f"This was coming; the scouts saw {what(1)} in spring training."))
             elif up and best[0] <= -3:
                 bits.append(say(seed + "r", f"Scouts are skeptical; they saw {what(-1)} this spring, so it may not last.",
-                                f"The scouts aren't sold: they noticed {what(-1)} in spring training."))
+                                f"The scouts aren't sold: they noticed {what(-1)} in spring training.",
+                                f"The scouts have doubts; this spring they saw {what(-1)}.",
+                                f"It may not last: scouts noticed {what(-1)} in camp.",
+                                f"Scouts saw {what(-1)} this spring, which makes it hard to trust.",
+                                f"Not everyone is buying it; the scouts saw {what(-1)} this spring."))
             elif up:
                 bits.append(say(seed + "r", "Scouts haven't seen anything different in his swing, so expect him to cool "
                                             "off some.",
-                                "Scouts say he looks like the same hitter as last year; some of this is a hot streak."))
+                                "Scouts say he looks like the same hitter as last year; some of this is a hot streak.",
+                                "The scouts say nothing has changed, so he's likely to come back to earth.",
+                                "He's the same hitter to the scouts' eyes; expect him to cool off.",
+                                "Scouts don't see a new hitter, just a hot one.",
+                                "Nothing in the scouting reports has changed; some of this should fade."))
             elif best[0] <= -3:
                 bits.append(say(seed + "r", f"Scouts saw it this spring: {what(-1)}. It may be more than a slump.",
                                 f"It isn't only bad luck; scouts noticed {what(-1)} in spring training.",
-                                f"Analysts point to {what(-1)}, which showed up as early as spring training."))
+                                f"Analysts point to {what(-1)}, which showed up as early as spring training.",
+                                f"This may last: scouts saw {what(-1)} this spring.",
+                                f"The scouts flagged it in camp: {what(-1)}.",
+                                f"There's a reason for it; scouts saw {what(-1)} back in the spring."))
             elif best[0] >= 3:
                 bits.append(say(seed + "r", f"Scouts liked what they saw this spring, {what(1)}; the numbers should come.",
-                                f"The scouts say he's better than this: they saw {what(1)} in camp."))
+                                f"The scouts say he's better than this: they saw {what(1)} in camp.",
+                                f"The scouts saw {what(1)} this spring; he should turn it around.",
+                                f"The scouts liked him in camp ({what(1)}), so this should pass.",
+                                f"Better days should be coming; scouts saw {what(1)} in spring training.",
+                                f"The scouts saw {what(1)} this spring, so they expect him to come around."))
             else:
                 bits.append(say(seed + "r", "Scouts say his swing looks the same as last year, so he should come around.",
-                                "Nothing looks different to the scouts; it looks like a slump."))
+                                "Nothing looks different to the scouts; it looks like a slump.",
+                                "The scouts see the same hitter as last season; this should pass.",
+                                "To the scouts, he looks the same; give it time.",
+                                "Nothing's changed in his swing, the scouts say, so expect a turnaround.",
+                                "He looks like himself to the scouts; the hits should come."))
     age = x.age(k)
     if age and not up and age >= 34:
-        bits.append(say(seed + "a", f"At {age}, though, age may be part of it.", f"He's {age}, which is a worry."))
+        bits.append(say(seed + "a", f"At {age}, though, age may be part of it.", f"He's {age}, which is a worry.",
+                        f"He's {age}, and that can't be ignored.", f"Age could be catching up with him at {age}.",
+                        f"At {age}, the question is whether he can bounce back.", f"He's {age}, and time isn't on his side."))
     elif age and up and age <= 25 and kind == "breakout":
-        bits.append(say(seed + "a", f"He's {age}.", f"And he's only {age}."))
+        bits.append(say(seed + "a", f"He's {age}.", f"And he's only {age}.",
+                        f"He's just {age}.", f"All this at {age}.", f"At {age}, he's only getting started.",
+                        f"Not bad for {an(age)} {age}-year-old."))
     title = f"{x.name(k)}, {x.club(t)} {x.describe(k)}"
     return title, " ".join(b for b in bits if b)
 
@@ -8760,7 +9274,12 @@ def form_articles(x, c):
                          "Some players are off to the best starts of their careers; others can't find it. Here's who, "
                          "and whether it should last." if early_ else
                          "The players well above and well below what their careers say they are, and whether it "
-                         "should last."))]
+                         "should last.",
+                         "Who's well above his career norms, who's well below, and whether it will last.",
+                         "This season against every season before it: the players far above and far below their usual "
+                         "numbers.",
+                         "Career years and lost years: the players furthest from their norms.",
+                         "Some players are far better than their careers say; some are far worse. Here's who, and why."))]
     boxes = c.get("box") or {}
     # (who this story listed before, from the ledger: a callback when a player's back on it, either list)
     led = x.save.get("ledger")
@@ -8776,13 +9295,22 @@ def form_articles(x, c):
             ago = "last week" if weeks == 1 else f"{N._num(weeks)} weeks ago"
             if k in v.get("up", []):
                 return pick(f"{k}{d_}cb", f" He was on the excelling list {ago} too.",
-                            f" {ago.capitalize()}, he was here as well.") if up_ else \
+                            f" {ago.capitalize()}, he was here as well.",
+                            f" He made the excelling list {ago} as well.", f" Still rolling: he was here {ago}.",
+                            f" It's not new: he was on this list {ago}.", f" Same as {ago}: he's still excelling.") if up_ else \
                     pick(f"{k}{d_}cb", f" {ago.capitalize()}, he was on the other list.",
-                         f" Quite a turn: {ago}, we had him among the players excelling.")
+                         f" Quite a turn: {ago}, we had him among the players excelling.",
+                         f" What a change: {ago}, he was excelling.", f" {ago.capitalize()}, he was on the excelling list.",
+                         f" He's come back down: {ago}, he was on the other list.",
+                         f" {ago.capitalize()}, he was one of the hottest players around.")
             if k in v.get("down", []):
                 return pick(f"{k}{d_}cb", f" {ago.capitalize()}, he was on the struggling list.",
-                            f" Quite a turn: {ago}, we had him among the players struggling.") if up_ else \
-                    pick(f"{k}{d_}cb", f" He was on this list {ago} too.", f" No change from {ago}.")
+                            f" Quite a turn: {ago}, we had him among the players struggling.",
+                            f" What a change: {ago}, he was struggling.", f" He's turned it around since {ago}, when he was struggling.",
+                            f" {ago.capitalize()}, he was on the other list.", f" From struggling {ago} to excelling now.") if up_ else \
+                    pick(f"{k}{d_}cb", f" He was on this list {ago} too.", f" No change from {ago}.",
+                         f" He was on the struggling list {ago} as well.", f" Still struggling: he was here {ago}.",
+                         f" It's not new: he was on this list {ago}.", f" Same as {ago}: he's still struggling.")
         return ""
 
     def with_recent(item, k, up_):
@@ -8802,11 +9330,14 @@ def form_articles(x, c):
                               for _, k, kind in top_down]))
     sd_ = f"{x.year}{(x.today or 0) // 7}fh"
     head = (pick(sd_, f"Hot starts and slow starts: {x.name(up[0][1])} leads the way",
-                 f"{x.name(up[0][1])} heads the early risers", f"Off to a flier: {x.name(up[0][1])} and the fast starters")
+                 f"{x.name(up[0][1])} heads the early risers", f"Off to a flier: {x.name(up[0][1])} and the fast starters",
+                 f"Fast starters: {x.name(up[0][1])} and the rest", f"Fast and slow: {x.name(up[0][1])} leads the way",
+                 f"Early risers and early sliders: {x.name(up[0][1])} on top")
             if early_ else
             pick(sd_, f"Who's excelling, who's struggling: {x.name(up[0][1])} leads the way",
                  f"Rolling and slumping: {x.name(up[0][1])} tops the list", f"{x.name(up[0][1])} leads the players "
-                 "beating their norms", f"Above and below their norms: {x.name(up[0][1])} on top")) if top_up else ""
+                 "beating their norms", f"Above and below their norms: {x.name(up[0][1])} on top",
+                 f"Hot and cold: {x.name(up[0][1])} leads the way", f"Ahead of the curve: {x.name(up[0][1])} leads the risers")) if top_up else ""
     head = head or "Who's struggling this season"
     players = [k for _, k, _ in top_up + top_down]
     teams = list(dict.fromkeys(club(k) for k in players))
@@ -8908,10 +9439,16 @@ def defense_articles(x, c):
                        f"an average defense would have made on the same balls in play.",
                  f"No defense has been better than {x.poss(best)}, {d[best]['oaa']} outs above average.",
                  f"The {x.club(best)} lead the majors, turning {round(100 * d[best]['der'])}% of balls in play into "
-                 "outs."),
+                 "outs.",
+                 f"The {x.club(best)} have the best defense in the majors: {d[best]['oaa']} outs above average.",
+                 f"The best gloves belong to the {x.club(best)}, {d[best]['oaa']} outs better than average.",
+                 f"Nobody turns balls into outs like the {x.club(best)}: {d[best]['oaa']} outs above average."),
             pick(seed + "w", f"The {x.club(worst)} are last, {abs(d[worst]['oaa'])} outs below average.",
                  f"At the bottom: the {x.club(worst)}, {abs(d[worst]['oaa'])} outs worse than average.",
-                 f"{cap(x.poss(worst))} defense has cost them {abs(d[worst]['oaa'])} outs.")]
+                 f"{cap(x.poss(worst))} defense has cost them {abs(d[worst]['oaa'])} outs.",
+                 f"The {x.club(worst)} bring up the rear, {abs(d[worst]['oaa'])} outs below average.",
+                 f"Last in the majors: the {x.club(worst)}, {abs(d[worst]['oaa'])} outs below average.",
+                 f"The {x.club(worst)} are the worst defense in baseball, {abs(d[worst]['oaa'])} outs below average.")]
     errs = (f"The {x.club(fewest)} make the fewest errors ({d[fewest]['e'] / max(1, d[fewest]['g']):.2f} a game) and "
             f"the {x.club(most)} the most ({d[most]['e'] / max(1, d[most]['g']):.2f}); the league averages "
             f"{lge:.2f}.")
@@ -8928,14 +9465,19 @@ def defense_articles(x, c):
         cover = "every game" if n >= gp else f"{N._num(n)} of their {N._num(gp)} games"
         who_ = listed([f"{x.name(k)} ({e_})" for k, e_ in rows[:5]])
         blocks.append(("p", pick(seed + "fe", f"{cap(x.poss(user))} errors by fielder, from the box scores of {cover}: {who_}.",
-                                 f"Who's made {x.poss(user)} errors (the box scores of {cover}): {who_}.")))
+                                 f"Who's made {x.poss(user)} errors (the box scores of {cover}): {who_}.",
+                                 f"{cap(x.poss(user))} errors, by fielder (the box scores of {cover}): {who_}.",
+                                 f"The errors, fielder by fielder (the box scores of {cover}): {who_}.",
+                                 f"Where {x.poss(user)} errors have come from (the box scores of {cover}): {who_}.")))
     blocks.append(("note", f"Outs above average: the outs a defense made on balls in play (outs that weren't "
                            f"strikeouts) against what the league's rate ({round(100 * lg)}%) would have made on the same "
                            "number; home runs count as balls in play."))
     blocks.append(("ol", items))
     head = pick(seed + "h", f"Defense rankings: the {x.club(best)} lead the majors",
                 f"Who's catching the ball: the {x.club(best)} are on top, the {x.club(worst)} last",
-                f"Defense check: {x.club(best)} best, {x.club(worst)} worst")
+                f"Defense check: {x.club(best)} best, {x.club(worst)} worst",
+                f"The {x.club(best)} lead the majors in defense", f"Defense report: the {x.club(best)} on top",
+                f"Glove work: the {x.club(best)} lead, the {x.club(worst)} trail")
     return [(("Defense", head, "Every club's defense: outs above average and errors.", pub, list(ranked), [], blocks),
              head, f"The {x.club(best)} lead the majors at {d[best]['oaa']} outs above average.", N.WEIGHTS["trade"] * 0.9)]
 
@@ -8994,14 +9536,23 @@ def all_star_articles(x, c):
                           f"{N.day(g['day']).day}.",
                     f"The All-Star Game is {N.day(g['day']).strftime('%B')} {N.day(g['day']).day}, and here's who's "
                     "going.",
-                    "Here are the All-Stars.")
+                    "Here are the All-Stars.",
+                    "The All-Star rosters are out.", f"The {x.year} All-Stars are set.",
+                    f"The All-Star teams are in, with the game set for {N.day(g['day']).strftime('%B')} {N.day(g['day']).day}.")
         if top:
             lead += " " + pick(seed + "t", f"The {x.club(top[0][0])} lead the way with {N._num(top[0][1])} All-Stars.",
                                f"No club sent more than the {x.club(top[0][0])}, with {N._num(top[0][1])}.",
-                               f"The {x.club(top[0][0])} have the most, {N._num(top[0][1])}.")
+                               f"The {x.club(top[0][0])} have the most, {N._num(top[0][1])}.",
+                               f"The {x.club(top[0][0])} sent {N._num(top[0][1])}, the most of any club.",
+                               f"With {N._num(top[0][1])}, the {x.club(top[0][0])} have more All-Stars than anyone.",
+                               f"Leading all clubs: the {x.club(top[0][0])}, with {N._num(top[0][1])}.")
         if user in x.rec and top and top[0][0] == user:
             lead += " " + pick(seed + "m", f"They are {listed([x.name(k) for k in mine])}.",
-                               f"{cap(x.city(user))}'s {N._num(len(mine))}: {listed([x.name(k) for k in mine])}.")
+                               f"{cap(x.city(user))}'s {N._num(len(mine))}: {listed([x.name(k) for k in mine])}.",
+                               f"The {x.club(user)} are sending {listed([x.name(k) for k in mine])}.",
+                               f"Representing the {x.club(user)}: {listed([x.name(k) for k in mine])}.",
+                               f"From the {x.club(user)}: {listed([x.name(k) for k in mine])}.",
+                               f"{listed([x.name(k) for k in mine])} will represent the {x.club(user)}.")
         elif user in x.rec:
             lead += " " + (f"The {x.club(user)} have {N._num(len(mine))}: {listed([x.name(k) for k in mine])}."
                            if len(mine) > 1 else f"{x.name(mine[0])} is the {x.club(user)}' lone All-Star."
@@ -9025,7 +9576,8 @@ def all_star_articles(x, c):
             if res:
                 blocks.append(("h3", "Reserves"))
                 blocks.append(("ul", [who(k) for k in res]))
-        head = pick(seed + "h", "The All-Star rosters", f"Meet the {x.year} All-Stars", "Who's going to the All-Star Game")
+        head = pick(seed + "h", "The All-Star rosters", f"Meet the {x.year} All-Stars", "Who's going to the All-Star Game",
+                    "The All-Stars are set", f"Your {x.year} All-Stars", "The Midsummer Classic rosters")
         players = [k for lg in teams.values() for k in [k for _, k in lg["starters"]] + lg["rest"] +
                    ([lg["dh"]] if lg["dh"] else [])]
         out.append((("All-Star Game", head, "Every All-Star, with the starters by position.", today,
@@ -9043,17 +9595,24 @@ def all_star_articles(x, c):
         blocks = [("line", g)]
         lede = pick(seed + "g", f"The {W} beat the {L} {hi}-{lo}{extra} in the All-Star Game.",
                     f"The {W} won the All-Star Game, {hi}-{lo}{extra}.",
-                    f"It was the {W}'s night: {hi}-{lo}{extra} over the {L}.")
+                    f"It was the {W}'s night: {hi}-{lo}{extra} over the {L}.",
+                    f"The {W} took the All-Star Game, {hi}-{lo}{extra}, over the {L}.",
+                    f"Bragging rights go to the {W}, {hi}-{lo}{extra} winners over the {L}.",
+                    f"The {W} came out on top in the All-Star Game, beating the {L} {hi}-{lo}{extra}.")
         more = []
         if lo == 0:
             more.append(pick(seed + "s", f"The {W}'s pitchers didn't allow a run.", f"The {L} were shut out.",
-                             f"The {L}'s stars never scored."))
+                             f"The {L}'s stars never scored.",
+                             f"The {L} never got on the board.", f"The {W} pitched a shutout.",
+                             f"Nobody from the {L} crossed the plate."))
         if lh <= 4:
             more.append(f"The {L} managed only {N._num(lh)} hit{'s' if lh != 1 else ''}.")
         elif wh >= 12:
             more.append(f"The {W} banged out {wh} hits.")
         if hi - lo == 1:
-            more.append(pick(seed + "c", "It was close to the end.", "It came down to the final outs."))
+            more.append(pick(seed + "c", "It was close to the end.", "It came down to the final outs.",
+                             "It went down to the wire.", "It was tight until the end.", "Nobody pulled away.",
+                             "It was close all the way."))
         # how it went, from the line score: who scored first, the go-ahead inning
         wl_line = g["hline"] if hw else g["aline"]
         ll_line = g["aline"] if hw else g["hline"]
@@ -9072,7 +9631,10 @@ def all_star_articles(x, c):
         if ahead_since and ahead_since > 1 and hi - lo <= 3:
             more.append(pick(seed + "a", f"The {W} went ahead for good in the {inning(ahead_since)}.",
                              f"The winning runs came in the {inning(ahead_since)}.",
-                             f"The {W} took the lead in the {inning(ahead_since)} and kept it."))
+                             f"The {W} took the lead in the {inning(ahead_since)} and kept it.",
+                             f"The {W} grabbed the lead in the {inning(ahead_since)} and never gave it back.",
+                             f"From the {inning(ahead_since)} on, the {W} were in front.",
+                             f"The go-ahead runs scored in the {inning(ahead_since)}."))
         blocks.append(("p", " ".join([lede] + more)))
         starters = {k for lg in teams.values() for _, k in lg["starters"]} | {lg["dh"] for lg in teams.values()}
         if user in x.rec:
@@ -9084,7 +9646,9 @@ def all_star_articles(x, c):
                                (f"; {listed([x.name(k) for k in st_])} started." if st_ else ".")))
         head = f"{('AL', 'NL')[wl]} wins the All-Star Game, {hi}-{lo}"
         dek_ = pick(seed + "dk", "How the Midsummer Classic was won.", "The game, and who stood out.",
-                    f"The {('American', 'National')[wl]} League takes this year's game.")
+                    f"The {('American', 'National')[wl]} League takes this year's game.",
+                    "The stars, the big plays and the final.", "How it went, and who starred.",
+                    f"The {('American', 'National')[wl]} League wins the Midsummer Classic.")
         out.append((("All-Star Game", head, dek_, g["day"], [], [k for lg in teams.values() for k in lg["rest"]],
                      blocks), head, "", 0, g))
     return out
@@ -9291,7 +9855,8 @@ def power_rankings(x, c):
                                 f"They move up {m_} at {lw}-{ll_} over the last ten, mostly because others fell.",
                                 f"Up {m_} spots, though {lw}-{ll_} in the last ten is nothing special.",
                                 f"{cap(an(lw))} {lw}-{ll_} run is enough to climb {m_} this week.",
-                                f"They rise {m_} spots by holding steady ({lw}-{ll_}) while others stumbled."))
+                                f"They rise {m_} spots by holding steady ({lw}-{ll_}) while others stumbled.",
+                                f"A {lw}-{ll_} stretch moves them up {m_}, with help from the clubs around them."))
         elif moved <= -3:
             bits.append(say("down", f"Down {N._num(-moved)} after {an(lw)} {lw}-{ll_} run over their last ten, outscored "
                                     f"{la}-{lf}." if la > lf else f"Down {N._num(-moved)} after going {lw}-{ll_} in "
@@ -9310,7 +9875,9 @@ def power_rankings(x, c):
                                f"They didn't play badly ({lw}-{ll_} in the last ten), but others played better: down "
                                f"{N._num(-moved)}.",
                                f"{lw}-{ll_} over the last ten, and still down {N._num(-moved)} as the clubs below got hot.",
-                               f"Down {N._num(-moved)} to No. {r}, more from the clubs around them than their own play.")
+                               f"Down {N._num(-moved)} to No. {r}, more from the clubs around them than their own play.",
+                                f"Down {N._num(-moved)}, but not for lack of trying: they went {lw}-{ll_}.",
+                                f"They slip {N._num(-moved)} to No. {r} even at {lw}-{ll_}; others just played better.")
         elif r == 1:
             bits.append(say("top", f"{The} are the best team in baseball, {st}, with a {dtxt} run differential.",
                             f"Nobody has been better: {rec}, and {lw}-{ll_} over the last ten.",
@@ -9486,7 +10053,8 @@ def power_rankings(x, c):
                              f"The run differential ({dtxt}) points to about {exp} wins, not {v['w']}.",
                              f"Some of this is luck: they've won {N._num(v['w'] - exp)} more than their runs say they "
                              "should have.",
-                             f"Their {dtxt} run differential doesn't match the record; expect some give-back."))
+                             f"Their {dtxt} run differential doesn't match the record; expect some give-back.",
+                             f"Expect some regression: the {dtxt} run differential says {exp} wins, not {v['w']}."))
         elif exp - v["w"] >= 3:
             extra.append(say("unlucky", f"The run differential ({dtxt}) says they should have about {exp} wins; better "
                                         "days may be ahead.",
@@ -9494,7 +10062,8 @@ def power_rankings(x, c):
                              "say.",
                              f"They're better than the record: the run differential ({dtxt}) says about {exp} wins.",
                              f"The close games haven't gone their way; the runs say {exp} wins, not {v['w']}.",
-                             f"Better luck should come; their {dtxt} run differential deserves more wins."))
+                             f"Better luck should come; their {dtxt} run differential deserves more wins.",
+                             f"The record undersells them; a {dtxt} run differential says {exp} wins."))
         run = 0
         for won in reversed(v["form"]):
             if won == v["form"][-1]:
@@ -9508,7 +10077,10 @@ def power_rankings(x, c):
                              f"{N._num(run).capitalize()} straight wins and counting." if v["form"][-1] else
                              f"{N._num(run).capitalize()} straight losses and counting.",
                              f"They haven't lost in {N._num(run)} games." if v["form"][-1] else
-                             f"They haven't won in {N._num(run)} games."))
+                             f"They haven't won in {N._num(run)} games.",
+                             f"Make it {N._num(run)} wins in a row." if v["form"][-1] else f"Make it {N._num(run)} losses in a row.",
+                             f"They're on a {N._num(run)}-game winning streak." if v["form"][-1] else
+                             f"They're on a {N._num(run)}-game losing streak."))
         key = max((k for k in hurt if (on.get(k) or (x.db.team_at(placed[k]) if k in placed else None)) == t
                    and x.value(k) >= 0.6), key=x.value, default=None) if hurt else None
         if key is not None:
@@ -9516,7 +10088,9 @@ def power_rankings(x, c):
             extra.append(say("hurt", f"{x.name(key)} is out for about {N._num(wks)} week{'s' if wks != 1 else ''}.",
                              f"They'll be without {x.name(key)} for roughly {N._num(wks)} week{'s' if wks != 1 else ''}.",
                              f"Losing {x.name(key)} (about {N._num(wks)} week{'s' if wks != 1 else ''}) won't help.",
-                             f"{x.name(key)}'s injury, about {N._num(wks)} week{'s' if wks != 1 else ''}, is a blow."))
+                             f"{x.name(key)}'s injury, about {N._num(wks)} week{'s' if wks != 1 else ''}, is a blow.",
+                             f"{x.name(key)} is sidelined for about {N._num(wks)} week{'s' if wks != 1 else ''}.",
+                             f"The injury to {x.name(key)}, out about {N._num(wks)} week{'s' if wks != 1 else ''}, hurts."))
         mine = [g for g in games if t in (g["home"], g["away"])]
         hw = sum(1 for g in mine if g["home"] == t and g["hr"] > g["ar"])
         hl_ = sum(1 for g in mine if g["home"] == t and g["hr"] < g["ar"])
@@ -9528,7 +10102,14 @@ def power_rankings(x, c):
                               if better_home else
                               f"Oddly, they're better away ({aw}-{al_}) than at home ({hw}-{hl_})."),
                              (f"A {aw}-{al_} road record is holding them back." if better_home else
-                              f"A {hw}-{hl_} home record is holding them back.")))
+                              f"A {hw}-{hl_} home record is holding them back."),
+                             f"Home: {hw}-{hl_}. Road: {aw}-{al_}.",
+                             (f"They're a different club at home ({hw}-{hl_}) than on the road ({aw}-{al_})."
+                              if better_home else
+                              f"They've been better on the road ({aw}-{al_}) than at home ({hw}-{hl_})."),
+                             (f"If they could win on the road ({aw}-{al_}) like they do at home ({hw}-{hl_}), they'd be higher."
+                              if better_home else
+                              f"If they could win at home ({hw}-{hl_}) like they do on the road ({aw}-{al_}), they'd be higher.")))
         one = [g for g in mine if abs(g["hr"] - g["ar"]) == 1]
         ow = sum(1 for g in one if (g["hr"] > g["ar"]) == (g["home"] == t))
         if not extra and len(one) >= 8 and (ow >= 0.7 * len(one) or ow <= 0.3 * len(one)):
@@ -9537,7 +10118,14 @@ def power_rankings(x, c):
                              f"{ow}-{len(one) - ow}.",
                              (f"They keep winning the close ones ({ow}-{len(one) - ow} in one-run games)."
                               if ow * 2 > len(one) else
-                              f"They can't win a close one: {ow}-{len(one) - ow} in one-run games.")))
+                              f"They can't win a close one: {ow}-{len(one) - ow} in one-run games."),
+                             f"In one-run games: {ow}-{len(one) - ow}.",
+                             (f"Close games are a strength: {ow}-{len(one) - ow} in one-run games."
+                              if ow * 2 > len(one) else
+                              f"Close games are a weakness: {ow}-{len(one) - ow} in one-run games."),
+                             (f"They've been clutch in tight ones, {ow}-{len(one) - ow} when the margin is a run."
+                              if ow * 2 > len(one) else
+                              f"The tight ones keep getting away: {ow}-{len(one) - ow} when the margin is a run.")))
         # (a big run differential, either way)
         if not extra and gpn >= 15 and abs(diff) >= 2 * gpn ** 0.5 * 3:
             best_d = max(clubs, key=lambda o: now[o]["rs"] - now[o]["ra"])
@@ -9545,11 +10133,17 @@ def power_rankings(x, c):
             if t == best_d:
                 extra.append(say("dbest", f"Their {dtxt} run differential is the best in baseball.",
                                  f"No one has outscored opponents by more ({dtxt}).",
-                                 f"At {dtxt}, the run differential backs up the record."))
+                                 f"At {dtxt}, the run differential backs up the record.",
+                                 f"Nobody has a better run differential than their {dtxt}.",
+                                 f"The {dtxt} run differential leads the majors.",
+                                 f"They've outscored opponents by {dtxt.lstrip('+')} runs, tops in baseball."))
             elif t == worst_d:
                 extra.append(say("dworst", f"Their {dtxt} run differential is the worst in baseball.",
                                  f"No one has been outscored by more ({dtxt}).",
-                                 f"A {dtxt} run differential says this isn't a fluke."))
+                                 f"A {dtxt} run differential says this isn't a fluke.",
+                                 f"Nobody has a worse run differential than their {dtxt}.",
+                                 f"The {dtxt} run differential is last in the majors.",
+                                 f"They've been outscored by {dtxt.lstrip('-')} runs, the most in baseball."))
         # (what's next: a long homestand or road trip, or a big series with a club near them)
         ng = next_game(x, t, today)
         if not extra and ng and not ng["played"]:
@@ -9562,13 +10156,19 @@ def power_rankings(x, c):
                                   f", ranked No. {now[opp]['rank']}.") if now[opp]["rank"] < r else
                                  f"A winnable series is next, {'home' if home else 'on the road'} against the "
                                  f"No. {now[opp]['rank']} {x.club(opp)}.",
-                                 f"They see the {x.club(opp)}, No. {now[opp]['rank']}, next."))
+                                 f"They see the {x.club(opp)}, No. {now[opp]['rank']}, next.",
+                                 f"Coming up: the No. {now[opp]['rank']} {x.club(opp)}, {'at home' if home else 'on the road'}.",
+                                 f"The {x.club(opp)} (No. {now[opp]['rank']}) are next, {'at home' if home else 'away'}.",
+                                 f"On deck: {'a home series with' if home else 'a road trip to face'} the {x.club(opp)}, No. {now[opp]['rank']}."))
         od = (c.get("odds") or {}).get(t)
         if od and gpn >= 0.5 * total and 8 <= od[1] <= 92 and len(extra) < 2:  # (a race still open: its chances)
             extra.append(say("odds", f"Their postseason chances: about {od[1]:.0f}%.",
                              f"The simulations give them {an(round(od[1]))} {od[1]:.0f}% shot at October.",
                              f"Play the rest of the season out a few hundred times and they make it {od[1]:.0f}% of the "
-                             "time."))
+                             "time.",
+                             f"Their odds of making the postseason: {od[1]:.0f}%.",
+                             f"The simulations put their playoff chances at {od[1]:.0f}%.",
+                             f"Postseason odds: {od[1]:.0f}%."))
         if ng and not ng["played"] and extra and extra[-1].startswith(("Next up", "A good test", "A winnable", "They see")):
             pp = probs.get(N.game_key(ng), {})
             if t in pp:
@@ -9599,12 +10199,16 @@ def power_rankings(x, c):
             lead.append(pick(seedw + "c", f"The biggest climb belongs to the {x.club(climb)}, up {N._num(up)}.",
                              f"The {x.club(climb)} made the biggest jump, {N._num(up)} spots.",
                              f"No one rose further than the {x.club(climb)} ({N._num(up)} spots).",
-                             f"The {x.club(climb)} are the week's big movers, up {N._num(up)}."))
+                             f"The {x.club(climb)} are the week's big movers, up {N._num(up)}.",
+                             f"Up {N._num(up)} spots, the {x.club(climb)} made the week's biggest move.",
+                             f"The {x.club(climb)} jumped {N._num(up)} spots, the most of anyone."))
         if dn >= 3:
             lead.append(pick(seedw + "f", f"The {x.club(fall)} took the biggest fall, down {N._num(dn)}.",
                              f"The {x.club(fall)} dropped the most, {N._num(dn)} spots.",
                              f"Nobody fell further than the {x.club(fall)}, down {N._num(dn)}.",
-                             f"It was a rough week for the {x.club(fall)}, who slid {N._num(dn)} spots."))
+                             f"It was a rough week for the {x.club(fall)}, who slid {N._num(dn)} spots.",
+                             f"Down {N._num(dn)} spots, the {x.club(fall)} had the week's biggest drop.",
+                             f"The {x.club(fall)} tumbled {N._num(dn)} spots, the most of anyone."))
     user = c.get("user")
     if user in now and user != top:
         ur = now[user]["rank"]
@@ -9613,7 +10217,8 @@ def power_rankings(x, c):
                          f"Look for the {x.club(user)} at No. {ur}.",
                          f"The {x.club(user)} check in at No. {ur}" +
                          (f", {'up' if week_ago[user]['rank'] > ur else 'down'} from {week_ago[user]['rank']}."
-                          if week_ago and week_ago[user]["rank"] != ur else ".")))
+                          if week_ago and week_ago[user]["rank"] != ur else "."),
+                         f"The {x.club(user)} sit at No. {ur}.", f"No. {ur}: the {x.club(user)}."))
     blocks = [("p", " ".join(lead)),
               ("note", "Ranked by record, run differential and the last ten games."),
               ("ol", items)]
