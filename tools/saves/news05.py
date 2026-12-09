@@ -5440,6 +5440,16 @@ def render(news):
         """the story's headline, linked to its article when it has one"""
         return f"<a href='#{h['art']}'>{e(h['head'])}</a>" if h.get("art") else e(h["head"])
 
+    def rail_link(h):
+        """a headline in the side rail: to its story's page, else to the player's page (a roster move, an injury)"""
+        if h.get("art"):
+            return headline(h)
+        ks = [k for k in h.get("players", ()) if isinstance(k, int)]
+        if ks:
+            need.add(ks[0])
+            return f"<a href='#p-{ks[0]:x}'>{e(h['head'])}</a>"
+        return e(h["head"])
+
     def line_table(g):
         """a game's line score: the innings (the 9th to the last together in a long game), R, H, E"""
         inn = f"/{g['innings']}" if g["innings"] > 9 else ""
@@ -5970,8 +5980,10 @@ def render(news):
     # ---- right: the navy rail
     out.append("</div><div class=rail><div class=mod><div class=mh>News<span class=r>Your league</span></div><ul>")
     for i, h in enumerate(heads[:10]):
-        # (to the story's own page when it has one, else to its place in the headlines)
-        out.append(f"<li class='{'mine' if h['mine'] else ''}'><a href='#{h.get('art') or f's{i}'}'>{e(h['head'])}</a></li>")
+        # (to the story's own page when it has one, else his player page, else its place in the headlines)
+        out.append(f"<li class='{'mine' if h['mine'] else ''}'>" +
+                   (rail_link(h) if h.get("art") or h.get("players") else f"<a href='#s{i}'>{e(h['head'])}</a>") +
+                   "</li>")
     if not heads:
         out.append("<li>Nothing yet.</li>")
     out.append("</ul><a class=x href='#news'>More news &rsaquo;</a></div>")
@@ -5979,13 +5991,13 @@ def render(news):
     if wire:
         out.append("<div class=mod><div class=mh>Transactions</div><ul>")
         for s in wire:
-            out.append(f"<li><span class=date>{short(day(s['day']))}:</span> {headline(s)}</li>")
+            out.append(f"<li><span class=date>{short(day(s['day']))}:</span> {rail_link(s)}</li>")
         out.append("</ul><a class=x href='#wire'>All transactions &rsaquo;</a></div>")
     hurt = [s for s in news["injuries"] if s["big_club"]][:6]
     if hurt:
         out.append("<div class=mod><div class=mh>Injuries</div><ul>")
         for s in hurt:
-            out.append(f"<li>{e(s['head'])}</li>")
+            out.append(f"<li>{rail_link(s)}</li>")
         out.append("</ul><a class=x href='#injuries'>Injury report &rsaquo;</a></div>")
     out.append("</div></div>")
     out.append(team_pages(news, lg, gid, PL, TM, story))
