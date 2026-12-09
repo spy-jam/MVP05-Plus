@@ -2903,7 +2903,8 @@ def skills_note(x, k, seed, used=None):
         if not r:
             return ""
         ctl, vel = r["fb"]
-        good = sum(1 for q in r["pitches"] if sum(q) / 2 >= 80)
+        ov = r.get("overall") or [sum(q) / 2 for q in r["pitches"]]  # (each pitch's overall, as the card shows it)
+        good = sum(1 for o_ in ov if o_ >= 80)
         avg_ctl = (ctl + sum(q[0] for q in r["pitches"])) / (1 + len(r["pitches"]))
         if vel >= 97:
             say("v", "He throws as hard as anyone in the game.", "He brings real heat.",
@@ -2918,13 +2919,15 @@ def skills_note(x, k, seed, used=None):
         elif avg_ctl <= 64:
             say("c", "Command can be a problem for him.", "He doesn't always know where it's going.",
                 "Walks can get him in trouble.", "His control comes and goes.")
-        named = {1: "changeup", 2: "curveball", 6: "slider", 8: "two-seam fastball", 10: "circle change"}
-        best_ = max(((sum(q) / 2, ty) for q, ty in zip(r["pitches"], r.get("types") or [])), default=(0, 0))
-        if best_[0] >= 86 and named.get(best_[1]):
+        named = {1: "changeup", 2: "curveball", 5: "sinker", 6: "slider", 7: "splitter", 8: "two-seam fastball",
+                 10: "circle change", 12: "knuckle curve"}
+        best_ = max(((o_, ty) for o_, ty in zip(ov, r.get("types") or [])), default=(0, 0))
+        if best_[0] >= 85 and named.get(best_[1]):
             pn_ = named[best_[1]]
             say("x", f"His {pn_} is a real weapon.", f"He has a plus {pn_}.", f"Hitters have trouble with his {pn_}.",
-                f"The {pn_} is his best pitch, and it's a good one.", f"His out pitch is the {pn_}.",
-                f"He gets a lot of outs with his {pn_}.")
+                f"The {pn_} is his best pitch, and it's a good one.",
+                *([f"His out pitch is the {pn_}.", f"He gets a lot of outs with his {pn_}."]
+                  if best_[1] not in (5, 8) else [f"His {pn_} gets a lot of ground balls."]))
         if x.role(k)[0] == "SP" and r.get("stamina"):
             if r["stamina"] >= 92:
                 say("t", "He can pitch deep into games.", "He'll give you innings.", "Stamina is a strength.",
@@ -2936,7 +2939,7 @@ def skills_note(x, k, seed, used=None):
         if good >= 3:
             say("r", "He has a deep repertoire to work with.", "He can beat hitters with several pitches.",
                 "Few pitchers have as many weapons.", "He has more than one way to get you out.")
-        elif not r["pitches"] or max(sum(q) / 2 for q in r["pitches"]) < 65:
+        elif not r["pitches"] or max(ov) < 70:
             say("r", "He leans heavily on his fastball.", "It's mostly fastballs with him.",
                 "His secondary stuff needs work.", "He needs a better second pitch.")
         if not out and zlib.crc32(f"{seed}{k}mid".encode()) % 2:  # (nothing stands out: now and then, say so)

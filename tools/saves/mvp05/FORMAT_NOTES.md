@@ -376,3 +376,11 @@ Player record fields, each 0-15, shown as 0-50 by tens and then 55-100 by fives 
 range f11, throwing strength f0E, throwing accuracy f0F, durability f12, stealing aggressiveness f14, baserunning f15
 (speed is f0D, 0-99 as shown). Checked against the screens of 25 Royals in the 2009 Opening Day save: every value.
 f0C and f13 are other ratings, not on this page.
+
+## Pitch types and movement
+
+Each pitch's type nibble: 1 changeup, 2 curveball, 5 sinker, 6 slider, 7 splitter, 8 two-seam fastball, 10 circle
+change, 12 knuckle curve (the Pitcher Ratings and Pitching Attributes screens of seven Royals, 2009 Opening Day save;
+3, 4, 9 and 11 not seen yet). Movement is the low 4 bits at the pitch's own offset (64, 89, 114, 139), 0-15 on the
+same scale as the fielding ratings (8 is 65). The card's overall for a pitch is about 36.8 + 0.311 movement + 0.274
+control + 0.021 velocity (within 3 points for all 24 pitches).

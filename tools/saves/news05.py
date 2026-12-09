@@ -1363,7 +1363,11 @@ def _pitch_ratings(x):
             slots = [(p_, t_) for p_, t_ in ((64, 59), (89, 85), (114, 110), (139, 135))
                      if (v >> t_) & 15 and f(p_ + 7)]  # (a pitch type of 0: none, whatever follows)
             out[k] = dict(stamina=f(32), fb=(f(45), f(52)), pitches=[(f(p_ + 7), f(p_ + 14)) for p_, t_ in slots],
-                          types=[(v >> t_) & 15 for p_, t_ in slots])
+                          types=[(v >> t_) & 15 for p_, t_ in slots], moves=[_rating_15(f(p_) & 15) for p_, t_ in slots])
+            # (each pitch's overall, as the player card shows it beside the pitch: about 36.8 + 0.311 movement + 0.274
+            # control + 0.021 velocity; within 3 points of the card for 24 pitches of seven Royals, 2009)
+            out[k]["overall"] = [round(36.8 + 0.311 * m_ + 0.274 * c_ + 0.021 * v_)
+                                 for m_, (c_, v_) in zip(out[k]["moves"], out[k]["pitches"])]
         return out
     except (StopIteration, IndexError, struct.error):
         return {}
@@ -5068,10 +5072,14 @@ def render(news):
            "<div class=bar><a class=mark href='#top' title='Front page' style='color:inherit;text-decoration:none'>"
            + (f"<img src='{db.badge()}' alt=''>" if db.badge() else "")
            + "<div><b>MVP Baseball</b><span>League News</span></div></a>"
-           f"<div class=top><a href='#news'>Headlines</a><a href='#{'recaps' if news['days'] else 'scores'}'>Scores</a>"
-           "<a href='#standings'>Standings</a><a href='#matchups'>Matchups</a>"
+           # (the top bar: the paper's sections; the gray bar under it: the clubs and the league's records and
+           # tools; no link in both)
+           f"<div class=top><a href='#news'>Headlines</a>"
+           + (f"<a href='#stories'>Stories</a>" if news.get("articles") else "")
+           + f"<a href='#{'recaps' if news['days'] else 'scores'}'>Scores</a>"
+           "<a href='#standings'>Standings</a><a href='#matchups'>Schedule</a>"
            + ("<a href='#stats'>Stats</a>" if news["stats"] else "")
-           + "<a href='#transactions'>Transactions</a><a href='#injuries'>Injuries</a></div></div>"]
+           + ("<a href='#playoffs'>Playoffs</a>" if news.get("playoffs") else "") + "</div></div>"]
     # Team Sites: every club, American League then National, each to its row in the standings
     leagues = [[], []]
     for d_i, d in enumerate(news["divisions"]):
@@ -5083,13 +5091,9 @@ def render(news):
         for t in sorted(leagues[i], key=db.city):
             out.append(f"<a href='#team-{db.franchises.index(t)}'>{lg(t)}{e(db.city(t))}</a>")
         out.append("</div>")
-    out.append("</div></div><a href='#scores'>Scoreboard</a><a href='#standings'>Standings</a>"
-               + ("<a href='#stats'>Stats</a>" if news["stats"] else "") +
-               "<a href='#matchups'>Schedule</a><a href='#transactions'>Transactions</a>"
+    out.append("</div></div><a href='#transactions'>Transactions</a><a href='#injuries'>Injuries</a>"
                + ("<a href='#trade'>Trade Machine</a>" if (news.get("machine") or {}).get("players") else "")
-               + "<a href='#injuries'>Injuries</a>"
                + ("<a href='#farm'>Farm</a>" if news.get("farm") else "")
-               + ("<a href='#playoffs'>Playoffs</a>" if news.get("playoffs") else "") + "<a href='#news'>News</a>"
                + ("<a href='#history'>History</a>" if (news.get("archive") or {}).get("seasons") else "") + "</div>")
     out.append("<div class=cols><div class=left>")
 
