@@ -4797,26 +4797,49 @@ def old_club(x, g, k, t, opp, seed, pitcher=False):
     else:
         when = ("less than two weeks ago" if g["day"] - last[0] < 14 else f"in {mon}" if then.year == now.year
                 else f"last {mon}" if then.year == now.year - 1 else f"in {then.year}")
+    yrs = len(club_years(x, k, opp, 1900, now.year))  # (his seasons with them)
+    stay = f"after {N._num(yrs)} seasons" if yrs >= 3 else ""
+    sd = seed + "oc"
     if last[3] == "trade":
+        o = [f"It came against his old club; the {O} traded him to the {C} {when}",
+             f"{nm} did it against the {O}, who traded him away {when}",
+             f"The {O} might want that one back: they shipped {nm} to the {C} {when}",
+             f"It was a reunion of sorts; the {O} dealt him away {when}"]
         if pitcher:
-            return pick(seed + "oc", f"It came against his old club; the {O} traded him to the {C} {when}",
-                        f"The {O} saw what they gave up: they dealt {nm} to the {C} {when}",
-                        f"{nm} did it against the {O}, who traded him away {when}")
-        return pick(seed + "oc", f"It came against his old club; the {O} traded him to the {C} {when}",
-                    f"The {O} got a long look at what they gave up: they dealt {nm} to the {C} {when}",
-                    f"{nm} did it against the {O}, who traded him away {when}",
-                    f"The {O} traded him {when}, and he made them pay for it")
+            o += [f"The {O} saw what they gave up: they dealt {nm} to the {C} {when}",
+                  f"He was at his best against the club that traded him {when}",
+                  f"{nm} shut down the {O}, the club that sent him to the {C} {when}"]
+        else:
+            o += [f"The {O} got a long look at what they gave up: they dealt {nm} to the {C} {when}",
+                  f"The {O} traded him {when}, and he made them pay for it",
+                  f"Facing the club that traded him {when}, {nm} delivered"]
+        if stay:
+            o += [f"The {O} traded him {when} {stay} with the club; he didn't forget",
+                  f"{cap(stay)} with the {O}, {nm} was traded to the {C} {when}. They got a reminder of what he can do"]
+        return pick(sd, *o)
     if last[3] == "signed":  # (in the season: not the winter's free agency)
-        return pick(seed + "oc", f"It came against his old club; {nm} left the {O} to sign with the {C} {when}",
+        return pick(sd, f"It came against his old club; {nm} left the {O} to sign with the {C} {when}",
                     f"{nm} did it against the {O}, the club he left for the {C} {when}",
                     f"The {O} got a look at what they let go: {nm} signed with the {C} {when}")
+    deal = next((d_ for d_ in reversed(N.deals_of(led, k)) if d_["day"] == last[0]), None)
+    pay, was = (deal["pay"], deal["old"][0]) if deal else (0, 0)
+    more = pay >= 2_000_000 and was and pay >= 1.25 * was  # (he left for the money)
+    dollars = (f"${pay / 1e6:.1f} million".replace(".0 million", " million") if pay >= 1_000_000 else
+               f"${pay // 1000:,},000")
     o = [f"It came against his old club; {nm} left the {O} as a free agent {when}",
          f"{nm} did it against the {O}, the club he left in free agency {when}",
-         f"The {O} let him walk in free agency {when}, and he made them pay for it",
          f"The {O} got a look at what they let go: {nm} signed with the {C} {when}"]
-    if pitcher:
-        o[2] = f"The {O} let him go in free agency {when}; he didn't let them forget it"
-    return pick(seed + "oc", *o)
+    o.append(f"The {O} let him go in free agency {when}; he didn't let them forget it" if pitcher else
+             f"The {O} let him walk in free agency {when}, and he made them pay for it")
+    if more:
+        o = o[:2] + [f"{nm} left the {O} {when} for a bigger deal with the {C}, worth {dollars} a year",
+                     f"The {O} couldn't keep him: {nm} took {dollars} a year from the {C} {when}",
+                     f"{nm} spurned the {O} for {x.poss(t)} money {when}",
+                     f"{nm} chose {x.poss(t)} offer over {x.poss(opp)} {when}, and it showed",
+                     f"Against the club he turned down {when}, {nm} " + ("was sharp" if pitcher else "delivered")]
+    if stay:
+        o.append(f"{cap(stay)} with the {O}, {nm} signed with the {C} {when}; his old club got a good look at him")
+    return pick(sd, *o)
 
 def moved_this_year(x, g, k):
     """traded, or signed with a new club, this season before this game (his season's lines aren't all his club's)"""
