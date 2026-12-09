@@ -3968,6 +3968,8 @@ def tools_tab(tabs, root, tk, ttk):
                           "are.")),
         ("Payroll Budget", "Your team's payroll budget, and an owner mode's bank balance, changed in the save.",
          payroll_tool),
+        ("Save Editor", "Change a pitcher's pitches, or bring a retired player back as a free agent, in a dynasty "
+         "save.", save_editor_tool),
         ("Team Changer", "Take over another organization in your dynasty or owner mode. Based on tywiggins' Team "
          "Changer.", team_changer_tool),
         ("Playoffs Editor", "Swap teams in a playoff round before its first game. Based on tywiggins' Playoffs "
@@ -4350,6 +4352,241 @@ def payroll_tool(frm, root, tk, ttk):
 
     box.bind("<<ComboboxSelected>>", lambda _: (say(""), show()))
     save_b.configure(command=save)
+    return lambda: (say(""), load_saves())
+
+
+def save_editor_tool(frm, root, tk, ttk):
+    """Save Editor (editor05.py): in a dynasty save, with the game closed, a pitcher's pitches changed, or a retired
+    player brought back as a free agent from an earlier copy of the save. Each change backs the save up first."""
+    import editor05 as E
+    import saves05 as S
+    from tkinter import filedialog
+
+    frm.columnconfigure(1, weight=1)
+    ttk.Label(frm, text="Save Editor", font=("Segoe UI", 10, "bold")).grid(row=0, column=0, columnspan=3,
+                                                                         sticky="w")
+    ttk.Label(frm, foreground="#666", wraplength=560, justify="left", text=(
+        "Changes to the players in a saved dynasty, with the game closed. The save is backed up before each change "
+        "(Saves > Backups brings it back).")).grid(row=1, column=0, columnspan=3, sticky="w", pady=(0, 10))
+    ttk.Label(frm, text="Save").grid(row=2, column=0, sticky="w")
+    box = ttk.Combobox(frm, state="readonly", width=40)
+    box.grid(row=2, column=1, sticky="w", padx=(10, 0), pady=2)
+    note = ttk.Label(frm, text="", wraplength=560, justify="left")
+    note.grid(row=4, column=0, columnspan=3, sticky="w", pady=(6, 0))
+    book = ttk.Notebook(frm)
+    book.grid(row=3, column=0, columnspan=3, sticky="nwe", pady=(10, 0))
+    saves, st = [], {}
+
+    def say(text, colour="#555"):
+        note.configure(text=text, foreground=colour)
+
+    def editor():
+        """the chosen save, read fresh"""
+        if box.current() < 0 or not saves:
+            raise E.EditError("pick a save first")
+        return E.open_save(saves[box.current()]["folder"])
+
+    # ---- pitches ---------------------------------------------------------------------------------------------
+    pf = ttk.Frame(book, padding=10)
+    book.add(pf, text="Pitches")
+    pf.columnconfigure(1, weight=1)
+    ttk.Label(pf, text="Pitcher").grid(row=0, column=0, sticky="w")
+    pline = ttk.Frame(pf)
+    pline.grid(row=0, column=1, sticky="w", padx=(10, 0))
+    pq = tk.StringVar()
+    pent = ttk.Entry(pline, textvariable=pq, width=24)
+    pent.pack(side="left")
+    pfind = ttk.Button(pline, text="Find")
+    pfind.pack(side="left", padx=6)
+    plist = tk.Listbox(pf, height=5, width=44, exportselection=False)
+    plist.grid(row=1, column=1, sticky="w", padx=(10, 0), pady=4)
+    pinfo = ttk.Label(pf, text="", foreground="#555")
+    pinfo.grid(row=2, column=0, columnspan=2, sticky="w")
+    grid = ttk.Frame(pf)
+    grid.grid(row=3, column=0, columnspan=2, sticky="w", pady=(6, 0))
+    for c, t in enumerate(("", "Pitch", "Movement", "Control", "Velocity")):
+        ttk.Label(grid, text=t, foreground="#666").grid(row=0, column=c, sticky="w", padx=4)
+    kinds = ["(none)"] + [E.PITCHES[k] for k in sorted(E.PITCHES)]
+    rows = []
+    for i in range(4):
+        ttk.Label(grid, text=f"Pitch {i + 2}").grid(row=i + 1, column=0, sticky="w", padx=4)
+        kv, mv, cv, vv = tk.StringVar(), tk.StringVar(), tk.StringVar(), tk.StringVar()
+        ttk.Combobox(grid, textvariable=kv, values=kinds, state="readonly", width=18).grid(row=i + 1, column=1,
+                                                                                            padx=4, pady=1)
+        ttk.Spinbox(grid, textvariable=mv, from_=0, to=100, increment=5, width=6).grid(row=i + 1, column=2, padx=4)
+        ttk.Spinbox(grid, textvariable=cv, from_=0, to=99, increment=1, width=6).grid(row=i + 1, column=3, padx=4)
+        ttk.Spinbox(grid, textvariable=vv, from_=0, to=99, increment=1, width=6).grid(row=i + 1, column=4, padx=4)
+        rows.append((kv, mv, cv, vv))
+    pbar = ttk.Frame(pf)
+    pbar.grid(row=4, column=0, columnspan=2, sticky="we", pady=(8, 0))
+    psave = ttk.Button(pbar, text="Save pitches", state="disabled")
+    psave.pack(side="right")
+
+    def pfind_go(*_):
+        plist.delete(0, "end")
+        st["pitchers"] = []
+        psave.configure(state="disabled")
+        try:
+            e = editor()
+        except Exception as ex:
+            return say(f"Can't read that save: {ex}", "#a33")
+        found = [(k, n) for k, n in e.find(pq.get()) if e.pitches(k)] if pq.get().strip() else []
+        st["pitchers"] = found[:200]
+        for k, n in st["pitchers"]:
+            plist.insert("end", n)
+        say("" if found or not pq.get().strip() else "No pitcher by that name in this save.")
+
+    def pshow(*_):
+        sel = plist.curselection()
+        if not sel:
+            return
+        k = st["pitchers"][sel[0]][0]
+        try:
+            p = editor().pitches(k)
+        except Exception as ex:
+            return say(f"Can't read that save: {ex}", "#a33")
+        st["pk"] = k
+        pinfo.configure(text=f"Stamina {p['stamina']}   Fastball: control {p['fastball']['control']}, velocity "
+                             f"{p['fastball']['velocity']}")
+        for (kv, mv, cv, vv), q in zip(rows, p["pitches"]):
+            if q:
+                kv.set(q["name"]), mv.set(E.movement_shown(q["movement"])), cv.set(q["control"]), vv.set(q["velocity"])
+            else:
+                kv.set("(none)"), mv.set(""), cv.set(""), vv.set("")
+        psave.configure(state="normal")
+
+    def psave_go():
+        try:
+            e = editor()
+            k = st["pk"]
+            for i, (kv, mv, cv, vv) in enumerate(rows):
+                name = kv.get()
+                kind = next((n for n, t in E.PITCHES.items() if t == name), 0)
+                if kind:
+                    try:
+                        m, c, v = (int(float(z.get())) for z in (mv, cv, vv))
+                    except ValueError:
+                        return say(f"Pitch {i + 2}: give its movement, control and velocity as numbers.", "#a33")
+                    e.set_pitch(k, i, kind, E.movement_kept(m), max(0, min(99, c)), max(0, min(99, v)))
+                else:
+                    e.set_pitch(k, i, 0, 0, 0, 0)
+            e.write(root, "Save Editor: pitches")
+        except Exception as ex:
+            return say(f"Nothing was changed: {ex}.", "#a33")
+        load_saves()
+        pshow()
+        say(f"Saved {e.name(k)}'s pitches. The old save is in Saves > Backups.", "#1a7f37")
+
+    pfind.configure(command=pfind_go)
+    pent.bind("<Return>", pfind_go)
+    plist.bind("<<ListboxSelect>>", pshow)
+    psave.configure(command=psave_go)
+
+    # ---- retired players ---------------------------------------------------------------------------------------
+    rf = ttk.Frame(book, padding=10)
+    book.add(rf, text="Bring back a retired player")
+    rf.columnconfigure(1, weight=1)
+    ttk.Label(rf, foreground="#666", wraplength=540, justify="left", text=(
+        "A retired player comes back as a free agent, as an earlier copy of this save had him: his ratings, pitches "
+        "and career. He takes the place of one of the weakest unsigned free agents, one who'd never play.")).grid(
+        row=0, column=0, columnspan=2, sticky="w", pady=(0, 6))
+    ttk.Label(rf, text="From").grid(row=1, column=0, sticky="w")
+    fline = ttk.Frame(rf)
+    fline.grid(row=1, column=1, sticky="w", padx=(10, 0))
+    frombox = ttk.Combobox(fline, state="readonly", width=46)
+    frombox.pack(side="left")
+    fbrowse = ttk.Button(fline, text="Browse...")
+    fbrowse.pack(side="left", padx=6)
+    ttk.Label(rf, text="Player").grid(row=2, column=0, sticky="w", pady=(6, 0))
+    rline = ttk.Frame(rf)
+    rline.grid(row=2, column=1, sticky="w", padx=(10, 0), pady=(6, 0))
+    rq = tk.StringVar()
+    rent = ttk.Entry(rline, textvariable=rq, width=24)
+    rent.pack(side="left")
+    rfind = ttk.Button(rline, text="Find")
+    rfind.pack(side="left", padx=6)
+    rlist = tk.Listbox(rf, height=6, width=44, exportselection=False)
+    rlist.grid(row=3, column=1, sticky="w", padx=(10, 0), pady=4)
+    rbar = ttk.Frame(rf)
+    rbar.grid(row=4, column=0, columnspan=2, sticky="we", pady=(8, 0))
+    rgo = ttk.Button(rbar, text="Bring him back", state="disabled")
+    rgo.pack(side="right")
+    sources = []
+
+    def load_sources():
+        sources[:] = E.earlier_copies(root, saves[box.current()]["folder"]) if saves and box.current() >= 0 else []
+        frombox.configure(values=[lb for lb, _ in sources])
+        if sources:
+            frombox.current(0)
+        else:
+            frombox.set("(no backups of this save yet: Browse... for an earlier copy)")
+        rlist.delete(0, "end")
+        rgo.configure(state="disabled")
+
+    def browse():
+        f = filedialog.askopenfilename(title="An earlier copy of this dynasty (its data.dat)",
+                                       filetypes=[("Xbox save", "data.dat"), ("All files", "*.*")])
+        if f:
+            sources.append((f"{os.path.basename(os.path.dirname(f))} (chosen)", os.path.dirname(f)))
+            frombox.configure(values=[lb for lb, _ in sources])
+            frombox.current(len(sources) - 1)
+
+    def rfind_go(*_):
+        rlist.delete(0, "end")
+        st["retired"] = []
+        rgo.configure(state="disabled")
+        if frombox.current() < 0 or not sources:
+            return say("Pick the earlier copy to bring him back from.", "#a33")
+        try:
+            e, old = editor(), E.open_save(sources[frombox.current()][1])
+        except Exception as ex:
+            return say(f"Can't read that save: {ex}", "#a33")
+        t = rq.get().lower().strip()
+        st["retired"] = [(k, n) for k, n in e.retired(old) if t in n.lower()][:300]
+        for k, n in st["retired"]:
+            rlist.insert("end", n)
+        say("" if st["retired"] else "No retired player by that name in that copy.")
+
+    def rpick(*_):
+        rgo.configure(state="normal" if rlist.curselection() else "disabled")
+
+    def rgo_go():
+        sel = rlist.curselection()
+        if not sel:
+            return
+        k, n = st["retired"][sel[0]]
+        try:
+            e, old = editor(), E.open_save(sources[frombox.current()][1])
+            _, gone = e.unretire(old, k)
+            e.write(root, f"Save Editor: {n} brought back")
+        except Exception as ex:
+            return say(f"Nothing was changed: {ex}.", "#a33")
+        load_saves()
+        rfind_go()
+        say(f"{n} is a free agent again (in place of {gone}, an unsigned free agent). The old save is in "
+            "Saves > Backups.", "#1a7f37")
+
+    fbrowse.configure(command=browse)
+    rfind.configure(command=rfind_go)
+    rent.bind("<Return>", rfind_go)
+    rlist.bind("<<ListboxSelect>>", rpick)
+    rgo.configure(command=rgo_go)
+
+    def load_saves():
+        old = box.get()
+        saves[:] = [s for s in S.list_saves(root) if s["type"] == "Dynasty"]
+        labels = [f"{s['name']} ({when_text(s['when'])})" for s in saves]
+        box.configure(values=labels)
+        if old in labels:
+            box.set(old)
+        elif labels:
+            box.current(0)
+        else:
+            box.set("(no dynasty saves yet: start one and save it)")
+        if old != box.get():
+            load_sources()
+
+    box.bind("<<ComboboxSelected>>", lambda _: (say(""), load_sources(), plist.delete(0, "end")))
     return lambda: (say(""), load_saves())
 
 

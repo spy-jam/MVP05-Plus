@@ -350,3 +350,32 @@ class Editor:
 
 def open_save(folder):
     return Editor(folder)
+
+
+def earlier_copies(root, folder):
+    """[(label, folder)]: the backups of this save, oldest first (save backups/<time>/E/UDATA/45410056/<its folder>:
+    the game's own, made each time it starts, and the Launcher's), to bring a retired player back from"""
+    import datetime
+    sid = os.path.basename(folder.rstrip("/\\"))
+    base = os.path.join(root, "save backups")
+    out = []
+    try:
+        stamps = sorted(os.listdir(base))
+    except OSError:
+        return out
+    for st in stamps:
+        f = os.path.join(base, st, "E", "UDATA", S.TITLE, sid)
+        if os.path.isfile(os.path.join(f, "data.dat")):
+            when = datetime.datetime.fromtimestamp(os.path.getmtime(os.path.join(f, "data.dat")))
+            out.append((f"{when:%m-%d-%Y %I:%M %p} (backup: {st})", f))
+    return out
+
+
+def movement_shown(v):
+    """the record's movement (0-15) as the game shows it: 0-50 by tens, then 55-100 by fives"""
+    return 10 * v if v <= 5 else 50 + 5 * (v - 5)
+
+
+def movement_kept(shown):
+    """the game's 0-100 movement as the record keeps it (the nearest step)"""
+    return min(range(16), key=lambda v: abs(movement_shown(v) - shown))

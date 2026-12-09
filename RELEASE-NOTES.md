@@ -1,6 +1,7 @@
 # MVP05-Plus Beta 3.5
 
 ## New in 3.5
+- **Save Editor** (*Tools*): in a saved dynasty, with the game closed, change a pitcher's pitches (any of the game's 14 pitch types, with its movement, control and velocity), or bring a retired player back as a free agent from an earlier copy of the save (a backup), with his ratings, pitches and career. He takes the place of one of the weakest unsigned free agents. The save is backed up before each change.
 - **Add to Steam:** one button in Settings puts the game in your Steam library as a non-Steam game, with a capsule, banner, logo and icon made from your own disc's title image. On SteamOS and Linux it's set to run with Proton and gets the GameCube adapter's launch option. Close Steam first; Remove takes it back out.
 - **Music tab:** your own songs in the game's menu music. Import MP3, WMA, M4A, FLAC or WAV files (or drag them in) and they're converted to the game's format at its own 48 kHz, as loud as the game's songs, with their title, artist and album shown in the Jukebox and the Now Playing pop-up. Untick any MVP 05 song to deactivate it. Leave a song on Auto or pick its slot; up to nine songs each keep a Jukebox row. Play a song as the game will, and change its names in place. The game's files are never changed.
 - **League News stories:** the big stories now have their own pages, linked from the headlines, the recaps, the transactions and the team pages, with an *All stories* page:
