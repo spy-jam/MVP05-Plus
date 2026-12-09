@@ -2021,6 +2021,9 @@ def mood_articles(x, c):
                 "notice.",
                 f"Clubs looking for {'a bat' if kind == 'bat' else 'bullpen help'} before the deadline will have noticed.")
     ctl = x.control_text(k)
+    sk = skills_note(x, k, seed + "sk")
+    if sk:
+        did = (did + " " if did else "") + sk.split(". ")[0].rstrip(".") + "."
     blocks = [("p", lede + " " + facts), ("p", quote)]
     if did or why:
         blocks.append(("p", " ".join(z for z in (did, why) if z)))
@@ -2288,6 +2291,9 @@ def _deal_story(x, c, k, t, d, live, val, wt, pub, led):
             blocks.append(("p", P("s", f"Last season he {past[:-8]}.", f"He {past}.",
                                   f"He's coming off a season in which he {past[:-8]}.",
                                   f"In {year - 1}, he {past[:-8]}.") + (f" He's {age}." if age else "")))
+    sk = skills_note(x, k, seed + "sk")
+    if sk and blocks and blocks[-1][0] == "p":  # (what kind of player they're paying for)
+        blocks[-1] = ("p", blocks[-1][1] + " " + sk)
     # paying for the past: a deal for a player having a poor season
     kind_ = (x.career(k) or {}).get("kind") if live else None
     if kind_ in ("down", "worst") and pay >= old_pay:
@@ -2479,6 +2485,11 @@ def position_articles(x, c):
         if line and not line[-4:].isdigit():
             blocks.append(("p", (f"He {verb_line(x, k, line + ' in ' + str(x.stats.get('year')))}." if x.stats.get("last_season") and
                               x.stats.get("year") else f"He {verb_line(x, k, line, present=True)}.".replace("He is ", "He's "))))
+        d_ = defense_note(x, k) if new in N.POS_PLACE and new != 9 else None  # (his glove at the new spot)
+        if d_:
+            lead_ = pick(f"{seed}dn", "In the field, ", "Defensively, ", "As for the glove: ", "")
+            ln_ = pick(f"{seed}dl", *DEFENSE_LINES[d_])
+            blocks.append(("p", lead_ + (ln_[0].lower() + ln_[1:] if lead_ else ln_)))
         # from the box scores: who'd been starting there, his own starts there, and who's left at his old spot
         if new in N.POS_PLACE and new != 9:
             games = sorted((g for g in x.save["games"] if g["played"] and t in (g["home"], g["away"])
@@ -3702,7 +3713,8 @@ def move_article(x, mv, s):
         bio = (f"He's {age}" + (f" and {verb_line(x, k, line, present=True)}" if line else "") + "." if age else
                f"He {verb_line(x, k, line, present=True)}." if line else "")
         if bio:
-            blocks.append(("p", bio.replace("He is ", "He's ")))
+            sk = skills_note(x, k, seed + "sk")
+            blocks.append(("p", bio.replace("He is ", "He's ") + (" " + sk if sk else "")))
         pay, years = x.pay(k)
         if pay:
             blocks.append(("p", f"The deal pays him {N.money(pay)} a season" +
@@ -3734,6 +3746,10 @@ def move_article(x, mv, s):
             elif agg.get("ab"):
                 blocks.append(("p", f"He was hitting {N.rate3(agg['h'] / agg['ab'])} with {agg['hr']} home runs and "
                                f"{agg['rbi']} RBI in the minors this season."))
+        sk = skills_note(x, k, seed + "sk")
+        if sk:
+            blocks.append(("p", pick(seed + "sr", "The scouting report: ", "What the scouts say: ", "", "",
+                                     "What he brings: ") + sk))
         role, hand, closer = x.role(k)
         need = x.needs(org)
         key = "LSP" if role == "SP" and hand == "L" else role
@@ -5318,7 +5334,25 @@ def hit_context(x, g, r, t, opp, seed):
                     f"{nm} has said he wants to play every day; games like this help his case",
                     f"That's the kind of day {nm}, who has said he wants more playing time, has been waiting for",
                     f"{nm} has been asking for more at-bats. This is how to get them")
-    return vs_team(x, g, r, t, opp, seed) or old_club(x, g, k, t, opp, sd)
+    return vs_team(x, g, r, t, opp, seed) or old_club(x, g, k, t, opp, sd) or tool_line(x, k, r, sd)
+
+
+def tool_line(x, k, r, seed):
+    """A big day that shows what the scouts say about him: two homers from a top power hitter, three hits from a top
+    contact hitter. One sentence, or "" """
+    rt = (x.save.get("ratings") or {}).get(k)
+    if not rt:
+        return ""
+    con, pow_ = 0.3 * rt[0] + 0.7 * rt[2], 0.3 * rt[1] + 0.7 * rt[3]
+    nm = x.last(k)
+    if r[5] >= 2 and pow_ >= 85:
+        return pick(seed + "tl", "That's the power the scouts rave about", f"It was a reminder of {nm}'s raw power",
+                    f"Few hitters have {nm}'s kind of power, and it showed", "That's what light-tower power looks like")
+    if r[3] >= 3 and con >= 85:
+        return pick(seed + "tl", f"{nm} does this a lot: few hitters put the bat on the ball like he does",
+                    "It was a showcase for one of the best contact hitters around",
+                    f"Bat-to-ball skills like {nm}'s make days like this common")
+    return ""
 
 
 def old_club(x, g, k, t, opp, seed, pitcher=False, pen=None):
@@ -6683,6 +6717,8 @@ def season_end_articles(x, c):
             text = (f"{cap(desc)}, {r['age']}, {x.club(t)}. " if r["age"] else f"{cap(desc)}, {x.club(t)}. ") + \
                    (f"This season: {line}. " if line else "") + \
                    ((lambda n_: n_ + " " if n_ else "")(x.career_note(k, "fa", used=said_notes)) if line else "") + \
+                   ((lambda n_: n_.split(". ")[0].rstrip(".") + ". " if n_ else "")(
+                       skills_note(x, k, "fa", said_notes))) + \
                    f"Projection: {N._num(years)} year{'s' if years > 1 else ''}, {N.money(pay)} a season. " + \
                    (f"Best fits: {listed([x.club(f) if f != x.org(t) else f'the {x.club(f)} again' for f in fits[:3]])}. "
                     if fits else "") + \
@@ -8559,9 +8595,10 @@ def defense_articles(x, c):
         v = d[t]
         oaa = f"+{v['oaa']}" if v["oaa"] > 0 else str(v["oaa"])
         epg = v["e"] / max(1, v["g"])
+        glove = best_glove(x, t, worst_=i >= len(ranked) - 5)
         items.append((f"{i + 1}. {x.full(t)}, {oaa} out{'s' if abs(v['oaa']) != 1 else ''} above average",
                       f"{round(100 * v['der'])}% of balls in play turned into outs; "
-                      f"{v['e']} error{'s' if v['e'] != 1 else ''} ({epg:.2f} a game)."))
+                      f"{v['e']} error{'s' if v['e'] != 1 else ''} ({epg:.2f} a game)." + (" " + glove if glove else "")))
     best, worst = ranked[0], ranked[-1]
     fewest = min(x.rec, key=lambda t: d[t]["e"] / max(1, d[t]["g"]))
     most = max(x.rec, key=lambda t: d[t]["e"] / max(1, d[t]["g"]))
@@ -8599,6 +8636,24 @@ def defense_articles(x, c):
                 f"Defense check: {x.club(best)} best, {x.club(worst)} worst")
     return [(("Defense", head, "Every club's defense: outs above average and errors.", pub, list(ranked), [], blocks),
              head, f"The {x.club(best)} lead the majors at {d[best]['oaa']} outs above average.", N.WEIGHTS["trade"] * 0.9)]
+
+
+def best_glove(x, t, worst_=False):
+    """the club's best defender among its regulars, by the save's fielding and range ("Best glove: Coco Crisp, CF."), or
+    for a club near the bottom its weakest ("Weak spot: Gary Sheffield, RF."); "" without the ratings"""
+    fr = x.save.get("fielding") or {}
+    G = x.stats.get("games", {}).get(t, 0) if x.stats else 0
+    regs = [k for k, st in (x.stats.get("bat") or {}).items() if st.team == t and not x.is_pitcher(k) and k in fr
+            and st.get("ab", 0) >= 2.2 * max(G, 1) and x.db.pos(k) != "DH"]
+    if not regs:
+        return ""
+    at_ = lambda k: x.role(k)[0] if x.role(k)[0] in ("C", "1B", "2B", "3B", "SS", "LF", "CF", "RF") else x.db.pos(k)
+    score = lambda k: fr[k][0] + fr[k][1] + (fr[k][2] / 2 if at_(k) in ("C", "SS", "3B", "RF") else 0)
+    if worst_:
+        k = min(regs, key=score)
+        return f"Weak spot: {x.name(k)}, {at_(k)}." if fr[k][0] <= 50 else ""
+    k = max(regs, key=score)
+    return f"Best glove: {x.name(k)}, {at_(k)}." if fr[k][0] >= 70 else ""
 
 
 # ---- the All-Star Game: the rosters the week before, the game once it's played ------------------------------------
