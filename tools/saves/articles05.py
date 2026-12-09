@@ -1620,7 +1620,7 @@ def impact_articles(x, c):
                     f"What the {A} got: {got_a}. What the {B} got: {got_b}. {verdict}",
                     f"On one side, the {A} landed {got_a}. On the other, the {B} landed {got_b}. {verdict}",
                     f"The {A} received {got_a}; the {B} received {got_b}. {verdict}",
-                    f"Looking at it now: the {A} got {got_a}, the {B} got {got_b}. {verdict}")
+                    f"Looking at it now: the {A} got {got_a}; the {B} got {got_b}. {verdict}")
         return (f"{A} and {B}, {when}", body + (" " + note if note else ""))
 
     if recent and older:
@@ -1744,7 +1744,7 @@ def deal_review_articles(x, c):
         terms = (P("t", f"one year at {pay}", f"a one-year deal at {pay}", f"one season, {pay}", f"a single year at {pay}", f"{pay} for one year",
                     f"a one-year, {pay} contract") if yrs == 1 else
                  P("t", f"{N._num(yrs)} years at {pay} a season", f"{N._num(yrs)} years and {pay} a year",
-                   f"{pay} a year for {N._num(yrs)} years", f"{N._num(yrs)} years, {pay} each", f"a {N._num(yrs)}-year deal at {pay} a season",
+                   f"{pay} a year for {N._num(yrs)} years", f"{N._num(yrs)} years, {pay} each", f"{an(N._num(yrs))} {N._num(yrs)}-year deal at {pay} a season",
                    f"{pay} a season over {N._num(yrs)} years"))
         how = {"signed": P("k", f"Signed as a free agent before {r['first']}: {terms}.",
                            f"The {T} signed him away as a free agent for {r['first']}, {terms}.",
@@ -2940,13 +2940,14 @@ def notebook_articles(x, c):
     ra = sum(g["ar"] if g["home"] == t else g["hr"] for g in mine)
     seed = f"{t}{wk}nb"
     spot = x.standing(t) if hasattr(x, "standing") else ""
-    first = pick(seed + "a", f"The {C} went {w}-{l} this week, outscoring opponents {rs}-{ra}." if rs > ra else
+    # (no runs scored or allowed all week: the seed "" always picks the first way, which says it as a score)
+    first = pick(seed + "a" if rs and ra else "", f"The {C} went {w}-{l} this week, outscoring opponents {rs}-{ra}." if rs > ra else
                  f"The {C} went {w}-{l} this week, outscored {ra}-{rs}." if ra > rs else
                  f"The {C} went {w}-{l} this week, with {rs} runs scored and {ra} allowed.",
                  f"{cap(an(w))} {w}-{l} week for the {C}, who scored {rs} and allowed {ra}.",
                  f"The {C}: {w}-{l} this week, {rs} runs scored, {ra} allowed.",
-                 f"It was a {w}-{l} week for the {C} ({rs} scored, {ra} allowed).".replace("a 8", "an 8").replace("a 11", "an 11"),
-                 f"{w}-{l} this week for the {C}; they scored {rs} and gave up {ra}.",
+                 f"It was {an(w)} {w}-{l} week for the {C} ({rs} scored, {ra} allowed).",
+                 f"This week: {w}-{l} for the {C}, who scored {rs} and gave up {ra}.",
                  f"The week's record: {w}-{l}. The {C} scored {rs} and allowed {ra}.")
     if spot:
         first += f" At {x.record(t)}, they're {spot}."
@@ -3049,7 +3050,7 @@ def notebook_articles(x, c):
             txt += f" Lined up to start: {listed(starters)}."
         blocks.append(("h", "The week ahead"))
         blocks.append(("p", txt))
-    head = pick(seed + "h", f"{C} notebook: a {w}-{l} week", f"{C} notebook, week {wk + 1}",
+    head = pick(seed + "h", f"{C} notebook: {an(w)} {w}-{l} week", f"{C} notebook, week {wk + 1}",
                 f"Inside the {C}: {w}-{l} this week", f"{C} week in review: {w}-{l}", f"{C} notebook: {w}-{l} and what's next",
                 f"The {C}' week: {w}-{l}" if C.endswith("s") else f"The {C}'s week: {w}-{l}")
     body = first
@@ -3448,10 +3449,10 @@ def money_note(x, tr, buyer, seller, seed):
             out.append(pick(seed + f"d{side['team']}",
                             f"For the {T}, it's partly about money: {x.last(k)}'s {N.money(pay)} salary goes with him"
                             f"{more}.",
-                            f"Call it a salary dump, at least in part: the {T} shed {N.money(pay)} this season{more}.",
+                            f"Call it a salary dump, at least in part: the {T} shed {N.money(pay)} this year{more}.",
                             f"The {T} also get out from under {x.last(k)}'s contract: {N.money(pay)} a year"
                             + (f" through {x.year + yrs - 1}." if yrs > 1 else "."),
-                            f"Money is part of it: the {T} save {N.money(pay)} this season{more}.",
+                            f"Money is part of it: the {T} save {N.money(pay)} this year{more}.",
                             f"Moving {x.last(k)} frees up {N.money(pay)} for the {T}{more}.",
                             f"The {T} cut {N.money(pay)} from the payroll in the deal{more}."))
             break
@@ -4053,7 +4054,7 @@ def move_article(x, mv, s):
         if pay:
             yw = (f"{N._num(years)} season{'s' if years != 1 else ''}") if years else ""
             blocks.append(("p", pick(seed + "py", f"The deal pays him {N.money(pay)} a season" + (f" for {yw}." if yw else "."),
-                                     (f"It's a {N._num(years)}-year deal at {N.money(pay)} a season." if years and years > 1 else
+                                     (f"It's {an(N._num(years))} {N._num(years)}-year deal at {N.money(pay)} a season." if years and years > 1 else
                                       f"It's a one-year deal at {N.money(pay)}." if years == 1 else
                                       f"He'll make {N.money(pay)} a season."),
                                      f"He'll make {N.money(pay)} a season" + (f" for {yw}." if yw else "."),
@@ -5526,7 +5527,7 @@ def pen_lines(x, box, g, win, lose, seed):
     hl, al = list(g.get("hline") or []), list(g.get("aline") or [])
     if not hl or not al:
         return out
-    lead_words = lambda n: f"{'a one' if n == 1 else 'a ' + num(n)}-run lead"
+    lead_words = lambda n: f"{an(num(n))} {num(n)}-run lead"
     for t in (win, lose):
         rows = box["pit"].get(t, [])
         if not rows or any(r[3] is None for r in rows):
@@ -5559,8 +5560,8 @@ def pen_lines(x, box, g, win, lose, seed):
                                     f"{sn} handed the bullpen {lw}, and {nm} gave it up in the {inn}.",
                                     *([f"{sn} left with {lw}, but {nm} blew the save in the {inn}."] if save_sit
                                       else []),
-                                    f"The lead {sn} left with ({lw.replace('a ', '').replace('an ', '')}) didn't survive the {inn}: {nm} gave it up.",
-                                    f"{nm} let {sn}'s {lw.replace('a ', '').replace('an ', '')} slip away in the {inn}.")
+                                    f"The {lw.split(' ', 1)[1]} {sn} left with didn't survive the {inn}: {nm} gave it up.",
+                                    f"{nm} let {sn}'s {lw.split(' ', 1)[1]} slip away in the {inn}.")
                         else:
                             s_ = f"{sn} left with {lw}. " + s_
                     out.append(s_)
@@ -5574,10 +5575,10 @@ def pen_lines(x, box, g, win, lose, seed):
                               (f": {names}." if len(pen) <= 3 else "."),
                               f"{names} combined for {ins} of scoreless relief." if len(pen) > 1 else
                               f"{names} finished with {ins} of scoreless relief.",
-                              f"The {x.club(t)} relievers held them scoreless for the last {ins}" + (f": {names}." if len(pen) <= 3 else "."),
+                              f"The {x.club(t)} bullpen held them scoreless for the last {ins}" + (f": {names}." if len(pen) <= 3 else "."),
                               f"The bullpen closed it out with {ins} of scoreless work" + (f" from {names}." if len(pen) <= 3 else "."),
                               f"No runs off the {x.club(t)} bullpen over the last {ins}" + (f" ({names})." if len(pen) <= 3 else "."),
-                              f"The {x.club(t)} relievers finished it, {ins} without a run" + (f": {names}." if len(pen) <= 3 else ".")))
+                              f"The {x.club(t)} bullpen finished it, {ins} without a run" + (f": {names}." if len(pen) <= 3 else ".")))
             continue
         home = t == g["home"]
         mine, theirs = (hl, al) if home else (al, hl)
@@ -5628,7 +5629,7 @@ def pen_lines(x, box, g, win, lose, seed):
                           f"{names} finished with {ins} of scoreless relief.",
                           f"From there the bullpen took over, {ins} without a run" + (f" from {names}." if len(pen) <= 3
                                                                                        else "."),
-                          f"The relievers finished it off: {ins}, no runs" + (f" ({names})." if len(pen) <= 3 else "."),
+                          f"The bullpen finished it off: {ins}, no runs" + (f" ({names})." if len(pen) <= 3 else "."),
                           f"{ins[0].upper() + ins[1:]} of shutout relief closed it out" + (f": {names}." if len(pen) <= 3 else ".")))
     for t in (lose, win):  # (errors, and the unearned runs they cost)
         errs = [(k, n) for k, n in (box.get("err") or {}).get(t, []) if n]

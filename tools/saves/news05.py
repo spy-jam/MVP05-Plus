@@ -3873,21 +3873,21 @@ def build(save, db):
                                               if cg_sho else f", striking out {_num(so)}", f", with {_num(so)} strikeouts", f", fanning {_num(so)}", f" with {_num(so)} strikeouts", f" and fanned {_num(so)}" if cg_sho else f", fanning {_num(so)}")
                 if cg_sho:
                     body = rotate(f"{k}{d_}pb", f"{who_} shut out the {O}" + (f" on {hits_}" if hits_ else "") + ks_ + ".",
-                                 f"{who_} went the distance in a {hi}-0 shutout of the {O}" +
-                                 (f", allowing {hits_}" if hits_ else "") + ks_.replace(" and struck", ", striking")
+                                 f"{who_} went the distance in {_an(hi)} {hi}-0 shutout of the {O}" +
+                                 (f", allowing {hits_}" if hits_ else "") + ks_.replace(" and struck", ", striking").replace(" and fanned", ", fanning")
                                  .replace("struck out", "striking out") + ".",
                                  f"{who_} blanked the {O}" + (f" on {hits_}" if hits_ else "") + ks_ +
                                  ("," if ks_ else "") + f" as the {C} won {hi}-0.")
                 elif outs >= 27:
                     body = (f"{who_} went the distance against the {O}, allowing {_num(runs_)} "
                             f"run{'s' if runs_ != 1 else ''}" + (f" on {hits_}" if hits_ else "") +
-                            ks_.replace(" and struck", ", striking").replace("struck out", "striking out") +
-                            ("." if not won_ else f", in a {hi}-{lo} win."))
+                            ks_.replace(" and struck", ", striking").replace(" and fanned", ", fanning").replace("struck out", "striking out") +
+                            ("." if not won_ else f", in {_an(hi)} {hi}-{lo} win."))
                 else:
                     body = (f"{who_} struck out {_num(so)} in {inn_} innings against the {O}, allowing "
                             f"{_num(runs_) if runs_ else 'no'} run{'s' if runs_ != 1 else ''}" +
                             (f" on {hits_}" if hits_ else "") + ("." if not won_ else _pick(
-                                f"{k}{d_}pw", f", as the {C} won {hi}-{lo}.", f", in a {hi}-{lo} {C} win.", f"; the {C} won {hi}-{lo}.", f", and the {C} won {hi}-{lo}.", f" in the {C}' {hi}-{lo} win." if C.endswith("s") else f" in the {C}'s {hi}-{lo} win.", ".")))
+                                f"{k}{d_}pw", f", as the {C} won {hi}-{lo}.", f", in {_an(hi)} {hi}-{lo} {C} win.", f"; the {C} won {hi}-{lo}.", f", and the {C} won {hi}-{lo}.", f" in the {C}' {hi}-{lo} win." if C.endswith("s") else f" in the {C}'s {hi}-{lo} win.", ".")))
                     if not won_:
                         body = body[:-1] + f", but the {C} lost {hi}-{lo}."
                 add(1.0 + 0.1 * so + (0.8 if cg_sho else 0), "Big game", head, body, d_, [t, other], [k])
