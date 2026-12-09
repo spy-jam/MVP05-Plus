@@ -10,8 +10,9 @@
                                         Tim Wakefield's knuckleball, which the game took from him in the 2008 spring)
   Editor.retired(other)                 [(key, name)] of the players in another (earlier) save of the dynasty who are
                                         gone from this one: retired, their keys given to new players
-  Editor.unretire(other, key)           one of them brought back as a free agent: his record from the other save in
-                                        one of the 25 blank player records every save has; the new key
+  Editor.unretire(other, key)           one of them brought back as a free agent: his records from the other save over
+                                        a spare unsigned free agent's (the game recycles those too); (his key now,
+                                        the name of the player he replaced)
   Editor.write(root, folder, why)       the changed save signed and written, backed up first (Saves > Backups)
 
 Where it is (FORMAT_NOTES.md, "Pitch types and movement"): the 20-byte pitching records after the 1800-entry stats
@@ -228,30 +229,45 @@ class Editor:
         return sorted(((k, n) for k, n in other.save["names"].items() if here.get(k) != n
                        and n not in set(here.values())), key=lambda kn: kn[1])
 
+    def spare(self, pitcher):
+        """the free agent whose record a player brought back takes: one the game itself would let go next, an unsigned
+        player with no big-league or minor-league history and the weakest ratings (a pitcher's place for a pitcher,
+        so he keeps a pitching row). The game's Free Agents screen lists the players on no roster with no contract,
+        and the 25 blank records aren't among them (Wakefield, put in one, didn't show)"""
+        x = bytes(self.x)
+        stat = _stat_rows(x)
+        sv = self.save
+        pool = [k for k in sv["names"] if k not in sv["placed"] and k not in sv["contracts"]
+                and k not in sv["history"] and (k in stat) == pitcher and k not in self.__dict__.get("_used", ())]
+        if not pool:
+            raise EditError("this save has no spare free agent's record to bring him back in")
+        return min(pool, key=lambda k: (sum(sv["ratings"].get(k) or (0,)), k))
+
     def unretire(self, other, k):
-        """his records from the other save copied into a blank record of this one, as a free agent (no team, no
-        contract): the key he has now"""
+        """his records from the other save copied over a spare free agent's (spare), the rest of that player's lines
+        cleared: he's a free agent, no team, no contract. (key he has now, name of the player he replaces)"""
         name = other.save["names"].get(k)
         if not name:
             raise EditError("that player isn't in the other save")
         if name in self.save["names"].values():
             raise EditError(f"{name} is still in this save: he hasn't retired")
-        free = self.blanks()
-        if not free:
-            raise EditError("this save has no blank player record left to bring him back in")
-        b = free[0]
         ox, x = bytes(other.x), bytes(self.x)
         src = {w: (o, n) for w, o, n in _player_spans(ox, _key_rows(ox)[k], _stat_rows(ox).get(k))}
+        b = self.spare(("pitch", 0) in src)
+        self.__dict__.setdefault("_used", set()).add(b)
+        gone = self.save["names"].get(b, "")
         for w, do, n in _player_spans(x, _key_rows(x)[b], _stat_rows(x).get(b)):
-            if w in KEEP and w in src:  # (a hitter has no pitching row: the blank's stays)
+            if w in KEEP and w in src:
                 so, m = src[w]
                 assert n == m
                 self.x[do:do + n] = ox[so:so + n]
+            elif w != ("t", 8):
+                self.x[do:do + n] = bytes(n)  # (the other player's lines: cleared)
         o, r = _record(bytes(self.x), _key_rows(x)[b])
         _set_fields(r, f18=0, f19=0, f1E=0, f1F=0)  # (a free agent: no contract, not hurt)
         self.x[o:o + 60] = bytes(r[36:] + r[:36])
-        self.changed.append(f"{name} brought back as a free agent")
-        return b
+        self.changed.append(f"{name} brought back as a free agent (in place of {gone}, an unsigned free agent)")
+        return b, gone
 
     # ---- writing --------------------------------------------------------------------------------------------
     def built(self):
