@@ -316,6 +316,43 @@ class Ctx:
         return bool((bat and bat.get("ab")) or (pit and pit.get("outs"))) or any(
             k in ks for i, ks in self.save["rosters"].items() if i < len(self.db.franchises))
 
+    def tenure(self, k, before=None):
+        """(club, seasons, whole): the big-league club he played for most recently (in a season before `before`, when
+        given), how many of his big-league seasons were with it, and whether that's all of them; None without one"""
+        big = len(self.db.franchises)
+        rows = [(r["year"], self.org(self.db.team_at(r["team"]))) for r in self.save["history"].get(k, [])
+                if r["team"] < big and (before is None or r["year"] < before)]
+        if not rows:
+            return None
+        club = max(rows)[1]
+        years = {y for y, _ in rows}
+        with_ = {y for y, c in rows if c == club}
+        return club, len(with_), with_ == years
+
+    def leaving_line(self, k, new, seed, before=None):
+        """a sentence for a player leaving a club he spent years with (five seasons or more, most of his career) for
+        another one ("He leaves the Royals after 13 seasons, his whole career."); "" otherwise"""
+        tn = self.tenure(k, before)
+        if not tn or tn[0] == new or tn[1] < 5:
+            return ""
+        club, n, whole = tn
+        years = {r["year"] for r in self.save["history"].get(k, []) if r["team"] < len(self.db.franchises)}
+        if not whole and n < 0.7 * len(years):
+            return ""
+        c = self.club(club)
+        n_ = N._num(n) if n < 10 else str(n)
+        if whole:
+            return pick(seed + "lv", f"He leaves the {c} after {n_} seasons, his whole big-league career.",
+                        f"It ends a {n}-year run with the {c}, the only big-league club he'd ever played for.",
+                        f"For the first time in his career, he won't be a {c[:-1] if c.endswith('s') else c}.",
+                        f"He'd spent all {n_} of his big-league seasons with the {c}.",
+                        f"The {c} were his only big-league home for {n_} seasons. Not anymore.",
+                        f"After {n_} seasons, all of them with the {c}, he's moving on.")
+        return pick(seed + "lv", f"He leaves the {c} after {n_} seasons.",
+                    f"It ends a {n}-year run with the {c}.", f"He'd spent {n_} seasons with the {c}.",
+                    f"After {n_} seasons with the {c}, he's moving on.",
+                    f"The {c} had been home for {n_} seasons.", f"It's the end of {n_} seasons with the {c}.")
+
     def career(self, k):
         """How this season compares with his big-league career before it: dict(kind ("best", "career year", "down",
         "bounce", "worst", "norm" or None), pitcher, now, before (his career rate before this season), last (last
@@ -4137,6 +4174,9 @@ def move_article(x, mv, s):
         if bio:
             sk = skills_note(x, k, seed + "sk")
             blocks.append(("p", bio.replace("He is ", "He's ") + (" " + sk if sk else "")))
+        lv = x.leaving_line(k, org, seed, before=N.day(mv["day"]).year + (0 if N.day(mv["day"]).month < 4 else 1))
+        if lv:  # (a long run with one club, over)
+            blocks.insert(1, ("p", lv))
         pay, years = x.pay(k)
         if pay:
             yw = (f"{N._num(years)} season{'s' if years != 1 else ''}") if years else ""
@@ -8374,6 +8414,10 @@ def review_paragraphs(x, wt, t, v, got, gave, full, rank_r, rank_e, norms, used=
         # (how he left: "left to sign with the Orioles" / "was traded to the Royals"; "signed with ..." after who)
         went = (f"was traded to the {x.club(gave[k])}" if k in gave else
                 f"left to sign with the {x.club(wt['now'][k])}" if wt["now"].get(k) else "")
+        tn = x.tenure(k, x.year)
+        if went and k not in gave and tn and tn[1] >= 5 and tn[2]:  # (his whole career there)
+            went += say("lv", f", ending a run of {tn[1]} seasons, his whole career",
+                      f" after {tn[1]} seasons, all of them here", f" after his whole career, {tn[1]} seasons, with them")
         went2 = wh
         if weight(x, wt, k) >= 0.3 and wh:
             first.append(say("loss", f"Losing {x.name(k)}, who {did(k)}, hurts; he {went}.",

@@ -3169,6 +3169,19 @@ def build(save, db):
             head = P("h", f"{db.club(org)} sign {last(k)}", f"{last(k)} signs with {db.club(org)}",
                      f"{db.club(org)} add {last(k)}", f"{last(k)} joins {db.club(org)}", f"{db.club(org)} land {last(k)}",
                      f"{last(k)} agrees to terms with {db.club(org)}", f"{db.club(org)} pick up {last(k)}")
+            # (leaving the club of his whole career, five seasons or more: that's the headline)
+            big_ = len(db.franchises)
+            yr_ = day(mv["day"]).year + (0 if day(mv["day"]).month >= 4 else -1)
+            runs_ = [(r["year"], db.org_of.get(db.team_at(r["team"]), db.team_at(r["team"])))
+                     for r in save["history"].get(k, []) if r["team"] < big_ and r["year"] <= yr_]
+            if runs_ and to in rec:
+                home_ = max(runs_)[1]
+                if home_ != org and len({y for y, _ in runs_}) >= 5 and all(c_ == home_ for _, c_ in runs_):
+                    n_ = len({y for y, _ in runs_})
+                    head = P("lh", f"{last(k)} leaves {db.club(home_)} after {n_} seasons",
+                             f"{last(k)} ends {n_}-year run with {db.club(home_)}",
+                             f"After {n_} seasons, {last(k)} leaves {db.club(home_)} for {db.club(org)}",
+                             f"{last(k)} departs {db.club(home_)}, signs with {db.club(org)}")
             body = (P("b", f"The {db.full(org)} signed {who(k)} and assigned him to {db.farm(to)}.",
                       f"{who(k)} has signed with the {db.full(org)}, who sent him to {db.farm(to)}.",
                       f"The {db.full(org)} signed {who(k)}; he'll start out at {db.farm(to)}.",
