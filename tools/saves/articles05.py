@@ -959,7 +959,10 @@ def build(save, c, add):
     by_move = {id(s["move"]): s for s in stories if s.get("move") is not None}
     x.trade_art = {}
     for tr in save["trades"]:
-        if N.day(tr["day"]).year != x.year:  # (last season's: its story would be told with this season's numbers)
+        # (last season's: its story would be told with this season's numbers. In the spring the numbers are still
+        # last season's, so the winter's trades, dated the new year, are told with them)
+        ty = N.day(tr["day"]).year
+        if ty != x.year and not (ty == x.year + 1 and x.stats.get("last_season")):
             continue
         a = trade_article(x, tr)
         if a:
@@ -3339,7 +3342,8 @@ def notebook_articles(x, c):
 def verb_line(x, k, line, present=False):
     """ "is hitting .285 with ...", "is 8-5 with ...", "has 21 saves ...", in the past for an earlier season's (and
     after the season, unless the story's told as of a day in it: present)"""
-    past = line[-8:-4] == " in " and line[-4:].isdigit() or (x.final and not present)
+    past = line[-8:-4] == " in " and line[-4:].isdigit() or (x.final and not present) or \
+        bool(x.stats.get("last_season"))  # (in the spring, the numbers are last season's)
     if not x.is_pitcher(k):  # (the verb varied by player and line, the same each time for the same one)
         i = zlib.crc32(f"{k}{line}".encode()) % 3
         return (("hit ", "batted ", "hit ")[i] if past else ("is hitting ", "is batting ", "has hit ")[i]) + line
