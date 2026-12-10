@@ -1188,6 +1188,8 @@ def prediction_articles(x, c):
         p["picks"] = _preview_picks(x, p)
         led["dirty"] = True
     if early and not x.post:
+        units = _unit_ranks(x)
+        said = set()  # (the clubs' blurbs: each way of saying a thing once before it repeats)
         blocks = [("p", pick(year + "pp", "How we see each division finishing, with a win total for every club, from the "
                              "rosters on paper. We'll check back when the season's over.",
                              "Our picks for the season, division by division. Hold us to them: we'll grade ourselves "
@@ -1200,11 +1202,12 @@ def prediction_articles(x, c):
             if not 0 <= int(d) < 6:
                 continue
             blocks.append(("h", N.DIVISIONS[int(d)]))
-            blocks.append(("ol", [(x.club(int(t)), f"{p['wins'][t]}-{p['length'] - p['wins'][t]}")
-                                  for t in p["divisions"][d]]))
             note = _division_note(x, p, d, year, led)
             if note:
                 blocks.append(("p", note))
+            blocks.append(("ol", [(f"{i}. {x.club(int(t))}, {p['wins'][t]}-{p['length'] - p['wins'][t]}",
+                                   _team_blurb(x, p, int(t), i, year, led, units, said))
+                                  for i, t in enumerate(p["divisions"][d], 1)]))
         pk = p.get("picks") or {}
         lgs = ("AL", "NL")
         if pk.get("pennant"):
@@ -1363,18 +1366,107 @@ def _division_note(x, p, d, year, led):
         race = pick(seed + "r", f"The {x.club(top)} are the class of the division, {gap} games clear of the "
                                 f"{x.club(second)} on paper.", f"This shouldn't be close: the {x.club(top)} by {gap}.",
                     f"Nobody in the division matches {x.poss(top)} roster.")
-    out = [race]
-    if who:
-        out.append(pick(seed + "w", f"They have {listed(who)}.", f"It starts with {listed(who)}.",
-                        f"The reasons: {listed(who)}."))
-    lw = _last_wins(led, year, top, p["length"])
-    if lw and w[top] - lw[0] >= 6:
-        out.append(f"That's a big step up from {lw[1]}-{lw[2]} last season.")
-    lb = _best(x, low, "bat")
-    out.append(pick(seed + "l", f"At the bottom, the {x.club(low)}" + (f": even {x.name(lb)} can't carry this roster far."
-                                                                     if lb else "."),
-                    f"The {x.club(low)} look like the division's weakest roster" + (f", {x.name(lb)} aside." if lb else "."),
-                    f"It could be a long year for the {x.club(low)}."))
+    return race
+
+
+def _unit_ranks(x):
+    """each club's lineup (its nine best hitters) and rotation (its five best starters) and bullpen (its three best
+    relievers) on paper, ranked in the majors: {club: {"bat": rank, "sp": rank, "rp": rank}}"""
+    big = len(x.db.franchises)
+    sums = {}
+    for i, t in enumerate(x.db.franchises):
+        ks = x.save["rosters"].get(i, [])
+        hit = sorted((x.value(k) for k in ks if not x.is_pitcher(k)), reverse=True)[:9]
+        sp = sorted((x.value(k) for k in ks if x.is_pitcher(k) and x.role(k)[0] == "SP"), reverse=True)[:5]
+        rp = sorted((x.value(k) for k in ks if x.is_pitcher(k) and x.role(k)[0] != "SP"), reverse=True)[:3]
+        sums[t] = {"bat": sum(hit), "sp": sum(sp), "rp": sum(rp)}
+    out = {t: {} for t in sums}
+    for u in ("bat", "sp", "rp"):
+        for r, t in enumerate(sorted(sums, key=lambda t: -sums[t][u]), 1):
+            out[t][u] = r
+    return out
+
+
+def _team_blurb(x, p, t, place, year, led, units, used=None):
+    """a few sentences on one club's outlook: its best hitter and starter, what's strong and what's weak on paper, a
+    newcomer worth watching, and where that leaves it against last season (used: the ways of saying a thing already
+    used in this story, so the clubs' blurbs don't all read alike)"""
+    seed = f"{year}{t}tb"
+    used = used if used is not None else set()
+
+    def P(tag, *o):
+        n_ = zlib.crc32(f"{seed}{tag}".encode())
+        order = [(n_ + i) % len(o) for i in range(len(o))]
+        i_ = next((i for i in order if (tag, i) not in used), None)
+        if i_ is None:
+            used.difference_update({(tag, i) for i in range(len(o))})
+            i_ = order[0]
+        used.add((tag, i_))
+        return o[i_]
+    u = units.get(t, {})
+    n = len(units) or 30
+    club = x.club(t)
+    bat, ace = _best(x, t, "bat"), _best(x, t, "SP")
+    out = []
+    # the strength and the weakness
+    words = {"bat": ("lineup", "offense"), "sp": ("rotation", "starting pitching"), "rp": ("bullpen", "relief corps")}
+    best_u = min(u, key=u.get) if u else None
+    worst_u = max(u, key=u.get) if u else None
+    i0 = x.db.franchises.index(t) if t in x.db.franchises else None
+    pen = max((k for k in x.save["rosters"].get(i0, []) if x.is_pitcher(k) and x.role(k)[0] != "SP"), key=x.value,
+              default=None) if i0 is not None else None
+    star = {"bat": bat, "sp": ace, "rp": pen}.get(best_u)
+    if best_u and u[best_u] <= 6:
+        w_ = words[best_u][0]
+        out.append(P("s", f"The {w_} is among the best in baseball" + (f", led by {x.name(star)}." if star else "."),
+                     f"Few clubs can match their {w_}" + (f", with {x.name(star)} at the head of it." if star else "."),
+                     f"It starts with a top-{max(5, u[best_u])} {w_}" + (f" built around {x.name(star)}." if star else "."),
+                     f"Their {w_} ranks No. {u[best_u]} in the majors on paper" + (f", {x.name(star)} first among them."
+                                                                                    if star else ".")))
+    elif bat or ace:
+        who = [f"{x.name(bat)} in the lineup" if bat else "", f"{x.name(ace)} on the mound" if ace else ""]
+        who = [w for w in who if w]
+        out.append(P("s", f"Their best bets are {listed(who)}.", f"It leans on {listed(who)}.",
+                     f"The core: {listed(who)}.", f"Most of the hope rests on {listed(who)}."))
+    if worst_u and u[worst_u] >= n - 7 and worst_u != best_u:
+        w_ = words[worst_u]
+        out.append(P("w", f"The {w_[0]} is the worry: No. {u[worst_u]} of {n} on paper.",
+                     f"The weak spot is the {w_[1]}.", f"Where it could go wrong: the {w_[0]}.",
+                     f"The {w_[0]} ranks near the bottom of the majors."))
+    # a newcomer (the best player on the roster who was with another big-league club last season)
+    i = x.db.franchises.index(t) if t in x.db.franchises else None
+    ks = x.save["rosters"].get(i, []) if i is not None else []
+    season = int(year)
+    new = []
+    for k in ks:
+        tn = x.tenure(k, season)
+        if tn and tn[0] != x.org(t):
+            new.append((x.value(k), k, tn[0]))
+    if new:
+        v_, k, frm = max(new)
+        if v_ >= 0.55:
+            out.append(P("n", f"New this year: {x.name(k)}, from the {x.club(frm)}.",
+                         f"Watch {x.name(k)}, in from the {x.club(frm)}.",
+                         f"The key addition is {x.name(k)} ({x.club(frm)}).",
+                         f"{x.name(k)}, who came over from the {x.club(frm)}, should help."))
+    # against last season
+    w = p["wins"][str(t)]
+    lw = _last_wins(led, year, t, p["length"])
+    if lw:
+        diff = w - lw[0]
+        rec = f"{lw[1]}-{lw[2]}"
+        if diff >= 6:
+            out.append(P("y", f"We see a big step up from {rec}.", f"After {rec}, they should be much better.",
+                         f"That's a jump from last season's {rec}."))
+        elif diff <= -6:
+            out.append(P("y", f"That's a step back from {rec}.", f"Don't expect a repeat of {rec}.",
+                         f"After {rec}, we see a drop."))
+        elif place == 1:
+            out.append(P("y", f"After {rec}, more of the same should be enough.", f"They went {rec} last season.",
+                         f"Last season's {rec} looks repeatable."))
+    if not out:
+        out.append(P("z", "A middle-of-the-pack roster.", "Not much stands out, good or bad.",
+                     "Nothing on paper says they'll surprise."))
     return " ".join(out)
 
 
