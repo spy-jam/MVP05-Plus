@@ -2422,6 +2422,11 @@ def _deal_story(x, c, k, t, d, live, val, wt, pub, led):
                 f"The club already had him through {old_fa}; he was making {old}.",
                 f"He was signed through {old_fa} already, earning {old}.", f"His previous deal, at {old}, ran through {old_fa}.",
                 f"They had him through {old_fa} anyway, at {old} a season.")
+    market_ok = False  # (a pay cut to about what the market would pay him: no sacrifice)
+    if near and old_pay and pay < old_pay:
+        p0 = ((led.get("fa_picks") or {}).get(str(year - 1 if not live else year)) or {}).get(str(k))
+        pp0 = p0["proj"][1] if p0 and p0.get("proj") else projected_contract(val, age or 30, old_pay)[1]
+        market_ok = bool(pp0) and pay >= 0.85 * pp0
     if old_pay and pay != old_pay:
         ch = abs(pay - old_pay)
         if pay > old_pay:
@@ -2434,6 +2439,14 @@ def _deal_story(x, c, k, t, d, live, val, wt, pub, led):
                             f"That's {N.money(ch)} a season more than he was making.",
                             f"He'll make {N.money(ch)} a season more than before.", f"His pay goes up {N.money(ch)} a season.",
                             f"That's a {N.money(ch)} bump."))
+        elif market_ok:
+            # (down from his old deal, but to about what the market would pay: no sacrifice to stay)
+            was += " " + P("r", f"The new deal pays {N.money(ch)} a season less, about where the market has him now.",
+                           f"His pay comes down {N.money(ch)} a season, to roughly what he'd have gotten elsewhere.",
+                           f"That's {N.money(ch)} a season less than his old deal, in line with what he's worth now.",
+                           f"The salary drops {N.money(ch)} a season, a market adjustment more than a sacrifice.",
+                           f"He makes {N.money(ch)} a season less, about the going rate for him now.",
+                           f"It's {N.money(ch)} a season below his old deal, but close to his market value.")
         else:
             was += " " + P("r", f"He took a pay cut of {N.money(ch)} a season to stay.",
                            f"It's {N.money(ch)} a season less than he was making.",
@@ -2446,6 +2459,14 @@ def _deal_story(x, c, k, t, d, live, val, wt, pub, led):
         was += " " + P("r", f"The pay stays at {money} a season.", f"He'll keep making {money} a season.",
                        f"No raise: still {money} a season.", f"His salary doesn't change: {money} a season.",
                        f"Same pay as before, {money} a season.", f"It's {money} a season, just as before.")
+    big_ = len(x.db.franchises)
+    seasons_ = {r["year"]: x.db.team_at(r["team"]) for r in x.save["history"].get(k, []) if r["team"] < big_}
+    if len(seasons_) >= 5 and all(x.org(v) == x.org(t) for v in seasons_.values()) and d.get("kind") in (
+            "re-signed", "extended"):
+        was += " " + P("l", f"He's spent his whole career with the {club}.", f"He's never played for anyone else.",
+                       f"The {club} are the only big-league club he's known.",
+                       f"He's been with the {club} from the start.", f"He's a {club} lifer.",
+                       f"All {N._num(len(seasons_))} of his big-league seasons have been with the {club}.")
     blocks.append(("p", was))
     # his season
     if live and x.line(k, suffix=False) and x.line(k, suffix=False)[-4:].isdigit():  # (no line this season yet)
