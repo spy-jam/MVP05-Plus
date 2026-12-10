@@ -1104,6 +1104,47 @@ def team_strength(x, t):
     return sum(hit) + sum(sp) + 0.5 * sum(rp)
 
 
+def _preview_picks(x, p):
+    """The picks past the standings, from the predicted wins and the rosters on paper: each league's wild card,
+    pennant winner, the World Series, and each league's MVP, Cy Young and Rookie of the Year.
+    {"wild": {lg: t}, "pennant": {lg: t}, "ws": [winner, loser], "awards": {lg: {prize: key}}} (ids as strings)"""
+    wins = {int(t): w for t, w in p["wins"].items()}
+    lg_of = lambda t: int(x.db.teams.get(t, {}).get(4, 0))
+    st = {t: team_strength(x, t) for t in wins}
+    order = lambda t: (wins[t], st[t])
+    winners = {int(ts[0]) for d, ts in p["divisions"].items() if 0 <= int(d) < 6}
+    out = dict(wild={}, pennant={}, ws=[], awards={})
+    for lg in (0, 1):
+        clubs = [t for t in wins if lg_of(t) == lg]
+        rest = sorted((t for t in clubs if t not in winners), key=order, reverse=True)
+        if rest:
+            out["wild"][str(lg)] = str(rest[0])
+        field = [t for t in clubs if t in winners] + rest[:1]
+        if field:
+            out["pennant"][str(lg)] = str(max(field, key=order))
+    if len(out["pennant"]) == 2:
+        a, b = (int(v) for v in out["pennant"].values())
+        out["ws"] = [str(a), str(b)] if order(a) >= order(b) else [str(b), str(a)]
+    big = len(x.db.franchises)
+    roster = {k: x.db.franchises[i] for i, ks in x.save["rosters"].items() if i < big for k in ks}
+
+    def rookie(k):
+        ab = outs = 0
+        for r in x.save["history"].get(k, []):
+            if r["team"] < big and r["stats"]:
+                ab += r["stats"].get("ab", 0) if r["batter"] else 0
+                outs += r["stats"].get("outs", 0) if not r["batter"] else 0
+        return ab <= 130 and outs <= 150
+    for lg in (0, 1):
+        ks = [k for k, t in roster.items() if lg_of(t) == lg]
+        hit = sorted((k for k in ks if not x.is_pitcher(k)), key=x.value, reverse=True)
+        sp = sorted((k for k in ks if x.is_pitcher(k) and x.role(k)[0] == "SP"), key=x.value, reverse=True)
+        new = sorted((k for k in ks if rookie(k)), key=x.value, reverse=True)
+        out["awards"][str(lg)] = {n: k for n, k in (("MVP", hit[0] if hit else None), ("Cy Young", sp[0] if sp else None),
+                                                    ("Rookie", new[0] if new else None)) if k is not None}
+    return out
+
+
 def prediction_articles(x, c):
     """In the spring (and the season's first days), League News' picks: each division's order with a win total, from
     the rosters on paper, made once a season and kept in the ledger (save["ledger"]["predictions"]) so every edition
@@ -1140,6 +1181,9 @@ def prediction_articles(x, c):
     p = preds.get(year)
     if not p:
         return []
+    if early and not x.post and played == 0 and "picks" not in p:
+        p["picks"] = _preview_picks(x, p)
+        led["dirty"] = True
     if early and not x.post:
         blocks = [("p", pick(year + "pp", "How we see each division finishing, with a win total for every club, from the "
                              "rosters on paper. We'll check back when the season's over.",
@@ -1155,6 +1199,51 @@ def prediction_articles(x, c):
             blocks.append(("h", N.DIVISIONS[int(d)]))
             blocks.append(("ol", [(x.club(int(t)), f"{p['wins'][t]}-{p['length'] - p['wins'][t]}")
                                   for t in p["divisions"][d]]))
+            note = _division_note(x, p, d, year, led)
+            if note:
+                blocks.append(("p", note))
+        pk = p.get("picks") or {}
+        lgs = ("AL", "NL")
+        if pk.get("pennant"):
+            rows = []
+            for lg in ("0", "1"):
+                if lg in pk.get("wild", {}):
+                    rows.append(f"{lgs[int(lg)]} wild card: the {x.club(int(pk['wild'][lg]))}")
+            for lg in ("0", "1"):
+                if lg in pk["pennant"]:
+                    rows.append(f"{lgs[int(lg)]} pennant: the {x.club(int(pk['pennant'][lg]))}")
+            if pk.get("ws"):
+                w_, l_ = (int(v) for v in pk["ws"])
+                rows.append(f"World Series: the {x.club(w_)} over the {x.club(l_)}")
+            blocks.append(("h", "The postseason"))
+            blocks.append(("ul", rows))
+            if pk.get("ws"):
+                w_ = int(pk["ws"][0])
+                ace = _best(x, w_, "SP")
+                bat = _best(x, w_, "bat")
+                why = [f"{x.name(bat)} in the middle of the order" if bat else "",
+                       f"{x.name(ace)} at the front of the rotation" if ace else ""]
+                why = [w for w in why if w]
+                blocks.append(("p", pick(year + "wsp", f"Our champion: the {x.club(w_)}, with {listed(why)}." if why else
+                                         f"Our champion: the {x.club(w_)}.",
+                                         f"We'll take the {x.club(w_)} to win it all" + (f", behind {listed(why)}." if why else "."),
+                                         f"The {x.club(w_)} have the best roster on paper" + (f": {listed(why)}." if why else "."),
+                                         f"Nobody looks deeper than the {x.club(w_)}" + (f", with {listed(why)}." if why else "."))))
+        if pk.get("awards"):
+            rows = []
+            for lg in ("0", "1"):
+                for prize, word in (("MVP", "MVP"), ("Cy Young", "Cy Young"), ("Rookie", "Rookie of the Year")):
+                    k = pk["awards"].get(lg, {}).get(prize)
+                    if k is not None:
+                        t_ = x.club_of(k)
+                        rows.append(f"{lgs[int(lg)]} {word}: {x.name(k)}" + (f", {x.club(t_)}" if t_ is not None else "")
+                                    + (f" ({x.describe(k)})" if prize == "Rookie" else ""))
+            blocks.append(("h", "Award picks"))
+            blocks.append(("ul", rows))
+        rf = _risers(x, p, year, led)
+        if rf:
+            blocks.append(("h", "Up and down"))
+            blocks.append(("p", rf))
         champs = [x.club(int(p["divisions"][d][0])) for d in sorted(p["divisions"], key=int) if 0 <= int(d) < 6]
         head = pick(year + "ph", f"Our {year} picks: {champs[0]}, {champs[1]} and more",
                     f"How we see {year} playing out", f"Picking the {year} division winners", f"{year} predictions: every division",
@@ -1190,6 +1279,26 @@ def prediction_articles(x, c):
                    (" Not bad." if hits >= 4 else " Room to improve." if hits <= 2 else ""))]
         blocks.append(("h", "The divisions"))
         blocks.append(("ul", rows))
+        pk = p.get("picks") or {}
+        sea = (led.get("seasons") or {}).get(year) or {}
+        extra = []
+        if pk.get("ws") and sea.get("champion") is not None:
+            w_ = int(pk["ws"][0])
+            extra.append(f"World Series: we picked the {x.club(w_)}; " +
+                         ("they won it." if sea["champion"] == w_ else f"the {x.club(sea['champion'])} won it."))
+        races = c.get("awards") or {}
+        for lg, prizes in sorted((pk.get("awards") or {}).items()):
+            for prize, word in (("MVP", "MVP"), ("Cy Young", "Cy Young"), ("Rookie", "Rookie of the Year")):
+                k = prizes.get(prize)
+                won = (races.get(int(lg)) or {}).get(prize) or []
+                if k is None or not won:
+                    continue
+                w_ = won[0][0]
+                extra.append(f"{('AL', 'NL')[int(lg)]} {word}: we picked {x.name(k)}; " +
+                             ("he's the one." if w_ == k else f"it's {x.name(w_)}."))
+        if extra:
+            blocks.append(("h", "The rest of our picks"))
+            blocks.append(("ul", extra))
         if misses:
             lines = []
             for diff, t, w, real in [misses[-1], misses[-2]] if len(misses) > 1 else misses[-1:]:
@@ -1205,6 +1314,86 @@ def prediction_articles(x, c):
                      [int(p["divisions"][d][0]) for d in p["divisions"] if 0 <= int(d) < 6], [], blocks), head,
                     f"We called {N._num(hits)} of six division winners.", N.WEIGHTS["week"]))
     return out
+
+
+def _best(x, t, what):
+    """a club's best hitter ("bat") or starter ("SP") on paper, or None"""
+    i = x.db.franchises.index(t) if t in x.db.franchises else None
+    ks = x.save["rosters"].get(i, []) if i is not None else []
+    if what == "bat":
+        ks = [k for k in ks if not x.is_pitcher(k)]
+    else:
+        ks = [k for k in ks if x.is_pitcher(k) and x.role(k)[0] == "SP"]
+    return max(ks, key=x.value, default=None)
+
+
+def _last_wins(led, year, t, length):
+    """a club's wins last season, scaled to this season's length; None without them"""
+    last = (led.get("seasons") or {}).get(str(int(year) - 1)) or {}
+    r = (last.get("standings") or {}).get(str(t))
+    if not r or not (r[0] + r[1]):
+        return None
+    return round(r[0] / (r[0] + r[1]) * length), r[0], r[1]
+
+
+def _division_note(x, p, d, year, led):
+    """a few sentences on a division's picks: the favorite and why, how close it is, the club at the bottom"""
+    ts = [int(t) for t in p["divisions"][d]]
+    if len(ts) < 2:
+        return ""
+    w = {t: p["wins"][str(t)] for t in ts}
+    top, second, low = ts[0], ts[1], ts[-1]
+    gap = w[top] - w[second]
+    seed = f"{year}{d}dn"
+    bat, ace = _best(x, top, "bat"), _best(x, top, "SP")
+    who = [f"{x.name(bat)} anchoring the lineup" if bat else "", f"{x.name(ace)} leading the rotation" if ace else ""]
+    who = [s for s in who if s]
+    if gap <= 1:
+        race = pick(seed + "r", f"This one's a coin flip: we have the {x.club(top)} by a game over the {x.club(second)}.",
+                    f"Too close to call, but we'll take the {x.club(top)} over the {x.club(second)} by a hair.",
+                    f"The {x.club(top)} and the {x.club(second)} look even; we give the {x.club(top)} the edge.")
+    elif gap <= 4:
+        race = pick(seed + "r", f"We like the {x.club(top)}, but the {x.club(second)} are only {gap} games back in our "
+                                f"projection.", f"The {x.club(top)} are the pick, with the {x.club(second)} close behind.",
+                    f"It should be a race: the {x.club(top)} over the {x.club(second)} by {gap}.")
+    else:
+        race = pick(seed + "r", f"The {x.club(top)} are the class of the division, {gap} games clear of the "
+                                f"{x.club(second)} on paper.", f"This shouldn't be close: the {x.club(top)} by {gap}.",
+                    f"Nobody in the division matches {x.poss(top)} roster.")
+    out = [race]
+    if who:
+        out.append(pick(seed + "w", f"They have {listed(who)}.", f"It starts with {listed(who)}.",
+                        f"The reasons: {listed(who)}."))
+    lw = _last_wins(led, year, top, p["length"])
+    if lw and w[top] - lw[0] >= 6:
+        out.append(f"That's a big step up from {lw[1]}-{lw[2]} last season.")
+    lb = _best(x, low, "bat")
+    out.append(pick(seed + "l", f"At the bottom, the {x.club(low)}" + (f": even {x.name(lb)} can't carry this roster far."
+                                                                     if lb else "."),
+                    f"The {x.club(low)} look like the division's weakest roster" + (f", {x.name(lb)} aside." if lb else "."),
+                    f"It could be a long year for the {x.club(low)}."))
+    return " ".join(out)
+
+
+def _risers(x, p, year, led):
+    """the clubs we see improving the most on last season, and falling back the most"""
+    moves = []
+    for t, w in p["wins"].items():
+        lw = _last_wins(led, year, int(t), p["length"])
+        if lw:
+            moves.append((w - lw[0], int(t), lw))
+    if len(moves) < 4:
+        return ""
+    moves.sort()
+    up, down = moves[-1], moves[0]
+    out = []
+    if up[0] >= 5:
+        out.append(f"The {x.club(up[1])} make the biggest jump in our projection: {p['wins'][str(up[1])]} wins after "
+                   f"{up[2][1]}-{up[2][2]} last season.")
+    if down[0] <= -5:
+        out.append(f"The biggest drop: the {x.club(down[1])}, from {down[2][1]}-{down[2][2]} to "
+                   f"{p['wins'][str(down[1])]} wins.")
+    return " ".join(out)
 
 
 # ---- last season's deals, a year on ------------------------------------------------------------------------------------
