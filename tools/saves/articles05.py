@@ -1189,6 +1189,7 @@ def prediction_articles(x, c):
         led["dirty"] = True
     if early and not x.post:
         units = _unit_ranks(x)
+        units_x = _preview_extras(x, c, year, led)
         said = set()  # (the clubs' blurbs: each way of saying a thing once before it repeats)
         blocks = [("p", pick(year + "pp", "How we see each division finishing, with a win total for every club, from the "
                              "rosters on paper. We'll check back when the season's over.",
@@ -1206,7 +1207,7 @@ def prediction_articles(x, c):
             if note:
                 blocks.append(("p", note))
             blocks.append(("ol", [(f"{i}. {x.club(int(t))}, {p['wins'][t]}-{p['length'] - p['wins'][t]}",
-                                   _team_blurb(x, p, int(t), i, year, led, units, said))
+                                   _team_blurb(x, p, int(t), i, year, led, units, said, units_x))
                                   for i, t in enumerate(p["divisions"][d], 1)]))
         pk = p.get("picks") or {}
         lgs = ("AL", "NL")
@@ -1387,7 +1388,49 @@ def _unit_ranks(x):
     return out
 
 
-def _team_blurb(x, p, t, place, year, led, units, used=None):
+def _preview_extras(x, c, year, led):
+    """what other parts of the paper know about each club, for its preview blurb: the winter's grade (the offseason
+    review), its top prospect (the farm report), who starts the season hurt, and last season's finish.
+    {club: dict(grade, prospect (key, level), hurt [(key, days)], last ("won the division" / "champions" ...))}"""
+    out = collections.defaultdict(dict)
+    for t, g in (c.get("winter_grades") or {}).items():
+        out[x.org(t)]["grade"] = g
+    try:
+        ref = N.day(x.today) if x.today else None
+        farm = N.farm_report(x.save, x.db, x.stats, ref) if ref and x.stats else {}
+    except Exception:
+        farm = {}
+    for k, ft, age, _ in (farm or {}).get("prospects", []):
+        o = x.org(ft)
+        if "prospect" not in out[o]:
+            lvl = x.db.level(ft) if hasattr(x.db, "level") else ""
+            out[o]["prospect"] = (k, lvl)
+    big = len(x.db.franchises)
+    on = {k: x.db.franchises[i] for i, ks in x.save["rosters"].items() if i < big for k in ks}
+    vals = sorted((x.value(k) for k in on), reverse=True)
+    out["stars"] = {k for k in on if vals and x.value(k) >= vals[min(30, len(vals) - 1)]}  # (the 30 best in the majors)
+    for h in x.save.get("hurt") or []:
+        t = on.get(h["player"])
+        if t is not None and h.get("days", 0) >= 15 and x.value(h["player"]) >= 0.5:
+            out[t].setdefault("hurt", []).append((h["player"], h["days"]))
+    sea = (led.get("seasons") or {}).get(str(int(year) - 1)) or {}
+    st = sea.get("standings") or {}
+    if st:
+        best = {}
+        for t, r in st.items():
+            d = r[2] if len(r) > 2 else None
+            if d is not None and (d not in best or r[0] > best[d][1]):
+                best[d] = (int(t), r[0])
+        for d, (t, _) in best.items():
+            out[t]["last"] = "division"
+    if sea.get("champion") is not None:
+        out[sea["champion"]]["last"] = "champion"
+    if sea.get("runner_up") is not None and out[sea["runner_up"]].get("last") != "champion":
+        out[sea["runner_up"]]["last"] = "pennant"
+    return out
+
+
+def _team_blurb(x, p, t, place, year, led, units, used=None, extras=None):
     """a few sentences on one club's outlook: its best hitter and starter, what's strong and what's weak on paper, a
     newcomer worth watching, and where that leaves it against last season (used: the ways of saying a thing already
     used in this story, so the clubs' blurbs don't all read alike)"""
@@ -1449,6 +1492,37 @@ def _team_blurb(x, p, t, place, year, led, units, used=None):
                          f"Watch {x.name(k)}, in from the {x.club(frm)}.",
                          f"The key addition is {x.name(k)} ({x.club(frm)}).",
                          f"{x.name(k)}, who came over from the {x.club(frm)}, should help."))
+    ex = (extras or {}).get(t, {})
+    more = []
+    for k, days in sorted(ex.get("hurt", []), key=lambda h: -x.value(h[0]))[:1]:
+        wk = max(1, round(days / 7))
+        more.append(P("h", f"{x.name(k)} starts the season hurt, out about {N._num(wk)} week{'s' if wk != 1 else ''}.",
+                      f"They'll be without {x.name(k)} for the first {N._num(wk)} week{'s' if wk != 1 else ''} or so.",
+                      f"An early blow: {x.name(k)} is hurt, out about {N._num(wk)} week{'s' if wk != 1 else ''}."))
+    for k in [k_ for k_ in (bat, ace) if k_ is not None][:2]:
+        pay_, yrs_ = x.pay(k)
+        if yrs_ == 1 and x.service(k) >= N.FREE_AGENT_SEASONS and k in (extras or {}).get("stars", ()):  # (a star)
+            more.append(P("c", f"{x.name(k)} is in the last year of his deal.",
+                          f"It's a contract year for {x.name(k)}.",
+                          f"{x.name(k)} can be a free agent after the season."))
+            break
+    if ex.get("grade") and ex["grade"][0] in "AD":
+        g = ex["grade"]
+        more.append(P("g", f"We gave their winter {an(g)} {g}.", f"Their offseason grade: {g}.",
+                      f"Our offseason review graded their winter {an(g)} {g}."))
+    if ex.get("prospect") and place >= 3:
+        k, lvl = ex["prospect"]
+        more.append(P("p", f"Help could come from the farm: {x.name(k)}" + (f", at {lvl}." if lvl else "."),
+                      f"Keep an eye on top prospect {x.name(k)}" + (f" ({lvl})." if lvl else "."),
+                      f"{x.name(k)} is the prospect to watch."))
+    if ex.get("last") and place <= 2:
+        more.append(P("d", *{"champion": ("They're the defending champions.", "They won it all last season.",
+                                          "The champs are back."),
+                             "pennant": ("They won the pennant last season.", "They're coming off a pennant.",
+                                         "They played in last season's World Series."),
+                             "division": ("They won the division last season.", "They're the defending division champs.",
+                                          "Last season's division title was theirs.")}[ex["last"]]))
+    out += more[:2]  # (two of these at most: the blurb stays short)
     # against last season
     w = p["wins"][str(t)]
     lw = _last_wins(led, year, t, p["length"])
@@ -8105,6 +8179,7 @@ def offseason_review(x, c):
             z = min(z, -0.15)  # (a quiet winter: a C at best)
         v["grade"] = next(g for lim, g in REVIEW_GRADES if z >= lim)
         v["z"] = z
+    c["winter_grades"] = {t: v["grade"] for t, v in clubs_info.items()}  # (for the season preview's blurbs)
     # last season's standing: the record, and where the offense and the pitching ranked
     rs = {t: wt["runs"][t][0] / max(1, sum(wt["records"].get(t, (0, 0)))) for t in clubs}
     era = {t: 27 * wt["runs"][t][1] / wt["runs"][t][2] if wt["runs"][t][2] else 9 for t in clubs}
