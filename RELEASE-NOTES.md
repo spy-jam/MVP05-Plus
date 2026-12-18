@@ -1,3 +1,9 @@
+# MVP05-Plus Beta 4.2
+
+## Save Editor
+- **Player card from the Trade Finder:** double-clicking a player in the Trade Finder now opens his card on top of it.
+- **Clubs in alphabetical order** in the Trade, Trade Finder, Lineups and Transactions lists.
+
 # MVP05-Plus Beta 4.1
 
 Trades, free agents, lineups and created players in the Save Editor, now for roster and owner saves too, and deeper League News.

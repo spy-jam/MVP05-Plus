@@ -5698,14 +5698,15 @@ def save_editor_tool(frm, root, tk, ttk):
             tv.bind("<Button-1>", click)
         if on_select:
             tv.bind("<<TreeviewSelect>>", lambda _: on_select(), add="+")
-        tv.bind("<Double-1>", lambda ev: tv.identify_row(ev.y) and player_card(int(tv.identify_row(ev.y))))
+        tv.bind("<Double-1>", lambda ev: tv.identify_row(ev.y) and player_card(int(tv.identify_row(ev.y)),
+                                                                                  tv.winfo_toplevel()))
 
         def menu(ev):
             iid = tv.identify_row(ev.y)
             if not iid:
                 return
             m = tk.Menu(tv, tearoff=0)
-            m.add_command(label="Player card...", command=lambda: player_card(int(iid)))
+            m.add_command(label="Player card...", command=lambda: player_card(int(iid), tv.winfo_toplevel()))
             try:
                 m.tk_popup(ev.x_root, ev.y_root)
             finally:
@@ -5753,7 +5754,7 @@ def save_editor_tool(frm, root, tk, ttk):
     def ppicked(pt):
         return [int(i) for i in pt["tree"].selection()]
 
-    def player_card(k):
+    def player_card(k, over=None):
         """everything about one player, as the game's Player Info shows it: his picture, info, contract, ratings and
         stats year by year"""
         try:
@@ -5761,10 +5762,27 @@ def save_editor_tool(frm, root, tk, ttk):
         except Exception as ex:
             return say(f"Can't read that save: {ex}", "#a33")
         import news05 as N_
-        w = tk.Toplevel(frm.winfo_toplevel())
+        # (over: the window it's opened from, the Trade Finder say: the card goes on top of it, and if that window
+        # holds the input, as the Trade Finder does, the card holds it while it's open and gives it back after)
+        owner = over or frm.winfo_toplevel()
+        w = tk.Toplevel(owner)
         w.title(e.name(k))
-        w.transient(frm.winfo_toplevel())
+        w.transient(owner)
         w.resizable(False, False)
+        try:
+            held = w.grab_current()
+        except Exception:
+            held = None
+        if held is not None:
+            w.grab_set()
+
+            def give_back(ev):
+                if ev.widget is w:
+                    try:
+                        held.grab_set()
+                    except Exception:
+                        pass
+            w.bind("<Destroy>", give_back, add="+")
         f = ttk.Frame(w, padding=14)
         f.pack(fill="both", expand=True)
         top_ = ttk.Frame(f)
@@ -6038,8 +6056,12 @@ def save_editor_tool(frm, root, tk, ttk):
             return None
 
     def xclubs():
+        """the big-league clubs in the game's own order (a club's place in it is its number, as the editor takes
+        it); the dropdowns show them alphabetically (abc)"""
         db_ = database()
         return [db_.club(k) for k in db_.franchises[:30]] if db_ else []
+
+    abc = lambda names: sorted(names, key=lambda n: n.lower().replace(" ", ""))  # (letter by letter: Reds, Red Sox)
 
     def xlevels(i):
         """the club's levels in the level box: its big-league club and, in a dynasty or owner mode, its farm
@@ -6113,7 +6135,7 @@ def save_editor_tool(frm, root, tk, ttk):
             if xsides[1]["club"].get() in (mine, "") or xsides[1]["club"].get() not in names:
                 xsides[1]["club"].set(names[1] if mine == names[0] else names[0])
         for i, sd in enumerate(xsides):
-            sd["box"].configure(values=names)
+            sd["box"].configure(values=abc(names))
             if sd["club"].get() not in names and names:
                 sd["club"].set(names[i])
             xlevels(i)
@@ -6270,7 +6292,7 @@ def save_editor_tool(frm, root, tk, ttk):
             col.grid(row=1, column=c, sticky="nw", padx=(0, 12))
             ttk.Label(col, text=label, font=("Segoe UI", 9, "bold")).pack(anchor="w")
             club = tk.StringVar(value=start if start in names else names[c])
-            box = ttk.Combobox(col, textvariable=club, values=names, state="readonly", width=24)
+            box = ttk.Combobox(col, textvariable=club, values=abc(names), state="readonly", width=24)
             box.pack(anchor="w", pady=(2, 4))
             sel_l = ttk.Label(col, text="", foreground="#555", wraplength=420, justify="left")
             pt = ptable(col, height=14, multi=True, level=True,
@@ -6571,7 +6593,7 @@ def save_editor_tool(frm, root, tk, ttk):
         kept (saving one, or picking another lineup, doesn't undo the other)"""
         old = {q: lst_.get(q) for q in ("order", "bench", "staff", "next", "club")}
         names = xclubs()
-        lclub_box.configure(values=names)
+        lclub_box.configure(values=abc(names))
         mine = first_club("lineups")  # (your club, the first time a save is opened here)
         if mine in names:
             lclub.set(mine)
@@ -6961,7 +6983,7 @@ def save_editor_tool(frm, root, tk, ttk):
         fgo.configure(text="Call up" if up else "Sign")
         say("")
         names = xclubs()
-        fclub_box.configure(values=names)
+        fclub_box.configure(values=abc(names))
         mine = first_club("transactions")  # (your club, the first time a save is opened here)
         if mine in names:
             fclub.set(mine)
