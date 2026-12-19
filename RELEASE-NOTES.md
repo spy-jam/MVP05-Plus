@@ -13,7 +13,7 @@
 - **All-Star votes:** the Votes column on the game's League News screen, always blank before, now shows each player's votes, the same as League News.
 
 ## Dynasty Adjustments
-- **Awards in short seasons** (on by default): MVP, Cy Young and the other awards judge each player as if his season were 162 games long, so a reliever's few great innings no longer outweigh a hitter's whole short season. His stats stay as they are.
+- **Awards in short seasons** (on by default): the award races and All-Star votes use 162-game paces, so a reliever's few great innings no longer outweigh a hitter's whole short season.
 
 ## Fixed
 - **Season awards after the regular season:** once the playoffs began, the game worked its award winners out from the playoff games alone, so a reliever with a few scoreless innings could be named MVP over the season's best player. Awards now come from the season just played.
