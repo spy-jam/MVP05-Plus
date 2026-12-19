@@ -723,4 +723,4 @@ qualifiers" 13135), Votes (0x4FE040), League and Team Transactions (0x4D19A0), F
   (0x4833E0, this season then last), then the Rolaids score. 25 in all. Then their lineups (0x487A40) and the
   manager's field from the club with the best record (0x1ACF30 stat 5).
 - Checked: the decoded rule picks 40 of the 42 position players and starters on the 2008 All-Star Game day save
-  (ts/s/ASG08: AL 20 of 21, NL 20 of 21; misses Damon over Guerrero's slot, Cintron).
+  (ts/s/ASG08: AL 20 of 21, NL 20 of 21; the rule has Damon and Cintron where the game has others).
