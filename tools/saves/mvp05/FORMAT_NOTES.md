@@ -632,3 +632,58 @@ no contract (f19 0).
   checked against 1,600 players' known fields, and by sense (Pierre's bunting 15, Pettitte's pickoff 15).
   Left + center + right is 100%, and fly balls + line drives + grounders + home runs is 100%.
 
+
+## The game's own league news: MVP Inbox and awards (Xbox default.xbe, MVP05-Plus, 2026-12-19)
+Read off the code; nothing here is used by League News yet (news05.awards keeps its own formula).
+
+**MVP Inbox.** One manager object, made at 0x492E70 and kept at the main database object (0x657288) + 0x30, holds
+one generator per message kind (vtable, inbox text; slot 16 of each vtable writes the text): +4 MVP/Cy Young race
+(0x5B2368, 7543-7544 / 7729-7731), +0xC unhappy player (0x5B2488), +0xD4 series scouting (0x5B24D0), +0x18C stat
+races (0x5B2560, 7541-7542 / 7727-7728), +0x1A8 front office (0x5B23B0), +0x1B0 fans and spam (0x5B2518), +0x1B8
+minor league pitcher/batter of the month (0x5B23F8), +0x1C0 trading block (0x5B2638), +0x1C8 big trades (0x5B2680),
++0x1D0 injury update (0x5B26C8), +0x1D8 injuries and suspensions (0x5B2710), +0x1E0 locker room mood (0x5B25A8),
++0x1E8 call up / send down (0x5B2440), +0x1F0 prospects (0x5B2758), +0x1F8 hot minor leaguers (0x5B27A0);
+welcome 0x5B25F0. Inbox text 7500-7843 (subjects 7520-7582, fill-ins 7600-7662, bodies 7700-7802).
+- The day's events go through 0x49C3E0(event, ...). The day code (0x1D1D30) sends event 2 every day, then one by
+  weekday (table 0x5AEB4C, Sunday first: 6, 3, -, 4, -, 5, -), then 9 on a month's last day, 7 on the 15th, 8 on
+  the 20th. Event 1 comes from 0x1D0649 (around the games).
+  - 1: stat races for both clubs of the game, through September 14 (a player taking the league lead or reaching a
+    round number first: HR, RBI, SB, AVG, two more batting counts, SO, W, SV); front office and fans checks.
+  - 2: series scouting, the queued messages.
+  - 3 Monday: unhappy players (not in April); prospects at the month's odds.
+  - 4 Wednesday: unhappy players.
+  - 5 Friday: hot minor leaguers at the month's odds; unhappy players (not in April).
+  - 6 Sunday: from August, the MVP and Cy Young race update.
+  - 7 the 15th: locker room, front office, fans (30% chance).
+  - 8 the 20th: locker room, call up / send down.
+  - 9 month's end: race update (through July), call up / send down, locker room, injury updates, minor league
+    pitcher and batter of the month (April-August).
+  - The month's odds (0x49C509): January-April 0, May 30%, June 40%, July 60%, August 80%, September 90%, later 0.
+- The race update covers the user's league only (filter 0x70000007 AL / 0x70000038 NL): the Cy Young leader is the
+  top of the Cy Young engine (below) over starters and relievers; the MVP leader the top of the MVP engine. A
+  pitcher leading the MVP race gets the ERA/SO wording (7730).
+
+**Award engine.** 0x4947E0(type, league filter, ...) ranks one award; 0x483600(category, ..., position group)
+scores a position's players; 0x45D810 is the hitters' score. Types: 0 MVP (every position), 1 Cy Young (SP and RP),
+2 Rolaids Relief (RP), 3 Rookie of the Year (every position), 4 Relief Pitcher of the Year (stored, not scored), 7
+World Series MVP (from the last game's box), 8-14 Gold Glove P, C, 1B, 2B, 3B, SS, OF (three), 15-22 Silver Slugger
+P, DH, C, 1B, 2B, 3B, SS, OF (three). Stats are this season's; W-L is his club's record; star is the record's field
+0x16 (playerattrib_starpower, 0-4).
+- Hitters (MVP, Rookie, Silver Slugger): R + RBI + SB + 100 x OBP + 100 x SLG + 10 x star + club wins. Qualify:
+  PA (AB + BB + SF) at least 3.1 a club game (2 for the Rookie).
+- Pitchers (MVP, Cy Young, Rookie): 50 x SO/IP + IP/3 + 100 x W% + 3 x SV + 10 x W - 50 x ERA + 10 x star + club
+  wins. Qualify: IP at least the club's games (a reliever a third of them; a rookie half). The scale is the innings
+  setting (0x1D5C00 +0x20, 9 normally).
+- Rolaids: 3 x SV + 2 x W - 2 x L - 2 x pitching stat 8 (the season table's bits 7-12 of word 2: blown saves, it
+  seems; the saves' history rows keep zeros there). No minimum.
+- Rookie: under 30, and at most 30 big-league games before this season (a pitcher 15).
+- Gold Glove: 1000 x fielding stat 1 (a rate: fielding percentage, it seems) + 5 x fielding rating (field 0x10) + 25;
+  PA at least 2 a club game.
+- Stat getters: batting 0x1C9A00 (0 HR, 1 RBI, 2 H - HR, 5 SO, 6 BB, 8 SF, 11 AB + BB + SF), 0x1C98E0 (0 G, 1 SB,
+  2 CS, 3 R), 0x1C9BF0 (0 H, 1 AB, 2 AVG, 3 OBP, 5 SLG, 6 OPS); pitching 0x1CA0D0 (0 G, 1 IP, 2 thirds, 3 W, 4 L, 6 ER,
+  7 SV, 8 and 9 the two fields after SV), 0x1CF1B0 (1 ERA, 2 W%), 0x1CA260 (2 SO). The season record is the
+  history row's packing (3.6).
+
+**What's kept.** The league's winners aren't saved: the Awards screen (0x498900) scores them when it opens. At the
+season's end 0x498540 runs the engine and 0x45D600 keeps only the user's club's winners, in the manager's record
+(0x6E0 bytes a manager, 0x481CE0: a count per award, Total Times Won / Last Winner, and team goal points).
