@@ -12,6 +12,7 @@ extern uint32_t g_pitcher_recovery;  // percent of the game's own between-games 
 extern uint32_t g_playing_time_hitters, g_playing_time_pitchers;  // the playing time a role asks: hitters a choice (100 the game's), pitchers a percent (dynasty_data.cpp)
 extern uint32_t g_pt_custom[8];  // custom playing time: hitters' four (hundredths), pitchers' four (by the 40th game)
 extern uint32_t g_chemistry_effect;  // percent of team chemistry's effect in games (100 the game's; hooks.cpp)
+extern bool g_award_full_season;  // short seasons: the season's awards count numbers as if over 162 games (hooks.cpp)
 extern bool g_happiness_debug;  // EA's happiness debug lines on the Current Contract screen and the daily chemistry log (hooks.cpp)
 extern uint32_t g_playing_time_closers;  // save chances a game a Closer needs, hundredths (20: as the game; hooks.cpp)
 extern uint32_t g_injury_length;  // percent of the game's own injury lengths in a dynasty (100: as the game)

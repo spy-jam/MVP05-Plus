@@ -38,6 +38,7 @@ uint32_t g_playing_time_hitters = 100, g_playing_time_pitchers = 100;
 uint32_t g_pt_custom[8] = {};
 uint32_t g_playing_time_closers = 20;
 bool g_happiness_debug = false;
+bool g_award_full_season = true;  // on unless the settings say false
 uint32_t g_chemistry_effect = 100;
 uint32_t g_memory_mb = 64;
 bool g_player_full_detail = true;  // on unless the settings say false

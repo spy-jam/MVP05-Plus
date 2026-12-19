@@ -700,3 +700,8 @@ season's end 0x498540 runs the engine and 0x45D600 keeps only the user's club's 
 - MVP05-Plus (src/game/hooks.cpp, 0x48E590 and 0x483600 called from the award engine, the season's end or the Awards
   screen): once the majors' schedule in memory is the playoffs, spring training or a season with no game played,
   they're given table 0, the season just played and its final records.
+- Short seasons (award_full_season, on by default): while the scoring runs, the counting numbers it reads (R, RBI,
+  SB, plate appearances, IP, W, SV, SO, L, blown saves, the club's W and L) come back as if over 162 games, by
+  return address in hooks.cpp; rates, the rookie test's games and every stored number unchanged. On the 64-game
+  2008 save at the deadline the Cy Young leaders went from relievers (Durazo, Cordero; Gagne, Wagner) to starters
+  (Silva, Zito; Perez), the MVP races barely moved.

@@ -2334,6 +2334,8 @@ TWEAKS = {
           "MVP 05 Default: up to 7%": 100,
           "Strong: up to 10.5%": 150,
           "Double: up to 14%": 200}),
+        ("award_full_season", None, "Short seasons: awards judge players as if over 162 games (their stats stay "
+                                    "as they are)", None),
         ("happiness_debug", None, "Show happiness numbers on the Current Contract screen and log team chemistry "
                                   "(happiness-log.csv)", None),
         ("dev_speed", "Player development",
@@ -2397,7 +2399,7 @@ TWEAKS = {
 }
 
 
-CHECK_DEFAULTS = {"player_full_detail": True}  # checkboxes on by default (the others are off)
+CHECK_DEFAULTS = {"player_full_detail": True, "award_full_season": True}  # checkboxes on by default (the others are off)
 
 
 def default_choice(choices):

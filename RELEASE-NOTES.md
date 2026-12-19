@@ -4,6 +4,9 @@
 - **Player card from the Trade Finder:** double-clicking a player in the Trade Finder now opens his card on top of it.
 - **Clubs in alphabetical order** in the Trade, Trade Finder, Lineups and Transactions lists.
 
+## Dynasty Adjustments
+- **Awards in short seasons** (on by default): MVP, Cy Young and the other awards judge each player as if his season were 162 games long, so a reliever's few great innings no longer outweigh a hitter's whole short season. His stats stay as they are.
+
 ## Fixed
 - **Season awards after the regular season:** once the playoffs began, the game worked its award winners out from the playoff games alone, so a reliever with a few scoreless innings could be named MVP over the season's best player. Awards now come from the season just played.
 

@@ -199,6 +199,41 @@ X86_FUNC(sub_001F6650) {
     __imp__sub_001F6650(ctx, base);
 }
 
+// Awards in a short season (award_full_season, Dynasty Adjustments, on by default). The award scores add counting
+// numbers (a hitter's R + RBI + SB, a pitcher's IP / 3 + 3 SV + 10 W, Rolaids' saves, wins, losses and blown saves,
+// the club's wins) to rates (100 OPS, 50 K/IP, 100 W%, -50 ERA) that don't shrink with the season, so in 64 games a
+// reliever's rates outweigh a hitter's whole season far more than in 162. While the scoring runs (0x483600 and the
+// hitters' score 0x45D810), the counting numbers it reads are given as if over 162 games: each read below, by where
+// it returns to. The minimums stay as they were, since the plate appearances and innings they count and the club's
+// games they're measured against are scaled alike, and so do the rookie test's games and every rate. Nothing is
+// written: the stats, the race emails' figures and the save keep the real numbers.
+namespace {
+bool ScaledAwardRead(uint32_t ret) {
+    switch (ret) {
+    case 0x48388E:  // 0x1CA0D0 IP (Gold Glove, pitchers)
+    case 0x483907:  // 0x1C9A00 plate appearances (Gold Glove)
+    case 0x48397F:  // the same (Silver Slugger)
+    case 0x483ABE:  // the same (hitters)
+    case 0x483B26:  // 0x1CA0D0 IP (pitchers)
+    case 0x483BD3:  // W
+    case 0x483BE7:  // SV
+    case 0x483C4E:  // 0x1CA260 SO (over IP: the rate unchanged)
+    case 0x483D05:  // 0x1CA0D0 L (Rolaids)
+    case 0x483D43:  // blown saves (Rolaids)
+    case 0x45D828:  // 0x1C98E0 R
+    case 0x45D83E:  // 0x1C9A00 RBI
+    case 0x45D872:  // 0x1C98E0 SB
+        return true;
+    }
+    return false;
+}
+uint32_t AwardScale(uint32_t v) {
+    uint32_t games = SeasonGames();
+    if (!tools::g_award_full_season || games < 12 || games >= 162 || v > 2000) return v;
+    return uint32_t((uint64_t(v) * 162 + games / 2) / games);
+}
+}  // namespace
+
 // The 40/40 goal (FortyForty) has no X: the goal tracker (db_sec, 0x499987/0x499996) reads a player's season
 // home runs and stolen bases (0x1C9A00, 0x1C98E0) and compares each with a fixed 40. For those two reads only, a
 // short season's totals are given as if over 162 games, so 40/40 means about 11/11 in a 46-game season.
@@ -220,18 +255,21 @@ X86_FUNC(sub_001C9A00) {
     uint32_t ret = kernel::R32(ctx.esp);
     __imp__sub_001C9A00(ctx, base);
     if (ret == 0x499987 || ret == 0x49A33A) ctx.eax = As162(ctx.eax);
+    else if (ScaledAwardRead(ret)) ctx.eax = AwardScale(ctx.eax);
 }
 X86_EXTERN_FUNC(__imp__sub_001CA0D0);
 X86_FUNC(sub_001CA0D0) {
     uint32_t ret = kernel::R32(ctx.esp);
     __imp__sub_001CA0D0(ctx, base);
     if (ret == 0x499A15) ctx.eax = As162(ctx.eax);
+    else if (ScaledAwardRead(ret)) ctx.eax = AwardScale(ctx.eax);
 }
 X86_EXTERN_FUNC(__imp__sub_001C98E0);
 X86_FUNC(sub_001C98E0) {
     uint32_t ret = kernel::R32(ctx.esp);
     __imp__sub_001C98E0(ctx, base);
     if (ret == 0x499996) ctx.eax = As162(ctx.eax);
+    else if (ScaledAwardRead(ret)) ctx.eax = AwardScale(ctx.eax);
 }
 
 // The win-percentage goal's progress figure (db_sec 0x49A02B: goal 13 in the goal tracker) is wins over the games
@@ -245,6 +283,9 @@ X86_FUNC(sub_001ACF30) {
     uint32_t games = SeasonGames();
     if (ret == 0x49A092 && games >= 12 && games < 162 && ctx.edi % 162 == 0 && ctx.edi <= 162 * 2)
         ctx.edi = ctx.edi / 162 * games;
+    // the award scores' club wins and losses (0x483843, 0x483857; returned as a float in st0)
+    if ((ret == 0x483848 || ret == 0x48385C) && tools::g_award_full_season && games >= 12 && games < 162)
+        ctx.st[ctx.top & 7] = ctx.st[ctx.top & 7] * 162.0 / games;
 }
 
 // Pitchers' stamina between games. The dynasty keeps every pitcher's current stamina in "pitcher.dat", a table
@@ -437,6 +478,14 @@ X86_FUNC(sub_00483600) {  // (the table in ecx)
         NoteAwardTables();
     }
     __imp__sub_00483600(ctx, base);
+}
+
+// Awards in a short season: the reads (helpers above the 40/40 goal's hooks).
+X86_EXTERN_FUNC(__imp__sub_001CA260);
+X86_FUNC(sub_001CA260) {
+    uint32_t ret = kernel::R32(ctx.esp);
+    __imp__sub_001CA260(ctx, base);
+    if (ScaledAwardRead(ret)) ctx.eax = AwardScale(ctx.eax);
 }
 
 // Auto Fix Roster without a way out. The roster fixer (0x4901D0, cdecl: team; run from the injury pop-up's Auto Fix
