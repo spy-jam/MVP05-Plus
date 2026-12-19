@@ -6290,18 +6290,18 @@ def save_editor_tool(frm, root, tk, ttk):
         for c, (label, start) in enumerate((("You'd give", xsides[0]["club"].get()),
                                              ("You want", xsides[1]["club"].get()))):
             col = ttk.Frame(f)
-            col.grid(row=1, column=c, sticky="nw", padx=(0, 12))
+            col.grid(row=1, column=c, sticky="nsw", padx=(0, 12))
             ttk.Label(col, text=label, font=("Segoe UI", 9, "bold")).pack(anchor="w")
             club = tk.StringVar(value=start if start in names else names[c])
             box = ttk.Combobox(col, textvariable=club, values=abc(names), state="readonly", width=24)
             box.pack(anchor="w", pady=(2, 4))
             sel_l = ttk.Label(col, text="", foreground="#555", wraplength=420, justify="left")
+            sel_l.pack(side="bottom", anchor="w", pady=(2, 0))  # (as the Trade tab: who's picked, under the list)
             pt = ptable(col, height=14, multi=True, level=True,
                         on_select=lambda c=c: sides[c]["sel_l"].configure(text=(
                             "Selected: " + ", ".join(e.name(k) for k in ppicked(sides[c]["pt"])))
                             if ppicked(sides[c]["pt"]) else ""))
-            pt["tree"].pack(anchor="w")
-            sel_l.pack(anchor="w", pady=(2, 0))  # (as the Trade tab: who's picked, under the list)
+            pt["tree"].pack(anchor="w", fill="y", expand=True)  # (the lists give way on a small screen)
             sides.append(dict(club=club, box=box, pt=pt, keys=[], sel_l=sel_l))
         teams = e.team_keys()
 
@@ -6326,7 +6326,9 @@ def save_editor_tool(frm, root, tk, ttk):
                 ttk.Radiobutton(opts, text=t, value=v, variable=var).grid(row=r_, column=1 + c_, sticky="w",
                                                                          padx=(0, 14), pady=2)
         found = tk.Listbox(f, height=8, width=100, exportselection=False)
-        found.grid(row=3, column=0, columnspan=2, sticky="we", pady=(12, 0))
+        found.grid(row=3, column=0, columnspan=2, sticky="nsew", pady=(12, 0))
+        f.rowconfigure(1, weight=3)
+        f.rowconfigure(3, weight=1)
         info = ttk.Label(f, text="", foreground="#555", wraplength=640, justify="left")
         info.grid(row=4, column=0, columnspan=2, sticky="w", pady=(6, 0))
         res = []
@@ -7735,22 +7737,42 @@ def news_only(root, folder):
         webbrowser.open("file://" + os.path.abspath(out))
 
 
+def work_area(win):
+    """(left, top, right, bottom) of the screen less the taskbar"""
+    if os.name == "nt":
+        try:
+            import ctypes
+            import ctypes.wintypes as W
+            r = W.RECT()
+            if ctypes.windll.user32.SystemParametersInfoW(0x30, 0, ctypes.byref(r), 0):  # (SPI_GETWORKAREA)
+                return r.left, r.top, r.right, r.bottom
+        except Exception:
+            pass
+    return 0, 0, win.winfo_screenwidth(), win.winfo_screenheight() - 40
+
+
+TITLE_BAR, BORDER = 32, 8  # (a window's frame around what Tk sizes: its title bar, and its sides together)
+
+
 def centre(win, guess=False):
     """a pop-up in the middle of the window it's from (or of the screen, with none showing): Windows opens it in
-    the screen's top left otherwise. guess: before it's built, a near guess at its size"""
+    the screen's top left otherwise. Kept on the screen above the taskbar, and made smaller to fit when it's
+    bigger than that. guess: before it's built, a near guess at its size"""
     try:
         if not guess:
             win.update_idletasks()
         ww, wh = (420, 300) if guess else (win.winfo_reqwidth(), win.winfo_reqheight())
+        x0, y0, x1, y1 = work_area(win)
+        fw, fh = min(ww, x1 - x0 - BORDER), min(wh, y1 - y0 - TITLE_BAR - BORDER)
         par = win.master.winfo_toplevel() if win.master is not None else None
-        sw, sh = win.winfo_screenwidth(), win.winfo_screenheight()
         if par is not None and par is not win and par.winfo_viewable():
-            x = par.winfo_rootx() + (par.winfo_width() - ww) // 2
-            y = par.winfo_rooty() + (par.winfo_height() - wh) // 2
+            x = par.winfo_rootx() + (par.winfo_width() - fw) // 2
+            y = par.winfo_rooty() + (par.winfo_height() - fh) // 2
         else:
-            x, y = (sw - ww) // 2, (sh - wh) // 2
-        x, y = min(max(x, 0), max(sw - ww, 0)), min(max(y, 0), max(sh - wh - 40, 0))
-        win.geometry(f"+{x}+{y}")
+            x, y = x0 + (x1 - x0 - fw) // 2, y0 + (y1 - y0 - fh) // 2
+        x = min(max(x, x0), max(x1 - fw - BORDER, x0))
+        y = min(max(y, y0), max(y1 - fh - TITLE_BAR - BORDER, y0))
+        win.geometry(f"{fw}x{fh}+{x}+{y}" if not guess and (fw < ww or fh < wh) else f"+{x}+{y}")
     except Exception:
         pass
 
