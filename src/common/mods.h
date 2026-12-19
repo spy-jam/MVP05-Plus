@@ -2,7 +2,7 @@
 // Mods: folders under "mods" beside the exe, laid out like the game's assets folder, turned on and ordered in
 // mods\mods.txt (the Launcher's Mods tab writes it). Each one that's on is a replacement folder for the game's disc:
 // the first in the list with a file wins, then the Game Tweaks' own changed copies win over all of them (the tweaks
-// start from the mod's file when a mod has one). The game's own files are never changed.
+// start from the mod's file when a mod has one). The game's files are never changed.
 #include <filesystem>
 #include <vector>
 

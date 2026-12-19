@@ -580,7 +580,7 @@ void Dynasty() {
         if (ImGui::Button("Set the balance")) SetF(c + 0x12B7C, want * 1e6f);
     }
     ImGui::Separator();
-    // the payroll budget: the team's org_budget, read and set by the game thread through the game's own accessors
+    // the payroll budget: the team's org_budget, read and set by the game thread through the game's accessors
     Help("Payroll budget: what your team may spend on salaries in a dynasty. The game sets it to 110% of your payroll "
          "when the dynasty starts and moves it each off-season with how the team did.");
     float now = g_budget_now.load();
@@ -600,7 +600,7 @@ void Dynasty() {
     }
     ImGui::Separator();
     // the manager rating (job security): the dynasty object at 0x658250, +0x718 its override switch and +0x714 the
-    // rating it then reports (0..1; the game's own, db_sec 0x49B870, otherwise)
+    // rating it then reports (0..1; the game's, db_sec 0x49B870, otherwise)
     uint32_t d = Ptr(0x658250);
     Help("Manager rating: how the owner rates you as manager, which decides whether you keep your job. Hold it at a "
          "value of your choice.");

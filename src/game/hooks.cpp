@@ -117,7 +117,7 @@ X86_FUNC(sub_0019D190) {
 // TopXCyYoung, ..., WinX@Home, WinX@Away, XHRsforTeam, WinPct, WinX, ..., XHRsYplayers, XWinsbyYP, ...). The targets
 // are sized for 162-game seasons. The functions that read them for the goals screen, their text and whether a goal
 // is met (all thiscall on that object) see the counting targets scaled by the season's length while they run; the
-// object itself (and so the save) keeps the game's own numbers. The win-percentage goal is checked as wins against
+// object itself (and so the save) keeps the game's numbers. The win-percentage goal is checked as wins against
 // X * 486 (three 162-game seasons, 0x5B8C30): while the check runs, its X is scaled the same way.
 namespace {
 
@@ -331,7 +331,7 @@ X86_FUNC(sub_0019FB30) {
 // Happiness log: EA's HappyTrack record (0x49D640, cdecl, eax the day: days from 1948-01-01, then the team
 // chemistry of your MLB, AAA, AA and A clubs and their winning percentages as floats, then the grade of your last
 // game), called once a day by 0x4A2280 while HappyTrack runs (see RunToolRequests). Each new day is written to
-// happiness-log.csv beside the exe; the game's own count is kept from reaching its 1000, where it would write its
+// happiness-log.csv beside the exe; the game's count is kept from reaching its 1000, where it would write its
 // HappyTrack.csv through the Xbox file system.
 X86_EXTERN_FUNC(__imp__sub_0049D640);
 X86_FUNC(sub_0049D640) {
@@ -364,7 +364,7 @@ X86_FUNC(sub_0049D640) {
 
 // Team chemistry's effect (Dynasty Adjustments). At each game's start 0x1D1087 calls 0x1B4870 (thiscall on the
 // in-game team, its one caller) with your club's chemistry as -1..1 (0x1B5940: (chemistry / 100 - 0.5) x 2, the other
-// club's negated); it moves five of each player's ratings by that x 0.1 x 0.7, up to 7%, when the game's own Team
+// club's negated); it moves five of each player's ratings by that x 0.1 x 0.7, up to 7%, when the game's Team
 // Chemistry Effect option is on ([[db+4]+0x1F8]). chemistry_effect (percent, 100 the game's) scales the -1..1.
 X86_EXTERN_FUNC(__imp__sub_001B4870);
 X86_FUNC(sub_001B4870) {
@@ -433,7 +433,7 @@ X86_FUNC(sub_001A1CA0) {
 }
 
 // Season awards after the regular season. The award engine (0x4947E0 by award, 0x48E590 by position, 0x483600 the
-// scoring; FORMAT_NOTES "The game's own league news") reads the season's numbers and each club's record through a
+// scoring; FORMAT_NOTES "The game's league news") reads the season's numbers and each club's record through a
 // table choice, 1 this season's tables and 0 last season's, and always asks for 1. When the regular season ends
 // (0x1CCD90) the game hands out the awards, then moves this season's tables to last season's and empties this
 // season's, which from then on hold the playoffs alone, and the club records the playoff records. So the Awards
@@ -550,7 +550,7 @@ X86_FUNC(sub_00462720) {
     uint32_t self = ctx.ecx;
     // (stdcall, 7 arguments: ?, the player, then where to put the asking price for the screen, the years, ...;
     // the function copies its asking price there as it returns, at 0x462C6B, so the copy is changed too: without
-    // that the screen showed the game's own price while the least he'd take was changed, spy_jam 2026-11-16)
+    // that the screen showed the game's price while the least he'd take was changed, spy_jam 2026-11-16)
     uint32_t asking_out = kernel::R32(ctx.esp + 12);
     static uint32_t last_self = 0, last_bits[2] = {};  // what this left there last, so it's never scaled twice
     uint32_t pre[2] = {self ? kernel::R32(self + 4) : 0, self ? kernel::R32(self + 8) : 0};
@@ -634,7 +634,7 @@ X86_FUNC(sub_002D31E0) {
 //
 // The "importance" thresholds in datafile.big's lod tuning (xboxlod's PLAYER_LOD_*_MIN_IMPORTANCE) and the chooser
 // that reads them (0x274D90, through 0x274DE0) are not what decides: nothing in the game calls that chooser.
-static void PlayerDetailPools() {}  // (the pools stay the game's own size: see above)
+static void PlayerDetailPools() {}  // (the pools stay the game's size: see above)
 
 X86_EXTERN_FUNC(__imp__sub_0012D820);
 X86_FUNC(sub_0012D820) {
@@ -665,9 +665,9 @@ X86_FUNC(sub_0012D820) {
 // thiscall: pattern, start now). The rain is drawn as lines by the object itself (0x27D5B0), with nothing loaded from
 // the stadium, so it works anywhere.
 //
-// With rain = 1 every outdoor stadium gets the weather object, with the game's own odds. With rain = 2 every game has
+// With rain = 1 every outdoor stadium gets the weather object, with the game's odds. With rain = 2 every game has
 // pattern 3 (rain for the whole game) from the start: 0x27CA60 only keeps a 3 when the object's +0x3C is set, and
-// only starts at once when "start now" is. The object is made from the call just before the game's own check
+// only starts at once when "start now" is. The object is made from the call just before the game's check
 // (0x270950, returning to 0x128A23, where edi is the scene, esi the stadium's entry and ebp the set-up's frame), and
 // not in the four domes (astrdome, metrdome, olymdome, tropdome: 73 to 76).
 X86_EXTERN_FUNC(__imp__sub_00286A70);
@@ -684,7 +684,7 @@ X86_FUNC(sub_00286A70) {
         kernel::W32(0x663EC0, 3);
         LOGR("weather: rain for the whole game");
     } else if (obj) {
-        LOGR("weather: the game's own pattern, %u (0 none, 1 and 2 a shower)", kernel::R32(obj + 0x24));
+        LOGR("weather: the game's pattern, %u (0 none, 1 and 2 a shower)", kernel::R32(obj + 0x24));
     }
 }
 
@@ -797,7 +797,7 @@ void LoadSavedOptions(X86Context& ctx) {
     std::vector<uint8_t> data;
     std::string which;
     if (!savedopts::NewestOptions(data, which)) {
-        LOGR("options: no Options save, the game's own options");
+        LOGR("options: no Options save, the game's options");
         return;
     }
     uint32_t db = kernel::R32(0x657288), targets[3] = {};
@@ -945,7 +945,7 @@ X86_FUNC(sub_0019E890) {
     g_defaulted_mask |= 1u << which;
 }
 
-// Things the Tools menu asks the game to do, run by the game's own thread at the end of a frame: the two functions
+// Things the Tools menu asks the game to do, run by the game's thread at the end of a frame: the two functions
 // that hand a finished frame to D3D (0x2F9320 and 0x2F8D00, around D3DDevice_Swap).
 namespace {
 void RunToolRequests(X86Context& ctx) {
@@ -1007,7 +1007,7 @@ void RunToolRequests(X86Context& ctx) {
     }
     // The payroll budget is the team's org_budget (field 21 of org.dat's table), in the game's $100,000 steps: set to
     // 110% of the payroll when a dynasty starts (0x471670) and moved each off-season by how the team did (0x49C0C0).
-    // Read and set through the game's own accessors on the database (0x657288): 0x1ADF50 (0) is the dynasty's own
+    // Read and set through the game's accessors on the database (0x657288): 0x1ADF50 (0) is the dynasty's own
     // team, 0x1ACCB0 (field, team) reads, 0x1ACCE0 (field, team, value) sets; a step is [db+0x204] dollars on top
     // of [db+0x1F4] (0x1AC6E0). Kept up to date only while the Tools menu is open with a dynasty loaded.
     if (tools::Open() && kernel::R32(0x658250) && kernel::R32(0x657288)) {

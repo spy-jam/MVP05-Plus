@@ -104,7 +104,7 @@ void Apply() {
     std::stringstream out;
     std::string line, changed;
     std::vector<std::pair<std::string, std::string>> moved;  // park, its new day set
-    std::map<std::string, std::vector<std::string>> day_parks;  // day set: the game's own parks with it
+    std::map<std::string, std::vector<std::string>> day_parks;  // day set: the game's parks with it
     while (std::getline(in, line)) {
         bool cr = !line.empty() && line.back() == '\r';
         if (cr) line.pop_back();
@@ -128,7 +128,7 @@ void Apply() {
     std::error_code ec;
     fs::create_directories(dir, ec);
     std::ofstream(dir / "lighting.csv", std::ios::binary) << out.str();
-    // their skies: from the first of the game's own parks on the same day set (06day_c's, 02day's, ...)
+    // their skies: from the first of the game's parks on the same day set (06day_c's, 02day's, ...)
     std::string skies;
     // a plain sky first where there's a choice (Coors' may have its mountains in it), then the rest in order
     static const std::map<std::string, std::string> kPrefer = {

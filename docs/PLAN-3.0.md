@@ -122,7 +122,7 @@ home runs and wins are scaled instead (hooks.cpp).
 but the game builds every body at boot from its level's model file, taking the file's next body each time (0x12D640
 and 0x12DA10, 0x3001A0 with a running index), and the files hold exactly 6, 10, 20 and 25: a body past the last gets
 nothing and the game crashes on it. The option now leaves the pools alone and only asks for level 1 where the game
-asks for 2 or 3 (the game's own call for the next level down, returning to 0x12D9A9, left as it is: turning that
+asks for 2 or 3 (the game's call for the next level down, returning to 0x12D9A9, left as it is: turning that
 one back to 1 would never end). More bodies would mean loading a model file again for each extra set (a second model
 object from 0x300D20, its bodies taken with 0x3001A0, finished with 0x300380), and at level 0 the face slots too
 (the 40-body code is in git before this note, at 0d91a65: src/game/hooks.cpp).

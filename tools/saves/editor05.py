@@ -165,7 +165,7 @@ BATS, THROWS = ("R", "L", "S"), ("R", "L")
 SUSPENSION = 49  # (the injury kind a suspension is: the game's text for it, and Baldelli's 6 days in 2009)
 BORN_1 = datetime.date(1948, 1, 1)
 MAX_PAY = 256 * 100_000  # (f18 is 8 bits: $100,000 to $25.6M)
-MAX_YEARS = 5  # (f19 has room for 7; the game's own deals run 1-5 years, and no save has shown more than 4 left)
+MAX_YEARS = 5  # (f19 has room for 7; the game's deals run 1-5 years, and no save has shown more than 4 left)
 
 
 class EditError(Exception):
@@ -487,7 +487,7 @@ class Editor:
         return min(pool, key=lambda k: (k in avoid, self.skill(k, pitcher) > line10, k in sv["history"],
                                         self.skill(k, pitcher), k))
 
-    # ---- a new player: a spare free agent's record made over (as unretire does, with the game's own records) --------
+    # ---- a new player: a spare free agent's record made over (as unretire does, with the game's records) --------
     LEVELS = {"Prospect": 45, "Average": 60, "Good": 70, "Star": 82}
 
     def worst_free_agent(self, pitcher):
@@ -804,7 +804,7 @@ class Editor:
     # (u8, the club's trading block: 3 keys, 0 for none; then the injured list). Lineups and rings name slots, so a
     # player traded in takes the slot, and so the lineup spot and rotation place, of the one traded away: hitters go
     # for hitters and pitchers for pitchers. Each trade goes into the game's log of its last 30 (each side: up to 3
-    # keys, u8 count + 3 pad, the club's franchise key; u16 the day), as the game's own trades are.
+    # keys, u8 count + 3 pad, the club's franchise key; u16 the day), as the game's trades are.
     def _blocks(self):
         if self.rosters:
             return self._roster_blocks()
@@ -902,7 +902,7 @@ class Editor:
         take("SP", ("LR", "MR", "SU"))
         take("CP", ("SU", "MR", "LR"))
         take("SU", ("MR", "LR"))
-        for r in ("LR", "MR", "SU"):  # (no bullpen role left empty: the game's own staffs always have one in each)
+        for r in ("LR", "MR", "SU"):  # (no bullpen role left empty: the game's staffs always have one in each)
             if not roles[r]:
                 if free:
                     roles[r].append(free.pop(0))
@@ -961,7 +961,7 @@ class Editor:
     def _mix_problem(self, pairs, where, counts, posf=None):
         """why a trade that moves pitchers for hitters can't be (or None): each roster it touches keeps a staff
         and lineups, at least 9 pitchers (five starters, a closer and one in each bullpen role, as every staff of the
-        game's own has), at most 15 (the roles' room), and 9
+        game's has), at most 15 (the roles' room), and 9
         hitters"""
         posf = posf or (lambda k: self.positions(k)[0])
         pit = lambda k: posf(k) in PITCHER
@@ -975,7 +975,7 @@ class Editor:
             np_, nh = counts[blk]
             np_, nh = np_ + dp, nh - dp
             who = "a farm team" if blk >= 30 else "a big-league club"
-            least = 8 if blk >= 30 else 9  # (a farm team of the game's own can have 8 and an empty long relief)
+            least = 8 if blk >= 30 else 9  # (a farm team of the game's can have 8 and an empty long relief)
             if np_ < least:
                 return (f"that leaves {who} with {np_} pitchers: it needs {least} (five starters, a closer and "
                         + ("two in the bullpen)" if blk >= 30 else "one each in long relief, middle relief and setup)"))
@@ -1196,7 +1196,7 @@ class Editor:
     # one puts him in the roster slot of a player the club lets go, as a trade does (the lineups and pitching rings
     # name slots, and a club's lists stay their length): a hitter for a hitter, a pitcher for a pitcher. In a dynasty
     # he gets a contract, the one let go has none, and the signing goes into the game's log of roster moves (60 x 10
-    # B: key, the club's key, u16 day), as the game's own do
+    # B: key, the club's key, u16 day), as the game's do
     def free_agents(self):
         placed = self.save["placed"]
         return sorted((k for k in self.save["names"] if k not in placed and k not in self.save.get("listed", {})
@@ -1480,7 +1480,7 @@ class Editor:
                 raise EditError("the rotation takes five starters")
             if role == "CP" and len(ks) != 1:
                 raise EditError("the staff takes one closer")
-            if role in ("LR", "MR", "SU") and not ks:  # (the game's own staffs always have one in each: 930 checked)
+            if role in ("LR", "MR", "SU") and not ks:  # (the game's staffs always have one in each: 930 checked)
                 raise EditError(f"{ROLE_NAMES[role]} needs at least one pitcher")
             if len(ks) > cap:
                 raise EditError(f"{ROLE_NAMES[role]}: room for {cap}")
@@ -1687,7 +1687,7 @@ class Editor:
         if len(give) > 3 or len(want) > 3:
             raise EditError("that's more than three players a side")
         found = {}
-        # (any mix of hitters and pitchers, as the game's own trades: each roster kept whole)
+        # (any mix of hitters and pitchers, as the game's trades: each roster kept whole)
         where = {**oa, **ob}
         counts = self._block_counts(set(where.values()))
         pos_ = {k: self.positions(k)[0] for k in where}
@@ -1989,7 +1989,7 @@ def compare(old, new, club=None):
 
 def earlier_copies(root, folder):
     """[(label, folder)]: the backups of this save, oldest first (save backups/<time>/E/UDATA/45410056/<its folder>:
-    the game's own, made each time it starts, and the Launcher's), to bring a retired player back from"""
+    the game's, made each time it starts, and the Launcher's), to bring a retired player back from"""
     import datetime
     sid = os.path.basename(folder.rstrip("/\\"))
     base = os.path.join(root, "save backups")

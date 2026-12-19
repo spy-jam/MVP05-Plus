@@ -2,10 +2,10 @@
 
 The game reads three MLB schedules from data/database/schedule.big, one per dynasty year (mlb162_1/2/3.dat, then
 again from 1), when a season goes from spring training to the regular season; a saved season keeps the one it
-started with. Only those three files change: the minor league and spring training schedules stay the game's own.
+started with. Only those three files change: the minor league and spring training schedules stay the game's.
 
 The schedules this offers are in schedules/ beside the Launcher (schedules.json, and each one's three files as
-plain text). Your game's own schedule.big is kept in schedules/original/ the first time another is chosen, and
+plain text). Your game's schedule.big is kept in schedules/original/ the first time another is chosen, and
 put back for the original 162-game schedule.
 """
 import hashlib
@@ -19,7 +19,7 @@ import zipfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 SEASON_FILES = ("mlb162_1.dat", "mlb162_2.dat", "mlb162_3.dat")
 ORIGINAL = "162"
-SHUFFLED = "162s"  # the game's own, its teams dealt new slates within their divisions: made here, every launch
+SHUFFLED = "162s"  # the game's, its teams dealt new slates within their divisions: made here, every launch
 # 2005's divisions, as the schedules name the teams
 DIVISIONS = {"AL East": "Bal Bos NYY TB Tor", "AL Central": "CWS Cle Det KC Min", "AL West": "Ana Oak Sea Tex",
              "NL East": "Atl Fla NYM Phi Was", "NL Central": "ChC Cin Hou Mil Pit StL", "NL West": "Ari Col LA SD SF"}
@@ -413,12 +413,12 @@ def current(root):
         if _digest([unpacked(o[n]) for n in SEASON_FILES]) == d:
             return ORIGINAL
         return None
-    # never changed by the Launcher: the game's own, if every team plays 162
+    # never changed by the Launcher: the game's, if every team plays 162
     return ORIGINAL if set(games_per_team(texts[0]).values()) == {162} else None
 
 
 def apply(root, schedule_id, seed=None):
-    """The schedule swapped into the game's schedule.big; the game's own kept first. Returns its games per team.
+    """The schedule swapped into the game's schedule.big; the game's kept first. Returns its games per team.
     The shuffled one is dealt anew each time (seed: the same deal again, for tests)."""
     big = find_big(root)
     if not big:
@@ -426,7 +426,7 @@ def apply(root, schedule_id, seed=None):
     orig = original_copy(root)
     if not os.path.isfile(orig):
         if current(root) != ORIGINAL:
-            raise ScheduleError("the installed schedule.big isn't the game's own, so it can't be kept as the "
+            raise ScheduleError("the installed schedule.big isn't the game's, so it can't be kept as the "
                                 "original: install the Xbox game again first")
         os.makedirs(os.path.dirname(orig), exist_ok=True)
         shutil.copy2(big, orig)

@@ -7,7 +7,7 @@
 
 Nothing is written anywhere else: no registry, no shortcuts, no Program Files. Deleting the folder removes it all.
 
-Save backups: the game's own backups of your saves (save backups/), listed and restored.
+Save backups: the game's backups of your saves (save backups/), listed and restored.
 
   MVP05-Plus-Launcher.exe                       the window
   MVP05-Plus-Launcher.exe --xbox X [--gamecube G] [--ps2 P] [--dir D]   installing without it
@@ -623,7 +623,7 @@ def gui(root):
         text = ttk.Label(ready)
         text.grid(row=2 + i, column=0, columnspan=2, sticky="w", pady=1)
         lines[k] = (mark, text, label)
-    # the game's own title art from your Xbox disc (default.xbe's title image), in the top right corner
+    # the game's title art from your Xbox disc (default.xbe's title image), in the top right corner
     art = ttk.Label(ready)
     art.grid(row=0, column=2, rowspan=6, sticky="ne", padx=(12, 0))
     ready.columnconfigure(1, weight=1)
@@ -2255,7 +2255,7 @@ def fit_to_tab(nb, min_tab=None):
 
 # Game Tweaks, by group (Dynasty a page in the Tools tab, Graphics a window from Settings): (key in
 # mvp05-settings.toml, title, explanation, {choice: value}) for a dropdown, or (key, None, text, None) for a
-# checkbox. The first choice is the game's own (what an unset key means).
+# checkbox. The first choice is the game's (what an unset key means).
 TWEAKS = {
     "Graphics": [
         ("player_full_detail", None, "More detail: umpires and fielders away from the play get the game's "
@@ -2295,7 +2295,7 @@ TWEAKS = {
           "MVP 05 Default (100%): starters ready after about 2 days": 100}),
         ("injury_length", "Injury length",
          "How long injured players stay out in a dynasty. By default, most injuries last a few days to a few weeks "
-         "and the worst ones months. How often players get hurt is set by the game's own Injury sliders.",
+         "and the worst ones months. How often players get hurt is set by the game's Injury sliders.",
          {"Much shorter (25%): a 20-day injury lasts 5 days": 25,
           "Shorter (50%): a 20-day injury lasts 10 days": 50,
           "A little shorter (75%): a 20-day injury lasts 15 days": 75,
@@ -2305,7 +2305,7 @@ TWEAKS = {
           "Longest (300%): a 20-day injury lasts 60 days": 300}),
         ("playing_time_hitters", "Hitters' playing time",
          "How many times a hitter has to bat a game to be happy with his role. A starter bats about 4 times a "
-         "game. The game's own: Indispensable 4.2, Everyday 3.5, Situational 2.65, Backup 1.35.",
+         "game. By default: Indispensable 4.2, Everyday 3.5, Situational 2.65, Backup 1.35.",
          {"MVP 05 Default: Everyday bats 3.5 times a game": 100,
           "Rounded down: Everyday bats 3 times a game": 1,
           "Bench friendly: Everyday bats 2.5 times a game": 2,
@@ -2328,7 +2328,7 @@ TWEAKS = {
           "Harder: a save chance every 4 games": 25}),
         ("chemistry_effect", "Team chemistry's effect",
          "How much your club's team chemistry changes its ratings in its games: good chemistry helps, bad hurts, "
-         "50 does nothing. Needs the game's own Team Chemistry Effect option on.",
+         "50 does nothing. Needs the game's Team Chemistry Effect option on.",
          {"Off: chemistry doesn't count": 0,
           "Half: up to 3.5%": 50,
           "MVP 05 Default: up to 7%": 100,
@@ -2591,7 +2591,7 @@ def playing_time_window(parent, root, tk, ttk, key, saved_cb, cancel_cb):
     if hit:
         keys, names = N_.PT_CUSTOM_HIT, ("Indispensable", "Everyday", "Situational", "Backup")
         now = [cfg.get(k, round(d * 100)) / 100 for k, d in zip(keys, N_.PA_MARKS)]
-        about = ("How many times a hitter has to bat a game to be happy at each status. The game's own: 4.2, 3.5, "
+        about = ("How many times a hitter has to bat a game to be happy at each status. By default: 4.2, 3.5, "
                  "2.65 and 1.35. A starter bats about 4 times a game.")
         rng, step, fmt = (0.0, 6.0), 0.05, "%.2f"
     else:
@@ -3086,7 +3086,7 @@ def schedule_tab(tabs, root, tk, ttk):
         else:
             have.configure(text="Install the Xbox game first (the Play tab).")
     refresh()
-    if not pick.get() and SCH.ORIGINAL in label:  # nothing installed yet: the game's own to start with
+    if not pick.get() and SCH.ORIGINAL in label:  # nothing installed yet: the game's to start with
         box.set(label[SCH.ORIGINAL])
         shown()
     frm.bind("<Map>", refresh)
@@ -5161,7 +5161,7 @@ def save_editor_tool(frm, root, tk, ttk):
     asec_box.pack(side="left")
 
     def asec_list(*_):
-        """the game's own Second Position list: None, every position but his own, OF, IF, UTIL (a DH he has kept)"""
+        """the game's Second Position list: None, every position but his own, OF, IF, UTIL (a DH he has kept)"""
         was = st.get("apos")
         p_ = next((c for c in range(1, 9) if E.PRIMARY[c] == apos.get()), None)
         if p_ is None:
@@ -5179,7 +5179,7 @@ def save_editor_tool(frm, root, tk, ttk):
         for i, n in enumerate(names):
             avars[n] = tk.StringVar()
             ttk.Label(agrid, text=E.RATING_NAMES[n]).grid(row=i, column=col, sticky="w", padx=(4 if col == 0 else 24, 4))
-            # (the fielding and running ratings go by fives above 50, by tens below: the game's own steps)
+            # (the fielding and running ratings go by fives above 50, by tens below: the game's steps)
             ttk.Spinbox(agrid, textvariable=avars[n], from_=0, to=100, increment=1 if n in hit else 5,
                         width=6).grid(row=i, column=col + 1, pady=1)
     ttk.Label(af, foreground="#666", wraplength=540, justify="left", text=(
@@ -5662,7 +5662,7 @@ def save_editor_tool(frm, root, tk, ttk):
     csave.configure(command=csave_go)
 
     # ---- player lists and the player card ---------------------------------------------------------------------
-    # (the Trade and Transactions lists: Pos, Player, OVR, Age, Pay (and Level), sorted by overall as the game's own
+    # (the Trade and Transactions lists: Pos, Player, OVR, Age, Pay (and Level), sorted by overall as the game's
     # lists are, any column by clicking its heading; double-click or right-click a player for his card)
     PT_COLS = (("pos", "Pos", 42), ("name", "Player", 176), ("ovr", "OVR", 46), ("age", "Age", 42),
                ("pay", "Pay", 64), ("lvl", "Level", 64))
@@ -6058,7 +6058,7 @@ def save_editor_tool(frm, root, tk, ttk):
             return None
 
     def xclubs():
-        """the big-league clubs in the game's own order (a club's place in it is its number, as the editor takes
+        """the big-league clubs in the game's order (a club's place in it is its number, as the editor takes
         it); the dropdowns show them alphabetically (abc)"""
         db_ = database()
         return [db_.club(k) for k in db_.franchises[:30]] if db_ else []
@@ -6130,7 +6130,7 @@ def save_editor_tool(frm, root, tk, ttk):
 
     def xload():
         names = xclubs()
-        # (a save picked for the first time: your club on the left, as the game's own trade screen has it)
+        # (a save picked for the first time: your club on the left, as the game's trade screen has it)
         mine = first_club("trade")
         if mine in names:
             xsides[0]["club"].set(mine)
@@ -6161,7 +6161,7 @@ def save_editor_tool(frm, root, tk, ttk):
                 row=r_ + 1 + i_, column=0, columnspan=4, sticky="w", pady=(6 if i_ == 0 else 0, 0))
 
     def xjudge_update(*_):
-        """each club's answer, if the CPU ran it (the game's own check, with Fair Trades on), and its payroll after
+        """each club's answer, if the CPU ran it (the game's check, with Fair Trades on), and its payroll after
         against its budget"""
         names = xclubs()
         picks = [list(sd["picked"]) for sd in xsides]
@@ -6260,7 +6260,7 @@ def save_editor_tool(frm, root, tk, ttk):
 
     def trade_finder():
         """pick players to give and/or get; it fills in the rest with trades the other club's CPU would take (the
-        game's own check, with Fair Trades on), the best for you first"""
+        game's check, with Fair Trades on), the best for you first"""
         db_ = database()
         names = xclubs()
         if not db_ or not names:
@@ -6278,8 +6278,8 @@ def save_editor_tool(frm, root, tk, ttk):
         head_ = ttk.Frame(f)
         head_.grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 10))
         ttk.Label(head_, wraplength=640, justify="left", text=(
-            "Pick players to give, to get, or both. Trade Finder fills in trades the other club would accept (the "
-            "game's own check, with Fair Trades on), up to three a side.")).pack(anchor="w")
+            "Pick players to give, to get, or both. Trade Finder fills in trades the other club would accept (by the "
+            "game's trade check, with Fair Trades on), up to three a side.")).pack(anchor="w")
         ttk.Label(head_, wraplength=640, justify="left", foreground="#555", text=(
             "\u2022  OVR is the overall the game rates players by for contracts and trades. Double-click a player "
             "for his card.\n"
@@ -6694,7 +6694,7 @@ def save_editor_tool(frm, root, tk, ttk):
         for a_, b_ in ((i, j), (j, i)):  # (the rotation and the closer stay full: an open spot can't go there)
             if not S_[b_][1] and S_[a_][0].split()[0] in ("SP", "CP"):
                 return say("The rotation takes five starters and one closer: swap him with a pitcher instead.")
-            # (and every bullpen role keeps one pitcher, as the game's own staffs always do)
+            # (and every bullpen role keeps one pitcher, as the game's staffs always do)
             if not S_[b_][1] and S_[a_][1]:
                 r_ = S_[a_][0].split()[0]
                 if r_ in ("LR", "MR", "SU") and sum(1 for r2, k2 in S_ if r2.split()[0] == r_ and k2) <= 1:
@@ -6911,7 +6911,7 @@ def save_editor_tool(frm, root, tk, ttk):
     # (a free agent signed into the roster slot of a player the club lets go, a hitter for a hitter and a pitcher for
     # a pitcher; in a dynasty with a contract, and into the game's log of moves, so League News has the signing)
     ff = ttk.Frame(book, padding=10)
-    book.add(ff, text="Transactions")  # (the game's own names: its Transactions menu)
+    book.add(ff, text="Transactions")  # (the game's names: its Transactions menu)
     ff.columnconfigure(1, weight=1)
     fq = tk.StringVar()
     fmode = tk.StringVar(value="sign")
@@ -7163,7 +7163,7 @@ def save_editor_tool(frm, root, tk, ttk):
     book.add(tf, text="Team Changer")
     team_changer_refresh = team_changer_tool(tf, root, tk, ttk, shared=shared)
 
-    # ---- an owner mode's books (E.owner_books, the game's own tables), read only ------------------------------------
+    # ---- an owner mode's books (E.owner_books, the game's tables), read only ------------------------------------
     of = ttk.Frame(book, padding=10)
     book.add(of, text="Owner")
     of.columnconfigure(0, weight=1)
@@ -7260,7 +7260,7 @@ def save_editor_tool(frm, root, tk, ttk):
 
 def short_season_tool(frm, root, tk, ttk):
     """Standings Projector: every MLB team's record projected to 162 games, in the running game or in a dynasty save.
-    The game's own Tools menu (F10) does the first in the game. Short seasons end on their own now (hooks.cpp)."""
+    The game's Tools menu (F10) does the first in the game. Short seasons end on their own now (hooks.cpp)."""
     import saves05 as S
     import settings as ST
     from tkinter import messagebox

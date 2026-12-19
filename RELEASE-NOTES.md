@@ -5,9 +5,9 @@
 - **Clubs in alphabetical order** in the Trade, Trade Finder, Lineups and Transactions lists.
 
 ## League News
-- **Award races the game's way:** the races and the winners now come from the game's own formula, so they match the MVP Inbox and the game's picks. League News' own ranking shows beside each player ("ours #2").
+- **Award races match the game:** the races and the winners now come from the formula the game uses for its MVP Inbox race updates and its awards, so League News names the same winners.
 - **All-Star vote:** from mid-season to the All-Star Game, the game's All-Star standings at each position with vote totals, your club's players marked (in, or next in line), and a weekly story.
-- **Rookies** in both races follow the game's rule: under 30, with at most 30 big-league games before the season (15 for a pitcher).
+- **Rookies** follow the game's rule: under 30, with at most 30 big-league games before the season (15 for a pitcher).
 
 ## In the game
 - **All-Star votes:** the Votes column on the game's League News screen, always blank before, now shows each player's votes, the same as League News.
@@ -24,7 +24,7 @@
 Trades, free agents, lineups and created players in the Save Editor, now for roster and owner saves too, and deeper League News.
 
 ## Highlights
-- **Trades** (*Save Editor*): up to three players a side between any two organizations, MLB or farm, hitters for pitchers included. As you pick, each club's answer by the game's own check, with both payrolls against their budgets. Trades go into the game's trade log.
+- **Trades** (*Save Editor*): up to three players a side between any two organizations, MLB or farm, hitters for pitchers included. As you pick, each club's answer by the game's trade check, with both payrolls against their budgets. Trades go into the game's trade log.
 - **Trade Finder:** pick players to give, to get, or both, and it finds trades the other club would take. Fill in with anyone, MLB players only or prospects only, and see the best for you first or the fewest players.
 - **Lineups:** every club's four lineups and pitching staff, with the game's open bullpen spots, who starts next, and each player's overall, energy or stamina, and mood.
 - **Create player:** a new free agent with your name, position and a starting level for his ratings, ready to fine-tune and sign.
@@ -34,17 +34,17 @@ Trades, free agents, lineups and created players in the Save Editor, now for ros
 Each change backs up the save first, as before. With a roster save picked, the tabs that need a season are hidden.
 - **Players** (new tab): find a player once for his *Ratings*, *Pitching*, *Player Info* and *Details*. The tab only grows while *Details* is open.
 - **Player Info:** name, number, bats, throws, height, weight and birth date. In a dynasty, his injury's days left and *Heal* (or *Lift suspension*); a healed player stays on the injured list until you activate him in the game.
-- **Positions:** a position player's position and secondary on *Ratings*, with the game's own choices (any other position, OF, IF or UTIL). A pitcher's SP or RP is on *Pitching*.
+- **Positions:** a position player's position and secondary on *Ratings*, with the game's choices (any other position, OF, IF or UTIL). A pitcher's SP or RP is on *Pitching*.
 - **Details:** plate discipline, bunting, star power and the top prospect flag; how often a hitter chases, takes and misses fastballs and breaking balls against each hand; his spray chart; a pitcher's pickoff move and delivery; and his look.
 - **Create player** (*Players* tab): name, position, bats and throws, age, number and a level for every rating (Prospect, Average, Good or Star). He takes the worst free agent's place, with its stats and history cleared. Dynasty and owner saves.
 - **Lineups** (new tab): drag a player to move him in the batting order or swap him with the bench, drag a pitcher onto another to swap roles, or use the buttons. Move a pitcher into an open long relief, middle relief or setup spot to change his role; each role keeps at least one. *Set as next starter* puts the rotation back after a spot start.
 - **Mood and team chemistry** (*Lineups*): each player's happiness, and your club's team chemistry, which moves its ratings in every game by up to 7% either way.
 - **Trade** (new tab): up to three a side, the same number each way. Each player takes the roster spot of one going the other way, so a prospect traded for a big-leaguer swaps levels. Hitters can go for pitchers: staffs and lineups refill, and a big-league club keeps at least nine pitchers. Your club comes up first, here and in *Lineups* and *Transactions*.
-- **Would the CPU take it?** (*Trade*): each club's answer as you pick, by the game's own Fair Trades check. Ratings at a player's position count most, then a low salary, youth and star power. A club won't give up the best player in the deal for less, and injured players can't be traded.
+- **Would the CPU take it?** (*Trade*): each club's answer as you pick, by the game's Fair Trades check. Ratings at a player's position count most, then a low salary, youth and star power. A club won't give up the best player in the deal for less, and injured players can't be traded.
 - **Budgets and the deadline** (*Trade*): each club's payroll after the trade against its budget. If a club would go over, or it's past the July 31 deadline, it asks before making the trade anyway. Both follow your dynasty's Budgets, Fair Trades and Trade Deadline settings.
 - **Transactions** (new tab): *Sign Free Agents* and *Call Ups/Send Downs*. The player signed or called up takes the spot of the one let go or sent down, and both moves go into the game's transactions.
 - **Player card:** double-click or right-click a player in any list for his picture, info, contract, ratings and stats year by year, with OPS+ or ERA+ for the dynasty's seasons.
-- **Player lists:** sorted by overall like the game's own, or by any column with a click. The overall is MVP05-Plus's, from the value the game rates players by for contracts and trades (the game itself only shows bars).
+- **Player lists:** sorted by overall as in the game, or by any column with a click. The overall is MVP05-Plus's, from the value the game rates players by for contracts and trades (the game itself only shows bars).
 - **Contract tab:** change a player's status (the role he expects) and see the role his playing time earns, his happiness out of 100, and what he'd ask for in contract talks. *Force contract happiness* makes him content with the deal he signed.
 - **Personality** (*Contract*, *Personality...*): the hidden personality that decides what his happiness cares about most: his own play, the team, his role or his contract. The game never names them; *Contract first*, *Role first*, *Balanced* and *Team first* are MVP05-Plus's.
 - **Owner tab:** the owner's books as the game keeps them: revenue so far and expected, item by item, expenses, net income, home games and average attendance.
@@ -61,14 +61,14 @@ Each change backs up the save first, as before. With a roster save picked, the t
 - **New closers:** when a club changes its closer, who took over, where the old closer went, and how both have pitched.
 - **Trading block:** a notable player (or one of yours) newly put on his club's trading block gets a story. If he's traded, the trade story says how long he'd been shopped.
 - **Injury history:** a player's second or third trip to the injured list this season, or the same injury that sent him there before.
-- **Unhappy players:** the stories about a player unhappy with his playing time now follow the game's own rule: his status against how much he's playing. They now pick the players the game itself says are the least happy.
+- **Unhappy players:** the stories about a player unhappy with his playing time now follow the game's rule: his status against how much he's playing. They now pick the players the game itself says are the least happy.
 - **Clubhouse:** the power rankings name the happiest and unhappiest clubhouses and give your club's team chemistry, with what it's worth in your games. A good player unhappy with his contract (signed for the least he'd take) gets a story, and an unhappy player put on the trading block is said to be unhappy.
 - **More history kept:** League News now remembers each club's pitching roles, lineups and trading block, and each player's trips to the injured list, suspensions and prospect and star changes, plus the standings on each day it's run. It builds up from your first run.
 
 ## Launcher
-- **Playing time** (*Dynasty Adjustments*): choose how many times a hitter has to bat a game to be happy with his role. The game's own: Indispensable 4.2, Everyday 3.5, Situational 2.65, Backup 1.35; *Rounded down* makes them 4, 3, 2 and 1, and there's a bench friendly and a strict set too, or *Custom...* for your own four. Pitchers get the same: the starts an Ace needs and the innings a reliever needs, from the game's 8 starts and more than 16 innings by the 40th game, or your own.
+- **Playing time** (*Dynasty Adjustments*): choose how many times a hitter has to bat a game to be happy with his role. By default: Indispensable 4.2, Everyday 3.5, Situational 2.65, Backup 1.35; *Rounded down* makes them 4, 3, 2 and 1, and there's a bench friendly and a strict set too, or *Custom...* for your own four. Pitchers get the same: the starts an Ace needs and the innings a reliever needs, from the game's 8 starts and more than 16 innings by the 40th game, or your own.
 - **Closers' playing time** (*Dynasty Adjustments*, experimental): how often a closer needs a save chance to count as a Closer, from the game's one every 5 games to one every 10.
-- **Team chemistry's effect** (*Dynasty Adjustments*): how much your club's team chemistry changes its ratings in a game. The game's own is up to 7% either way; *Half* makes it 3.5%, *Strong* 10.5%, *Double* 14%, and *Off* turns it off. The game's own Team Chemistry Effect option has to be on for any of it.
+- **Team chemistry's effect** (*Dynasty Adjustments*): how much your club's team chemistry changes its ratings in a game. By default it's up to 7% either way; *Half* makes it 3.5%, *Strong* 10.5%, *Double* 14%, and *Off* turns it off. The game's Team Chemistry Effect option has to be on for any of it.
 - **Happiness numbers** (*Dynasty Adjustments*): turns on EA's own debug lines on the Current Contract screen, each part of a player's happiness and the total, so you can check them in the game, and logs your club's team chemistry each day to happiness-log.csv beside the game.
 - **Smoother tabs:** switching tabs no longer lays out every tab again, so the Save Editor's busier tabs don't slow it down.
 - **Settings save automatically:** *Display*, *Graphics*, *Audio* and *Dynasty Adjustments* now save as soon as you change something, so there's no Save button to forget.
@@ -110,7 +110,7 @@ From Beta 2 through 3.4: *Settings → Updates*. From Beta 1: unzip into a new f
 # MVP05-Plus Beta 3.4
 
 ## New in 3.4
-- **Trade deadline in League News:** from mid-June to the July 31 deadline, the buyers and where they stand in the race, with what each needs (a position, SP, RP or CP, left-handed or right-handed...), the sellers and their top trade chips, every club's trading block (the game's own) with the clubs interested in each player, a few veterans and expiring contracts on losing clubs who could be on the move, trade talk in the headlines, and the big-league deals as they happen. A week past the deadline it wraps up the deadline's deals. All of it follows the dynasty's Trade Deadline setting: with it off there's no deadline coverage, but trades still get their stories.
+- **Trade deadline in League News:** from mid-June to the July 31 deadline, the buyers and where they stand in the race, with what each needs (a position, SP, RP or CP, left-handed or right-handed...), the sellers and their top trade chips, every club's trading block (from the game) with the clubs interested in each player, a few veterans and expiring contracts on losing clubs who could be on the move, trade talk in the headlines, and the big-league deals as they happen. A week past the deadline it wraps up the deadline's deals. All of it follows the dynasty's Trade Deadline setting: with it off there's no deadline coverage, but trades still get their stories.
 
 ## Fixed in 3.4
 - **League News at the All-Star break:** League News stopped with "Something went wrong" once the All-Star Game was in the schedule. The All-Star Game is now left out of the standings, scores and matchups.
@@ -451,7 +451,7 @@ From Beta 2, 2.1 or 2.5: *Settings → Updates*. From Beta 1: unzip into a new f
 Bring your saves over from the other versions of MVP 2005, pick the season you play, run tools inside the game, and update from the Launcher.
 
 ## Highlights
-- **Mods** (the Launcher's new Mods tab): add a mod's zip, files or folder, and each of its files goes in place of the game's own file of that path or name, found for you (when the game has a file in more than one place, you pick). One checkbox per mod, however many files it has; put them in order, and when two mods have the same file the higher one wins (the list says which). Your game files are never changed: mods sit in their own folder beside the game, and one that's off isn't used. The Game Tweaks work on top of them: a tweak that changes a file a mod replaces starts from the mod's version.
+- **Mods** (the Launcher's new Mods tab): add a mod's zip, files or folder, and each of its files goes in place of the game's file of that path or name, found for you (when the game has a file in more than one place, you pick). One checkbox per mod, however many files it has; put them in order, and when two mods have the same file the higher one wins (the list says which). Your game files are never changed: mods sit in their own folder beside the game, and one that's off isn't used. The Game Tweaks work on top of them: a tweak that changes a file a mod replaces starts from the mod's version.
 - **Import saves from the PS2, GameCube, PC and Xbox** (*Saves → Import a save…*): rosters and dynasties, converted into one of your MVP05-Plus saves so they play here. Your save is backed up first.
 - **Custom season schedules** (*Schedule* tab): the real 2005 season, or its 162 games shuffled each time you play. A 64-game season made for MVP05-Plus balances division, league and interleague games. Basic 60, 30 and 15-game schedules are included, or you can import your own.
 - **Tools** (the Launcher's *Tools* tab, and in the game: F10, or hold Back + Start / Z + Start): a Short Season Advancer, a Team Changer and a Playoffs Editor.
@@ -468,7 +468,7 @@ Bring your saves over from the other versions of MVP 2005, pick the season you p
 Roster conversion is **Mad Dog**'s, from his MVP Roster Toolkit (the same file it makes). GameCube conversion, rosters and dynasties, is **spy_jam**'s. PS2 and PC dynasties use both.
 
 ## Custom season schedules
-The *Schedule* tab sets the schedule new seasons play. Only the three MLB schedules in your game's `schedule.big` change (the minor leagues and spring training stay the game's own), and your original is kept.
+The *Schedule* tab sets the schedule new seasons play. Only the three MLB schedules in your game's `schedule.big` change (the minor leagues and spring training stay as they are), and your original is kept.
 - **162 games:** the MVP 2005 disc's, the real 2005 season.
 - **162 games, shuffled:** the 2005 schedule with the teams in each division dealt one another's seasons. Every team keeps 81 home games and the same division, league and interleague games, against opponents in a new order; dates and the All-Star break stay put. A new shuffle every time the Launcher starts the game; a season already under way keeps its own.
 - **64 games,** made for MVP05-Plus: 6 games against each division rival, 2 or 3 against the rest of the league, every interleague team once (the natural rival twice), even home and away, the All-Star Game in July and a real trade deadline.

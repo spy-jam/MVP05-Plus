@@ -21,7 +21,7 @@ import team_changer as TC
 
 ORGS_AT, ORG_SIZE, ORGS, BUDGET_AT = 0x477, 84, 34, 58
 STEP = BASE = 100000
-MOST = 0x7FFF  # steps: the game's own budgets stay well under, and the Tools menu in the game caps here too
+MOST = 0x7FFF  # steps: the game's budgets stay well under, and the Tools menu in the game caps here too
 
 
 class BudgetError(Exception):

@@ -1,13 +1,13 @@
 """Mods: replacement game files, each mod a folder under "mods" laid out like the game's assets folder, turned on
 and put in order in mods/mods.txt (the game reads it at start: src/common/mods.cpp). The first mod in the list with
-a file wins. Nothing here changes the game's own files.
+a file wins. Nothing here changes the game's files.
 
 Importing finds where each of a mod's files goes:
   - by its path, when the zip or folder has the game's folders in it (data/stadium/fenwday.big), wherever the game's
     part of the path starts (MyMod/data/... works too), or the end of a game path (stadium/fenwday.big);
   - else by its name, when the game has exactly one file of that name;
   - a name the game has in more than one place is for the person to pick ("pick");
-  - a name the game doesn't have is left out ("unknown"), unless its path starts with one of the game's own top
+  - a name the game doesn't have is left out ("unknown"), unless its path starts with one of the game's top
     folders: then it's a new file at that path ("new").
 """
 import os

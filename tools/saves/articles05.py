@@ -2437,7 +2437,7 @@ def club_moves(x, c):
 # ---- unhappy players -------------------------------------------------------------------------------------------------
 # The game's Current Contract screen says how each player feels about his playing time ("He is not at all happy with
 # his amount of playing time"). It's the role part of his happiness: the status he expects (the save's f32) against
-# the role his playing time earns (news05.role_check, the game's own rule: FORMAT_NOTES "Player mood"). League News
+# the role his playing time earns (news05.role_check, the game's rule: FORMAT_NOTES "Player mood"). League News
 # tells the worst cases only, a role score of 0 (the game's "not at all happy" and "really unhappy"), for players good
 # enough to be a story. One story a week across the league at most, one a season for a player; kept in the ledger
 # (led["moods"]) so later stories (a trade, a new contract, a big game) can call back to it.
@@ -2465,7 +2465,7 @@ MOOD_QUOTES_PEN = (
 
 
 def clubhouse_line(x, seed, user=None):
-    """The power rankings' word on team chemistry (news05.chemistry, the game's own): the happiest and unhappiest
+    """The power rankings' word on team chemistry (news05.chemistry, the game's): the happiest and unhappiest
     clubhouses, and yours with what it's worth in your games. "" before 15 games or without the save's moods."""
     try:
         cm = N.club_moods(x.save, N.playing_time_marks(x.db.root))
@@ -2492,7 +2492,7 @@ def clubhouse_line(x, seed, user=None):
 
 
 def deal_articles(x, c):
-    """A story for a good player unhappy with his contract, the game's own reading of it (the deal he signed: paid at
+    """A story for a good player unhappy with his contract, the game's reading of it (the deal he signed: paid at
     or under the least he'd take, news05.player_mood's deal), and unhappy overall: at most one a month across the
     league, one a season for a player; kept in the ledger (led["deal_moods"]). [(article, head, body, score)]"""
     led = x.save.get("ledger")
@@ -3851,7 +3851,7 @@ def skills_note(x, k, seed, used=None):
             say("c", "Command can be a problem for him.", "He doesn't always know where it's going.",
                 "Walks can get him in trouble.", "His control comes and goes.",
                 "He can lose the strike zone.", "Free passes are his weakness.")
-        # (pitch types by the game's own lists: 3 Wakefield's, Niekro's, Wilhelm's; 4 Spahn's, Marichal's, Mecir's; 9
+        # (pitch types by the game's lists: 3 Wakefield's, Niekro's, Wilhelm's; 4 Spahn's, Marichal's, Mecir's; 9
         # Rivera's, Maddux's, Buehrle's; 11 Nomo's, Hasegawa's, Trachsel's; 13 Halladay's, Palmer's, Paige's; 14 the slurve
         # (the Trade Players cards of Clement, Bradford and Fuentes, 2009 save))
         named = {1: "changeup", 2: "curveball", 3: "knuckleball", 4: "screwball", 5: "sinker", 6: "slider",
@@ -5732,7 +5732,7 @@ def pit_score(r):
 
 def bat_words(x, r, sd="", second=False):
     """ "Juan Uribe went 3-for-4 with two home runs and four RBI", "Juan Uribe homered twice and drove in four" ...:
-    a hitter's day in words, many ways (r: a box row; doubles, triples and steals when the game's own box has them)"""
+    a hitter's day in words, many ways (r: a box row; doubles, triples and steals when the game's box has them)"""
     k, ab, runs, h, rbi, hr, bb, so = r[:8]
     d2, d3, sb = (r[8], r[9], r[10]) if len(r) > 10 else (0, 0, 0)
     n = x.name(k)
@@ -6242,7 +6242,7 @@ def play_lines(x, box, g, win, lose, seed):
 
 
 def pen_lines(x, box, g, win, lose, seed):
-    """What the pitchers' order and the line score say together (the game's own box: runs allowed by each pitcher):
+    """What the pitchers' order and the line score say together (the game's box: runs allowed by each pitcher):
     a starter who left with a lead the bullpen gave away, a reliever who couldn't hold one, a bullpen that didn't
     allow a run; and the errors behind unearned runs. [sentences]"""
     out = []
@@ -6260,7 +6260,7 @@ def pen_lines(x, box, g, win, lose, seed):
             continue
         pen_ = (box.get("pen") or {}).get(t)
         if pen_ and len(pen_) == len(rows) and [p_[0] for p_ in pen_] == [r[0] for r in rows]:
-            # (the game's own record of each change: the inning, and the lead when he left; exact, mid-inning too)
+            # (the game's record of each change: the inning, and the lead when he left; exact, mid-inning too)
             final = (g["hr"] - g["ar"]) if t == g["home"] else (g["ar"] - g["hr"])
             told = False
             for j in range(1, len(pen_)):
@@ -6412,7 +6412,7 @@ def _ap_date(d):
 
 def _hr_pitchers(bx, k, t):
     """Who gave up each of a hitter's homers in one game, from the scoring plays and the pitchers' innings (the
-    game's own box): [pitcher key or None (two pitchers in that inning: not known)], or None without the plays"""
+    game's box): [pitcher key or None (two pitchers in that inning: not known)], or None without the plays"""
     ms, pen = bx.get("moments"), bx.get("pen")
     if not ms or not pen:
         return None
@@ -6825,7 +6825,7 @@ def pen_context(x, g, box, win, lose, seed):
 
     def blown(bx, q, t, k):
         """did he blow a save here (came on in the seventh or later, ahead by one to three, and left it lost)? None
-        without the game's own record of each change"""
+        without the game's record of each change"""
         pen_ = (bx.get("pen") or {}).get(t)
         rows = bx["pit"].get(t, [])
         if not pen_ or len(pen_) != len(rows):

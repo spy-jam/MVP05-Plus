@@ -179,7 +179,7 @@ GameCube before a u32 at Xbox 0x1321F, 3 before the float at Xbox 0x132C4, a fin
 4 (PS2, GameCube), 82 more true/false fields kept the same ways (the last field of the 16-byte records from Xbox
 0x12CD0), and in section 5, 2 bytes of GameCube padding at 0x2E and 6 (PS2) or 4 (GameCube) before the team key.
 GameCube byte order: 4-byte values throughout section 4 (a byte or a u16 followed by padding stays one), u16s in
-section 5. The owner's bank balance is the float at section 4 + 0x12B80 (the game's owner object +0x12B7C: the
+section 5. The owner's bank balance is the float at section 4 + 0x12B80 (the game'ser object +0x12B7C: the
 section is that object from its +0 on, 4 bytes in); $2,000,000 in a new owner mode. MVP05-Plus `tools/saves/owner05.py`
 converts it: the dynasty part as a dynasty, the two owner sections by those maps. Checked by round trips (PC exact;
 PS2 and GameCube exact up to the history, whose link words are written as zero). The long table at the start of
@@ -233,7 +233,7 @@ Owner mode's money (MVP05-Plus, 2026-12-17; the owner object's offsets, section 
   at the default price; over it, less by a random amount per 50 cents over (rows at 0x5B0308: 5-20% for the first 50
   cents, 20-25% for a dollar ...); under it, more (rows at 0x5B0290: +5-20% for 50 cents under ...); capped at the
   stand's stock. Prices off the 50-cent steps land outside those rows (under 50 cents over gives a negative count,
-  under 50 cents under reads a wild row and sells out the stock): the game's own steps are presumably 50 cents.
+  under 50 cents under reads a wild row and sells out the stock): the game's steps are presumably 50 cents.
 - Fan happiness (0x485610, 0-1, kept in memory at 0x657478, not the save): 0.40 x performance (0x485440: the
   club's winning percentage in its expectation's row, the table the players' happiness uses (0x5AF138), x 0.05,
   blended from the expectation to the record as the season goes) + 0.20 x the stadium score (0x481000: concession
@@ -276,7 +276,7 @@ Owner mode's money (MVP05-Plus, 2026-12-17; the owner object's offsets, section 
 - **Roster blocks:** 30 big-league clubs first, in the franchises' order; their 25 player keys after the 4 lineup
   units.
 - **Standings table 0:** [W][L] before the All-Star break, [W][L] after (0-0 until then); the record is the sum.
-- **The news list** (32 x 20 B after the moves): the game's own League News events, kind in bits 2..7 of the word
+- **The news list** (32 x 20 B after the moves): the game's League News events, kind in bits 2..7 of the word
   (2..13 seen: 13 weekly, a batter and a pitcher: player of the week). Not read yet.
 
 ### 3.11 The four save slots of each kind (Xbox default.xbe, MVP05-Plus)
@@ -304,7 +304,7 @@ who did what in a game. League News reads box scores from `<game>/league news/bo
 - **From the saves** (`news05.boxes_from_saves`, `gather_boxes`): two saves of a dynasty a game day apart give
   every player's line for that day's games, simulated ones too: his season line in the newer less the older's.
   Checked on two real days (26 games): every game's players add up to its line score, and the user's game matches
-  the game's own box score screen exactly. The saves don't keep the batting order (League News lists the hitters by
+  the game's box score screen exactly. The saves don't keep the batting order (League News lists the hitters by
   plate appearances), a pitcher's hits and runs allowed (None; earned runs are kept) or a pitcher's order (by outs).
   The older save is the game's backup from before the newest game (it backs up the saves when it starts) or League
   News' own snapshot of the last save it read (`box scores/<folder>-last.json`: this season's lines and game days);
@@ -465,7 +465,7 @@ all): four parts, individual, team, role and contract, each scored out of 25 (24
   many as he asked, 4; 0 fewer, 0), f36 the promised role against the one he'd take (2 the same; each step bigger
   +1, smaller -1, 0-4 points; 9-12 give 8-24 but aren't set there). Most players are 2, 2, 2 (23); the screens'
   "vastly underpaid" (Webb) is 0, 0, 2.
-- The player record's fields by the game's own names: the playerattrib_ strings (0x59DDAC on, last first) are
+- The player record's fields by the game's names: the playerattrib_ strings (0x59DDAC on, last first) are
   fields 0x00-0x36 in order (0x05 primary_position, 0x16 starpower, 0x18 salary, 0x1B personality, 0x1E injurytype
   and 0x34-0x36 the contract adjustments, as already found). So 0x1C is playedtoday and 0x1D energylevel, 0-100,
   100 rested: everyday players 91-94 in a season, a starting catcher 70, bench players 100. Pitchers have it too,
@@ -484,7 +484,7 @@ all): four parts, individual, team, role and contract, each scored out of 25 (24
   0x49D640 records a day, called from 0x4A2280) keeps your MLB, AAA, AA and A clubs' chemistry and winning
   percentage and your last game's grade each day; the debug lines on the Current Contract screen are the byte at
   0x65829E. MVP05-Plus hooks 0x1B4870 (its argument is that -1 to 1) to scale it for the *Team chemistry's effect*
-  setting; the game's own Team Chemistry Effect option ([[db+4]+0x1F8], text 20414) still turns it off altogether.
+  setting; the game's Team Chemistry Effect option ([[db+4]+0x1F8], text 20414) still turns it off altogether.
 - f1B is spread evenly over 0-3 (3,225 players in the 2007 save: 790/810/813/812) and kept from season to season:
   the game seems to deal it at random, and never shows or names it. MVP05-Plus calls the rows Contract first, Role
   first, Balanced and Team first.
@@ -633,7 +633,7 @@ no contract (f19 0).
   Left + center + right is 100%, and fly balls + line drives + grounders + home runs is 100%.
 
 
-## The game's own league news: MVP Inbox and awards (Xbox default.xbe, MVP05-Plus, 2026-12-19)
+## The game's league news: MVP Inbox and awards (Xbox default.xbe, MVP05-Plus, 2026-12-19)
 Read off the code; nothing here is used by League News yet (news05.awards keeps its own formula).
 
 **MVP Inbox.** One manager object, made at 0x492E70 and kept at the main database object (0x657288) + 0x30, holds

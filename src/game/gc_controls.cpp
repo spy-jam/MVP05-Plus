@@ -43,7 +43,7 @@ bool g_ps_icons = true;    // settings file: playstation_icons
 
 void Init() {}
 
-// Button art. gc_icons and ps2_icons beside the exe hold the game's own files rebuilt with the GameCube or PS2
+// Button art. gc_icons and ps2_icons beside the exe hold the game's files rebuilt with the GameCube or PS2
 // release's button icons (tools/gc_layout/make_icons.py, tools/ps2_layout/make_ps2_icons.py); the chosen folder's
 // files replace the disc's at the same paths. The art is read as the game loads it, so it follows the controllers
 // connected at start: a GameCube controller gives the GameCube's, else a PlayStation pad the PS2's.

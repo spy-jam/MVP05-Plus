@@ -159,7 +159,7 @@ def goals_text(text, games):
 
 
 def goals_datafile(big, games):
-    """A datafile.big (the game's own, from the ISO) with its dynasty goals sized for the season: (bytes, targets
+    """A datafile.big (the game's, from the ISO) with its dynasty goals sized for the season: (bytes, targets
     changed). datafile.txt stays compressed as the game had it."""
     import os
     import sys

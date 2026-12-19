@@ -102,7 +102,7 @@ std::string Retire(const std::string& t, double x) {
 
 // star.csv: position,distro,1..5 (the share of rookies at each star level)
 std::string Rookies(const std::string& t, int level) {
-    // 1 better, 2 much better, 3 weaker (the game's own: 52% 1-stars, 4% 5-stars)
+    // 1 better, 2 much better, 3 weaker (the game's: 52% 1-stars, 4% 5-stars)
     static const double kBetter[3][5] = {{0.40, 0.26, 0.16, 0.11, 0.07}, {0.30, 0.25, 0.20, 0.15, 0.10},
                                          {0.62, 0.20, 0.10, 0.06, 0.02}};
     std::string out;
@@ -201,7 +201,7 @@ void Apply() {
 // Launcher's choices, news05.HITTER_MARKS; 0 custom, playing_time_custom_1-4 in hundredths), playing_time_pitchers
 // makes the pitchers' its percent of themselves (0 custom: playing_time_custom_ace/starter/spot/relief, each table's
 // mark by the 40th game, the rest of its row scaled to match); once the image is in memory and before it runs, and
-// only while the tables hold the game's own values.
+// only while the tables hold the game's values.
 void PlayingTime() {
     const uint32_t hit = tools::g_playing_time_hitters,
                    pit = tools::g_playing_time_pitchers ? std::clamp<uint32_t>(tools::g_playing_time_pitchers, 25, 200)
@@ -213,7 +213,7 @@ void PlayingTime() {
     bool own = std::memcmp(kernel::HostPtr(0x5AF164), kPa, sizeof(kPa)) == 0 &&
                std::memcmp(kernel::HostPtr(0x5AF174), kPit, sizeof(kPit)) == 0;
     if (!own) {
-        if (hit != 100 || pit != 100) LOGR("playing time: the tables aren't the game's own; left alone");
+        if (hit != 100 || pit != 100) LOGR("playing time: the tables aren't the game's; left alone");
         return;
     }
     const uint32_t* custom_hit[4] = {&tools::g_pt_custom[0], &tools::g_pt_custom[1], &tools::g_pt_custom[2],

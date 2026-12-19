@@ -59,7 +59,7 @@ WEIGHTS = dict(
     eliminated=0.5,     # out of the race
 )
 
-# the trade deadline: July 31, MLB's (the game's own "The Trade Deadline is in 2 Weeks" and "Today is the Trade
+# the trade deadline: July 31, MLB's (the game's "The Trade Deadline is in 2 Weeks" and "Today is the Trade
 # Deadline!" messages); the deadline watch runs from mid-June and wraps up its deals for a week after
 DEADLINE = (7, 31)
 DEADLINE_FROM = (6, 15)
@@ -255,7 +255,7 @@ class Database:
         return url
 
     def badge(self):
-        """The game's own badge (the MVP Baseball 2005 title image in your default.xbe), as a data: URL, or "" """
+        """The game's badge (the MVP Baseball 2005 title image in your default.xbe), as a data: URL, or "" """
         if "_badge" not in self.__dict__:
             self._badge = ""
             try:
@@ -386,7 +386,7 @@ def read_wire(data):
 
 
 def with_backups(root, save):
-    """save, its trades and roster moves joined by the ones in the game's own backups of it (save backups/<time>/E/
+    """save, its trades and roster moves joined by the ones in the game's backups of it (save backups/<time>/E/
     UDATA/45410056/<its folder>: the game copies the saves each time it starts, keeping the newest 30), so the
     transactions go back further than the save's own 30 and 60. A backup counts when it's the same dynasty: the
     same folder (name and kind), the same club and no further on. save["from_backups"]: how many were read."""
@@ -555,7 +555,7 @@ def read_save(data):
         games.append(g)
     end = p + 16 + 28 * sum(SCHED_CAPS)
     trades, moves = _wire(x, end)
-    # the game's own news list (32 events, FORMAT_NOTES 3.5): kept for when its kinds are known
+    # the game's news list (32 events, FORMAT_NOTES 3.5): kept for when its kinds are known
     feed = []
     for i in range(min(struct.unpack_from("<I", x, end + 1872)[0], 32)):
         k, a, _, w, d1, _ = struct.unpack_from("<IIIIHH", x, end + 1876 + 20 * i)
@@ -810,7 +810,7 @@ def season_stats(save, db):
 
 
 
-# ---- the game's own award and All-Star scores (default.xbe 0x483600 and 0x45D810: FORMAT_NOTES "The game's own league
+# ---- the game's award and All-Star scores (default.xbe 0x483600 and 0x45D810: FORMAT_NOTES "The game's league
 # news"), as the MVP Inbox's race updates, the in-game League News and the awards themselves have them --------------
 AS_SLOTS = (("C", 2), ("1B", 2), ("2B", 2), ("3B", 2), ("SS", 2), ("OF", 6), ("SP", 5), ("RP", 4))
 AS_POS = {1: "C", 2: "1B", 3: "2B", 4: "3B", 5: "SS", 6: "OF", 7: "OF", 8: "OF", 0: "SP", 10: "RP"}
@@ -846,7 +846,7 @@ def club_records_for_awards(save, db, stats=None):
 
 
 def game_scores(save, db, stats, season_len, full_season=True):
-    """Each big-leaguer's scores by the game's own formulas: {key: dict(team, league, side "bat"/"pit", role (C ... RP),
+    """Each big-leaguer's scores by the game's formulas: {key: dict(team, league, side "bat"/"pit", role (C ... RP),
     hit (R + RBI + SB + 100 OPS + 10 star + club wins), pit (50 K/IP + IP/3 + 100 W% + 3 SV + 10 W - 50 ERA + 10 star +
     club wins), rel (3 SV + 2 W - 2 L - 2 blown saves), qualify dict(award, all_star, rookie_side ...))}. full_season:
     a short season's counting numbers as if over 162 games (award_full_season), the minimums as they are."""
@@ -970,7 +970,7 @@ def all_star_votes(scores):
 
 def all_star_window(save, all_star_games):
     """(first day, game day) of the All-Star vote as day numbers: from 45% of the way from Opening Day to the All-Star
-    Game (May 18 in a 162-game season, about the game's own first Sunday on or after May 15; in a short season the
+    Game (May 18 in a 162-game season, about the game's first Sunday on or after May 15; in a short season the
     game's date never comes before its All-Star Game) to the game; None without the game, or once it's played"""
     if not all_star_games or all_star_games[0]["played"]:
         return None
@@ -1771,7 +1771,7 @@ def contract_part(f34, f35, f36):
     return CONTRACT_PAY[f34 & 3] + CONTRACT_YEARS[f35 & 3] + CONTRACT_ROLE[f36 & 15]
 
 
-# What a player asks for in a contract talk (default.xbe 0x462720), in the game's own units: 100 + 33 x the salary
+# What a player asks for in a contract talk (default.xbe 0x462720), in the game's units: 100 + 33 x the salary
 # step (f18: $100K steps, so step 0 is $100K and 255 is $25.6M; the units run 100 to 8515)
 ASK_SHARE = {"pitcher": 0.55, "infield": 0.27, "other": 0.41}  # how far from his pay now to his price he asks
 LEAST_OFF = (0, 2, 4, 7)  # by personality (f1B), on top of 0-3 at random: the percent he'd come down
@@ -1897,7 +1897,7 @@ def player_mood(save, k, marks=(100, 100, 0.2)):
             continue
         if r["year"] == year:
             anywhere.update(r["stats"])
-        if r["team"] < 30:  # (the big leagues: the game's own lines for these)
+        if r["team"] < 30:  # (the big leagues: the game's lines for these)
             if r["year"] == year:
                 now.update(r["stats"])
             elif r["year"] == year - 1:
@@ -1977,7 +1977,7 @@ PT_CUSTOM_PIT = ("playing_time_custom_ace", "playing_time_custom_starter", "play
 
 def playing_time_marks(root):
     """the Dynasty Adjustments' playing time, from the settings file beside the game: (hitters, pitchers, closers) as
-    role_check takes them (closers: playing_time_closers, save chances a game in hundredths, 20 the game's). 100 the game's own; hitters 1-3 a set of the Launcher's; 0 custom, then hitters' four
+    role_check takes them (closers: playing_time_closers, save chances a game in hundredths, 20 the game's). 100 the game's; hitters 1-3 a set of the Launcher's; 0 custom, then hitters' four
     plate appearances a game (the settings keep hundredths) and pitchers' four marks by the 40th game (an Ace's
     starts, a Starter's, a Spot Starter's, a reliever's innings)"""
     cfg = {}
@@ -2157,7 +2157,7 @@ def _all_stars(x):
 
 
 def _trade_blocks(x):
-    """{franchise index 0-29: [player keys]}: each big-league club's trading block, the game's own (its Search Trading
+    """{franchise index 0-29: [player keys]}: each big-league club's trading block, the game's (its Search Trading
     Blocks screen): up to three player keys, the three u32s after the first byte of the 45-byte tail that ends each
     roster block (FORMAT_NOTES 3.1; checked: the Rockies' Overbay, the Athletics' Sanchez, the Pirates' Shaffar,
     the Devil Rays' Wilson, the Mets' Matsui and the Rangers' Machado, as the screen lists them)."""
@@ -2295,7 +2295,7 @@ def race_days(save, db):
             for t in teams:
                 out[t].setdefault(key, d)
     if played and all(sum(v) == length[t] for t, v in wl.items()):
-        # the season's over: a race still tied is settled by the final standings (the game's own tie-break)
+        # the season's over: a race still tied is settled by the final standings (the game's tie-break)
         last_day = played[-1][0]
         rn = race_numbers({t: tuple(v) for t, v in wl.items()}, length, db)
         for rows in rn["div"].values():
@@ -2649,7 +2649,7 @@ def record_contracts(led, save, db):
             deal.update(old=old, svc=service_seasons(save, db, k), live=bool(played) and not in_postseason(save))
         store.setdefault(str(k), []).append(deal)
         changed = True
-    # the position each player is listed at (the game's own, a move made in it included): a change is a move
+    # the position each player is listed at (the game's, a move made in it included): a change is a move
     posl = led.setdefault("positions", {})
     moves = led.setdefault("position_moves", [])
     for k, code in (save.get("pos_codes") or {}).items():
@@ -3427,7 +3427,7 @@ def deadline_watch(save, db, today, rec, leader_gb, wildcard, runs, team_of, sto
     """The trade deadline watch, from mid-June to a week past the deadline (None otherwise): dict(deadline (a date),
     days (to go: 0 the day itself, below 0 past it), buyers [dict(team, w, l, gb, needs [roles, the most needed
     first])], sellers [dict(team, w, l, gb, chip (their best player on their trading block))], block [dict(player,
-    team, age, pay, years, role, hand, fits)]: the clubs' trading blocks, the game's own, deals [stories]). Buyers are within reach of a playoff spot, sellers out of it, as
+    team, age, pay, years, role, hand, fits)]: the clubs' trading blocks, the game's, deals [stories]). Buyers are within reach of a playoff spot, sellers out of it, as
     the games left allow. A club's needs: its best player at each spot (C ... RF, a closer, the top five starters,
     the top four other relievers, a lefty in the pen) against the league's average there, the furthest below first.
     The block is every club's trading block as the game keeps it (_trade_blocks), the best first, each player with
@@ -3486,7 +3486,7 @@ def deadline_watch(save, db, today, rec, leader_gb, wildcard, runs, team_of, sto
             want |= {"CL"} | ({"LRP"} if hand == "L" else set())
         return [b["team"] for b in buyers if want & set(b["needs"])][:3]
 
-    # the trading blocks, the game's own (each club's, up to three players): the best first, with the buyers needing
+    # the trading blocks, the game's (each club's, up to three players): the best first, with the buyers needing
     # each one's role (not his own club)
     block = []
     for i, keys in save.get("blocks", {}).items():
@@ -4494,7 +4494,7 @@ def build(save, db):
 
     # back from the injured list: hurt at the previous edition (save["prev"]: the backup before the newest game),
     # healthy and off the list now, on a big-league roster; how long he was out from the earliest backup that has him
-    # hurt (the game's own count, when the backups don't go back that far)
+    # hurt (the game's count, when the backups don't go back that far)
     prev_s = save.get("prev")
     if prev_s and not postseason:
         listed_now = set(save.get("listed", {}))
@@ -5050,7 +5050,8 @@ def build(save, db):
                     f"{_inning(rank)} all-time.", last_day, [on[k]], [k])
         stories.sort(key=lambda s_: -s_["score"])
     ours_races = awards(save, db, stats, archived_norms(save, db)) if stats else {}
-    # the races as the game decides them (its MVP Inbox, its League News, the winners), ours beside them
+    # the races as the game decides them (its MVP Inbox, its League News, the winners); the older ranking only when
+    # the game's can't be worked out
     gscores = game_scores(save, db, stats, season_len, award_full_season(db.root)) if stats else {}
     award_races = game_awards(save, db, stats, gscores, day(today) if today else
                               datetime.date(stats["year"], 7, 1)) if gscores else {}
@@ -5339,7 +5340,7 @@ def build(save, db):
                 power=[] if postseason else power(save, db, stats),
                 farm=farm_report(save, db, stats, day(today) if today else
                                  datetime.date(stats["year"] if stats else 2005, 7, 1)),
-                awards=award_races, awards_ours=ours_races, all_star_votes=as_votes,
+                awards=award_races, all_star_votes=as_votes,
                 stats=stats, rosters=save["rosters"], games=save["games"], records=rec, stories=stories,
                 norms=archived_norms(save, db),
                 history=save["history"], team_of=team_of, careers=save.get("careers") or {})
@@ -6608,7 +6609,7 @@ BOX_POS = {1: "C", 2: "1B", 3: "2B", 4: "3B", 5: "SS", 6: "LF", 7: "CF", 8: "RF"
 
 
 def box_html(bx, db, lg, PL):
-    """a box score's tables: each club's hitters (the batting order and positions, when the game's own box has
+    """a box score's tables: each club's hitters (the batting order and positions, when the game's box has
     them), then its pitchers; PL(key) links a player"""
     e = html.escape
 
@@ -8640,17 +8641,15 @@ def awards_box(news, lg, PL, TM, most=5, page=False):
     for l_ in (0, 1):
         for ci, (a, label) in enumerate(AWARD_NAMES):
             out.append(f"<div class='awpane {g}' id={g}{l_}{ci}><ol class=race>")
-            ours = [r[0] for r in (news.get("awards_ours") or {}).get(l_, {}).get(a, [])]
             for rank, (k, t, why) in enumerate(A.get(l_, {}).get(a, [])[:most], 1):
-                o_ = f" &middot; ours #{ours.index(k) + 1}" if k in ours else (" &middot; not in ours" if ours else "")
                 out.append(f"<li{' class=mine' if t == news['user'] else ''}>{lg(t)}<b>{PL(k)}</b>, "
-                           f"{TM(t, db.short(t))}<br><span class=date>{html.escape(why)}{o_}</span></li>")
+                           f"{TM(t, db.short(t))}<br><span class=date>{html.escape(why)}</span></li>")
             if not A.get(l_, {}).get(a):
                 out.append("<li>No one qualifies yet.</li>")
             out.append("</ol></div>")
-    out.append("<p class=date>The game's own vote, as it picks the winners: hitters by R + RBI + SB + 100 x OPS, "
-               "pitchers by strikeouts, innings, wins, saves and ERA, both with star power and the club's wins. "
-               "Ours: League News' own ranking, by runs above average.</p>" if page else
+    out.append("<p class=date>Ranked as the game picks its winners: hitters by R + RBI + SB + 100 x OPS, pitchers "
+               "by strikeouts, innings, wins, saves and ERA, both with star power and the club's wins. Rookies: under "
+               "30, with 30 big-league games at most before this season (15 for a pitcher).</p>" if page else
                "<a class=more2 href='#awards'>The full races &rsaquo;</a>")
     out.append("</div></div>")
     return "".join(out)
@@ -8692,7 +8691,7 @@ def all_star_box(news, lg, PL, TM):
         bits = [f"{PL(k)}: {'in at ' + p if i < slots[p] else 'next in line at ' + p if i == slots[p] else 'two spots out at ' + p}"
                 for p, i, k in mine]
         out.append(f"<p class=date><b>{html.escape(db.club(user))}:</b> {'; '.join(bits)}.</p>")
-    out.append("<p class=date>The game's own rule: two at each infield spot, six outfielders, five starters and four "
+    out.append("<p class=date>As the game picks its All-Stars: two at each infield spot, six outfielders, five starters and four "
                "relievers, the saves leaders first. Votes: the game's All-Star score x 10,000.</p></div></div>")
     return "".join(out)
 
@@ -9180,7 +9179,7 @@ POS_PLACE = {1: "catcher", 2: "first base", 3: "second base", 4: "third base", 5
 
 def lineup_fill(save, k, t, today, days=10):
     """Who has started in a hurt player's place, from the batting orders of his club's games since he last played
-    (the game's own box scores have them): the spot he played most in his last games before, and the teammate who's
+    (the game's box scores have them): the spot he played most in his last games before, and the teammate who's
     started there most since. (player, starts there, games since, "first base"), or None without two such games"""
     boxes = save.get("box") or {}
     games = sorted((g for g in save["games"] if g["played"] and today - days <= g["day"] <= today
@@ -9399,7 +9398,7 @@ def gather_boxes(root, save, db):
     new = {}
     for older in (save.get("prev"), snap):
         new.update(boxes_from_saves(older, save, db))
-    new.update(live_boxes(root, save, db))  # (the game's own, from its memory: the batting order and more)
+    new.update(live_boxes(root, save, db))  # (the game's, from its memory: the batting order and more)
     have = read_boxes(root, save)
     # (each box has to add up to its game's score in this save: a game replayed from an older save, or a box from
     # a save that's since been loaded over, never shows; the file keeps it, for the save it does belong to)
@@ -9415,7 +9414,7 @@ def gather_boxes(root, save, db):
     for key in set(new) | set(have):
         ok = [b for b in (new.get(key), have.get(key)) if b and fits(key, b)]
         if ok:
-            best = next((b for b in ok if b.get("source") == "game"), ok[0])  # (the game's own first: it has more)
+            best = next((b for b in ok if b.get("source") == "game"), ok[0])  # (the game's first: it has more)
             boxes[key] = best
             stored[key] = best
         elif key in new and key not in have:

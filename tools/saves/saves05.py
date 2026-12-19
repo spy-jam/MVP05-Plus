@@ -1,4 +1,4 @@
-"""MVP Baseball 2005 dynasty saves (the game's own, in hdd beside MVP05.exe): listed, and short seasons' standings
+"""MVP Baseball 2005 dynasty saves (the game's, in hdd beside MVP05.exe): listed, and short seasons' standings
 projected to 162 games in the save file, for the Launcher's Tools tab. The save converters come back here later.
 
   hdd/E/UDATA/45410056/<12-hex folder>/   data.dat, SaveMeta.xbx (UTF-16LE with BOM: "Name=<name> (<type>)"),
@@ -92,7 +92,7 @@ ONE_SAVE = "one save, backed up by MVP05-Plus Launcher"  # how backup_folder's l
 
 
 def backup_folder(root, folder, why, as_id=None):
-    """A copy of one save before the Launcher changes it, as the game's own backups are laid out
+    """A copy of one save before the Launcher changes it, as the game's backups are laid out
     (save backups/<date> before <why>/E/UDATA/<title>/<save>, its list written last), so Saves > Backups lists it
     and brings it back; the game counts it with its own when it prunes them."""
     stamp = datetime.datetime.now().strftime("%Y-%m-%d %H-%M-%S")

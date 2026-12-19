@@ -115,7 +115,7 @@ def only_some(backup):
 
 def restore(root, backup, say=print, ids=None):
     """backup's saves in place of the game's (all of them, or only the save folders in ids), after making a
-    backup of the game's own. A backup of only some saves (the Launcher's, before it changed one) puts back just
+    backup of the game's. A backup of only some saves (the Launcher's, before it changed one) puts back just
     those: the rest of your saves stay."""
     if game_running():
         raise BackupError("close MVP05.exe first: the game keeps its saves open while it runs")

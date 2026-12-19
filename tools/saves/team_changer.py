@@ -9,7 +9,7 @@ does the same, src/common/dbtools.cpp). Windows only.
 In a save, with the game closed (read_save, change_save): the same organization id, 8 bytes into the user section
 (marker 4 in a dynasty, 6 in an owner mode; budget05 and League News read it there). A dynasty saved before and
 after the in-game Team Changer (Royals to Dodgers) differs there and nowhere else that's the team's: the rest is the
-game's own memory addresses, saved as they were in each session, and a few bytes of what was played that session.
+game's memory addresses, saved as they were in each session, and a few bytes of what was played that session.
 """
 import os
 import struct

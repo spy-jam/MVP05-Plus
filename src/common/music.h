@@ -6,7 +6,7 @@
 // the one played least (a slot with neither plays from all). The song's names are written into the game's text
 // (feeng.loc's EA SPORTS TRAX entries) in memory, so the "Now playing" pop-up names it; each Jukebox row names the
 // song playing in it, or the one it plays next. music\feeng.loc, the game's text with room after each song's names,
-// is served in place of the game's. The game's own files are never changed.
+// is served in place of the game's. The game's files are never changed.
 namespace music {
 void Load();  // reads music.txt and sets the file hook: at start, before boot
 }  // namespace music
