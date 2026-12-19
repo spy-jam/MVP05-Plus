@@ -687,3 +687,16 @@ P, DH, C, 1B, 2B, 3B, SS, OF (three). Stats are this season's; W-L is his club's
 **What's kept.** The league's winners aren't saved: the Awards screen (0x498900) scores them when it opens. At the
 season's end 0x498540 runs the engine and 0x45D600 keeps only the user's club's winners, in the manager's record
 (0x6E0 bytes a manager, 0x481CE0: a count per award, Total Times Won / Last Winner, and team goal points).
+- The award run itself: when the regular season ends (0x1CCD90, the dynasty's phase 2) 0x1C7430 picks every award
+  (0x498900 by award and league) and adds one to each winner's count (0x1C3FB0, column 6 MVP ...), 0x498540 does
+  the manager's record, the playoffs are set up (0x4970E0), and then this season's tables move to last season's
+  (tagged tables 21-23 to 18-20, standings table 0 to the 4-byte halves table, the 64-game totals found at 0x1336D
+  in a 2008 save) and this season's are emptied: they hold the playoffs from then on (0-0 for the clubs out of them).
+- Every award call asks for table 1 (this season; ecx of 0x483600, the third argument of 0x48E590 and 0x4947E0;
+  the club records 0x1ACF30 [db+0x60+4 x table]). So from the playoffs on, the Awards screen scores the playoffs:
+  a club's games are its playoff games, a reliever with a few scoreless innings qualifies and wins (simulated on the
+  2008 playoffs: Jerome Williams, 9 IP; Bobby Bath, 2.1 IP), and a club out of the playoffs has nothing. spy_jam's
+  2006 Royals: Sheffield led every race update, then a pitcher nobody had listed won.
+- MVP05-Plus (src/game/hooks.cpp, 0x48E590 and 0x483600 called from the award engine, the season's end or the Awards
+  screen): once the majors' schedule in memory is the playoffs, spring training or a season with no game played,
+  they're given table 0, the season just played and its final records.

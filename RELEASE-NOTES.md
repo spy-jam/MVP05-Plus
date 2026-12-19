@@ -4,6 +4,9 @@
 - **Player card from the Trade Finder:** double-clicking a player in the Trade Finder now opens his card on top of it.
 - **Clubs in alphabetical order** in the Trade, Trade Finder, Lineups and Transactions lists.
 
+## Fixed
+- **Season awards after the regular season:** once the playoffs began, the game worked its award winners out from the playoff games alone, so a reliever with a few scoreless innings could be named MVP over the season's best player. Awards now come from the season just played.
+
 # MVP05-Plus Beta 4.1
 
 Trades, free agents, lineups and created players in the Save Editor, now for roster and owner saves too, and deeper League News.

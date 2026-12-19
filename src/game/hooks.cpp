@@ -391,6 +391,54 @@ X86_FUNC(sub_001A1CA0) {
     __imp__sub_001A1CA0(ctx, base);
 }
 
+// Season awards after the regular season. The award engine (0x4947E0 by award, 0x48E590 by position, 0x483600 the
+// scoring; FORMAT_NOTES "The game's own league news") reads the season's numbers and each club's record through a
+// table choice, 1 this season's tables and 0 last season's, and always asks for 1. When the regular season ends
+// (0x1CCD90) the game hands out the awards, then moves this season's tables to last season's and empties this
+// season's, which from then on hold the playoffs alone, and the club records the playoff records. So the Awards
+// screen (0x498900), and any award run after that, picks from the playoff games: with a club's games as its playoff
+// games, a reliever with a few scoreless innings qualifies and beats a full season (a club out of the playoffs has
+// 0-0 and no numbers). Once the regular season in memory is over or not yet begun (the majors' schedule is the
+// playoffs, or spring training, or a season with no game played), these award calls are given table 0: the season
+// just played, its numbers and its final records, kept there until the next one starts.
+namespace {
+bool AwardsFromSeasonPlayed() {
+    uint32_t mgr = kernel::R32(0x6572A0), set = InHeap(mgr, 0x2C) ? kernel::R32(mgr + 0x28) : 0;
+    uint32_t sched = InHeap(set, 8) ? kernel::R32(set) : 0;
+    if (!InHeap(sched, 12)) return false;  // no season in memory: left as the game has it
+    uint32_t count = kernel::R32(sched + 4), records = kernel::R32(sched + 8);
+    if (count < 2 || count > 2600 || !InHeap(records, count * 28)) return false;
+    uint32_t aaa = kernel::R32(set + 4), minors = InHeap(aaa, 12) ? kernel::R32(aaa + 4) : 0;
+    if (!CountSchedule(records, count) || minors < 360 || minors > 2600) return true;  // playoffs, spring training
+    for (uint32_t i = 0; i < count; i++)  // (a game's innings, bits 27-31 of its first word, 0 until it's played)
+        if (kernel::R32(records + i * 28) >> 27) return false;
+    return true;  // a new season not yet begun
+}
+bool FromAwardEngine(uint32_t ret) {  // 0x4947E0, the season's end (0x498540) and the Awards screen (0x498900)
+    return (ret >= 0x4947E0 && ret < 0x494C10) || (ret >= 0x498540 && ret < 0x499030);
+}
+void NoteAwardTables() {
+    static std::atomic<int> said{0};
+    if (said.fetch_add(1) < 3) LOGR("awards: the regular season is over, so the awards read the season just played");
+}
+}  // namespace
+X86_EXTERN_FUNC(__imp__sub_0048E590);
+X86_FUNC(sub_0048E590) {  // (stdcall: award, league filter, table, position, ...)
+    if (kernel::R32(ctx.esp + 12) == 1 && FromAwardEngine(kernel::R32(ctx.esp)) && AwardsFromSeasonPlayed()) {
+        kernel::W32(ctx.esp + 12, 0);
+        NoteAwardTables();
+    }
+    __imp__sub_0048E590(ctx, base);
+}
+X86_EXTERN_FUNC(__imp__sub_00483600);
+X86_FUNC(sub_00483600) {  // (the table in ecx)
+    if (ctx.ecx == 1 && FromAwardEngine(kernel::R32(ctx.esp)) && AwardsFromSeasonPlayed()) {
+        ctx.ecx = 0;
+        NoteAwardTables();
+    }
+    __imp__sub_00483600(ctx, base);
+}
+
 // Auto Fix Roster without a way out. The roster fixer (0x4901D0, cdecl: team; run from the injury pop-up's Auto Fix
 // at 0x1C66AB, and for the computer's teams) fills the rotation in a loop: while the team has fewer than five
 // starters (0x1B8C30, returning to 0x4902A5) it picks a pitcher (0x4771B0) and adds him (0x1B8DA0). When no pitcher
