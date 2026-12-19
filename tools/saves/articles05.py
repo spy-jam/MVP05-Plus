@@ -1012,6 +1012,10 @@ def build(save, c, add):
         if head:
             add(score, a[0], head, body, a[3], a[4], a[5])
             stories[-1]["art"] = art["id"]
+    for a, st in brief_articles(x, c):
+        art = new(*a)
+        for s_ in (st if isinstance(st, list) else [st]):
+            s_["art"] = art["id"]
     for a in month_articles(x, c):  # (the month's honors: the headlines News already has, one per league)
         art = new(*a)
         for s_ in stories:
@@ -1036,6 +1040,238 @@ def build(save, c, add):
         unrepeat(a)
     arts.sort(key=lambda a: -a["day"])
     return arts
+
+
+
+# ---- the headlines with no story behind them yet: a milestone, a new division leader, a streak, a big injury, the
+# players of the week -----------------------------------------------------------------------------------------------
+def _pct(v):
+    """a chance (a percent) as the standings page shows it: 71%, <1%, >99%"""
+    return "<1%" if v < 0.5 else ">99%" if v >= 99.5 else f"{v:.0f}%"
+
+
+def _season_words(ln):
+    """x.line as a sentence: "This season: .285 with 12 HR." or "In 2007: ..." when it's an earlier season's"""
+    m = re.search(r" in (\d{4})$", ln)
+    return f"In {m.group(1)}: {ln[:m.start()]}." if m else f"This season: {ln}."
+
+
+def _date(d):
+    d = N.day(d)
+    return f"{N.AP_MONTHS[d.month - 1]} {d.day}"
+
+
+def _club_games(x, t):
+    """club t's played games in order: [(game, its runs, theirs, opponent, home)]"""
+    out = []
+    for g in sorted((g for g in x.save["games"] if g["played"] and t in (g["home"], g["away"]) and g["home"] != g["away"]),
+                    key=lambda g: g["day"]):
+        home = g["home"] == t
+        out.append((g, g["hr"] if home else g["ar"], g["ar"] if home else g["hr"], g["away"] if home else g["home"], home))
+    return out
+
+
+def _next_games(x, t, n=3):
+    return sorted((g for g in x.save["games"] if not g["played"] and t in (g["home"], g["away"]) and g["home"] != g["away"]),
+                  key=lambda g: g["day"])[:n]
+
+
+def milestone_article(x, c, s):
+    m = s["milestone"]
+    k, t, side, stat, label = m["player"], m["team"], m["side"], m["stat"], m["label"]
+    car = (x.save.get("careers") or {}).get(side, {}).get(k)
+    if not car:
+        return None
+    now = car[stat]
+    rows = (c.get("all_time") or {}).get(label) or []
+    blocks = [("p", s["body"])]
+    if side == "bat":
+        avg = f", a .{round(1000 * car['h'] / car['ab']):03d} career average" if car.get("ab") else ""
+        blocks.append(("p", f"For his career: {car['h']:,} hits, {car['hr']:,} home runs, {car['rbi']:,} RBIs and "
+                            f"{car['sb']:,} steals in {car['g']:,} games{avg}."))
+    else:
+        era = f", a {27 * car['er'] / car['outs']:.2f} ERA" if car.get("outs") else ""
+        blocks.append(("p", f"For his career: {car['w']}-{car['l']} with {car['sv']:,} saves and {car['so']:,} "
+                            f"strikeouts in {car['g']:,} games{era}."))
+    ln = x.line(k)
+    if ln:
+        blocks.append(("p", _season_words(ln)))
+    rank = N.all_time_rank(rows, now) if rows else None
+    if rows:
+        if "mark" in m:
+            n = sum(1 for r in rows if r[0] >= m["mark"] and r[2] != k) + 1
+            blocks.append(("p", f"He's the {N._inning(n)} player to reach {m['mark']:,} {label}."))
+        blocks.append(("h", f"The all-time {label} list"))
+        mine = rank - 1 if rank else None
+        lo, hi = (max(0, mine - 3), mine + 4) if mine is not None else (0, 7)
+        near = [r for r in rows if r[2] != k]
+        lst = []
+        ranked = sorted(near + [(now, x.name(k), k)], key=lambda r: -r[0])
+        for i, r in enumerate(ranked[lo:hi], lo + 1):
+            lst.append(f"{N._ord(i)}: {r[1]}, {r[0]:,}" + (" (active)" if r[2] is not None and r[2] != k else ""))
+        blocks.append(("ul", lst))
+        above = [r for r in ranked if r[0] > now]
+        if above:
+            nxt = above[-1]
+            blocks.append(("p", f"Next on the list: {nxt[1]}, {nxt[0] - now:,} ahead at {nxt[0]:,}."))
+    return ("Milestone", s["head"], "", s["day"], [t], [k], blocks)
+
+
+def standings_article(x, c, s):
+    lc = s["lead_change"]
+    d, top, before = lc["division"], lc["top"], lc["before"]
+    blocks = [("p", s["body"])]
+    rows = d["rows"]
+    lst = []
+    for r in rows:
+        gb = "-" if not r["gb"] else (f"{r['gb']:g}")
+        bits = [f"{r['w']}-{r['l']}", f"{gb} GB" if r["gb"] else "first", f"last 10 {r['last10']}",
+                f"streak {r['streak']}" if r.get("streak") else ""]
+        if r.get("odds"):
+            bits.append(f"{_pct(r['odds'][0])} to win the division")
+        lst.append(f"{x.full(r['team'])}: " + ", ".join(b for b in bits if b))
+    blocks += [("h", f"The {d['name']}"), ("ul", lst)]
+    last_day = c.get("last_day")
+    for t in (top, before):
+        g = next(((g, mr, tr, opp, home) for g, mr, tr, opp, home in reversed(_club_games(x, t))
+                  if g["day"] == last_day), None)
+        if g:
+            g_, mr, tr, opp, home = g
+            blocks.append(("p", f"The {x.club(t)} {'beat' if mr > tr else 'lost to'} the {x.club(opp)}, "
+                                f"{max(mr, tr)}-{min(mr, tr)}, {'at home' if home else 'on the road'}."))
+    meet = [g for g in x.save["games"] if {g["home"], g["away"]} == {top, before}]
+    played = [g for g in meet if g["played"]]
+    left = [g for g in meet if not g["played"]]
+    if meet:
+        w = sum(1 for g in played if (g["hr"] > g["ar"]) == (g["home"] == top))
+        txt = f"They've met {N._num(len(played))} times this season, the {x.club(top)} winning {N._num(w)}" \
+              if played else "They haven't met yet this season"
+        txt += f", with {N._num(len(left))} meetings left." if left else ", with no meetings left."
+        if left:
+            txt += f" The next: {_date(left[0]['day'])}."
+        blocks += [("h", "Head to head"), ("p", txt)]
+    return ("Standings", s["head"], "", s["day"], [top, before], [], blocks)
+
+
+def streak_article(x, c, s):
+    st = s["streak"]
+    t, hot, n = st["team"], st["hot"], st["n"]
+    games = _club_games(x, t)
+    run = games[-n:]
+    if len(run) < n:
+        return None
+    rf, ra = sum(g[1] for g in run), sum(g[2] for g in run)
+    blocks = [("p", s["body"])]
+    blocks.append(("p", f"Over the {N._num(n)} games the {x.club(t)} scored {rf} and allowed {ra}"
+                        f" ({'+' if rf >= ra else ''}{rf - ra})."
+                        + (f" They're {x.standing(t)}." if x.standing(t) else "")))
+    blocks.append(("h", f"The {'wins' if hot else 'losses'}"))
+    blocks.append(("ul", [f"{_date(g['day'])}: {'vs.' if home else 'at'} {x.club(opp)}, {mr}-{tr}"
+                          for g, mr, tr, opp, home in run]))
+    # the club's longest of the kind this season
+    best, cur = 0, 0
+    for g in games:
+        won = g[1] > g[2]
+        cur = cur + 1 if won == hot else 0
+        best = max(best, cur)
+    if best > n:
+        blocks.append(("p", f"Their longest {'winning' if hot else 'losing'} streak this season is {N._num(best)}."))
+    elif len(games) > n:
+        blocks.append(("p", f"It's their longest {'winning' if hot else 'losing'} streak of the season."))
+    nxt = _next_games(x, t)
+    if nxt:
+        blocks += [("h", "Next up"), ("ul", [f"{_date(g['day'])}: {'vs.' if g['home'] == t else 'at'} "
+                                             f"{x.club(g['away'] if g['home'] == t else g['home'])}" for g in nxt])]
+    return ("Streak", s["head"], "", s["day"], [t], [], blocks)
+
+
+def injury_article(x, c, s):
+    inj = s["injury"]
+    k, t = inj["player"], inj["team"]
+    if t not in x.db.franchises and x.org(t) not in x.db.franchises:
+        return None
+    blocks = [("p", s["body"])]
+    ln = x.line(k)
+    note = x.career_note(k, seed=f"{k}inj")
+    if ln or note:
+        blocks.append(("p", " ".join(z for z in ((_season_words(ln) if ln else ""), note) if z)))
+    pos = x.db.pos(k)
+    codes, second = x.save.get("pos_codes") or {}, x.save.get("sec_codes") or {}
+    mine = codes.get(k)
+    roster = next((ks for i, ks in x.save["rosters"].items() if i < len(x.db.franchises)
+                   and x.db.franchises[i] == x.org(t)), [])
+    if mine not in (None, 0, 10):
+        depth = [p for p in roster if p != k and (codes.get(p) == mine or second.get(p) == mine)]
+        if depth:
+            blocks += [("h", f"Who plays {pos}"), ("ul", [f"{x.name(p)}" + (f": {x.short_line(p)}" if x.short_line(p)
+                                                                             else "") for p in depth[:4]])]
+    elif mine in (0, 10):
+        same = [p for p in roster if p != k and codes.get(p) == mine]
+        if same:
+            blocks += [("h", "The rest of the " + ("rotation" if mine == 0 else "bullpen")),
+                       ("ul", [f"{x.name(p)}" + (f": {x.short_line(p)}" if x.short_line(p) else "") for p in same[:5]])]
+    stand = x.standing(t)
+    if stand and x.org(t) in x.rec:
+        w, l_ = x.rec[x.org(t)]
+        blocks.append(("p", f"The {x.club(t)} are {w}-{l_}, {stand}."))
+    return ("Injury", s["head"], "", s["day"], [t], [k], blocks)
+
+
+def week_article(x, c, stories):
+    wk = c.get("week")
+    if not wk:
+        return None
+    blocks = [("p", f"The best hitter and pitcher in each league over the last {N._num(wk['days'])} days, and the "
+                    "runners-up.")]
+    for lgi, name in ((0, "American League"), (1, "National League")):
+        best = wk["leagues"].get(lgi) or {}
+        if "hitter" not in best:
+            continue
+        blocks.append(("h", name))
+        for role, many in (("hitter", "hitters"), ("pitcher", "pitchers")):
+            if role not in best:
+                continue
+            k, t, line = best[role]
+            ln = x.line(k)
+            blocks.append(("p", f"{x.who(k)} ({x.club(t)}): {line}." + (" " + _season_words(ln) if ln else "")))
+            ups = [r for r in best.get(many, [])[1:3]]
+            if ups:
+                blocks.append(("note", "Also: " + "; ".join(f"{x.name(k_)} ({x.club(t_)}), {l_}" for k_, t_, l_, _ in ups) + "."))
+    if len(blocks) < 3:
+        return None
+    head = next((s_["head"] for s_ in stories if s_.get("kind") == "Players of the week"), "Players of the week")
+    teams = [r[1] for lg in wk["leagues"].values() for key in ("hitter", "pitcher") if key in lg for r in [lg[key]]]
+    players = [r[0] for lg in wk["leagues"].values() for key in ("hitter", "pitcher") if key in lg for r in [lg[key]]]
+    return ("Players of the week", head, "", x.today, teams, players, blocks)
+
+
+def brief_articles(x, c):
+    """[(article, story)] for the headlines that have no story of their own: each milestone, new division leader,
+    streak and big injury, and one for the week's honors (both leagues)"""
+    out = []
+    makers = (("milestone", milestone_article), ("lead_change", standings_article), ("streak", streak_article),
+              ("injury", injury_article))
+    for s in c["stories"]:
+        if s.get("art"):
+            continue
+        for key, make in makers:
+            if key in s:
+                if key == "injury" and not (s.get("big_club") and (s["injury"]["days"] >= 10 or s["injury"]["season"])):
+                    break
+                try:
+                    a = make(x, c, s)
+                except (KeyError, TypeError, ZeroDivisionError, ValueError, IndexError):
+                    a = None
+                if a and len(a[6]) >= 2:
+                    out.append((a, s))
+                break
+    try:
+        a = week_article(x, c, c["stories"])
+    except (KeyError, TypeError, ValueError, IndexError):
+        a = None
+    if a:
+        out.append((a, [s for s in c["stories"] if s.get("kind") == "Players of the week"]))
+    return out
 
 
 def month_articles(x, c):

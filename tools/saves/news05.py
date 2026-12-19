@@ -2452,7 +2452,7 @@ def best_between(then, stats, db, team_games, pa_a_game=3, outs_a_game=2):
                 score = d["outs"] * 4.3 / 27 - d["er"]
                 line = (f"{d['w']}-{d['l']}, " if d["w"] or d["l"] else "") + \
                     f"{d['outs'] // 3}.{d['outs'] % 3} IP, {d['er']} ER, {d['so']} K" + \
-                    (f", {d['sv']} saves" if d["sv"] else "")
+                    (f", {d['sv']} save{'s' if d['sv'] != 1 else ''}" if d["sv"] else "")
             best.setdefault(lgi, []).append((score, k, x.team, line, dict(d)))
         for lgi, rows in best.items():
             rows.sort(key=lambda r: -r[0])
@@ -4407,7 +4407,8 @@ def build(save, db):
             if line_:
                 body += " " + line_
         add(score, "Injury", head, body, today, [t] if t else [], [k] + list(repl or []))
-        stories[-1].update(days=days, big_club=big_club)
+        stories[-1].update(days=days, big_club=big_club,
+                           injury=dict(player=k, team=t, kind=kind, days=days, season=bool(rest_of_year)))
 
     # healed but still on an injured list (his club hasn't activated him yet): in the report, not a headline; the
     # days left on the list as the game's Disabled List screen counts them, from the next game day
@@ -4631,6 +4632,7 @@ def build(save, db):
                          f"The {db.club(t)} have dropped {_num(k)} in a row and sit at {rec[t][0]}-{rec[t][1]}.",
                          f"Nothing is going right for the {db.club(t)} ({rec[t][0]}-{rec[t][1]})."])),
                 last_day, [t])
+            stories[-1]["streak"] = dict(team=t, hot=hot, n=k)
     # the postseason: a series won (or swept), and where a series in progress stands
     for sr in series_all:
         played_ = [g for g in sr["games"] if g["played"]]
@@ -4708,6 +4710,7 @@ def build(save, db):
             if before != top and sum(rec[top]) >= 10:
                 add(WEIGHTS["first_place"] * contention(top), "Standings", f"{db.club(top)} take over first",
                     f"{db.club(top)} pass {db.city(before)} for the {d['name']} lead.", last_day, [top, before])
+                stories[-1]["lead_change"] = dict(division=d, top=top, before=before)
 
     # the All-Star Game (the schedule's game between the AL and NL All-Stars), once it's played
     for g in all_star:
@@ -5033,6 +5036,7 @@ def build(save, db):
                                   f" He reached it against the {db.club(opp_)} on {d_.strftime('%A')}.")
                 add((0.6 + m / marks[-1]) * WEIGHTS["milestone"], "Milestone", f"{last(k)} reaches {m:,} {label}",
                     f"{who(k)} of the {db.full(t)} reached {m:,} career {label}." + when_, last_day, [t], [k])
+                stories[-1]["milestone"] = dict(player=k, team=t, side=side, stat=stat, label=label, mark=m)
         # a retired great passed on an all-time list since the previous edition
         on = {k: db.franchises[i] for i, ks in save["rosters"].items() if i < len(db.franchises) for k in ks}
         for side, stat, label, marks, _ in MILESTONES:
@@ -5048,6 +5052,8 @@ def build(save, db):
                     f"{last(k)} passes {top[1]} on the all-time {label} list",
                     f"{who(k)} of the {db.full(on[k])} has {now:,} career {label}, past {top[1]}'s {top[0]:,}: "
                     f"{_inning(rank)} all-time.", last_day, [on[k]], [k])
+                stories[-1]["milestone"] = dict(player=k, team=on[k], side=side, stat=stat, label=label,
+                                                passed=top[1])
         stories.sort(key=lambda s_: -s_["score"])
     ours_races = awards(save, db, stats, archived_norms(save, db)) if stats else {}
     # the races as the game decides them (its MVP Inbox, its League News, the winners); the older ranking only when
@@ -5266,7 +5272,8 @@ def build(save, db):
         db=db, stats=stats, rec=rec, leader_gb=leader_gb, wildcard=wildcard, today=today, postseason=postseason,
         series_all=series_all, race=race, off=off, user=save["user"], days=days, stories=stories,
         norms=archived_norms(save, db), playoff_clubs=in_playoffs, box=save.get("box") or {}, odds=odds,
-        awards=award_races, all_star=all_star, deadline=watch, month=month)
+        awards=award_races, all_star=all_star, deadline=watch, month=month, week=week, all_time=lists,
+        divisions=divisions, last_day=last_day)
     articles = articles05.build(save, actx, add)
     try:
         machine = articles05.trade_machine(actx["ctx"], actx)

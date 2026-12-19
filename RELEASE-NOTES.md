@@ -7,6 +7,7 @@
 ## League News
 - **Award races match the game:** the races and the winners now come from the formula the game uses for its MVP Inbox race updates and its awards, so League News names the same winners.
 - **All-Star vote:** from mid-season to the All-Star Game, the game's All-Star standings at each position with vote totals, your club's players marked (in, or next in line), and a weekly story.
+- **More full stories:** milestones (the career line and the all-time list around him), new division leaders (the race and the head-to-head), winning and losing streaks (every game of it and what's next), big-league injuries of ten days or more (who fills in), and the players of the week (both leagues, with the runners-up).
 - **Rookies** follow the game's rule: under 30, with at most 30 big-league games before the season (15 for a pitcher).
 
 ## In the game
