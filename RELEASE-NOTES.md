@@ -4,11 +4,20 @@
 - **Player card from the Trade Finder:** double-clicking a player in the Trade Finder now opens his card on top of it.
 - **Clubs in alphabetical order** in the Trade, Trade Finder, Lineups and Transactions lists.
 
+## League News
+- **Award races the game's way:** the races and the winners now come from the game's own formula, so they match the MVP Inbox and the game's picks. League News' own ranking shows beside each player ("ours #2").
+- **All-Star vote:** from mid-season to the All-Star Game, the game's All-Star standings at each position with vote totals, your club's players marked (in, or next in line), and a weekly story.
+- **Rookies** in both races follow the game's rule: under 30, with at most 30 big-league games before the season (15 for a pitcher).
+
+## In the game
+- **All-Star votes:** the Votes column on the game's League News screen, always blank before, now shows each player's votes, the same as League News.
+
 ## Dynasty Adjustments
 - **Awards in short seasons** (on by default): MVP, Cy Young and the other awards judge each player as if his season were 162 games long, so a reliever's few great innings no longer outweigh a hitter's whole short season. His stats stay as they are.
 
 ## Fixed
 - **Season awards after the regular season:** once the playoffs began, the game worked its award winners out from the playoff games alone, so a reliever with a few scoreless innings could be named MVP over the season's best player. Awards now come from the season just played.
+- **League News award races in the postseason** counted the clubs' playoff records instead of their regular-season records.
 
 # MVP05-Plus Beta 4.1
 

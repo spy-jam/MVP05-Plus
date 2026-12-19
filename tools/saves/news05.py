@@ -52,6 +52,7 @@ WEIGHTS = dict(
     award_race=1.0,     # an award race's leader, in the stretch run
     week=0.9,           # a league's players of the week
     all_star=2.2,       # the All-Star Game's result
+    all_star_vote=0.8,  # the All-Star vote, a week at a time (mid-May to the game)
     award_won=3.0,      # a league's award winners, when the season's over
     on_pace=0.7,        # a season total's pace far past the usual, x how far
     contract_year=0.8,  # a free agent to be having a big year, in the stretch run, x the player
@@ -691,13 +692,13 @@ POSITION_RUNS = {"C": 10, "SS": 7, "2B": 3, "3B": 2, "OF": -2, "LF": -7, "CF": 3
 def awards(save, db, stats, norms, most=10):
     """The award races by league: {0 AL / 1 NL: {"MVP"|"Cy Young"|"Rookie": [(key, team, why)]}}, best first.
     MVP: runs above average from OPS+ (x 0.11 a plate appearance), the position, some for HR and RBI and the
-    club's record; Cy Young: runs saved against the league's ERA, wins and saves; Rookie: either, for players with
-    130 big-league at-bats and 50 innings at most before this season (the careers, less this season)."""
+    club's record; Cy Young: runs saved against the league's ERA, wins and saves; Rookie: either, for the game's
+    rookies (under 30, at most 30 big-league games before this season, 15 for a pitcher)."""
     if not stats:
         return {}
     games, year = stats["games"], stats["year"]
-    rec = {db.franchises[i]: v for i, v in save["records"].items()}
-    car = save.get("careers") or {}
+    # (the regular season's records: in the postseason the standings are the playoffs')
+    rec = club_records_for_awards(save, db, stats)
 
     def pct(t):
         w, l_ = rec.get(t, (0, 0))
@@ -732,11 +733,18 @@ def awards(save, db, stats, norms, most=10):
             why = f"{x['w']}-{x['l']}, {era:.2f} ERA{ep}, {ip} IP, {x['so']} K"
         return runs, why
 
+    # rookies as the game has them (its award engine, FORMAT_NOTES): under 30, at most 30 big-league games before this
+    # season (a pitcher 15)
+    prior = collections.Counter()
+    for k_, rs_ in save["history"].items():
+        for r_ in rs_:
+            if r_["year"] < year and r_["team"] < len(db.franchises):
+                prior[(k_, "bat" if r_["batter"] else "pit")] += r_["stats"].get("g", 0)
+    ref_ = datetime.date(year, 7, 1)
+
     def rookie(k, side, x):
-        c = car.get(side, {}).get(k)
-        if not c:
-            return True  # (no big-league career before this one)
-        return (c["ab"] - x["ab"] <= 130) if side == "bat" else (c["outs"] - x["outs"] <= 150)
+        age = db.age(k, ref_)
+        return (age is None or age < 30) and prior[(k, side)] <= (30 if side == "bat" else 15)
 
     out = {}
     for lg_ in (0, 1):
@@ -752,7 +760,7 @@ def awards(save, db, stats, norms, most=10):
             score = runs + 0.25 * x["hr"] + 0.08 * x["rbi"] + 30 * (pct(x.team) - 0.5)
             if q:
                 mvp.append((score, k, x.team, why))
-            if rookie(k, "bat", x) and x["ab"] >= 1.5 * games.get(x.team, 0):
+            if rookie(k, "bat", x) and x["ab"] + x["bb"] + x["sf"] >= 2 * games.get(x.team, 0):  # (the game's minimums)
                 roy.append((runs + 0.25 * x["hr"] + 0.08 * x["rbi"], k, x.team, why))
         for k, x in stats["pit"].items():
             if league(x.team) != lg_ or not x["outs"]:
@@ -763,7 +771,7 @@ def awards(save, db, stats, norms, most=10):
             runs, why = v
             if x["outs"] >= games.get(x.team, 0) or x["sv"] >= 5:
                 cy.append((runs + 0.6 * x["w"] + 0.35 * x["sv"], k, x.team, why))
-            if rookie(k, "pit", x) and (x["outs"] >= 0.75 * games.get(x.team, 0) or x["sv"] >= 3):
+            if rookie(k, "pit", x) and x["outs"] >= 1.5 * games.get(x.team, 0):  # (the game's minimums)
                 roy.append((runs + 0.6 * x["w"] + 0.35 * x["sv"], k, x.team, why))
         out[lg_] = {name: [(k, t, why) for _, k, t, why in sorted(lst, key=lambda z: -z[0])[:most]]
                     for name, lst in (("MVP", mvp), ("Cy Young", cy), ("Rookie", roy))}
@@ -800,6 +808,177 @@ def season_stats(save, db):
             games[x.team] = max(games.get(x.team, 0), x["g"])
     return dict(year=year, last_season=last, final=final, games=games, bat=bat, pit=pit)
 
+
+
+# ---- the game's own award and All-Star scores (default.xbe 0x483600 and 0x45D810: FORMAT_NOTES "The game's own league
+# news"), as the MVP Inbox's race updates, the in-game League News and the awards themselves have them --------------
+AS_SLOTS = (("C", 2), ("1B", 2), ("2B", 2), ("3B", 2), ("SS", 2), ("OF", 6), ("SP", 5), ("RP", 4))
+AS_POS = {1: "C", 2: "1B", 3: "2B", 4: "3B", 5: "SS", 6: "OF", 7: "OF", 8: "OF", 0: "SP", 10: "RP"}
+
+
+def award_full_season(root):
+    """the Dynasty Adjustments' award_full_season (short seasons: the awards count numbers as if over 162 games), on
+    unless the settings say false"""
+    try:
+        with open(os.path.join(root, "mvp05-settings.toml"), encoding="utf-8") as f:
+            for line in f:
+                m = re.match(r"\s*award_full_season\s*=\s*(\w+)", line)
+                if m:
+                    return m.group(1).lower() != "false"
+    except (OSError, TypeError):
+        pass
+    return True
+
+
+def club_records_for_awards(save, db, stats=None):
+    """{club: (W, L)} of the regular season: the standings, or in the postseason the regular season's last ones (its
+    backup), or else the clubs' pitchers' wins and losses this season (stats)"""
+    if not in_postseason(save):
+        return {db.franchises[i]: tuple(v) for i, v in save["records"].items() if i < len(db.franchises)}
+    reg = (save.get("regular") or {}).get("records")
+    if reg:
+        return {db.franchises[i]: tuple(v) for i, v in reg.items() if i < len(db.franchises)}
+    tot = collections.defaultdict(lambda: [0, 0])
+    for x in (stats or {}).get("pit", {}).values():
+        tot[x.team][0] += x["w"]
+        tot[x.team][1] += x["l"]
+    return {t: tuple(v) for t, v in tot.items()}
+
+
+def game_scores(save, db, stats, season_len, full_season=True):
+    """Each big-leaguer's scores by the game's own formulas: {key: dict(team, league, side "bat"/"pit", role (C ... RP),
+    hit (R + RBI + SB + 100 OPS + 10 star + club wins), pit (50 K/IP + IP/3 + 100 W% + 3 SV + 10 W - 50 ERA + 10 star +
+    club wins), rel (3 SV + 2 W - 2 L - 2 blown saves), qualify dict(award, all_star, rookie_side ...))}. full_season:
+    a short season's counting numbers as if over 162 games (award_full_season), the minimums as they are."""
+    if not stats:
+        return {}
+    rec = club_records_for_awards(save, db, stats)
+    S = 162 / season_len if full_season and 12 <= season_len < 162 else 1.0
+    stars, codes = save.get("stars") or {}, save.get("pos_codes") or {}
+    hurt = {h["player"] for h in save.get("hurt") or [] if h.get("days")}
+    blown = {k: v[1] for k, v in (save.get("pitch_now") or {}).items()}
+    league = lambda t: int(db.teams.get(t, {}).get(4, -1))
+    out = {}
+    for side in ("bat", "pit"):
+        for k, x in stats[side].items():
+            t = x.team
+            w, l_ = rec.get(t, (0, 0))
+            G = w + l_
+            star = stars.get(k, 0)
+            code = codes.get(k)
+            if side == "bat":
+                if code in (0, 10, None) and code is not None:
+                    continue  # (a pitcher's at-bats)
+                pa = x["ab"] + x["bb"] + x["sf"]
+                if not pa:
+                    continue
+                score = S * (x["r"] + x["rbi"] + x["sb"] + w) + 100 * (obp(x) + slg(x)) + 10 * star
+                out[k] = dict(team=t, league=league(t), side=side, role=AS_POS.get(code, "DH"), hit=score,
+                              award=pa >= 3.1 * G, rookie_ok=pa >= 2 * G, all_star=pa >= 1.5 * G, hurt=k in hurt)
+            else:
+                ip = x["outs"] // 3  # (the game's whole innings)
+                if not ip:
+                    continue
+                era = 27 * x["er"] / x["outs"]
+                wp = x["w"] / (x["w"] + x["l"]) if x["w"] + x["l"] else 0
+                rp = code == 10
+                score = 50 * x["so"] / ip + S * (ip / 3 + 3 * x["sv"] + 10 * x["w"] + w) + 100 * wp - 50 * era + 10 * star
+                rel = S * (3 * x["sv"] + 2 * x["w"] - 2 * x["l"] - 2 * blown.get(k, 0))
+                need = G / 3 if rp else G
+                out[k] = dict(team=t, league=league(t), side=side, role="RP" if rp else "SP", pit=score, rel=rel,
+                              award=ip >= need, rookie_ok=ip >= G / 2, all_star=ip >= need, hurt=k in hurt,
+                              sv=x["sv"])
+    return out
+
+
+def _award_why(x, side):
+    if side == "bat":
+        return (f"{rate3(x['h'] / x['ab'])}/{rate3(obp(x))}/{rate3(slg(x))}, {x['hr']} HR, {x['rbi']} RBI"
+                if x["ab"] else "")
+    era = 27 * x["er"] / x["outs"] if x["outs"] else 0
+    ip = f"{x['outs'] // 3}.{x['outs'] % 3}"
+    if x["sv"] >= 5 and x["outs"] < 120:
+        return f"{x['sv']} SV, {era:.2f} ERA, {ip} IP, {x['so']} K"
+    return f"{x['w']}-{x['l']}, {era:.2f} ERA, {ip} IP, {x['so']} K"
+
+
+def game_awards(save, db, stats, scores, ref, most=10):
+    """The award races as the game decides them: {0 AL / 1 NL: {"MVP"|"Cy Young"|"Rookie": [(key, team, why)]}}, best
+    first. MVP: every qualified player (hitters by the hitters' score, pitchers by the pitchers'); Cy Young: qualified
+    pitchers; Rookie: under 30, at most 30 big-league games before this season (15 for a pitcher), 2 plate appearances
+    or half an inning a club game."""
+    if not scores:
+        return {}
+    year = stats["year"]
+    prior = collections.Counter()
+    for k, rs in save["history"].items():
+        for r in rs:
+            if r["year"] < year and r["team"] < len(db.franchises):
+                prior[(k, "bat" if r["batter"] else "pit")] += r["stats"].get("g", 0)
+    out = {}
+    for lg_ in (0, 1):
+        mvp, cy, roy = [], [], []
+        for k, v in scores.items():
+            if v["league"] != lg_:
+                continue
+            x = stats[v["side"]][k]
+            sc = v["hit"] if v["side"] == "bat" else v["pit"]
+            row = (sc, k, v["team"], _award_why(x, v["side"]))
+            if v["award"]:
+                mvp.append(row)
+                if v["side"] == "pit":
+                    cy.append(row)
+            age = db.age(k, ref)
+            if v["rookie_ok"] and (age is None or age < 30) and \
+                    prior[(k, v["side"])] <= (30 if v["side"] == "bat" else 15):
+                roy.append(row)
+        out[lg_] = {name: [(k, t, why) for _, k, t, why in sorted(lst, key=lambda z: -z[0])[:most]]
+                    for name, lst in (("MVP", mvp), ("Cy Young", cy), ("Rookie", roy))}
+    return out
+
+
+def all_star_votes(scores):
+    """The All-Star vote by position, as the game picks its teams (FORMAT_NOTES: two each at C, 1B, 2B, 3B and SS, six
+    outfielders, five starters, four relievers: the saves leaders, one a club, then by the Rolaids score; injured
+    players out): {0 AL / 1 NL: {position: [(key, team, votes)]}} with the players in line first (the slots), then
+    the next ones. Votes: the game's All-Star score x 10,000, to the thousand (the game shows no count)."""
+    out = {}
+    votes = lambda s: max(0, int(round(s * 10_000, -3)))
+    for lg_ in (0, 1):
+        pool = {k: v for k, v in scores.items() if v["league"] == lg_ and v["all_star"] and not v["hurt"]}
+        by = {}
+        for pos, n in AS_SLOTS:
+            if pos == "RP":
+                rps = [(k, v) for k, v in pool.items() if v["side"] == "pit" and v["role"] == "RP"]
+                top, clubs = [], set()
+                for k, v in sorted(rps, key=lambda kv: (-kv[1]["sv"], -kv[1]["rel"])):
+                    if v["sv"] and v["team"] not in clubs and len(top) < n:
+                        top.append(k)
+                        clubs.add(v["team"])
+                rest = sorted((k for k, v in rps if k not in top), key=lambda k: -pool[k]["rel"])
+                order = top + rest
+                key = lambda k: pool[k]["rel"]
+            else:
+                side, sc = ("pit", "pit") if pos == "SP" else ("bat", "hit")
+                order = sorted((k for k, v in pool.items() if v["side"] == side and v["role"] == pos),
+                               key=lambda k: -pool[k][sc])
+                key = lambda k, sc=sc: pool[k][sc]
+            by[pos] = [(k, pool[k]["team"], votes(key(k))) for k in order[:n + 3]]
+        out[lg_] = by
+    return out
+
+
+def all_star_window(save, all_star_games):
+    """(first day, game day) of the All-Star vote as day numbers: from 45% of the way from Opening Day to the All-Star
+    Game (May 18 in a 162-game season, about the game's own first Sunday on or after May 15; in a short season the
+    game's date never comes before its All-Star Game) to the game; None without the game, or once it's played"""
+    if not all_star_games or all_star_games[0]["played"]:
+        return None
+    ag = all_star_games[0]["day"]
+    first = min((g["day"] for g in save["games"] if g["home"] != g["away"] and g["day"] < ag), default=None)
+    if first is None:
+        return None
+    return first + round(0.45 * (ag - first)), ag
 
 def farm_report(save, db, stats, ref, most=5):
     """The farm teams' season (the player history's rows of this year at the AAA, AA and A clubs): dict(levels
@@ -4870,7 +5049,48 @@ def build(save, db):
                     f"{who(k)} of the {db.full(on[k])} has {now:,} career {label}, past {top[1]}'s {top[0]:,}: "
                     f"{_inning(rank)} all-time.", last_day, [on[k]], [k])
         stories.sort(key=lambda s_: -s_["score"])
-    award_races = awards(save, db, stats, archived_norms(save, db)) if stats else {}
+    ours_races = awards(save, db, stats, archived_norms(save, db)) if stats else {}
+    # the races as the game decides them (its MVP Inbox, its League News, the winners), ours beside them
+    gscores = game_scores(save, db, stats, season_len, award_full_season(db.root)) if stats else {}
+    award_races = game_awards(save, db, stats, gscores, day(today) if today else
+                              datetime.date(stats["year"], 7, 1)) if gscores else {}
+    award_races = award_races or ours_races
+    as_window = all_star_window(save, all_star) if stats else None
+    as_votes = all_star_votes(gscores) if as_window and today and as_window[0] <= today < as_window[1] else {}
+    if as_votes:  # the All-Star vote, a story a week: your club's players in it, else the leaders
+        user_ = save["user"]
+        slots_ = dict(AS_SLOTS)
+        pos_word = {"C": "catcher", "1B": "first base", "2B": "second base", "3B": "third base", "SS": "shortstop",
+                    "OF": "the outfield", "SP": "starting pitcher", "RP": "relief"}
+        mine_ = [(lgi, pos, i, k) for lgi, by in as_votes.items() for pos, rows in by.items()
+                 for i, (k, t, _) in enumerate(rows) if t == user_ and i < slots_[pos] + 2]
+        sd_ = f"{today // 7}asv"
+        lines_ = []
+        for lgi, by in as_votes.items():
+            lead_ = [f"{pos} {last(rows[0][0])}" for pos, rows in by.items() if rows and pos not in ("SP", "RP")]
+            lines_.append(f"{('AL', 'NL')[lgi]}: {', '.join(lead_)}.")
+        body_ = "Leading the vote at each position, " + " ".join(lines_)
+        if mine_:
+            ins = [(pos, i, k) for _, pos, i, k in mine_ if i < slots_[pos]]
+            bub = [(pos, i, k) for _, pos, i, k in mine_ if i >= slots_[pos]]
+            bits_ = [f"{last(k)} is in at {pos} ({_inning(i + 1)})" for pos, i, k in ins] + \
+                    [f"{last(k)} is next in line at {pos}" if i == slots_[pos] else
+                     f"{last(k)} is two spots out at {pos}" for pos, i, k in bub]
+            body_ += f" The {db.club(user_)}: {'; '.join(bits_)}."
+            pos, i, k = (ins or bub)[0]
+            head_ = (_pick(sd_, f"{last(k)} in line for the All-Star team", f"All-Star vote: {last(k)} in at {pos}",
+                           f"{last(k)} headed for the All-Star Game") if ins else
+                     _pick(sd_, f"{last(k)} on the All-Star bubble", f"All-Star vote: {last(k)} just out at {pos}",
+                           f"{last(k)} needs a push for the All-Star team"))
+            tm_ = [user_]
+            pl_ = [k]
+        else:
+            lgi, by = next(iter(as_votes.items()))
+            k, t, _ = by["C"][0] if by.get("C") else next(r[0] for r in by.values() if r)
+            head_ = _pick(sd_, "All-Star vote: the leaders so far", "Who's in line for the All-Star Game",
+                          "The All-Star vote takes shape")
+            tm_, pl_ = [t], [k]
+        add(WEIGHTS["all_star_vote"], "All-Star vote", head_, body_, today, tm_, pl_)
     pace = [] if postseason else on_pace(stats, season_len)
     week = None if postseason else players_of_week(save, db, stats)
     if week:
@@ -5119,7 +5339,7 @@ def build(save, db):
                 power=[] if postseason else power(save, db, stats),
                 farm=farm_report(save, db, stats, day(today) if today else
                                  datetime.date(stats["year"] if stats else 2005, 7, 1)),
-                awards=award_races,
+                awards=award_races, awards_ours=ours_races, all_star_votes=as_votes,
                 stats=stats, rosters=save["rosters"], games=save["games"], records=rec, stories=stories,
                 norms=archived_norms(save, db),
                 history=save["history"], team_of=team_of, careers=save.get("careers") or {})
@@ -6156,7 +6376,7 @@ table.box .tot td{border-top:1px solid #bbb;font-weight:bold}table.years{width:1
 a.score{display:block;color:#000;text-decoration:none}a.score:hover{border-color:#00c}
 .dpane{display:none}.dpane.on{display:block}
 .lpane{display:none}.lpane.on{display:block}
-.awpane{display:none}.awpane.on{display:block}ol.race{margin:0;padding-left:22px}ol.race li{padding:4px 0;border-bottom:1px solid #ddd}
+.awpane{display:none}.awpane.on{display:block}ol.race li.out{opacity:.6}ol.race{margin:0;padding-left:22px}ol.race li{padding:4px 0;border-bottom:1px solid #ddd}
 .tfilter{margin:6px 0 10px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.tfilter select{font:11px Verdana,sans-serif}
 .tk button{border:1px solid #999;background:#fff;font:bold 11px Tahoma,Arial,sans-serif;color:#00c;padding:2px 6px;cursor:pointer}
 .tk button.on{background:#212c5d;color:#fff;border-color:#212c5d}
@@ -6284,7 +6504,7 @@ details.minors .h,details.minors[open] .s{display:none}details.minors[open] .h{d
 AP_MONTHS = ("Jan.", "Feb.", "March", "April", "May", "June", "July", "Aug.", "Sept.", "Oct.", "Nov.", "Dec.")
 
 SCRIPT = """
-var AW={awf:[0,0],awp:[0,0]};function pickaw(g,l,c){if(l!==null)AW[g][0]=l;if(c!==null)AW[g][1]=c;
+var AW={awf:[0,0],awp:[0,0],asv:[0,0]};function pickaw(g,l,c){if(l!==null)AW[g][0]=l;if(c!==null)AW[g][1]=c;
  tab(g+'l',AW[g][0]);tab(g+'c',AW[g][1]);document.querySelectorAll('.awpane.'+g).forEach(function(p){
  p.classList.toggle('on',p.id==g+AW[g][0]+AW[g][1]);});}
 var TK='all';function pickT(k){TK=k;tab('tk',k);filterT();}
@@ -7041,6 +7261,7 @@ def render(news):
             out.append("</div>")
         out.append("</div></div>")
     out.append(awards_box(news, lg, PL, TM, most=5))
+    out.append(all_star_box(news, lg, PL, TM))
     out.append("<div class=mod id=wire><div class=mh>Transactions</div><div class=mb><ul class=list>")
     for s in sorted(news["trades"] + news["moves"], key=lambda s: -s["day"])[:15]:  # newest first (the page: all)
         out.append(f"<li><span class=date>{short(day(s['day']))}:</span> {story(s)}</li>")
@@ -7184,7 +7405,7 @@ def render(news):
                "l=LS[b][0];c=LS[b][1];tab('llg'+b,l);tab('lcat'+b,c);document.querySelectorAll('.lp'+b)"
                ".forEach(function(p){p.classList.toggle('on',p.id=='l'+b+l+c)});}"
                f"pickl(0,{first[0]},0);pickl(1,{first[0]},0);pickstats({first[0]},0);pickaw('awf',{first[0]},0);"
-               f"pickaw('awp',{first[0]},0);"
+               f"pickaw('awp',{first[0]},0);pickaw('asv',{first[0]},0);"
                "document.querySelectorAll('table.stats th[data-def]').forEach(function(th){sortT(th);});route();</script>")
     out.append("</body></html>")
     logos = "".join(f".{c}{{background-image:url({u})}}" for v in used.values() if v for c, u in [v])
@@ -8419,17 +8640,60 @@ def awards_box(news, lg, PL, TM, most=5, page=False):
     for l_ in (0, 1):
         for ci, (a, label) in enumerate(AWARD_NAMES):
             out.append(f"<div class='awpane {g}' id={g}{l_}{ci}><ol class=race>")
+            ours = [r[0] for r in (news.get("awards_ours") or {}).get(l_, {}).get(a, [])]
             for rank, (k, t, why) in enumerate(A.get(l_, {}).get(a, [])[:most], 1):
+                o_ = f" &middot; ours #{ours.index(k) + 1}" if k in ours else (" &middot; not in ours" if ours else "")
                 out.append(f"<li{' class=mine' if t == news['user'] else ''}>{lg(t)}<b>{PL(k)}</b>, "
-                           f"{TM(t, db.short(t))}<br><span class=date>{html.escape(why)}</span></li>")
+                           f"{TM(t, db.short(t))}<br><span class=date>{html.escape(why)}{o_}</span></li>")
             if not A.get(l_, {}).get(a):
                 out.append("<li>No one qualifies yet.</li>")
             out.append("</ol></div>")
-    out.append("<p class=date>Picked from the stats: runs above average (OPS+ and the position) for hitters, runs "
-               "saved against the league's ERA for pitchers, with some weight for HR, RBI, wins, saves and the "
-               "club's record. Rookies: 130 at-bats or 50 innings at most before this season.</p>" if page else
+    out.append("<p class=date>The game's own vote, as it picks the winners: hitters by R + RBI + SB + 100 x OPS, "
+               "pitchers by strikeouts, innings, wins, saves and ERA, both with star power and the club's wins. "
+               "Ours: League News' own ranking, by runs above average.</p>" if page else
                "<a class=more2 href='#awards'>The full races &rsaquo;</a>")
     out.append("</div></div>")
+    return "".join(out)
+
+
+def all_star_box(news, lg, PL, TM):
+    """The All-Star vote (mid-May to the game): AL/NL and the positions as tabs, the players in line and the next
+    few, your club's players marked, and where they stand"""
+    V = news.get("all_star_votes") or {}
+    if not V:
+        return ""
+    db, user = news["db"], news["user"]
+    slots = dict(AS_SLOTS)
+    pos = [p for p, _ in AS_SLOTS]
+    g = "asv"
+    out = ["<div class=mod id=allstarvote><div class=mh>All-Star vote</div><div class=tabs>"
+           + "".join(f"<button data-g={g}l data-i={i} onclick=\"pickaw('{g}',{i},null)\">{n}</button>"
+                     for i, n in enumerate(("American League", "National League")))
+           + "</div><div class=subtabs>" + "".join(
+               f"<button data-g={g}c data-i={i} onclick=\"pickaw('{g}',null,{i})\">{p}</button>"
+               for i, p in enumerate(pos)) + "</div><div class=mb>"]
+    mine = []
+    for l_ in (0, 1):
+        for ci, p in enumerate(pos):
+            rows = V.get(l_, {}).get(p, [])
+            out.append(f"<div class='awpane {g}' id={g}{l_}{ci}><ol class=race>")
+            for i, (k, t, v) in enumerate(rows):
+                if i == slots[p]:
+                    out.append("<li class=date>Next in line</li>")
+                cls = " ".join(c for c in ("mine" if t == user else "", "out" if i >= slots[p] else "") if c)
+                out.append(f"<li{f' class={chr(39)}{cls}{chr(39)}' if cls else ''}>{lg(t)}<b>{PL(k)}</b>, "
+                           f"{TM(t, db.short(t))} <span class=date>{v:,}</span></li>")
+                if t == user and i < slots[p] + 2:
+                    mine.append((p, i, k))
+            if not rows:
+                out.append("<li>No one qualifies yet.</li>")
+            out.append("</ol></div>")
+    if mine:
+        bits = [f"{PL(k)}: {'in at ' + p if i < slots[p] else 'next in line at ' + p if i == slots[p] else 'two spots out at ' + p}"
+                for p, i, k in mine]
+        out.append(f"<p class=date><b>{html.escape(db.club(user))}:</b> {'; '.join(bits)}.</p>")
+    out.append("<p class=date>The game's own rule: two at each infield spot, six outfielders, five starters and four "
+               "relievers, the saves leaders first. Votes: the game's All-Star score x 10,000.</p></div></div>")
     return "".join(out)
 
 

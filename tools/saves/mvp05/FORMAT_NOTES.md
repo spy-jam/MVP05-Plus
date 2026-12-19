@@ -722,5 +722,7 @@ qualifiers" 13135), Votes (0x4FE040), League and Team Transactions (0x4D19A0), F
   RF and the 0xB group, merged by 0x4712C0), five starters, and four relievers: the saves leaders, one a club
   (0x4833E0, this season then last), then the Rolaids score. 25 in all. Then their lineups (0x487A40) and the
   manager's field from the club with the best record (0x1ACF30 stat 5).
+- MVP05-Plus: League News uses these (news05.game_scores, game_awards, all_star_votes; its own ranking beside them),
+  and the in-game Votes column gets the score x 10,000 (hooks.cpp, 0x2DE8FD returning to 0x4FE640).
 - Checked: the decoded rule picks 40 of the 42 position players and starters on the 2008 All-Star Game day save
   (ts/s/ASG08: AL 20 of 21, NL 20 of 21; the rule has Damon and Cintron where the game has others).

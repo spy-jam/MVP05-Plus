@@ -488,6 +488,32 @@ X86_FUNC(sub_001CA260) {
     if (ScaledAwardRead(ret)) ctx.eax = AwardScale(ctx.eax);
 }
 
+// The in-game League News' All-Star vote (0x4FE040: the top five at a position by the All-Star score). Its VOTES
+// column is written as an empty string: 0x4FE635 copies "" (0x590510) into the cell's text through 0x2DE8FD (cdecl:
+// wide destination, narrow source), returning to 0x4FE640. That cell gets the votes League News shows instead: the
+// row's score (its 12-byte entry's float at +8, which [ebp-0x14] points at) x 10,000, to the thousand, with commas.
+X86_EXTERN_FUNC(__imp__sub_002DE8FD);
+X86_FUNC(sub_002DE8FD) {
+    uint32_t ret = kernel::R32(ctx.esp), dst = kernel::R32(ctx.esp + 4);
+    __imp__sub_002DE8FD(ctx, base);
+    if (ret != 0x4FE640 || !dst) return;
+    uint32_t at = kernel::R32(ctx.ebp - 0x14);
+    if (!at) return;
+    uint32_t bits = kernel::R32(at);
+    float score;
+    std::memcpy(&score, &bits, 4);
+    if (!(score > 0.0f) || score > 100000.0f) score = 0.0f;
+    long long votes = std::llround(double(score) * 10.0) * 1000;  // (x 10,000 to the thousand)
+    std::string digits = std::to_string(votes), text;
+    for (size_t i = 0; i < digits.size(); i++) {
+        if (i && (digits.size() - i) % 3 == 0) text += ',';
+        text += digits[i];
+    }
+    for (size_t i = 0; i <= text.size(); i++)
+        kernel::G<uint16_t>(dst + 2 * uint32_t(i)) = i < text.size() ? uint16_t(text[i]) : 0;
+    LOG_FIRST(1, "League News: the All-Star vote shows votes (%lld for the first row)", votes);
+}
+
 // Auto Fix Roster without a way out. The roster fixer (0x4901D0, cdecl: team; run from the injury pop-up's Auto Fix
 // at 0x1C66AB, and for the computer's teams) fills the rotation in a loop: while the team has fewer than five
 // starters (0x1B8C30, returning to 0x4902A5) it picks a pitcher (0x4771B0) and adds him (0x1B8DA0). When no pitcher
