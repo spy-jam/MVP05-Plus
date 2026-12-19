@@ -705,3 +705,22 @@ season's end 0x498540 runs the engine and 0x45D600 keeps only the user's club's 
   return address in hooks.cpp; rates, the rookie test's games and every stored number unchanged. On the 64-game
   2008 save at the deadline the Cy Young leaders went from relievers (Durazo, Cordero; Gagne, Wagner) to starters
   (Silva, Zito; Perez), the MVP races barely moved.
+
+**The League News screen (FLEAGUENEWS) and All-Star voting.** Its panels: Injury Report (0x4FC7A0, 0x4FD060),
+CY Young Race and MVP Race (0x4FEB20: 0x494BB0 and 0x494BE0, the award engine's types 1 and 0, top five; "No
+qualifiers" 13135), Votes (0x4FE040), League and Team Transactions (0x4D19A0), Farm Team Report and Rumor Mill.
+- Votes: the All-Star standings by position (C, 1B, 2B, 3B, SS, OF, the 0xB group, SP, RP), five each, ranked by
+  the All-Star score (category 0x17 of 0x483600, through 0x48E590); ties shown "T2". From the first Sunday on or
+  after May 15 (13146 "Voting details will be available as of ..." before then). The VOTES column (element at
+  0x5D8408) is written as an empty string (0x4FE635): the game never shows a vote count, only the order.
+- Category 0x17: hitters by the hitters' score (R + RBI + SB + 100 OPS + 10 star + club wins) with 1.5 plate
+  appearances a club game; starters by the pitchers' score with an inning a club game; relievers by the Rolaids
+  score (3 SV + 2 W - 2 L - 2 blown saves) with a third of that. Injured players (days left, field 0x1F) are left out.
+- The teams (0x494C10, league in ecx: 0 AL, 1 NL), picked on the All-Star Game's day (0x49C050 from the day code,
+  0x1D1D31, when today is that game's date) into roster blocks 30 and 31 (0x1B9740): two each at C, 1B, 2B, 3B and SS
+  (0x48E5F0: this season's leaders, the slots left filled from last season's tables, ecx 0), six outfielders (LF, CF,
+  RF and the 0xB group, merged by 0x4712C0), five starters, and four relievers: the saves leaders, one a club
+  (0x4833E0, this season then last), then the Rolaids score. 25 in all. Then their lineups (0x487A40) and the
+  manager's field from the club with the best record (0x1ACF30 stat 5).
+- Checked: the decoded rule picks 40 of the 42 position players and starters on the 2008 All-Star Game day save
+  (ts/s/ASG08: AL 20 of 21, NL 20 of 21; misses Damon over Guerrero's slot, Cintron).
