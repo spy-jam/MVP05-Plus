@@ -332,12 +332,65 @@ bool KeyboardPad(Pad& p) {
     return true;
 }
 
+// The Nintendo Switch 2's GameCube controller (Nintendo Switch Online, USB 057E:2073), through SDL's Switch 2 driver,
+// read as the adapter's GameCube controllers are, so it gets the GameCube layout. The driver's joystick buttons
+// (SDL_hidapi_switch2.c): 0-3 the face buttons by place (B south, A east, Y west, X north), 5 Start, 6 ZL, 7 Z, 9 C,
+// 10 and 11 L and R clicked all the way; the d-pad a hat; L and R's travel the trigger axes.
+static bool Switch2GameCube(SDL_Gamepad* pad) {
+    SDL_Joystick* joy = SDL_GetGamepadJoystick(pad);
+    return joy && SDL_GetJoystickVendor(joy) == 0x057E && SDL_GetJoystickProduct(joy) == 0x2073 &&
+           SDL_GetNumJoystickButtons(joy) >= 12;
+}
+
+static void ReadSwitch2GameCube(SDL_Gamepad* pad, GameCube& c) {
+    SDL_Joystick* joy = SDL_GetGamepadJoystick(pad);
+    auto b = [&](int i) { return SDL_GetJoystickButton(joy, i); };
+    c.present = true;
+    c.buttons = uint16_t(b(1) * GameCube::A | b(0) * GameCube::B | b(3) * GameCube::X | b(2) * GameCube::Y |
+                         b(7) * GameCube::Z | b(5) * GameCube::Start | b(10) * GameCube::LClick |
+                         b(11) * GameCube::RClick);
+    const Uint8 hat = SDL_GetJoystickHat(joy, 0);
+    c.buttons |= uint16_t((hat & SDL_HAT_UP ? GameCube::Up : 0) | (hat & SDL_HAT_DOWN ? GameCube::Down : 0) |
+                          (hat & SDL_HAT_LEFT ? GameCube::Left : 0) | (hat & SDL_HAT_RIGHT ? GameCube::Right : 0));
+    auto axis = [&](SDL_GamepadAxis a) { return int(SDL_GetGamepadAxis(pad, a)); };
+    c.lx = int16_t(axis(SDL_GAMEPAD_AXIS_LEFTX));
+    c.ly = int16_t(-1 - axis(SDL_GAMEPAD_AXIS_LEFTY));  // (SDL's y down)
+    c.cx = int16_t(axis(SDL_GAMEPAD_AXIS_RIGHTX));
+    c.cy = int16_t(-1 - axis(SDL_GAMEPAD_AXIS_RIGHTY));
+    c.l = uint8_t(std::max(axis(SDL_GAMEPAD_AXIS_LEFT_TRIGGER), 0) >> 7);
+    c.r = uint8_t(std::max(axis(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER), 0) >> 7);
+}
+
+// a GameCube controller's report as the console's (the adapter's, or the Switch 2's): by name, A B X Y as
+// themselves, Z the white button, L and R the triggers' travel, their clicks the thumbstick clicks (GameInfo::pad
+// may lay it out again, as gc_controls.cpp does)
+static void FromGameCube(Pad& p) {
+    const GameCube& c = p.gc;
+    auto on = [&](uint16_t b) { return (c.buttons & b) != 0; };
+    p.connected = true;
+    p.buttons = uint16_t(on(GameCube::Up) << 0 | on(GameCube::Down) << 1 | on(GameCube::Left) << 2 |
+                         on(GameCube::Right) << 3 | on(GameCube::Start) << 4 | on(GameCube::LClick) << 6 |
+                         on(GameCube::RClick) << 7);
+    constexpr uint16_t kFace[6] = {GameCube::A, GameCube::B, GameCube::X, GameCube::Y, 0, GameCube::Z};
+    for (int i = 0; i < 6; i++) p.analog[i] = on(kFace[i]) ? 0xFF : 0;
+    p.analog[6] = c.l;
+    p.analog[7] = c.r;
+    p.lx = c.lx;
+    p.ly = c.ly;
+    p.rx = c.cx;
+    p.ry = c.cy;
+}
+
 Pad Poll(int port) {
     Pad p;
     {
         std::lock_guard lock(g_lock);
         UpdatePads();
-        if (SDL_Gamepad* pad = port >= 0 && port < 4 ? g_pads[port] : nullptr) {
+        SDL_Gamepad* pad = port >= 0 && port < 4 ? g_pads[port] : nullptr;
+        if (pad && Switch2GameCube(pad)) {
+            ReadSwitch2GameCube(pad, p.gc);
+            FromGameCube(p);
+        } else if (pad) {
             p.connected = true;
             SDL_GamepadType type = SDL_GetGamepadType(pad);
             p.playstation = type == SDL_GAMEPAD_TYPE_PS3 || type == SDL_GAMEPAD_TYPE_PS4 || type == SDL_GAMEPAD_TYPE_PS5;
@@ -372,22 +425,7 @@ Pad Poll(int port) {
                 }
             }
         } else if (port >= 0 && port < 4 && g_gc[port] >= 0 && gcadapter::Read(g_gc[port], p.gc)) {
-            // by name: A B X Y as themselves, Z the white button, L and R the triggers' travel, their clicks the
-            // thumbstick clicks (GameInfo::pad may lay it out again, as gc_controls.cpp does)
-            const GameCube& c = p.gc;
-            auto on = [&](uint16_t b) { return (c.buttons & b) != 0; };
-            p.connected = true;
-            p.buttons = uint16_t(on(GameCube::Up) << 0 | on(GameCube::Down) << 1 | on(GameCube::Left) << 2 |
-                                 on(GameCube::Right) << 3 | on(GameCube::Start) << 4 | on(GameCube::LClick) << 6 |
-                                 on(GameCube::RClick) << 7);
-            constexpr uint16_t kFace[6] = {GameCube::A, GameCube::B, GameCube::X, GameCube::Y, 0, GameCube::Z};
-            for (int i = 0; i < 6; i++) p.analog[i] = on(kFace[i]) ? 0xFF : 0;
-            p.analog[6] = c.l;
-            p.analog[7] = c.r;
-            p.lx = c.lx;
-            p.ly = c.ly;
-            p.rx = c.cx;
-            p.ry = c.cy;
+            FromGameCube(p);
         } else if (port == 0) {
             KeyboardPad(p);
         }
