@@ -857,6 +857,12 @@ pitcher 2.0, 0.01, and one scaled by 100 (0x8ED50, with the pitcher's energy: th
   retirement chance for players hurt more than 100 days (the retirement notes).
 - Suspensions (kind 49; 0x1BEB60, from 0x1CDC3D for a player whose game state is 3, an ejection): a 16% chance;
   a starter in the five-man rotation gets 1-3 days half the time, 5-6 40%, 8-9 10%; anyone else 5-6 80%, 8-9 20%.
+- A game's wear (0x1B67F0, after each game from 0x1CEC5C): each player's games at each position (P, C, 1B, 2B, 3B,
+  SS, LF, CF, RF, DH; the counts at his game entry +0x3E4) add 16/d to playerattrib 0x1C (playedtoday), d between a
+  low and a high by his durability (0 up to 0.4 of its range, full from 0.99): P 1.5-3, C 1.5-3.5, 1B 3.5-6, 2B 2.5-5,
+  3B 3-5.5, SS 2.5-5, LF/CF/RF 3.5-6, DH 6-9. So a catcher's day is worth about four DH days, and a durable player
+  wears about half as fast. It's 0 in every save (cleared by the day), so it's the day's wear that the energy update
+  works from; that update (field 0x1D) isn't found. Energy is only read with Energy Level Effect on (0x1ACA00).
 
 **Simulated games** have no formula of their own: no quick-sim code or source file is in the game (its source paths
 are the gameplay AI: batterai/batteraicpu, pitcherai/pitcheraicpu, fielderai and liveplay*, runnerai,
