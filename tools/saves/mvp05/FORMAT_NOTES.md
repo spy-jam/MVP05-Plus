@@ -896,7 +896,11 @@ itself reads durability only for the player screens (0x531642).
 - The same daily pass, for pitchers (0x460A13 on): stamina left (pitching field 0x1B) below his stamina (field 0)
   gets 10 + 15% of his stamina back each day (0x44A4E0), plus 0-4 at random with an organization trainer over 70
   (up to (rating - 70) / 30 x 5; with none found it counts as 70, no bonus), capped at his stamina. So a pitcher with stamina 80 gets 22 a
-  day and is full again four days after being emptied: the five-man rotation's rhythm.
+  day and is full again four days after being emptied. Not confirmed by the saves: over the same game day the
+  saves' stamina-left bits (bits 167-173, Editor.pitches' "current") rose by about half that (the usual gain 8 at
+  stamina 30-49, 9-10 at 50-69, 11 at 80s, 13 at 100: about (10 + 0.15 x stamina) / 2), and some stopped a few short
+  of the rating. Either those bits aren't field 0x1B on the same scale, or warm-ups and relief outings ate part of
+  it; open.
 - The same daily pass counts injuries down a day, except suspensions (counted per game, 0x1BE940) and injuries of
   365 days or more, which wait for the winter.
 - Energy and injuries: only a pitcher's in-game energy counts, at each pitch (0x7C6F0 -> 0x7CB7A): under the pitcher
