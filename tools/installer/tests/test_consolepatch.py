@@ -51,7 +51,7 @@ def check_xbe(x):
     assert xbe_at(x, 0x1CC515, 1) == bytes([45]) and xbe_at(x, 0x1CC52C, 4) == struct.pack("<I", C2.XBOX_DEAD)
     assert xbe_at(x, 0x1CC63D, 4) == struct.pack("<I", C2.XBOX_DEAD + 36)
     days = struct.unpack("<200I", xbe_at(x, 0x62D480, 800))
-    assert days[25] == round(40 * 0.8 * 64 / 162) and 365 in days, days[:30]
+    assert days[25] == round(40 * 0.8 * 64 / 162) and days[125] == round(255 * 0.8 * 64 / 162), days[:30]
     assert struct.unpack("<4f", xbe_at(x, 0x5AF164, 16)) == (4.0, 3.0, 2.0, 1.0) and xbe_at(x, 0x5AF174, 36) == bytes([2] * 36)
     assert abs(struct.unpack("<f", xbe_at(x, CP.XBOX_CAVE[2], 4))[0] - 3.0) < 1e-6
     assert xbe_at(x, 0x1B48C7, 4) == struct.pack("<I", C2.XBOX_DEAD + 72) and abs(struct.unpack(

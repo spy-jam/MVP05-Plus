@@ -47,6 +47,8 @@
 - **Season awards after the regular season:** once the playoffs began, the game worked its award winners out from the playoff games alone, so a reliever with a few scoreless innings could be named MVP over the season's best player. Awards now come from the season just played.
 - **Windows that ran off the screen:** a pop-up taller than the screen, like the Trade Finder on a laptop, now opens to fit above the taskbar, with its lists shortened.
 - **League News award races in the postseason** counted the clubs' playoff records instead of their regular-season records.
+- **Injury length** also changed suspensions; now only injuries. A trainer's extra days are no longer scaled a second time.
+- **Player development's line** showed too high a chance above 120%: the game keeps a player's chances from adding up past 100%.
 
 # MVP05-Plus Beta 4.1
 

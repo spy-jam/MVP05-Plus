@@ -2360,7 +2360,7 @@ TWEAKS = {
          "The chance a player's ratings go up each spring, by his age and star level. By default, a 25-year-old "
          "3-star has a 60% chance, and 3-stars and better always go up until 23.",
          Slider(50, 150, 5, 100, lambda v: f"{v}%",
-                lambda v: f"a 25-year-old 3-star improves {min(100, round(60 * v / 100))}% of the time",
+                lambda v: f"a 25-year-old 3-star improves {round(100 * min(0.6 * v / 100, 0.6 * v / 100 / (0.6 * v / 100 + 0.25)))}% of the time",
                 {50: 'Much slower', 70: 'Slower', 85: 'A little slower', 115: 'A little faster', 130: 'Faster', 150: 'Much faster'})),
         ("aging", "Aging",
          "The chance a player's ratings go down each spring, by his age and star level. By default, a 34-year-old "
@@ -2385,7 +2385,7 @@ TWEAKS = {
           "Last season's playing time counts": True}),
         ("retirement", "Retirement",
          "The chance a player retires in the off-season, by his age and star level. By default, a 37-year-old "
-         "2-star has a 30% chance, stars never retire before 40, and everyone has retired by 45.",
+         "2-star has a 30% chance, 4- and 5-stars never retire before 40, and everyone has retired by 45.",
          Slider(25, 200, 25, 100, lambda v: f"{v}%",
                 lambda v: f"a 37-year-old 2-star retires {min(100, round(30 * v / 100))}% of the time",
                 {25: 'Much later', 50: 'Later', 75: 'A little later', 125: 'A little earlier', 150: 'Earlier', 200: 'Much earlier'})),

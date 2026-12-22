@@ -401,10 +401,11 @@ X86_FUNC(sub_0045FAD0) {
 }
 
 // Injury length. The dynasty keeps every player's injury in "attrib.dat" (vtable 0x5ADCC4, records of 60 bytes at
-// [this+0x24], count at [this+0x20]): field 30 is the injury's kind and field 31 (the record's byte at +0x14) the days
-// left. A new injury's days are written through SetField (0x1A1CA0, thiscall: field, record, value), from the game
-// just played (0x1BE8EA) or the dynasty's own (0x1CDC55), and the days count down from there. A rise of field 31 in
-// attrib.dat (the in-game teams' copies are far smaller) is made injury_length percent of itself.
+// [this+0x24], count at [this+0x20]): field 30 is the injury's kind and field 31 (the record's byte at +0x14, set to
+// 255 at most) the days left. A new injury's days are written through SetField (0x1A1CA0, thiscall: field, record,
+// value) from the game just played (0x1BE8EA), a suspension's games from 0x1CDC55, and the days count down from there.
+// A rise of field 31 in attrib.dat (the in-game teams' copies are far smaller) is made injury_length percent of itself,
+// but not a suspension's, nor a trainer's lengthening (0x1C6EF1: worked out from days already made that percent).
 // injury_season: in a season shorter than 162 games a new injury's days (not a suspension's) are first scaled to the
 // season (x games / 162, at least 1), so a 365-day injury (which the daily count skips: 0x460830 leaves 365 and up)
 // becomes one that counts down and ends in the same share of the season.
@@ -491,7 +492,9 @@ X86_FUNC(sub_001A1CA0) {
                 value = uint32_t(now);
                 kernel::W32(ctx.esp + 12, value);
             }
-            if (pct != 100 && pct > 0 && now > old) scaled = std::clamp(old + ((now - old) * int(pct) + 50) / 100, old + 1, 255);
+            // (not a suspension's games, and not the trainer's lengthening, made from days already scaled here)
+            if (pct != 100 && pct > 0 && now > old && ret != kSuspension && ret != kTrainerDays)
+                scaled = std::clamp(old + ((now - old) * int(pct) + 50) / 100, old + 1, 255);
             static std::mutex m;
             static std::map<uint32_t, int> seen;
             {

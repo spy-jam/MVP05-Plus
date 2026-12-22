@@ -190,9 +190,9 @@ def xbox_patches(o):
     if abs(f - 1) > 1e-9:
         if not 0.1 <= pct / 100 <= 4:
             raise PatchError("injury length is 10% to 400%")
-        # each kind's two day ranges (0x62D480: four tables of 50); 0 and the season-ending 365 kept
+        # each kind's two day ranges (0x62D480: four tables of 50); 0 (a suspension's, no injury) kept
         vals = INJURY_DAYS
-        new = [v if v == 0 or v >= 365 else max(1, int(v * f + 0.5)) for v in vals]
+        new = _injury_days(f)
         out.append((0x62D480, struct.pack("<200I", *vals), struct.pack("<200I", *new),
                     f"injuries {round(f * 100)}% as long" + (f" ({pct}%, sized to {games} games)"
                                                               if o.get("injury_season") and games < 162 else "")))
@@ -334,6 +334,12 @@ def gc_patches(o):
     return out
 
 
+def _injury_days(f):
+    """the injury table made f times as long, as on PC: the game keeps at most 255 days (its 365s are 255), so
+    the 365s are scaled from 255 too, and nothing goes past 255; 0 kept"""
+    return [v if v == 0 else max(1, min(255, int(min(v, 255) * f + 0.5))) for v in INJURY_DAYS]
+
+
 def _common_data(o, e, emit, injury, hit, pitch):
     """the data tables every console has: injury days, playing time"""
     out = []
@@ -343,7 +349,7 @@ def _common_data(o, e, emit, injury, hit, pitch):
     if abs(f - 1) > 1e-9:
         if not 0.1 <= pct / 100 <= 4:
             raise PatchError("injury length is 10% to 400%")
-        new = [v if v == 0 or v >= 365 else max(1, int(v * f + 0.5)) for v in INJURY_DAYS]
+        new = _injury_days(f)
         out += emit(injury, struct.pack(e + "200I", *INJURY_DAYS), struct.pack(e + "200I", *new),
                     f"injuries {round(f * 100)}% as long" + (f" ({pct}%, sized to {games} games)"
                                                               if o.get("injury_season") and games < 162 else ""))
