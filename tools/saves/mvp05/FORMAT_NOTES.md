@@ -1104,8 +1104,12 @@ notes).
   tier 4 -6 / -4.5 / -3 / -1.5 / 0 / +2 / +4.5 / +6.5 / +8.5 / +10
   tier 5 -4.5 / -3.5 / -2 / -1 / 0 / +2.5 / +5 / +7.5 / +10 / +12.5
   tier 6 -3 / -2 / -1.5 / -0.7 / 0 / +3 / +6 / +9 / +12 / +15
-  Checked on the test dynasty: all 29 CPU clubs +60 steps each spring; the Royals +100 in 2008 (A+) and -60 in 2009
-  (D), tier 4's numbers.
+  The tiers here are the team record's team_tier_payroll (field 0x36, 0 = tier 1); the grade's win table uses
+  team_tier_winpct (field 0x37, the expectation). Both are in the team table (payload 0x1B3F, 60 bytes a club, word 3
+  bits 26-28 and 29-31) and both change over a dynasty.
+  Checked on the test dynasty: all 29 CPU clubs +60 steps each spring. The Royals won the 2007 World Series (11-4)
+  and got +100 in spring 2008 with payroll tier 4 (A+). They went 32-32 in 2008 with expectation tier 3 (.500 is 3
+  points there, so C with no goals met) and got -60 in spring 2009 with payroll tier 2 (C).
 - The contract-end screen (0x519FE0 -> 0x51A590; completekeygoals reset): with A- or better, an extension you may
   decline to pick any organization (text 20023); B+ or lower (not fired), the contract is just extended (6904);
   fired, the bottom club's offer, and declining it ends the career (6902/6903).
