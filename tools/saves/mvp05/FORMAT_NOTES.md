@@ -911,7 +911,9 @@ itself reads durability only for the player screens (0x531642).
   mode (0x1C6C20, from 0x1D05CA) changed by a trainer's rating (staff rating 0x0A; 36 when none is found): at 70 or
   more cut by up to 40% x (rating - 70) / 30, under 70 lengthened by up to 40% x (70 - rating) / 34 (a random
   share of that), at least 1 day. The trainer is looked up through the staff list (0x1C51A0, [db+0x54]) only for
-  the clubs matching two globals (0x635DC8/0x635DCC), otherwise from the club itself; not worked through. The test
+  big-league clubs (league "AL" or "NL": 0x635DC8/0x635DCC); for minor-league clubs the club's own key goes to the
+  person lookup (0x1BF770 -> table +0x44 field 0x0D -> staff +0x158 field 0x0A). Not settled; in the test saves every
+  365 cut below 365 was a minor leaguer (7 of 7), and lengths past the table's top came from both levels. The test
   dynasty shows both directions: 365s cut to 251 and lower, and lengths past the table's top (a fractured leg 71 days
   against 70, a fractured ankle 125 against 120, a sprained ankle 16 against 15). Org fields 5-13 (u32 each from
   byte 20) are the same for all 30 clubs there (field 13 0x08046627), so the difference isn't in those fields.
