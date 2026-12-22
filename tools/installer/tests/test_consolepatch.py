@@ -3,6 +3,7 @@ python tests/test_consolepatch.py <tools/installer> <default.xbe> <schedule.big>
 import ast, os, shutil, struct, sys, tempfile, random
 HERE = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), "..")
 sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(HERE, "..", "saves"))
 import discs, schedules as SC, schedgen as G, consolepatch as CP
 
 XBE, BIG, DFILE = (open(p, "rb").read() for p in sys.argv[2:5])
@@ -15,7 +16,7 @@ for node in ast.parse(src).body:
 tmp = tempfile.mkdtemp()
 s64 = [open(os.path.join(HERE, "..", "schedules", "64", n), "rb").read() for n in SC.SEASON_FILES]
 s162 = G.seasons(G.default_options(), 7)
-opts = dict(schedule=s64, goals=True, five_man=True, rest_max=4, cpu_rest_fix=True, trainer=85, budget_growth=30,
+opts = dict(schedule=s64, goals=True, tuning=[("batterai", "PitchLoc", "60.0"), ("stealtune", "nope", "1")], five_man=True, rest_max=4, cpu_rest_fix=True, trainer=85, budget_growth=30,
             energy_recovery=20)
 
 
@@ -48,6 +49,14 @@ def check_xbe(x):
 # ---- Xbox image (an xiso and a Redump-style one)
 tree = {"default.xbe": XBE, "data": {"database": {"schedule.big": BIG}, "datafile": {"datafile.big": DFILE},
                                      "other": {"a.bin": ns["blob"](5000)}}}
+# a mod (the Mods tab's layout): one file the disc has, made bigger, and one it doesn't
+groot = os.path.join(tmp, "game")
+MOD_A = ns["blob"](9000)
+os.makedirs(os.path.join(groot, "mods", "Test", "data", "other"))
+open(os.path.join(groot, "mods", "Test", "data", "other", "a.bin"), "wb").write(MOD_A)
+open(os.path.join(groot, "mods", "Test", "data", "other", "new.bin"), "wb").write(b"x")
+open(os.path.join(groot, "mods", "mods.txt"), "w").write("on Test\n")
+opts["mods"] = CP.mod_files(groot)
 for base in (0, 0x2080000):
     src_img = os.path.join(tmp, f"x{base}.iso")
     open(src_img, "wb").write(ns["make_xbox"](tree, base))
@@ -55,12 +64,29 @@ for base in (0, 0x2080000):
     out = os.path.join(tmp, f"x{base}-patched.iso")
     done = CP.patch(src_img, out, opts)
     assert open(src_img, "rb").read() == before, "the original changed"
+    rec = CP.read_record(out)
+    assert rec and rec["platform"] == "xbox" and rec["games"] == 64 and not CP.read_record(src_img), rec
+    assert any("game tuning: 1 of 2" in x for x in done) and any("mod Test" in x for x in done), done
     with discs.open_xbox(out) as d:
+        assert d.read("data/other/a.bin") == MOD_A
+        import tuning05 as T5
+        big = dict(SC.read_big(d.read(CP.DATAFILE)))
+        txt = SC.unpacked([v for k, v in big.items() if k.lower() == "datafile.txt"][0]).decode("latin-1")
+        assert T5.parse(txt)["batterai"]["PitchLoc"] == "60.0"
         check_xbe(d.read("default.xbe"))
         assert games_on(d.read(CP.SCHEDULE)) == [{64}] * 3
-        assert d.read("data/other/a.bin") == tree["data"]["other"]["a.bin"]
         assert d.read(CP.DATAFILE) != DFILE
     print("xbox image ok at", hex(base), "-", len(done), "changes")
+info = CP.make_patch(src_img, out, out + ".xdelta")  # a patch file of the patched disc, applied to the original
+assert info["mvp05plus"]["games"] == 64 and CP.patch_info(out + ".xdelta")["original_crc32"] == info["original_crc32"]
+CP.apply_patch(src_img, out + ".xdelta", out + ".applied")
+assert open(out + ".applied", "rb").read() == open(out, "rb").read()
+print("patch file:", os.path.getsize(out + ".xdelta"), "bytes for a", os.path.getsize(out), "byte disc")
+try:
+    CP.apply_patch(out, out + ".xdelta", out + ".wrong")  # the wrong disc: refused
+    raise AssertionError("applying to the wrong disc should fail")
+except CP.PatchError as e:
+    print("wrong disc:", str(e)[:70])
 try:
     CP.patch(out, out + "2", opts)  # a patched disc again: refused (its goals would be sized twice)
     raise AssertionError("a re-patch should be refused")

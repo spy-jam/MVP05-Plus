@@ -7,8 +7,12 @@ copy of MVP Baseball 2005, for Dolphin or Swiss (GameCube), xemu or an Xbox (Xbo
                              <name>.orig, and put back first when it's patched again); [what was done, ...]
 
 options: schedule (three season files, as schedules.season_files gives them), games (the season's length; taken from
-the schedule when one is given), goals (dynasty goals sized for the season), five_man, rest_max, cpu_rest_fix,
-trainer, budget_growth, energy_recovery.
+the schedule when one is given), goals (dynasty goals sized for the season), mods (mod_files(root): files in place of
+the disc's), tuning ([(record, field, value)] for datafile.txt), five_man, rest_max, cpu_rest_fix, trainer,
+budget_growth, energy_recovery.
+
+What was done is kept with the result (read_record): at the image's end, after everything the disc reads, or in
+mvp05plus-patch.json in an Xbox folder. A disc with one is refused: patch the original.
 
 Each change to the game's code checks the bytes it replaces first: a different build, or one already patched another
 way, is refused before anything is written. Files on a disc image are rewritten where they are when they fit, or
@@ -36,17 +40,17 @@ class PatchError(Exception):
     pass
 
 
-ALREADY = ("this disc's season length was patched before, so patching it again would size the dynasty goals twice: "
-           "patch a copy of your original disc")
+ALREADY = ("this disc was patched before: patch a copy of your original disc instead (patching it again would size "
+           "the dynasty goals twice)")
 
 
 # ---------------------------------------------------------------- what each platform takes
 
 OPTIONS = {
-    "xbox": ("schedule", "games", "goals", "five_man", "rest_max", "cpu_rest_fix", "trainer", "budget_growth",
+    "xbox": ("schedule", "games", "goals", "mods", "tuning", "five_man", "rest_max", "cpu_rest_fix", "trainer", "budget_growth",
              "energy_recovery"),
-    "gamecube": ("schedule", "games", "goals", "five_man"),
-    "ps2": ("schedule", "goals"),  # (no code patches yet: the season's length stays 162)
+    "gamecube": ("schedule", "games", "goals", "mods", "tuning", "five_man"),
+    "ps2": ("schedule", "goals", "mods", "tuning"),  # (no code patches yet: the season's length stays 162)
 }
 NAMES = {"xbox": "Xbox", "gamecube": "GameCube", "ps2": "PS2"}
 
@@ -369,21 +373,153 @@ def plan(platform, options):
     return o, notes
 
 
+RECORD_MAGIC = b"MVP05PLUS-PATCH1"
+RECORD_FILE = "mvp05plus-patch.json"
+
+
+def mod_files(root):
+    """{game path, lower case: (file, mod)} from the Mods tab's mods that are on, the first in the list winning"""
+    import mods as M
+    out = {}
+    for name, on in M.read_list(root):
+        if not on:
+            continue
+        for rel in M.mod_files(root, name):
+            key = rel.lower()
+            if key not in out and key not in M.NOT_MODDABLE:
+                out[key] = (os.path.join(M.mods_dir(root), name, *rel.split("/")), name)
+    return out
+
+
+def edit_tuning(text, edits):
+    """datafile.txt (str) with edits [(record, field, value)] made; (text, how many made)"""
+    names, out, done = {}, [], 0
+    want = {}
+    for r, fld, v in edits:
+        want.setdefault(r, {})[fld] = str(v)
+    for line in text.split("\n"):
+        lt, sc = line.find("<"), line.find(";")
+        if sc >= 0 and (lt < 0 or lt > sc):  # a field-names line
+            names = {}
+            for item in line[sc + 1:].split(";"):
+                i, _, nm = item.partition(" ")
+                if nm:
+                    names[nm] = i
+        elif lt >= 0:
+            gt = line.find(">", lt)
+            rec = line[lt + 1:gt] if gt > 0 else ""
+            for fld, v in want.get(rec, {}).items():
+                i = names.get(fld)
+                if i is None:
+                    continue
+                key = ";" + i + " "
+                f = line.find(key, gt)
+                if f < 0:
+                    continue
+                vs = f + len(key)
+                ve = line.find(";", vs)
+                if ve < 0:
+                    continue
+                line = line[:vs] + v + line[ve:]
+                done += 1
+        out.append(line)
+    return "\n".join(out), done
+
+
+def _datafile(big, o):
+    """(datafile.big, [what]) with the goals sized and the tuning edits made, or (None, [])"""
+    what = []
+    if o.get("goals"):
+        big, n = new_datafile(big, o["games"])
+        what.append(f"dynasty goals sized for {o['games']} games ({n} targets)")
+    edits = o.get("tuning") or []
+    if edits:
+        items = S.read_big(big)
+        names = [n for n, _ in items]
+        if "datafile.txt" not in [n.lower() for n in names]:
+            raise PatchError("the disc's datafile.big has no datafile.txt")
+        out, made = [], 0
+        for n, d in items:
+            if n.lower() == "datafile.txt":
+                text, made = edit_tuning(S.unpacked(d).decode("latin-1"), edits)
+                d = S.refpack(text.encode("latin-1"))
+            out.append((n, d))
+        big = S.write_big(out)
+        what.append(f"game tuning: {made} of {len(edits)} values")
+    return (big if what else None), what
+
+
+def prepare(o, read, has):
+    """{disc path: (bytes, what)} for the files that change: read(path) gives the disc's, has(path) says it's there"""
+    files = {}
+    for key, (src, name) in sorted((o.get("mods") or {}).items()):
+        if has(key):  # (a schedule or tuning below is made from the mod's file, when there's one)
+            with open(src, "rb") as f:
+                files[key] = (f.read(), f"mod {name}: {key}")
+    if o.get("schedule"):
+        base = files[SCHEDULE][0] if SCHEDULE in files else read(SCHEDULE)
+        files[SCHEDULE] = (new_schedule(base, o["schedule"]),
+                           f"the schedule: {o['games']} games a team, all three dynasty years")
+    if o.get("goals") or o.get("tuning"):
+        base = files[DATAFILE][0] if DATAFILE in files else read(DATAFILE)
+        data, what = _datafile(base, o)
+        if data is not None:
+            files[DATAFILE] = (data, "; ".join(what))
+    return files
+
+
+def _record(platform, done, o):
+    import datetime
+    import json
+    return {"tool": "MVP05-Plus Console Patcher", "platform": platform,
+            "when": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"), "games": o.get("games"),
+            "done": [d for d in done if not d.endswith("(already)")]}
+
+
+def read_record(path):
+    """what the Console Patcher did to this disc image or Xbox folder (a dict), or None"""
+    import json
+    try:
+        if os.path.isdir(path):
+            with open(os.path.join(path, RECORD_FILE), encoding="utf-8") as f:
+                return json.load(f)
+        with open(path, "rb") as f:
+            f.seek(0, 2)
+            end = f.tell()
+            if end < 24:
+                return None
+            f.seek(end - 20)
+            tail = f.read(20)
+            if tail[4:] != RECORD_MAGIC:
+                return None
+            n = struct.unpack("<I", tail[:4])[0]
+            if n > 1 << 20 or n > end:
+                return None
+            f.seek(end - 20 - n)
+            return json.loads(f.read(n).decode("utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
 def patch(path, dest, options, progress=None):
     """Patches a copy of the image at path into dest (or the Xbox folder path itself, dest None). [what was done]"""
+    import json
     platform = detect(path)
     o, notes = plan(platform, options)
     if not o:
         raise PatchError("nothing to change: pick a schedule or an option")
     if os.path.isdir(path):
-        return notes + _patch_folder(path, o)
+        return notes + _patch_folder(path, o, platform)
     if not dest or os.path.abspath(dest) == os.path.abspath(path):
         raise PatchError("pick where the patched copy goes (your original stays as it is)")
+    if read_record(path):
+        raise PatchError(ALREADY)
     with open_target(path)[1] as disc:  # (checks it's MVP 2005 first)
-        big = disc.read(SCHEDULE) if o.get("schedule") else None
-        dfile = disc.read(DATAFILE) if o.get("goals") else None
-    new_big = new_schedule(big, o["schedule"]) if big else None
-    new_df, n_goals = new_datafile(dfile, o["games"]) if dfile else (None, 0)
+        have = set(disc.files())
+        files = prepare(o, disc.read, lambda k: k in have)
+    if not files and not any(k in o for k in ("five_man", "rest_max", "cpu_rest_fix", "trainer", "budget_growth",
+                                               "energy_recovery", "games")):
+        raise PatchError("nothing on this disc to change")
     _copy(path, dest + ".part", progress)
     done = []
     try:
@@ -415,15 +551,17 @@ def patch(path, dest, options, progress=None):
                     done += _patch_bytes(f, xbe_at, head, todo, xbe_offset)
             else:
                 entries, xb = _iso_entries(f), 0
-            if new_big:
-                moved = _replace_file(f, platform, SCHEDULE, new_big, entries, xb)
-                done.append(f"the schedule: {o['games']} games a team, all three dynasty years" +
-                            (" (added at the disc's end)" if moved else ""))
-            if new_df:
-                moved = _replace_file(f, platform, DATAFILE, new_df, entries, xb)
-                done.append(f"dynasty goals sized for {o['games']} games ({n_goals} targets)" +
-                            (" (added at the disc's end)" if moved else ""))
-        _verify(dest + ".part", platform, new_big, new_df)
+            moved = 0
+            for key, (data, what) in files.items():
+                moved += _replace_file(f, platform, key, data, entries, xb)
+                done.append(what)
+            if moved:
+                done.append(f"{moved} file{'s' if moved > 1 else ''} too big for {'its' if moved == 1 else 'their'} "
+                            "place, added at the disc's end")
+            rec = json.dumps(_record(platform, done, o)).encode("utf-8")
+            f.seek(0, 2)
+            f.write(rec + struct.pack("<I", len(rec)) + RECORD_MAGIC)
+        _verify(dest + ".part", platform, files)
         os.replace(dest + ".part", dest)
     except BaseException:
         try:
@@ -448,52 +586,53 @@ def _copy(src, dst, progress):
                 progress(done, total)
 
 
-def _verify(path, platform, new_big, new_df):
+def _verify(path, platform, files):
     """the patched image read back as a disc: its files as they were written"""
     opener = {"xbox": D.XboxImage, "gamecube": D.GameCubeImage, "ps2": D.Iso9660Image}[platform]
     with opener(path) as d:
-        if new_big is not None and d.read(SCHEDULE) != new_big:
-            raise PatchError("the patched disc's schedule didn't read back right; nothing was kept")
-        if new_df is not None and d.read(DATAFILE) != new_df:
-            raise PatchError("the patched disc's tuning didn't read back right; nothing was kept")
+        for key, (data, _) in files.items():
+            if d.read(key) != data:
+                raise PatchError(f"the patched disc's {key} didn't read back right; nothing was kept")
 
 
-def _patch_folder(path, o):
+def _patch_folder(path, o, platform="xbox"):
     """an Xbox game folder patched where it is: each changed file kept first as <name>.orig (and put back from it
     before patching again, so the patches always start from the game's files)"""
-    folder = D.XboxFolder(path)
-    root = folder.path
-
+    import json
+    root = D.XboxFolder(path).path
     restore_folder(root)  # (last time's changes undone first)
-
-    def original(rel):
-        p = os.path.join(root, *rel.split("/"))
-        shutil.copyfile(p, p + ".orig")
-        return p
-
     D.open_xbox(root).close()
+
+    def full(rel):
+        return os.path.join(root, *rel.split("/"))
+
+    def read(rel):
+        with open(full(rel), "rb") as f:
+            return f.read()
+
+    lower = {}
+    for d, _, fs in os.walk(root):
+        for n in fs:
+            rel = os.path.relpath(os.path.join(d, n), root).replace(os.sep, "/")
+            lower[rel.lower()] = rel
+    files = prepare(o, lambda k: read(lower[k]), lambda k: k in lower)
     done = []
     todo = xbox_patches(o)
     if todo:
-        with open(original("default.xbe"), "r+b") as f:
+        p = full("default.xbe")
+        shutil.copyfile(p, p + ".orig")
+        with open(p, "r+b") as f:
             head = f.read(0x1000)
             done += _patch_bytes(f, 0, head, todo, xbe_offset)
-    if o.get("schedule"):
-        p = original(SCHEDULE)
-        with open(p, "rb") as f:
-            data = new_schedule(f.read(), o["schedule"])
+    for key, (data, what) in files.items():
+        p = full(lower[key])
+        shutil.copyfile(p, p + ".orig")
         with open(p + ".new", "wb") as f:
             f.write(data)
         os.replace(p + ".new", p)
-        done.append(f"the schedule: {o['games']} games a team, all three dynasty years")
-    if o.get("goals"):
-        p = original(DATAFILE)
-        with open(p, "rb") as f:
-            data, n = new_datafile(f.read(), o["games"])
-        with open(p + ".new", "wb") as f:
-            f.write(data)
-        os.replace(p + ".new", p)
-        done.append(f"dynasty goals sized for {o['games']} games ({n} targets)")
+        done.append(what)
+    with open(os.path.join(root, RECORD_FILE), "w", encoding="utf-8") as f:
+        json.dump(_record(platform, done, o), f, indent=1)
     return done
 
 
@@ -501,6 +640,10 @@ def restore_folder(path):
     """an Xbox folder's files put back from their .orig copies; [files]"""
     root = D.XboxFolder(path).path
     back = []
+    try:
+        os.remove(os.path.join(root, RECORD_FILE))
+    except OSError:
+        pass
     for d, _, fs in os.walk(root):
         for n in fs:
             if n.endswith(".orig"):
@@ -508,3 +651,111 @@ def restore_folder(path):
                 os.replace(p, p[:-5])
                 back.append(os.path.relpath(p[:-5], root))
     return back
+
+
+# ---------------------------------------------------------------- patch files to share (xdelta / VCDIFF)
+
+def _crc(path, progress=None, what=0):
+    import zlib
+    c, done, total = 0, 0, os.path.getsize(path)
+    with open(path, "rb") as f:
+        while True:
+            b = f.read(D.CHUNK * 8)
+            if not b:
+                return c & 0xFFFFFFFF
+            c = zlib.crc32(b, c)
+            done += len(b)
+            if progress:
+                progress(done, total)
+
+
+def make_patch(original, patched, out, progress=None):
+    """a patch file (xdelta3 reads it) turning the original disc into the patched copy; it names the original by its
+    size and CRC-32 so it's only applied to the same disc"""
+    import json
+    import vcdiff
+    head = {"mvp05plus": read_record(patched) or {}, "original_size": os.path.getsize(original),
+            "original_crc32": format(_crc(original, progress), "08x"), "name": os.path.basename(patched)}
+    vcdiff.make(original, patched, out + ".part", json.dumps(head).encode("utf-8"), progress)
+    os.replace(out + ".part", out)
+    return head
+
+
+def patch_info(patch_file):
+    """what a patch file says about itself (our JSON), or {} for another tool's"""
+    import json
+    import vcdiff
+    try:
+        return json.loads(vcdiff.app_header(patch_file).decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        return {}
+    except vcdiff.VCDIFFError as e:
+        raise PatchError(str(e))
+
+
+def apply_patch(original, patch_file, out, progress=None):
+    """the patched disc from the original and a patch file; PatchError when it's not the disc the patch is for"""
+    import vcdiff
+    info = patch_info(patch_file)
+    if info.get("original_size") is not None:
+        if os.path.getsize(original) != info["original_size"] or \
+                format(_crc(original, progress), "08x") != info.get("original_crc32"):
+            raise PatchError("this patch is for another copy of the disc (its size or checksum is different): use "
+                             "the same dump as the person who made it, unchanged")
+    if os.path.abspath(out) == os.path.abspath(original):
+        raise PatchError("save the result as a new file (your disc stays as it is)")
+    try:
+        vcdiff.apply(original, patch_file, out + ".part", progress)
+        os.replace(out + ".part", out)
+    except vcdiff.VCDIFFError as e:
+        try:
+            os.remove(out + ".part")
+        except OSError:
+            pass
+        raise PatchError(str(e))
+    return info
+
+
+# ---------------------------------------------------------------- the tuning edits, kept in the game folder
+
+TUNING_FILE = "console-tuning.txt"
+# records the Xbox game never reads (FORMAT_NOTES "Which of these the game reads"): not offered
+TUNING_DEAD_RECORDS = {"batter", "cpubatter", "runner", "baseball"}
+TUNING_DEAD_FIELDS = {"pitcher": {"MinAccuracyMiss", "BallBreakingEff", "BallFastballEff", "Pitch_Fatigue_Spline",
+                                  "CPUPitch_MissExecuteBias", "mMedRisk", "mLowRisk", "SaferHighRisk"},
+                      "batterai": {"BallUDInfluence"}, "stealtune": {"ManagerRating"},
+                      **{k: {"BatTimeWindow", "MinVertContactZone", "MaxVertContactZone"}
+                         for k in ("skillbase", "rookie", "pro", "allstar", "mvp")}}
+
+
+def read_tuning(root):
+    """[(record, field, value)] from console-tuning.txt ("record.field = value" lines)"""
+    out = []
+    try:
+        with open(os.path.join(root, TUNING_FILE), encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, _, v = line.partition("=")
+                rec, _, fld = k.strip().partition(".")
+                if rec and fld and v.strip():
+                    out.append((rec, fld, v.strip()))
+    except OSError:
+        pass
+    return out
+
+
+def write_tuning(root, edits):
+    p = os.path.join(root, TUNING_FILE)
+    if not edits:
+        try:
+            os.remove(p)
+        except OSError:
+            pass
+        return
+    with open(p + ".tmp", "w", encoding="utf-8", newline="\n") as f:
+        f.write("# Game tuning for the Console Patcher: datafile.txt's record.field = value (the Launcher writes this)\n")
+        for rec, fld, v in edits:
+            f.write(f"{rec}.{fld} = {v}\n")
+    os.replace(p + ".tmp", p)

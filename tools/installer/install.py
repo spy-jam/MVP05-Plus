@@ -4683,29 +4683,45 @@ def console_patcher_tool(frm, root, tk, ttk):
     found = ttk.Label(pick, text="", foreground="#555")
     found.pack(side="left", padx=(10, 0))
 
+    seen = ttk.Label(frm, text="", foreground="#a60", wraplength=580, justify="left")
+    seen.grid(row=3, column=0, sticky="w")
+    seen.grid_remove()
     row = ttk.Frame(frm)
-    row.grid(row=3, column=0, sticky="w", pady=(10, 0))
+    row.grid(row=4, column=0, sticky="w", pady=(10, 0))
     ttk.Label(row, text="Schedule:", width=11).pack(side="left")
     sched = ttk.Combobox(row, state="readonly", width=40)
     sched.pack(side="left")
     goals = tk.BooleanVar(value=True)
     ttk.Checkbutton(frm, variable=goals, text="Dynasty goals sized for the season (a shorter one)").grid(
-        row=4, column=0, sticky="w", pady=(4, 0))
+        row=5, column=0, sticky="w", pady=(4, 0))
+    mods_v = tk.BooleanVar(value=True)
+    mods_c = ttk.Checkbutton(frm, variable=mods_v, text="Mods that are on in the Mods tab")
+    mods_c.grid(row=6, column=0, sticky="w", pady=(4, 0))
+    trow = ttk.Frame(frm)
+    trow.grid(row=7, column=0, sticky="w", pady=(4, 0))
+    tune_v = tk.BooleanVar(value=True)
+    tune_c = ttk.Checkbutton(trow, variable=tune_v, text="Game tuning")
+    tune_c.pack(side="left")
+    ttk.Button(trow, text="Edit...", command=lambda: tuning_editor()).pack(side="left", padx=(6, 0))
     adj = tk.BooleanVar(value=True)
     ttk.Checkbutton(frm, variable=adj, text="My Dynasty Adjustments, where a console can take them:",
-                    command=lambda: refresh()).grid(row=5, column=0, sticky="w", pady=(4, 0))
+                    command=lambda: refresh()).grid(row=8, column=0, sticky="w", pady=(4, 0))
     goes = ttk.Label(frm, text="", foreground="#444", wraplength=560, justify="left")
-    goes.grid(row=6, column=0, sticky="w", padx=(22, 0))
+    goes.grid(row=9, column=0, sticky="w", padx=(22, 0))
     stays = ttk.Label(frm, text="", foreground="#888", wraplength=560, justify="left")
-    stays.grid(row=7, column=0, sticky="w", padx=(22, 0))
+    stays.grid(row=10, column=0, sticky="w", padx=(22, 0))
+    share = tk.BooleanVar(value=False)
+    ttk.Checkbutton(frm, variable=share, text="Also save a patch file (.xdelta) others can apply to their own disc").grid(
+        row=11, column=0, sticky="w", pady=(8, 0))
     bar = ttk.Frame(frm)
-    bar.grid(row=8, column=0, sticky="w", pady=(12, 0))
+    bar.grid(row=12, column=0, sticky="w", pady=(10, 0))
     go_b = ttk.Button(bar, text="Patch", state="disabled", command=lambda: run())
     go_b.pack(side="left")
+    ttk.Button(bar, text="Apply a patch file...", command=lambda: apply_file()).pack(side="left", padx=(6, 0))
     back_b = ttk.Button(bar, text="Put the folder back", command=lambda: restore())
     note = ttk.Label(frm, text="", wraplength=580, justify="left")
-    note.grid(row=9, column=0, sticky="w", pady=(8, 0))
-    state = {"path": None, "platform": None, "busy": False}
+    note.grid(row=13, column=0, sticky="w", pady=(8, 0))
+    state = {"path": None, "platform": None, "busy": False, "files": set()}
     entries = []
 
     def say(text, colour="#555"):
@@ -4768,6 +4784,16 @@ def console_patcher_tool(frm, root, tk, ttk):
                 continue
             entries.append(e)
             names.append(f"{e['name']}")
+        mf = CP.mod_files(root)
+        on_disc = [k for k in mf if not state["files"] or k in state["files"]]
+        plat = state["platform"]
+        mods_c.configure(text=f"Mods that are on in the Mods tab: {len(on_disc)} file{'' if len(on_disc) == 1 else 's'}"
+                         + (" this disc has" if state["files"] else "") +
+                         (" (made for the Xbox and PC: art and models may not work on a "
+                          f"{CP.NAMES[plat]})" if plat in ("gamecube", "ps2") and on_disc else ""),
+                         state="normal" if on_disc else "disabled")
+        n = len(CP.read_tuning(root))
+        tune_c.configure(text=f"Game tuning: {n} change{'' if n == 1 else 's'}", state="normal" if n else "disabled")
         cur = sched.get()
         sched.configure(values=names)
         sched.set(cur if cur in names else names[0])
@@ -4783,12 +4809,26 @@ def console_patcher_tool(frm, root, tk, ttk):
             platform = CP.detect(p)
             CP.open_target(p)[1].close()
         except (CP.PatchError, D.DiscError, OSError) as e:
-            state.update(path=None, platform=None)
+            state.update(path=None, platform=None, files=set())
+            seen.grid_remove()
             found.configure(text="")
             back_b.pack_forget()
             refresh()
             return say(f"Can't use that: {e}", "#a33")
-        state.update(path=p, platform=platform)
+        try:
+            with CP.open_target(p)[1] as d:
+                files = set(d.files())
+        except (CP.PatchError, D.DiscError, OSError):
+            files = set()
+        state.update(path=p, platform=platform, files=files)
+        rec = CP.read_record(p)
+        if rec:
+            seen.configure(text=f"Patched before ({rec.get('when', '?')}): " + "; ".join(rec.get("done", [])) +
+                           ". " + ("Patching again starts from the folder's own files." if os.path.isdir(p) else
+                                   "To change it, patch a copy of the original disc."))
+            seen.grid()
+        else:
+            seen.grid_remove()
         shown = os.path.basename(os.path.normpath(p))
         found.configure(text=f"{CP.NAMES[platform]}: {shown}")
         if os.path.isdir(p):
@@ -4821,6 +4861,10 @@ def console_patcher_tool(frm, root, tk, ttk):
             return say(f"Couldn't read that schedule: {e}", "#a33")
         o = dict(adjustments()[0]) if adj.get() else {}
         o.update(schedule=texts, goals=goals.get())
+        if mods_v.get():
+            o["mods"] = CP.mod_files(root)
+        if tune_v.get():
+            o["tuning"] = CP.read_tuning(root)
         dest = None
         if not os.path.isdir(p):
             stem, ext = os.path.splitext(os.path.basename(p))
@@ -4842,14 +4886,136 @@ def console_patcher_tool(frm, root, tk, ttk):
         def work():
             try:
                 did = CP.patch(p, dest, o, step)
-                say("Done: " + "; ".join(did) + "." + (f"\nSaved as {os.path.basename(dest)}." if dest else ""),
-                    "#2a6")
+                extra = ""
+                if dest and share.get():
+                    say("Making the patch file...")
+                    pf = os.path.splitext(dest)[0] + ".xdelta"
+                    CP.make_patch(p, dest, pf, lambda a, b: say(f"Making the patch file... {a * 100 // max(b, 1)}%"))
+                    extra = f" Patch file: {os.path.basename(pf)} ({os.path.getsize(pf) / 2**20:.1f} MB)."
+                say("Done: " + "; ".join(did) + "." + (f"\nSaved as {os.path.basename(dest)}." if dest else "") +
+                    extra, "#2a6")
             except (CP.PatchError, D.DiscError, S.ScheduleError, OSError) as e:
                 say(f"Nothing was changed: {e}", "#a33")
             finally:
                 state["busy"] = False
                 frm.after(0, refresh)
         threading.Thread(target=work, daemon=True).start()
+
+    def apply_file():
+        pf = filedialog.askopenfilename(title="A patch file", filetypes=[("Patch files", "*.xdelta *.vcdiff"),
+                                                                         ("All files", "*.*")])
+        if not pf:
+            return
+        try:
+            info = CP.patch_info(pf)
+        except CP.PatchError as e:
+            return say(f"Can't use that patch: {e}", "#a33")
+        did = (info.get("mvp05plus") or {}).get("done") or []
+        src = filedialog.askopenfilename(title="Your original disc image (unchanged)", filetypes=[
+            ("Disc images", "*.iso *.gcm *.xiso"), ("All files", "*.*")])
+        if not src:
+            return
+        stem, ext = os.path.splitext(os.path.basename(src))
+        dest = filedialog.asksaveasfilename(title="Save the patched copy as", initialdir=os.path.dirname(src),
+                                            initialfile=info.get("name") or f"{stem} (patched){ext}",
+                                            defaultextension=ext)
+        if not dest:
+            return
+        state["busy"] = True
+        go_b.configure(state="disabled")
+
+        def work():
+            try:
+                CP.apply_patch(src, pf, dest, lambda a, b: say(f"Applying... {a * 100 // max(b, 1)}%"))
+                say(f"Done: {os.path.basename(dest)}" + (" (" + "; ".join(did) + ")" if did else "") + ".", "#2a6")
+            except (CP.PatchError, OSError) as e:
+                say(f"Nothing was made: {e}", "#a33")
+            finally:
+                state["busy"] = False
+                frm.after(0, refresh)
+        threading.Thread(target=work, daemon=True).start()
+
+    def tuning_editor():
+        import tuning05 as TU
+        try:
+            recs = TU.records(os.path.join(root, "assets"))
+        except (OSError, KeyError, ValueError) as e:
+            return say(f"The game's tuning can't be read from this folder's game files ({e}).", "#a33")
+        names = [r for r in TU.GAMEPLAY if r in recs and r not in CP.TUNING_DEAD_RECORDS]
+        edits = {(r, f): v for r, f, v in CP.read_tuning(root)}
+        w = tk.Toplevel(frm.winfo_toplevel())
+        w.title("Game tuning")
+        w.transient(frm.winfo_toplevel())
+        f = ttk.Frame(w, padding=12)
+        f.grid(sticky="nsew")
+        ttk.Label(f, foreground="#666", wraplength=520, justify="left", text=(
+            "The gameplay numbers in the disc's datafile.txt (FORMAT_NOTES \"Gameplay tuning\" says what they do). "
+            "Records and fields the Xbox game never reads aren't listed. Saved as you set them.")).grid(
+            row=0, column=0, columnspan=4, sticky="w", pady=(0, 8))
+        rec_box = ttk.Combobox(f, state="readonly", values=names, width=28)
+        rec_box.grid(row=1, column=0, sticky="w")
+        tree = ttk.Treeview(f, columns=("f", "d", "y"), show="headings", height=14)
+        for c, h, wd in (("f", "Field", 240), ("d", "Disc", 110), ("y", "Yours", 110)):
+            tree.heading(c, text=h)
+            tree.column(c, width=wd, anchor="w")
+        tree.grid(row=2, column=0, columnspan=4, sticky="nsew", pady=(6, 6))
+        val = tk.StringVar()
+        ttk.Label(f, text="Value:").grid(row=3, column=0, sticky="w")
+        ent = ttk.Entry(f, textvariable=val, width=30)
+        ent.grid(row=3, column=0, sticky="w", padx=(46, 0))
+        btns = ttk.Frame(f)
+        btns.grid(row=4, column=0, columnspan=4, sticky="w", pady=(8, 0))
+
+        def fill(*_):
+            tree.delete(*tree.get_children())
+            r = rec_box.get()
+            dead = CP.TUNING_DEAD_FIELDS.get(r, set())
+            for k in sorted(recs.get(r, {}), key=str.lower):
+                v = recs[r][k]
+                if v == "" or "#" in v or k in dead:
+                    continue
+                tree.insert("", "end", iid=k, values=(k, v, edits.get((r, k), "")))
+
+        def picked(*_):
+            sel = tree.selection()
+            if sel:
+                val.set(edits.get((rec_box.get(), sel[0]), recs[rec_box.get()][sel[0]]))
+
+        def save():
+            CP.write_tuning(root, [(r, k, v) for (r, k), v in sorted(edits.items())])
+            refresh()
+
+        def set_value(clear=False):
+            sel = tree.selection()
+            if not sel:
+                return
+            r, k = rec_box.get(), sel[0]
+            v = val.get().strip()
+            if clear or v == recs[r][k] or not v:
+                edits.pop((r, k), None)
+            else:
+                try:
+                    float(v)
+                except ValueError:
+                    return messagebox.showinfo("Game tuning", "Enter a number.", parent=w)
+                edits[(r, k)] = v
+            tree.set(k, "y", edits.get((r, k), ""))
+            save()
+
+        def clear_all():
+            edits.clear()
+            fill()
+            save()
+        ttk.Button(btns, text="Set", command=set_value).pack(side="left")
+        ttk.Button(btns, text="Disc's value", command=lambda: set_value(True)).pack(side="left", padx=(6, 0))
+        ttk.Button(btns, text="MVP 05 Default (all)", command=clear_all).pack(side="left", padx=(6, 0))
+        ttk.Button(btns, text="Close", command=w.destroy).pack(side="left", padx=(18, 0))
+        rec_box.bind("<<ComboboxSelected>>", fill)
+        tree.bind("<<TreeviewSelect>>", picked)
+        ent.bind("<Return>", lambda e: set_value())
+        if names:
+            rec_box.set(names[0])
+            fill()
 
     def restore():
         try:
