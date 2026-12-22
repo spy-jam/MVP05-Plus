@@ -1,5 +1,5 @@
-"""Console Patcher: MVP05-Plus's schedules, season length and some of its Dynasty Adjustments written into a console
-copy of MVP Baseball 2005, for Dolphin or Swiss (GameCube), xemu or an Xbox (Xbox) and PCSX2 (PS2).
+"""Console Patcher: MVP05-Plus's schedules, season length and Dynasty Adjustments written into a console copy of MVP
+Baseball 2005, for Dolphin or Swiss (GameCube), xemu or an Xbox (Xbox) and PCSX2 (PS2): the same changes on all three.
 
   open_target(path)          what's there: an Xbox image or folder, a GameCube image, a PS2 image
   available(platform)        the options that platform takes
@@ -47,13 +47,10 @@ ALREADY = ("this disc was patched before: patch a copy of your original disc ins
 # ---------------------------------------------------------------- what each platform takes
 
 DATA_OPTIONS = ("dev_speed", "aging", "retirement", "rookie_quality", "resign_chance")  # data files: every disc
-OPTIONS = {
-    "xbox": ("schedule", "games", "goals", "mods", "tuning", "five_man", "rest_max", "cpu_rest_fix", "trainer",
-             "budget_growth", "energy_recovery", "energy_use", "energy_tired", "injury_length", "injury_season",
-             "pt_hitters", "pt_pitchers", "chemistry", "closers") + DATA_OPTIONS,
-    "gamecube": ("schedule", "games", "goals", "mods", "tuning", "five_man") + DATA_OPTIONS,
-    "ps2": ("schedule", "goals", "mods", "tuning") + DATA_OPTIONS,  # (no code patches yet: the season stays 162)
-}
+CODE_OPTIONS = ("five_man", "rest_max", "cpu_rest_fix", "trainer", "budget_growth", "energy_recovery", "energy_use",
+                "energy_tired", "injury_length", "injury_season", "pt_hitters", "pt_pitchers", "chemistry", "closers")
+OPTIONS = {p: ("schedule", "games", "goals", "mods", "tuning") + CODE_OPTIONS + DATA_OPTIONS
+           for p in ("xbox", "gamecube", "ps2")}
 NAMES = {"xbox": "Xbox", "gamecube": "GameCube", "ps2": "PS2"}
 
 
@@ -112,8 +109,12 @@ def xbox_patches(o):
         out.append((0x19D1A3, struct.pack("<I", 162), struct.pack("<I", games),
                     f"the season is {games} games (it goes on to the playoffs by itself)"))
         if o.get("goals"):
-            out.append((0x5B8C30, _f32(486.0), _f32(3.0 * games),
-                        f"win-percentage goal: checked over 3 x {games} games"))
+            ff = max(1, round(40 * games / 162))
+            out += [(0x5B8C30, _f32(486.0), _f32(3.0 * games), f"win-percentage goal: checked over 3 x {games} games"),
+                    (0x49A085, struct.pack("<I", 162), struct.pack("<I", games),
+                     f"win-percentage goal's progress: {games} a season"),
+                    (0x499999, b"\x28", bytes([ff]), f"40/40 goal: {ff} home runs"),
+                    (0x49999E, b"\x28", bytes([ff]), f"40/40 goal: {ff} steals")]
     if o.get("five_man"):
         # pitchers' daily rest (0x44A4E0): 10 + 15% of stamina + up to (rating - 70) / 30 x 5 at random, halved
         out += [(0x44A539, b"\x0a", b"\x05", "pitchers' rest: 5 a day instead of 10"),
@@ -231,6 +232,229 @@ INJURY_DAYS = (1, 1, 1, 2, 10, 10, 5, 5, 10, 3, 3, 7, 10, 1, 3, 1, 1, 7, 7, 7, 1
                120, 365, 65, 60, 365, 70, 70, 70, 365, 365, 365, 365, 0)
 PT_PITCH = (1, 4, 8, 12, 16, 20, 24, 28, 32, 1, 3, 7, 10, 13, 17, 20, 23, 27, 1, 1, 3, 5, 7, 9, 11, 13, 15, 1, 7, 16, 25,
             34, 43, 52, 60, 68)
+
+
+# ---------------------------------------------------------------- GameCube (Start.dol) and PS2 (SLUS_211.35) patches
+# Found from the Xbox game's: the same data tables (byte for byte, in each console's byte order) and the same code
+# around them (FORMAT_NOTES "Console Patcher"). GameCube: words (big-endian) by address, through gciso; PS2: bytes
+# (little-endian) by address in its one load segment (file offset = address - 0x100000 + 0x1000).
+
+def _bf(x):
+    return struct.unpack(">I", struct.pack(">f", x))[0]
+
+
+def _lf_hi(x):
+    """the top 16 bits of a float, rounded (a MIPS lui of it)"""
+    w = struct.unpack("<I", struct.pack("<f", x))[0]
+    return ((w + 0x8000) >> 16) & 0xFFFF
+
+
+GC_GOALS = (0x805BD03C, 0x8054DB74, 0x8054D274, 0x8054D27C)
+GC_FREE = 0x80415B30  # an SDK function nothing calls, points to or builds the address of: room for a constant
+GC_TIRED = ((0x8008040C, 0x80080414, 0x8008041C, 0x8008042C), (0x80080480, 0x80080488, 0x80080490, 0x800804A0))
+
+
+def _magic(t):
+    """(M, s) with (e x M) >> (32 + s) == e x 6 // t for every energy e under t (mulhw then srawi s)"""
+    for sh in (2, 1, 0):
+        m = -(-(1 << (32 + sh)) * 6 // t)
+        if m < 1 << 31 and all((e * m) >> (32 + sh) == e * 6 // t for e in range(t)):
+            return m, sh
+    raise PatchError(f"tired below {t} can't be set on the GameCube")
+
+
+def _words(addr, old_bytes, new_bytes, what):
+    """byte strings (big-endian, whole words) as gciso word patches"""
+    n = len(old_bytes) // 4
+    o, w = struct.unpack(">%dI" % n, old_bytes), struct.unpack(">%dI" % n, new_bytes)
+    return [(addr + 4 * i, a, b, what) for i, (a, b) in enumerate(zip(o, w)) if a != b]
+
+
+def gc_patches(o):
+    """[(address, old word, new word, what)] beyond gciso.patches (season, goals, pitchers' rest)"""
+    out = []
+    n = o.get("rest_max")
+    if n and n != 2:
+        if not 1 <= n <= 9:
+            raise PatchError("a CPU club rests 1 to 9 a game")
+        out.append((0x8009CC94, 0x28000001, 0x28000000 | (n - 1), f"CPU clubs rest up to {n} tired regulars a game"))
+    if o.get("cpu_rest_fix"):
+        out += [(0x8009CCC0, 0x38A5FFFF, 0x60000000, "CPU resting: less late in the season (1 of 2)"),
+                (0x8009CCD4, 0x7CA50E70, 0x60000000, "CPU resting: least in the playoffs (2 of 2)")]
+    t = o.get("trainer")
+    if t:
+        if not 40 <= t <= 100:
+            raise PatchError("a trainer's rating is 40 to 100")
+        out += [(0x800A5384, 0x2C030045, 0x38600000 | t, f"trainers: every club's trainer rated {t} (1 of 2)"),
+                (0x800A5388, 0x4081002C, 0x60000000 if t >= 70 else 0x4800002C,
+                 f"trainers: every club's trainer rated {t} (2 of 2)")]
+    g = o.get("budget_growth")
+    if g is not None and g != 60:
+        if not 0 <= g <= 60:
+            raise PatchError("CPU budget growth is 0 to 60 ($100K steps)")
+        out.append((0x80622B80, 60, g, f"CPU clubs' budgets grow ${g / 10:g}M a spring"))
+    e = o.get("energy_recovery")
+    if e and e != 30:
+        if not 5 <= e <= 60:
+            raise PatchError("energy recovery is 5 to 60")
+        out.append((0x805FF6A0, _bf(30.0), _bf(float(e)), f"players get back {e} energy on a day off"))
+    u = o.get("energy_use")
+    if u and u != 100:
+        if not 10 <= u <= 500:
+            raise PatchError("energy use is 10% to 500%")
+        hi, lo = (GC_FREE + 0x8000) >> 16, GC_FREE & 0xFFFF
+        what = f"players lose {u}% of the game's energy a day"
+        out += [(GC_FREE, 0x9421FD40, _bf(2.0 * u / 100), "energy use (the constant)"),
+                (0x8055A5F8, 0x3D208060, 0x3D200000 | hi, what), (0x8055A5FC, 0xEC00002A, 0xC1890000 | lo, what),
+                (0x8055A600, 0xC189F6A4, 0xEC000332, what), (0x8055A604, 0xD001000C, 0x3D208060, what),
+                (0x8055A608, 0xC001000C, 0xC189F6A4, what)]
+    t = o.get("energy_tired")
+    if t and t != 60:
+        if not 20 <= t <= 90:
+            raise PatchError("tired below is 20 to 90")
+        m, sh = _magic(t)
+        for cmp_at, lis_at, ori_at, sra_at in GC_TIRED:
+            out += [(cmp_at, 0x2C03003B, 0x2C030000 | (t - 1), f"tired below {t}"),
+                    (lis_at, 0x3C006666, 0x3C000000 | (m >> 16), f"tired below {t}"),
+                    (ori_at, 0x60006667, 0x60000000 | (m & 0xFFFF), f"tired below {t}"),
+                    (sra_at, 0x7C001670, 0x7C000670 | (sh << 11), f"tired below {t}")]
+    out += _common_data(o, ">", lambda addr, old, new, what: _words(addr, old, new, what),
+                        injury=0x8061D820, hit=0x80602590, pitch=0x806025A0)
+    c = o.get("chemistry")
+    if c is not None and c != 100:
+        if not 0 <= c <= 300:
+            raise PatchError("team chemistry's effect is 0% to 300%")
+        out.append((0x805B5950, _bf(0.1), _bf(0.1 * c / 100), f"team chemistry's effect {c}%"))
+    k = o.get("closers")
+    if k and k != 20:
+        if not 5 <= k <= 100:
+            raise PatchError("a closer's mark is 0.05 to 1.00 save chances a game")
+        out.append((0x805FF3C0, _bf(0.2), _bf(k / 100), f"a Closer at {k / 100:.2f} save chances a game"))
+    return out
+
+
+def _common_data(o, e, emit, injury, hit, pitch):
+    """the data tables every console has: injury days, playing time"""
+    out = []
+    pct = o.get("injury_length") or 100
+    games = o.get("games") or 162
+    f = pct / 100 * (games / 162 if o.get("injury_season") and 12 <= games < 162 else 1)
+    if abs(f - 1) > 1e-9:
+        if not 0.1 <= pct / 100 <= 4:
+            raise PatchError("injury length is 10% to 400%")
+        new = [v if v == 0 or v >= 365 else max(1, int(v * f + 0.5)) for v in INJURY_DAYS]
+        out += emit(injury, struct.pack(e + "200I", *INJURY_DAYS), struct.pack(e + "200I", *new),
+                    f"injuries {round(f * 100)}% as long" + (f" ({pct}%, sized to {games} games)"
+                                                              if o.get("injury_season") and games < 162 else ""))
+    h = o.get("pt_hitters")
+    if h:
+        out += emit(hit, struct.pack(e + "4f", 4.2, 3.5, 2.65, 1.35), struct.pack(e + "4f", *h),
+                    "hitters' playing time: " + " / ".join(f"{x:g}" for x in h) + " plate appearances a game")
+    pp = o.get("pt_pitchers")
+    if pp:
+        out += emit(pitch, bytes(PT_PITCH), bytes(pp), "pitchers' playing time (starts and games they expect)")
+    return out
+
+
+PS2_SEASON = 0x196A70  # li v0,162 ; the majors' season length (0x196A48: by level)
+
+
+def _mw(v):
+    return struct.pack("<I", v)
+
+
+def ps2_patches(o):
+    """[(address, old bytes, new bytes, what)] for SLUS_211.35"""
+    out = []
+
+    def word(addr, old, new, what):
+        out.append((addr, _mw(old), _mw(new), what))
+    games = o.get("games")
+    if games and games != 162:
+        ff = max(1, round(40 * games / 162))
+        word(PS2_SEASON, 0x240200A2, 0x24020000 | games, f"the season is {games} games (it ends by itself)")
+        if o.get("goals"):
+            word(0x1EF378, 0x3C0143F3, 0x3C010000 | _lf_hi(3.0 * games),
+                 f"win-percentage goal: checked over 3 x {games} games")
+            word(0x6F43D0, 0x240900A2, 0x24090000 | games, f"win-percentage goal's progress: {games} a season")
+            word(0x6F398C, 0x2A100028, 0x2A100000 | ff, f"40/40 goal: {ff} home runs")
+            word(0x6F3998, 0x28420028, 0x28420000 | ff, f"40/40 goal: {ff} steals")
+    if o.get("five_man"):
+        word(0x74E750, 0x2483000A, 0x24830005, "pitchers' rest: 5 a day instead of 10")
+        word(0x74E744, 0x3C013E19, 0x3C013D99, "pitchers' rest: 7.5% of the rating instead of 15%")
+        word(0x74E6E0, 0x3C0140A0, 0x3C014020, "pitchers' rest: half the random bonus")
+    n = o.get("rest_max")
+    if n and n != 2:
+        if not 1 <= n <= 9:
+            raise PatchError("a CPU club rests 1 to 9 a game")
+        word(0x1AF148, 0x2C420002, 0x2C420000 | n, f"CPU clubs rest up to {n} tired regulars a game")
+    if o.get("cpu_rest_fix"):
+        word(0x1AF178, 0x24C6FFFF, 0, "CPU resting: less late in the season (1 of 2)")
+        word(0x1AF190, 0x00063043, 0, "CPU resting: least in the playoffs (2 of 2)")
+    t = o.get("trainer")
+    if t:
+        if not 40 <= t <= 100:
+            raise PatchError("a trainer's rating is 40 to 100")
+        word(0x1B7CCC, 0x28620046, 0x24020000 | (1 if t < 70 else 0), f"trainers: every club's trainer rated {t} (1 of 2)")
+        word(0x1B7CD4, 0x2462FFBA, 0x24020000 | ((t - 70) & 0xFFFF), f"trainers: every club's trainer rated {t} (2 of 2)")
+    g = o.get("budget_growth")
+    if g is not None and g != 60:
+        if not 0 <= g <= 60:
+            raise PatchError("CPU budget growth is 0 to 60 ($100K steps)")
+        word(0x7E0C00, 60, g, f"CPU clubs' budgets grow ${g / 10:g}M a spring")
+    e = o.get("energy_recovery")
+    if e and e != 30:
+        if not 5 <= e <= 60:
+            raise PatchError("energy recovery is 5 to 60")
+        word(0x700334, 0x3C0141F0, 0x3C010000 | _lf_hi(float(e)), f"players get back {e} energy on a day off")
+    u = o.get("energy_use")
+    if u and u != 100:
+        if not 10 <= u <= 500:
+            raise PatchError("energy use is 10% to 500%")
+        # the loss's x 2 (add.s f1,f1,f1) made x 2 x u% (mul.s by a constant in f2), its 0.5 reloaded after
+        what = f"players lose {u}% of the game's energy a day"
+        old = (0x3C013F00, 0x44811000, 0x46010840, 0xE7A10004, 0xC7A00004, 0x46020000)
+        new = (0x3C010000 | _lf_hi(2.0 * u / 100), 0x44811000, 0x46020842, 0x3C013F00, 0x44811000, 0x46020800)
+        for i, (a, b) in enumerate(zip(old, new)):
+            if a != b:
+                word(0x700360 + 4 * i, a, b, what)
+    t = o.get("energy_tired")
+    if t and t != 60:
+        if not 20 <= t <= 90:
+            raise PatchError("tired below is 20 to 90")
+        d = -(-t // 6)  # (energy / d: six steps under t, as the game's energy / 10 under 60)
+        for at in (0x1926AC, 0x192724):
+            word(at, 0x2862003C, 0x28620000 | t, f"tired below {t}")
+            word(at + 8, 0x2402000A, 0x24020000 | d, f"tired below {t}")
+    out += _common_data(o, "<", lambda addr, old, new, what: [(addr, old, new, what)],
+                        injury=0x7DB540, hit=0x8AA028, pitch=0x8AA038)
+    c = o.get("chemistry")
+    if c is not None and c != 100:
+        if not 0 <= c <= 300:
+            raise PatchError("team chemistry's effect is 0% to 300%")
+        w = struct.unpack("<I", struct.pack("<f", 0.1 * c / 100))[0]
+        word(0x1AE284, 0x3C013DCC, 0x3C010000 | (w >> 16), f"team chemistry's effect {c}%")
+        word(0x1AE288, 0x3421CCCD, 0x34210000 | (w & 0xFFFF), f"team chemistry's effect {c}%")
+    k = o.get("closers")
+    if k and k != 20:
+        if not 5 <= k <= 100:
+            raise PatchError("a closer's mark is 0.05 to 1.00 save chances a game")
+        w = struct.unpack("<I", struct.pack("<f", k / 100))[0]
+        for at in (0x6F857C, 0x74D500):  # (two copies of the role code)
+            word(at, 0x3C013E4C, 0x3C010000 | (w >> 16), f"a Closer at {k / 100:.2f} save chances a game")
+            word(at + 4, 0x3421CCCD, 0x34210000 | (w & 0xFFFF), f"a Closer at {k / 100:.2f} save chances a game")
+    return out
+
+
+def ps2_offset(head, va):
+    """SLUS_211.35's one load segment"""
+    if head[:4] != b"\x7fELF":
+        raise PatchError("this disc's SLUS_211.35 isn't the game's program")
+    phoff = struct.unpack_from("<I", head, 0x1C)[0]
+    _, off, vaddr, _, filesz = struct.unpack_from("<IIIII", head, phoff)
+    if not vaddr <= va < vaddr + filesz:
+        raise PatchError(f"{va:#x} isn't in the game's program")
+    return off + va - vaddr
 
 
 def xbe_offset(xbe_head, va):
@@ -441,9 +665,6 @@ def plan(platform, options):
         games = S.check_season(list(o["schedule"]))
         o["games"] = games
     games = o.get("games")
-    if platform == "ps2" and games and games != 162:
-        raise PatchError("on PS2 the season's length can't be changed yet, so a shorter schedule would stop at its "
-                         "end: pick a 162-game schedule")
     if games is not None and not 12 <= games <= 162:
         raise PatchError("a season is 12 to 162 games")
     if o.get("goals") and not (games and games != 162):
@@ -731,9 +952,11 @@ def patch(path, dest, options, progress=None):
                 f.seek(dol_at + gciso._file_offset(dol_head, gciso.SEASON_AT))
                 if struct.unpack(">I", f.read(4))[0] != gciso.LI_R3 | 162:
                     raise PatchError(ALREADY)
+                todo = gciso.patches(o.get("games") if o.get("games") != 162 else None, bool(o.get("five_man")))
+                if not o.get("goals"):
+                    todo = [p for p in todo if p[0] == gciso.SEASON_AT or p[0] not in GC_GOALS]
                 try:
-                    done += gciso._patch(f, dol_at, dol_head, gciso.patches(
-                        o.get("games") if o.get("games") != 162 else None, bool(o.get("five_man"))))
+                    done += gciso._patch(f, dol_at, dol_head, todo + gc_patches(o))
                 except gciso.IsoError as e:
                     raise PatchError(str(e))
                 entries, xb = _gc_entries(f), 0
@@ -750,6 +973,18 @@ def patch(path, dest, options, progress=None):
                     done += _patch_bytes(f, xbe_at, head, todo, xbe_offset)
             else:
                 entries, xb = _iso_entries(f), 0
+                elf = next((k for k in entries if k.startswith("slus_") and "." in k), None)
+                if not elf:
+                    raise PatchError("this PS2 disc has no SLUS program")
+                _, elf_at, elf_size = entries[elf]
+                f.seek(elf_at)
+                head = f.read(0x100)
+                f.seek(elf_at + ps2_offset(head, PS2_SEASON))
+                if f.read(4) != _mw(0x240200A2):
+                    raise PatchError(ALREADY)
+                todo = ps2_patches(o)
+                if todo:
+                    done += _patch_bytes(f, elf_at, head, todo, ps2_offset)
             moved = 0
             for key, (data, what) in files.items():
                 moved += _replace_file(f, platform, key, data, entries, xb)
@@ -762,6 +997,7 @@ def patch(path, dest, options, progress=None):
             f.write(rec + struct.pack("<I", len(rec)) + RECORD_MAGIC)
         _verify(dest + ".part", platform, files)
         os.replace(dest + ".part", dest)
+        done = list(dict.fromkeys(d.split(" (1 of")[0].split(" (2 of")[0].split(" (3 of")[0] for d in done))
     except BaseException:
         try:
             os.remove(dest + ".part")
@@ -832,7 +1068,7 @@ def _patch_folder(path, o, platform="xbox"):
         done.append(what)
     with open(os.path.join(root, RECORD_FILE), "w", encoding="utf-8") as f:
         json.dump(_record(platform, done, o), f, indent=1)
-    return done
+    return list(dict.fromkeys(done))
 
 
 def restore_folder(path):

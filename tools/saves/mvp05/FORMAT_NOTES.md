@@ -1308,3 +1308,30 @@ and closers (0x45FB52 repointed: the 0.2). Free room for new constants: int3 pad
 the never-called 0x8ED50 (about 800 bytes: the tables at +0, chemistry +72, closers +76). Data files on every disc:
 progress.big (progbadj/progpadj), rookie.big (retire.csv, star.csv), resign.csv, datafile.big (goals, tuning),
 schedule.big. What was done is kept after the image's end (JSON, u32 length, "MVP05PLUS-PATCH1").
+
+GameCube (Start.dol, build 2004-12-24_1; mvp.elf on the disc is the same program with section names) and PS2
+(SLUS_211.35, one load segment at 0x100000, file offset +0x1000) equivalents, found by the Xbox game's data tables
+(the same bytes in each console's byte order) and the code around them. No symbols on either.
+
+| | Xbox | GameCube | PS2 |
+|---|---|---|---|
+| season length (majors) | 0x19D1A3 | 0x80084514 li r3,162 | 0x196A70 li v0,162 |
+| win-% goal 486.0 | 0x5B8C30 | 0x805BD03C | 0x1EF378 lui at,0x43F3 |
+| goal progress x162 | 0x49A085 | 0x8054DB74 mulli | 0x6F43D0 li t1,162 |
+| 40/40 (40, 39) | 0x499999, 0x49999E | 0x8054D274, 0x8054D27C cmpwi 39 | 0x6F398C, 0x6F3998 slti 40 |
+| pitchers' rest 10 / 0.15 / 5.0 | 0x44A539 / 0x44A52A / 0x44A505 | 0x8055A82C / 0x805FF6C4 / 0x805FF6C0 | 0x74E750 / 0x74E744 / 0x74E6E0 |
+| CPU rest chances (0x1A72D0) | (level-1)/2 at 0x1A72D6, 0x1A72DC | 0x8009CCB0: 0x8009CCC0, 0x8009CCD4 | 0x1AF178: 0x1AF178, 0x1AF190 |
+| rest limit 2 (0x1D04A0) | 0x1D050F | 0x8009CC94 cmplwi r0,1 | 0x1AF148 sltiu 2 |
+| trainer (0x1C6C20) | 0x1C6E8F, 0x1C6EA2, 0x5AEB34 | 0x800A5384 cmpwi r3,69, 0x800A5388 | 0x1B7CCC slti 70, 0x1B7CD4 addiu -70 |
+| CPU budget growth 60 | 0x636004 | 0x80622B80 | 0x7E0C00 |
+| energy recovery 30.0 | 0x4609B8 (repointed) | 0x805FF6A0 (its own) | 0x700334 lui 0x41F0 |
+| energy use x2 | 0x4609D4 (repointed) | 0x8055A5F4-A60C fadds f0,f0,f0 | 0x700360-74 add.s f1,f1,f1 |
+| tired below 60 (energy / 10) | 5 compares, tables | 0x800803F0 / 0x80080464: cmpwi 59, x0x66666667 >>34 | 0x192690 / 0x192708: slti 60, div 10 |
+| injury days (4 x 50) | 0x62D480 | 0x8061D820 | 0x7DB540 |
+| playing time 4 floats / 36 bytes | 0x5AF164 / 0x5AF174 | 0x80602590 / 0x806025A0 | 0x8AA028 / 0x8AA038 |
+| chemistry 0.1 | 0x1B48C7 (repointed) | 0x805B5950 (its own) | 0x1AE284 lui/ori |
+| closer 0.2 | 0x45FB52 (repointed) | 0x805FF3C0 (its own) | 0x6F857C and 0x74D500 (two copies) |
+
+On GameCube and PS2 the tiredness penalty is two small functions (batting: contact, power, speed; fielding) that
+every reader calls; tired below t is made exact on GameCube (energy x 6 / t by a multiply-high) and in steps of
+ceil(t / 6) on PS2. GameCube's energy-use constant goes in an SDK function nothing reaches (0x80415B30).

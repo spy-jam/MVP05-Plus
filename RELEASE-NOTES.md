@@ -6,7 +6,7 @@
 - **Game tuning:** set the gameplay numbers in the disc's datafile.txt (*Edit...*); the records the game never reads aren't listed.
 - **Patch files:** also save a patch file (.xdelta) others can apply to their own copy of the disc, in the Console Patcher (*Apply a patch file...*) or with xdelta3. It only applies to the same, unchanged dump.
 - **What was patched** is kept on the disc and shown when you open it again.
-- **Your Dynasty Adjustments on a console:** on every console, Player development, Aging, Retirement, Re-signing and Rookies (the game's data files). On Xbox also Pitchers' rest 50%, Energy use, Energy recovery, Tired below (20-90), Injury length, Short-season injuries, CPU rests a game, CPU resting, Trainers, CPU budgets, Team chemistry's effect and Hitters', Pitchers' and Closers' playing time; on GameCube Pitchers' rest 50%. The page lists which of yours go in and which stay on PC for now (Contract prices, Short-season awards, the progression fixes and Sim games). PS2 takes 162-game schedules only for now.
+- **Your Dynasty Adjustments on a console:** the same on GameCube, Xbox and PS2: Pitchers' rest 50%, Energy use, Energy recovery, Tired below, Injury length, Short-season injuries, CPU rests a game, CPU resting, Trainers, CPU budgets, Team chemistry's effect, Hitters', Pitchers' and Closers' playing time, Player development, Aging, Retirement, Re-signing and Rookies. The page lists which of yours go in and which stay on PC for now (Contract prices, Short-season awards, the progression fixes and Sim games).
 
 ## Save Editor
 - **Player card from the Trade Finder:** double-clicking a player in the Trade Finder now opens his card on top of it.

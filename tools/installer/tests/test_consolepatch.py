@@ -1,5 +1,5 @@
 """Console Patcher on made-up disc images holding the real game files it changes.
-python tests/test_consolepatch.py <tools/installer> <default.xbe> <schedule.big> <datafile.big>"""
+python tests/test_consolepatch.py <tools/installer> <default.xbe> <schedule.big> <datafile.big> <Start.dol> <SLUS_211.35>"""
 import ast, os, shutil, struct, sys, tempfile, random
 HERE = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), "..")
 sys.path.insert(0, HERE)
@@ -140,45 +140,58 @@ back = CP.restore_folder(fold)
 assert open(os.path.join(fold, CP.SCHEDULE), "rb").read() == BIG, back
 print("xbox folder ok")
 
-# ---- GameCube: a made-up Start.dol holding the instructions the patches expect
+# ---- GameCube: the real Start.dol (argument 5), every option
 import gciso
-words = {a: w for a, w, _, _ in gciso.patches(64, True)}
-lo, hi = 0x80004000, 0x80600000
-dol = bytearray(0x100 + (hi - lo))
-struct.pack_into(">I", dol, 0, 0x100); struct.pack_into(">I", dol, 0x48, lo); struct.pack_into(">I", dol, 0x90, hi - lo)
-for a, w in words.items():
-    struct.pack_into(">I", dol, 0x100 + a - lo, w)
-gtree = {"Start.dol": bytes(dol), "data": {"database": {"schedule.big": BIG}, "datafile": {"datafile.big": DFILE}}}
+DOL = open(sys.argv[5], "rb").read()
+gtree = {"Start.dol": DOL, "data": {"database": {"schedule.big": BIG, "progress.big": PROG, "rookie.big": ROOK,
+                                                 "resign.csv": RES}, "datafile": {"datafile.big": DFILE}}}
 img = bytearray(ns["gcm"](gtree, b"GV4E69"))
 gpath = os.path.join(tmp, "g.iso")
-# the disc header's executable offset (0x420): where the FST put Start.dol
 open(gpath, "wb").write(img)
 with discs.open_gamecube(gpath) as d:
     dol_at = d.files()["start.dol"][0]
-struct.pack_into(">I", img, 0x420, dol_at)
+struct.pack_into(">I", img, 0x420, dol_at)  # (the disc header's executable: where the FST put Start.dol)
 open(gpath, "wb").write(img)
 out = os.path.join(tmp, "g-patched.iso")
-done = CP.patch(gpath, out, dict(opts, trainer=None))
+done = CP.patch(gpath, out, dict(opts, mods=None))
+head = DOL[:0x100]
 with discs.open_gamecube(out) as d:
     assert games_on(d.read(CP.SCHEDULE)) == [{64}] * 3
     nd = d.read("start.dol")
-    assert struct.unpack_from(">I", nd, 0x100 + gciso.SEASON_AT - lo)[0] == gciso.LI_R3 | 64
-print("gamecube ok -", "; ".join(done)[:120])
 
-# ---- PS2: schedule only, 162 games
-ptree = {"SYSTEM.CNF": b"BOOT2 = cdrom0:\\SLUS_211.35;1\r\n",
-         "DATA": {"DATABASE": {"SCHEDULE.BIG": BIG}, "DATAFILE": {"DATAFILE.BIG": DFILE}}}
+    def gw(a):
+        return struct.unpack_from(">I", nd, gciso._file_offset(head, a))[0]
+    assert gw(gciso.SEASON_AT) == gciso.LI_R3 | 64 and gw(0x8009CC94) == 0x28000003 and gw(0x800A5384) == 0x38600055
+    assert gw(0x80622B80) == 30 and gw(0x8061D820 + 4 * 25) == round(40 * 0.8 * 64 / 162)
+    assert d.read("data/database/resign.csv") != RES
+    diff = sum(x != y for x, y in zip(nd, DOL))
+    assert len(nd) == len(DOL) and diff < 1200, diff
+print("gamecube ok -", len(done), "changes")
+
+# ---- PS2: the real SLUS_211.35 (argument 6), every option
+ELF = open(sys.argv[6], "rb").read()
+ptree = {"SYSTEM.CNF": b"BOOT2 = cdrom0:\\SLUS_211.35;1\r\n", "SLUS_211.35": ELF,
+         "DATA": {"DATABASE": {"SCHEDULE.BIG": BIG, "PROGRESS.BIG": PROG, "ROOKIE.BIG": ROOK, "RESIGN.CSV": RES},
+                  "DATAFILE": {"DATAFILE.BIG": DFILE}}}
 ppath = os.path.join(tmp, "p.iso")
 open(ppath, "wb").write(ns["iso"](ptree))
-try:
-    CP.patch(ppath, ppath + ".out", dict(schedule=s64))
-    raise AssertionError("a short season on PS2 should be refused")
-except CP.PatchError as e:
-    print("ps2 short season:", str(e)[:70])
 out = os.path.join(tmp, "p-patched.iso")
-CP.patch(ppath, out, dict(schedule=s162, five_man=True))
+done = CP.patch(ppath, out, dict(opts, mods=None))
 with discs.open_ps2(out) as d:
-    assert games_on(d.read(CP.SCHEDULE)) == [{162}] * 3
-print("ps2 ok")
+    assert games_on(d.read(CP.SCHEDULE)) == [{64}] * 3
+    ne = d.read("slus_211.35")
+
+    def pw(a):
+        return struct.unpack_from("<I", ne, a - 0x100000 + 0x1000)[0]
+    assert pw(CP.PS2_SEASON) == 0x24020040 and pw(0x1AF148) == 0x2C420004 and pw(0x7E0C00) == 30
+    assert pw(0x7DB540 + 4 * 25) == round(40 * 0.8 * 64 / 162)
+    diff = sum(x != y for x, y in zip(ne, ELF))
+    assert len(ne) == len(ELF) and diff < 1200, diff
+try:
+    CP.patch(out, out + "2", opts)
+    raise AssertionError("a patched PS2 disc should be refused")
+except CP.PatchError:
+    pass
+print("ps2 ok -", len(done), "changes")
 shutil.rmtree(tmp, ignore_errors=True)
 print("console patcher tests passed")
