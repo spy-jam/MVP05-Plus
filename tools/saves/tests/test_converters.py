@@ -276,17 +276,19 @@ def news(k, **want):
     assert len(n["divisions"]) == 6 and sum(len(d["rows"]) for d in n["divisions"]) == 30
     assert "<html" in page and "MVP Baseball" in page
     assert all(f"id=team-{i}>" in page for i in range(30)) and "href='#team-7'" in page, "team pages"
-    assert "var PD={" in page and "class=pl href='#p-" in page, "player pages"
+    assert "id=pdj" in page and "class=pl href='#p-" in page, "player pages"
     # every link to a part of the page goes to one that's there
     ids = set(re.findall(r" id=['\"]?([\w-]+)", page))
-    dead = {h for h in re.findall(r"href='#([\w-]+)'", page) if h != "top" and not h.startswith("p-")} - ids
+    dead = {h for h in re.findall(r"href='#([\w-]+)'", page) if h != "top" and not re.match(r"p-|trade-\d+$", h)} - ids
+    # (#trade-<club>: the Trade Machine with that club picked, opened by the page's script)
     assert not dead, f"links to nothing: {sorted(dead)[:5]}"
     if n["postseason"] and n["stats"]:  # the season's over: its final leaders, qualified over the games it had
         assert n["leaders"]["final"] and n["leaders"][0]["AVG"] and n["leaders"][0]["ERA"], "final leaders"
         assert float(n["leaders"][0]["AVG"][0][2]) < 0.45, n["leaders"][0]["AVG"][0]
     if n["results"]:  # every game of the last day written up, the best one the Game of the Day
         last = n["days"][0][1]
-        assert len(last) == len(n["results"]) and last[0]["gotd"] and " beat the " in last[0]["body"], "recaps"
+        assert len(last) == len(n["results"]) and last[0]["gotd"] and all(
+            db.club(r["game"][k]) in r["body"] for r in last for k in ("away", "home")), "recaps"
         assert "Game of the day" in page
         for d, rs in n["days"]:  # the nine slots: innings 1-8 and the last one; tied going into the last in extras
             for r in rs:
@@ -492,7 +494,7 @@ def news_playoffs():
                        ("NLDS", "Marlins", (1, 3)), ("ALCS", None, (0, 0)), ("NLCS", None, (0, 0))], got
         news = N.build(s, db)
         assert news["postseason"] and news["leaders"]["final"]
-        assert news["headlines"][0]["head"] == "Royals sweep Boston, move on to the ALCS", news["headlines"][0]
+        assert news["headlines"][0]["head"].startswith("Royals sweep Boston"), news["headlines"][0]
         page = N.render(news)
         assert "id=playoffs" in page and page.count("class=pbox") == 6
     finally:

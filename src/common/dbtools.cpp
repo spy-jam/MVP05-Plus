@@ -74,6 +74,12 @@ const char* const kOrgNames[kOrgCount] = {
     "Dodgers", "Giants", "Indians", "Mariners", "Marlins", "Mets", "Nationals", "Orioles", "Padres", "Phillies",
     "Pirates", "Rangers", "Reds", "Red Sox", "Rockies", "Royals", "Tigers", "Twins", "White Sox", "Yankees"};
 
+uint32_t StandingsVa() {
+    constexpr uint32_t kStandings = 0xCAA4;  // before the name (every memory capture of the Xbox game so far)
+    uint32_t n = AttribName();
+    return n > kStandings && Readable(n - kStandings, 120) ? n - kStandings : 0;
+}
+
 int ControlledOrg(uint32_t* where) {
     uint32_t n = AttribName(), id = 0;
     if (!n || !Read(n + kTeamChanger + kXboxShift, id)) return -1;

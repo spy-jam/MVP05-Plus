@@ -369,20 +369,21 @@ def _wire(x, end):
 
 def read_wire(data):
     """Only what the transactions need from a save (quick, for the game's backups): dict(name, kind, user, last
-    (the newest played game's day), trades, moves)."""
+    (the newest played game's day), first (its schedule's first day), trades, moves)."""
     name, kind, x = _payload(data)
     marks = [m.start() for m in re.finditer(re.escape(MARKER), x)]
     if len(marks) < 6:
         raise NewsError("this save's sections aren't where they should be")
     p = marks[2] + 4
-    last = 0
+    last, first = 0, None
     for i in range(min(struct.unpack_from("<I", x, p)[0], SCHED_CAPS[0])):
         dn, bf = struct.unpack_from("<HH", x, p + 4 + 28 * i)
+        first = dn if first is None else min(first, dn)
         if bf >> 11:
             last = max(last, dn)
     trades, moves = _wire(x, p + 16 + 28 * sum(SCHED_CAPS))
     user = struct.unpack_from("<I", x, marks[len(marks) - 3] + 8)[0] if len(marks) in (7, 9) else None
-    return dict(name=name, kind=kind, user=user, last=last, trades=trades, moves=moves)
+    return dict(name=name, kind=kind, user=user, last=last, first=first, trades=trades, moves=moves)
 
 
 def with_backups(root, save):
@@ -429,7 +430,9 @@ def with_backups(root, save):
                 b = read_wire(fh.read())
         except (OSError, NewsError, struct.error):
             continue
-        if b["user"] != save["user"] or b["kind"] != save["kind"] or (newest and b["last"] > newest):
+        # (further on: a newer game played, or none yet in a schedule that starts later, as when the playoffs begin)
+        if b["user"] != save["user"] or b["kind"] != save["kind"] or (
+                newest and (b["last"] > newest or not b["last"] and (b["first"] or 0) > newest)):
             continue
         used += 1
         take(b)
@@ -573,6 +576,8 @@ def read_save(data):
     clubs = _club_state(x)
     all_stars = _all_stars(x)
     placed, listed = _placed(x)
+    # (on a bonus team alone and with no contract: a free agent, as the game has him: the CPU clubs sign them)
+    placed = {k: i for k, i in placed.items() if i not in BONUS_TEAMS or k in LEGENDS or k in contracts}
     history = _history(x, marks)
     careers = _careers(x)
     user = None
@@ -2173,6 +2178,14 @@ def _trade_blocks(x):
         tail = x[st[i + 1] - 45:st[i + 1]]
         out[i] = [k for k in struct.unpack_from("<3I", tail, 1) if k and k != 0xFFFFFFFF]
     return out
+
+
+# EA's hidden bonus teams, the Burnaby Argonauts and Chimaera: they borrow players from the clubs and the free agents
+# (24 of 25 and 13 of 25 are on a club too), so being on one isn't being on a club. Eleven of the Chimaera are Legends
+# (Catfish Hunter, Buck Leonard, ...; a dynasty gives them made-up names), who aren't in the season
+BONUS_TEAMS = (124, 125)
+LEGENDS = {0x56a77db, 0xa7252af, 0x4e06d0b2, 0x52828382, 0x968f15c9, 0xa2b1b638, 0xaa72a555, 0xab0481d3, 0xb3a37e06,
+           0xd7c3b59c, 0xf60322fb}
 
 
 def _placed(x):
@@ -6522,7 +6535,7 @@ function filterT(){var t=document.getElementById('tteam').value,any=false;
    li.style.display=ok?'':'none';if(ok)shown++;});d.style.display=shown?'':'none';if(shown)any=true;});
  document.getElementById('tnone').style.display=any?'none':'';}
 var SS=[0,0];function pickstats(l,k){if(l!==null)SS[0]=l;if(k!==null)SS[1]=k;tab('sl',SS[0]);tab('sk',SS[1]);
- document.querySelectorAll('.spane').forEach(function(p){p.classList.toggle('on',p.id=='s'+SS[0]+SS[1]);});}
+ document.querySelectorAll('.spane').forEach(function(p){p.classList.toggle('on',p.id=='sp'+SS[0]+SS[1]);});}
 function renumber(){document.querySelectorAll('table.stats tbody').forEach(function(tb){var n=0,h=tb.parentNode.tHead;
  if(!h||!h.rows[0]||h.rows[0].cells[0].textContent!='#')return;
  [].forEach.call(tb.rows,function(r){if(getComputedStyle(r).display!='none')r.cells[0].textContent=++n;});});}
@@ -7987,7 +8000,7 @@ def stats_page(news, lg, PL, TM):
             rows = [(k, x) for k, x in src.items() if int(db.teams.get(x.team, {}).get(4, -1)) == lgi
                     and (x["ab"] if kind == 0 else x["outs"])]
             sort_col = 12 if kind == 0 else 11
-            out.append(f"<div class=spane id=s{lgi}{kind}><table class=stats><thead><tr>" + "".join(
+            out.append(f"<div class=spane id=sp{lgi}{kind}><table class=stats><thead><tr>" + "".join(
                 f"<th onclick='sortT(this)'{' data-def=1' if i == sort_col else ''}>{h}</th>" for i, h in enumerate(heads[kind]))
                 + "</tr></thead><tbody>")
             for k, x in rows:

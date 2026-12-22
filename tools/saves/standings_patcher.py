@@ -2,23 +2,18 @@
 """
 MVP Baseball 2005 - RAM Patcher v13, Xbox recomp (MVP05.exe) port
 ================================================================
-Same detection, projection and write logic as the Dolphin v13 patcher.
-Only the process/memory access is changed to target MVP05.exe, plus one
-extra check: a block where no team has a loss is not accepted as standings.
-You enter your season length at startup.
-The scanner uses that to find the correct standings table.
-First run scans and saves the address. Future runs are instant.
+Finds the majors' standings in MVP05.exe (at a fixed distance from the loaded player database), shows them
+projected to 162 games and writes that. You enter your season length at startup: clubs that haven't played half of
+it aren't projected.
 
 Run while MVP05.exe has the dynasty loaded on the season screen.
 Then save the dynasty from within the game normally.
 
-Delete mvp_recomp_config.txt to force a re-scan.
 """
 
-import sys, ctypes, ctypes.wintypes, os, json
+import sys, ctypes, ctypes.wintypes
 
 TARGET_GAMES = 162
-CONFIG_FILE  = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mvp_recomp_config.txt")
 
 TEAMS = [
     "ANA","OAK","SEA","TEX","CWS","CLE","DET","KC ",
@@ -123,131 +118,36 @@ def write_bytes(h, host_addr, data):
 
 # ── Standings detection ───────────────────────────────────────────────────────
 
-def score_block(data, offset, season_games):
-    """
-    Score a 120-byte block as standings for a season of `season_games` length.
-    season_games is the TOTAL games in the schedule (e.g. 30, 60, 82, 162).
-    We expect each team to have played between 70-110% of season_games.
-    """
-    if len(data) - offset < 120:
-        return 0, None, None
-
-    # Wider GP window to handle scheduling variance across longer seasons
-    min_gp = max(1,   int(season_games * 0.50))
-    max_gp = min(162, int(season_games * 1.25) + 5)
-
-    # Allow wider spread for longer seasons (more scheduling variance between teams)
-    max_spread = max(20, season_games // 3)
-
-    # Format A: [W][L][00][00]
-    recs_a = []; ok_a = True
-    for i in range(30):
-        o = offset + i*4
-        w,l,p2,p3 = data[o],data[o+1],data[o+2],data[o+3]
-        if p2!=0 or p3!=0 or w>162 or l>162:
-            ok_a = False; break
-        gp = w+l
-        if gp != 0 and not (min_gp <= gp <= max_gp):
-            ok_a = False; break
-        recs_a.append((w,l))
-    if ok_a:
-        active = [w+l for w,l in recs_a if w+l > 0]
-        if len(active) >= 25:
-            spread = max(active)-min(active)
-            unique = len(set(recs_a))
-            if spread <= max_spread and unique >= 6:
-                return unique*10 - spread + len(active), 'A', recs_a
-
-    # Format B: [W1][L1][W2][L2] split halves
-    # Each half should be ~season_games/2
-    half     = season_games / 2
-    min_half = max(1,   int(half * 0.65))
-    max_half = min(100, int(half * 1.35) + 3)
-
-    recs_b = []; ok_b = True; hgps = []
-    for i in range(30):
-        o = offset + i*4
-        w1,l1,w2,l2 = data[o],data[o+1],data[o+2],data[o+3]
-        gp1,gp2 = w1+l1, w2+l2
-        if gp1==0 or gp2==0:
-            ok_b = False; break
-        if not (min_half <= gp1 <= max_half) or not (min_half <= gp2 <= max_half):
-            ok_b = False; break
-        hgps.extend([gp1,gp2]); recs_b.append((w1+w2,l1+l2))
-    if ok_b and hgps and max(hgps)-min(hgps) <= max_spread and len(set(recs_b)) >= 6:
-        return len(set(recs_b))*10-(max(hgps)-min(hgps))+30, 'B', recs_b
-
-    return 0, None, None
+NAME = b"attrib.dat\x00\xbb"  # the loaded player database, as the Team Changer finds it
+STANDINGS = -0xCAA4            # from its name to the majors' standings: 30 clubs x [W1][L1][W2][L2]
+                               # (in every memory capture of both builds tried; the minors' tables follow)
 
 
 def checked_block(data, offset, season_games):
-    """score_block, plus: real standings always have at least one loss and one win."""
-    score, fmt, recs = score_block(data, offset, season_games)
-    if score and not (any(l > 0 for w, l in recs) and any(w > 0 for w, l in recs)):
+    """(True, fmt, records) if the 120 bytes are the majors' standings of a season this long, else (0, None, None).
+    fmt: 'A' before the All-Star break (W L 0 0), 'B' after it (W L for each half). Every win is another club's
+    loss, so the two totals are always equal; each club has played at least half the season."""
+    d = data[offset:offset + 120]
+    if len(d) < 120:
         return 0, None, None
-    return score, fmt, recs
-
-
-import re as _re, bisect as _bisect
-# Positions that score_block can accept, found with a fast byte search instead of calling it
-# at every 4th byte (the recomp's memory is much bigger than the GameCube's). Same result.
-_ACT_A = _re.compile(rb"(?=(?:[\x01-\xa2][\x00-\xa2]|\x00[\x01-\xa2])\x00\x00)", _re.S)
-_HALF  = rb"(?:[\x01-\x64][\x00-\x64]|\x00[\x01-\x64])"
-_ACT_B = _re.compile(rb"(?=" + _HALF + _HALF + rb")", _re.S)
-
-def _candidates(ram):
-    def words(p): return [m.start() >> 2 for m in p.finditer(ram) if not (m.start() & 3)]
-    cands = set()
-    acts = words(_ACT_A)                       # format A needs >= 25 played entries in the 30
-    for a in acts:
-        for s in range(a - 5, a + 1):
-            if s >= 0 and s not in cands and \
-               _bisect.bisect_left(acts, s + 30) - _bisect.bisect_left(acts, s) >= 25:
-                cands.add(s)
-    run = prev = None                          # format B needs 30 played entries in a row
-    for w in words(_ACT_B):
-        if prev is None or w != prev + 1: run = w
-        prev = w
-        if w - run + 1 >= 30: cands.add(w - 29)
-    return sorted(s * 4 for s in cands)
+    recs = [(d[o] + d[o + 2], d[o + 1] + d[o + 3]) for o in range(0, 120, 4)]
+    if sum(w for w, _ in recs) != sum(l for _, l in recs):
+        return 0, None, None
+    if any(not max(1, season_games * 0.5) <= w + l <= 163 for w, l in recs):
+        return 0, None, None
+    return True, 'B' if any(d[2::4]) or any(d[3::4]) else 'A', recs
 
 
 def scan_ram(ram, season_games):
-    best_score = 0
-    best = (None, None, None)
-    print("  searching...", end="  ", flush=True)
-
-    for pos in _candidates(ram):               # ascending, like the original loop
-        score, fmt, recs = checked_block(ram, pos, season_games)
-        if score > best_score:
-            best_score = score
-            best = (pos, fmt, recs)
-
-    print(f"100%  (best score: {best_score})")
-    return best
-
-
-# ── Config ────────────────────────────────────────────────────────────────────
-
-def load_config():
-    if not os.path.exists(CONFIG_FILE):
-        return None
-    try:
-        with open(CONFIG_FILE) as f:
-            return json.load(f)
-    except Exception:
-        return None
-
-
-def save_config(gc_offset, fmt, season_games):
-    try:
-        with open(CONFIG_FILE, 'w') as f:
-            json.dump({"gc_offset": gc_offset, "fmt": fmt,
-                       "season_games": season_games}, f, indent=2)
-        print(f"  Address saved to {os.path.basename(CONFIG_FILE)}")
-        print("  Future runs will skip the scan entirely.")
-    except Exception as e:
-        print(f"  Note: could not save config ({e})")
+    """(offset, fmt, records) of the majors' standings in the game's memory, or (None, None, None)"""
+    i = ram.find(NAME)
+    while i >= 0:
+        if i + STANDINGS >= 0:
+            ok, fmt, recs = checked_block(ram, i + STANDINGS, season_games)
+            if ok:
+                return i + STANDINGS, fmt, recs
+        i = ram.find(NAME, i + 1)
+    return None, None, None
 
 
 # ── Projection ────────────────────────────────────────────────────────────────
@@ -322,27 +222,10 @@ def main():
     host_base = all_regions[0][0]
     print(f"Connected. ({len(all_regions)} regions)\n")
 
-    cfg         = load_config()
     gc_offset   = None
     fmt         = None
     records     = None
     active_base = host_base
-
-    if cfg and cfg.get("season_games") == season_games:
-        ridx  = cfg.get("region_idx", 0)
-        rb    = all_regions[ridx][0] if ridx < len(all_regions) else host_base
-        block = read_small(h, rb + cfg["gc_offset"], 120)
-        score, found_fmt, found_recs = checked_block(block, 0, season_games)
-        if score > 0:
-            gc_offset   = cfg["gc_offset"]
-            fmt         = found_fmt
-            records     = found_recs
-            active_base = rb
-            print(f"Using saved address: {hex(active_base+gc_offset)}\n")
-        else:
-            print("Saved address invalid - re-scanning.\n")
-    elif cfg and cfg.get("season_games") != season_games:
-        print(f"Season length changed ({cfg.get('season_games')} -> {season_games}) - re-scanning.\n")
 
     if gc_offset is None:
         print(f"Scanning RAM for {season_games}-game season standings...")
@@ -356,15 +239,6 @@ def main():
                 if sc > 0:
                     gc_offset = off; fmt = f; records = recs; active_base = rb
                     print(f"  Found! {hex(rb+off)}")
-                    try:
-                        with open(CONFIG_FILE,'w') as cf:
-                            json.dump({"gc_offset":gc_offset,"fmt":fmt,
-                                       "season_games":season_games,
-                                       "region_idx":ridx},cf,indent=2)
-                        print(f"  Saved to {os.path.basename(CONFIG_FILE)}")
-                        print("  Future runs will be instant.")
-                    except Exception as e:
-                        print(f"  Note: could not save config ({e})")
                     print()
                     break
             else:
@@ -395,9 +269,8 @@ def main():
     fresh = read_small(h, host_base + gc_offset, 120)
     _, fmt, records = checked_block(fresh, 0, season_games)
     if not fmt:
-        # Fall back to whatever format was detected during scan
-        fmt = cfg["fmt"] if cfg else 'A'
-        _, _, records = score_block(fresh, 0, 162)  # broad search
+        print("\nERROR: the standings changed or moved: nothing written.")
+        k.CloseHandle(h); input("\nPress Enter to exit..."); sys.exit(1)
     patch = build_patch(fmt, fresh, 0, records)
 
     print()

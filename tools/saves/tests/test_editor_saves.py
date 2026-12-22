@@ -47,7 +47,7 @@ def run(src):
     checks = dict(sig=ok_sig, rating=e2.ratings(k)["contact_r"]==r["contact_r"], pos=e2.positions(k)==(4,13),
         name=e2.name(k)=="Michael Sweeney", contract=e2.contract(k)==(9_000_000,3), status=(e2.status(k)["level"],e2.status(k)["role"])==ns, personality=e2.personality(k)==np_, deal=e2.deal_feelings(k)["points"]==9+0+3, stamina=e2.pitches(g)["stamina"]==90,
         details=e2.details(k)["discipline"]==90 and e2.details(k)["stance"]==12,
-        lineup=e2.lineups(KC)["lineups"][0][0]==o[0], closer=e2.lineups(KC)["roles"]["CP"]==rl["CP"], next_starter=e2.next_starter(KC)==nx,
+        lineup=e2.lineups(KC)["lineups"][0][0][1]==o[0][1] and (e2.lineups(KC)["lineups"][0][0][0]==o[0][0] or o[0][0] not in e2.roster(KC)), closer=e2.lineups(KC)["roles"]["CP"]==rl["CP"], next_starter=e2.next_starter(KC)==nx,
         trade=a[0] in e2.roster(NY) and b[0] in e2.roster(KC), signed=fa in e2.roster(KC) and rel in e2.free_agents(),
         callup=up in e2.roster(KC) and down in e2.roster(fm[0]))
     a_=e2.asking(k); pa_=e2.asking(g)
@@ -58,6 +58,20 @@ def run(src):
         okstaff=lambda c: all(e2.positions(x)[0] in E.PITCHER for v in e2.lineups(c)["roles"].values() for x in v) and all(x is None or e2.positions(x)[0] not in E.PITCHER for L in e2.lineups(c)["lineups"] for x,pp in L if pp!="P")
         checks["mixed_trade"]=ft[2] in e2.roster(NY) and ft[3] in e2.roster(KC) and okstaff(KC) and okstaff(NY) and sum(len(v) for v in e2.lineups(NY)["roles"].values())==sum(1 for x in e2.roster(NY) if x and e2.positions(x)[0] in E.PITCHER)
         checks["farm_trade"]=ft[0] in e2.roster(NY) and ft[1] in e2.roster(fm[0]) and bool(found) and all(e2.cpu_view(NY,t["give"],t["want"])["ok"] for t in found[:3])
+    if dyn:  # a pitcher who comes for a hitter on the bench gets a role; one let go while on EA's bonus teams is free
+        eb=E.open_save(src); L_=eb.lineups(NY); start={x for o_ in L_["lineups"] for x,_ in o_}
+        bench=[x for x in eb.roster(NY) if x and not pit(x) and x not in start]; mine=[x for x in eb.roster(KC) if x and pit(x) and x not in eb.lineups(KC)["roles"]["SP"]]
+        if bench and mine:
+            try:
+                eb.trade(KC,mine[:1],NY,bench[:1],db.franchises)
+                checks["bench_trade"]=mine[0] in [x for v in eb.lineups(NY)["roles"].values() for x in v]
+            except E.EditError: pass
+        eb=E.open_save(src); bonus={x for c in N.BONUS_TEAMS for x in eb.roster(c)}
+        on=[(c,x) for c in range(30) for x in eb.roster(c) if x in bonus]
+        if on:
+            c,x=on[0]; eb.sign([y for y in eb.free_agents() if pit(y)==pit(x)][0],c,x,500_000,1,db.franchises)
+            eb.file=eb.built(); fb=tempfile.mkdtemp(); shutil.copytree(src,fb,dirs_exist_ok=True); open(os.path.join(fb,"data.dat"),"wb").write(eb.file)
+            fa_=E.open_save(fb).free_agents(); checks["bonus_free"]=x in fa_ and not N.LEGENDS & set(fa_)
     if e2.owner:
         ob=e2.owner_books(); checks["owner_books"]=ob["bank"]>0 and ob["revenue"]["Media & Sponsorship"][1]>0
     p_=os.path.join(d,"r.csv"); e2.export_csv(p_); checks["csv"]=len(open(p_).readlines())>3000

@@ -69,6 +69,7 @@ HMAC-SHA1s over 0x50..0x108 and 0x108..). MVP05-Plus `tools/saves/saves05.py` (`
 ### 3.2 Per-team tables after the rosters (126 x 4 B each)
 - Table 0: current record, bytes [W][L][0][0], same byte order on both platforms -> copy. (A 4-byte swap
   showed 10-0 as 0-10.) This is also the table the standings patcher edits in memory.
+  In the Xbox game's memory it's 0xCAA4 before the loaded attrib.dat's name (23 captures of two builds); the minors' follow.
 - Table 1: byte pairs -> copy.
 - Table 2: last season's record as u16 W, u16 L -> swap16 each.
 
@@ -617,6 +618,11 @@ no contract (f19 0).
   big-league clubs in the franchises' order (each checked by its players' clubs). Signed as rosters05 signs.
 - A name: record bytes 8-19 (first) and 20-35 (last), as the layout reads it, Latin-1 ending in a 0. The key
   isn't made from the name.
+- Blocks 124 and 125 are EA's hidden bonus teams (Burnaby Argonauts, Chimaera). They borrow players: most are on a club
+  too, and one on neither a club nor a contract is a free agent (Kalinowski, only on 125 in ST08, was signed by a
+  CPU club by 2H08). Eleven of 125's are Legends, always the same keys (`news05.LEGENDS`), never free agents. A new
+  dynasty's and a roster save's 38 others there (Delgado, Ordonez, Alomar ...) hold 1-year contracts: whether the
+  game offers them before those run out isn't known.
 - A free agent: a named player on no team and (in a dynasty) no injured list; nameless records are the game's
   spares. A signing in the game is one roster move in 3.5's log (player, the club's key, day); a release isn't.
 - Lineups and the pitching staff (a block's start, dynasty and roster save alike): four 48-byte lineups (vs RHP with

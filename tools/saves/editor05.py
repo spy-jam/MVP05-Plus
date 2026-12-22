@@ -358,8 +358,9 @@ class Editor:
         placed, rosters = {}, {}
         for i in range(126):
             keys = [k for k in struct.unpack_from("<25I", self.x, bl[i] + 192) if k and k != 0xFFFFFFFF]
-            for k in keys:
-                placed[k] = i
+            for k in keys:  # (his own club, not the All-Star teams or EA's bonus teams, which borrow players)
+                if i not in (30, 31) and (i not in N.BONUS_TEAMS or k in N.LEGENDS):
+                    placed.setdefault(k, i)
             if i < 30:
                 rosters[i] = keys
         return dict(names=names, rosters=rosters, placed=placed, contracts={}, listed={}, games=[])
@@ -877,11 +878,14 @@ class Editor:
         is_h = lambda s: real(s) and not is_p(s)
         old = {r: list(x[p + cap + 8:p + cap + 8 + c]) for r, (p, cap, c) in at.items()}
         roles = {r: [sl for sl in v if is_p(sl)] for r, v in old.items()}
+        used = {sl for v in roles.values() for sl in v}
+        # (nothing to do when the staff is all pitchers and all of them, and the lineups all hitters: a pitcher who
+        # came for a hitter on the bench has no role yet)
         if roles == old and all(is_h(s) for i in range(4) for s in
-                                [x[o + 48 * i + j] for j in range(1, 10) if x[o + 48 * i + j] != 255]):
+                                [x[o + 48 * i + j] for j in range(1, 10) if x[o + 48 * i + j] != 255]) and \
+                not any(is_p(sl) and sl not in used for sl in range(25)):
             return False
         val = lambda sl: self._trade_facts(keys[sl])[0]
-        used = {sl for v in roles.values() for sl in v}
         free = sorted((sl for sl in range(25) if is_p(sl) and sl not in used), key=val, reverse=True)
 
         def take(role, sources):
@@ -1200,6 +1204,7 @@ class Editor:
     def free_agents(self):
         placed = self.save["placed"]
         return sorted((k for k in self.save["names"] if k not in placed and k not in self.save.get("listed", {})
+                       and self.name(k) != "Default Default"  # (a blank record some saves have a name in)
                        and self._rows().get(k, 3250) < 3250), key=lambda k: self.name(k))
 
     def sign(self, k, club, release, pay=None, years=None, franchise_keys=None):

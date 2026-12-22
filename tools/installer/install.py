@@ -926,7 +926,7 @@ def gui(root):
             if r["xbox_ok"] and r["exe"]:
                 w.after(1200, lambda: (show(r), [v.set("") for v in vars_.values()]))
         except discs.ToolMissing as e:
-            w.after(0, lambda: ask_tool(e))
+            w.after(0, lambda e=e: ask_tool(e))  # (e is gone once the except ends)
         except discs.DiscError as e:
             say(f"Stopped: {e}")
         except Exception:
@@ -1542,6 +1542,7 @@ def import_tool(frm, root, tk, ttk, start=None):
                 parent=frm):
             return
         dat = os.path.join(s["folder"], "data.dat")
+        job = dict(picked)  # (another save picked while this one converts doesn't change it)
         go_b.configure(state="disabled")
         say("Converting...")
 
@@ -1551,26 +1552,26 @@ def import_tool(frm, root, tk, ttk, start=None):
                     raise RO.RosterError("close MVP05.exe first: the game keeps its saves open while it runs")
                 with open(dat, "rb") as f:
                     mine = f.read()
-                if picked.get("xbox_owner"):
-                    out = OW.xbox_to_xbox(picked["xbox_owner"], mine)
-                elif picked.get("pc_owner"):
-                    out = OW.pc_to_xbox(picked["pc_owner"], mine)
-                elif picked.get("ps2_owner"):
-                    out = OW.ps2_to_xbox(picked["ps2_owner"], mine)
-                elif picked.get("gc_owner"):
-                    out = OW.gc_to_xbox(picked["gc_owner"], mine)
-                elif picked.get("xbox_dynasty"):
-                    out = DY.xbox_to_xbox(picked["data"], mine)
-                elif picked.get("pc_dynasty"):
-                    out = PCD.to_xbox(picked["pc_dynasty"], mine)
-                elif picked.get("ps2_dynasty"):
-                    out = PD.to_xbox(picked["ps2_dynasty"], mine)
+                if job.get("xbox_owner"):
+                    out = OW.xbox_to_xbox(job["xbox_owner"], mine)
+                elif job.get("pc_owner"):
+                    out = OW.pc_to_xbox(job["pc_owner"], mine)
+                elif job.get("ps2_owner"):
+                    out = OW.ps2_to_xbox(job["ps2_owner"], mine)
+                elif job.get("gc_owner"):
+                    out = OW.gc_to_xbox(job["gc_owner"], mine)
+                elif job.get("xbox_dynasty"):
+                    out = DY.xbox_to_xbox(job["data"], mine)
+                elif job.get("pc_dynasty"):
+                    out = PCD.to_xbox(job["pc_dynasty"], mine)
+                elif job.get("ps2_dynasty"):
+                    out = PD.to_xbox(job["ps2_dynasty"], mine)
                 elif kind == "dynasty":
-                    out = DY.gc_to_xbox(picked["data"], mine)
-                elif picked.get("gc_roster"):
-                    out = GR.to_xbox(picked["gc_roster"], mine)
+                    out = DY.gc_to_xbox(job["data"], mine)
+                elif job.get("gc_roster"):
+                    out = GR.to_xbox(job["gc_roster"], mine)
                 else:
-                    out = RO.to_xbox(picked["save"], mine)
+                    out = RO.to_xbox(job["save"], mine)
                 if new_name:
                     S.new_save(root, s["folder"], out, new_name)
                     msg = (f"Done. Load \"{new_name}\" in the game.", "#1a7f37")
@@ -1582,7 +1583,7 @@ def import_tool(frm, root, tk, ttk, start=None):
                     msg = (f"Done. Load \"{s['name']}\" in the game. The old save is in Saves > Backups.",
                            "#1a7f37")
             except Exception as e:
-                log_failure(root, f"import of {picked.get('what')} ({os.path.basename(picked['path'])}) into "
+                log_failure(root, f"import of {job.get('what')} ({os.path.basename(job['path'])}) into "
                                   f"\"{s['name']}\"", e)
                 msg = (f"Nothing was changed: {e}. (Written to MVP05-Plus-Launcher.log beside MVP05.exe too.)",
                        "#a33")
@@ -5571,13 +5572,18 @@ def save_editor_tool(frm, root, tk, ttk):
         def go():
             try:
                 import datetime as dt_
-                age = int(float(v["age"].get()))
+                try:
+                    age, num = int(float(v["age"].get())), int(float(v["number"].get()))
+                except (ValueError, OverflowError):
+                    raise E.EditError("give the age and the number as numbers") from None
+                if not 16 <= age <= 60:
+                    raise E.EditError("the age is 16 to 60")
                 e2 = editor()
                 born = dt_.date(e2._year() - age, 4, 1)
                 code = next(c for c, n in E.PRIMARY.items() if n == v["pos"].get())
                 k = e2.create_player(v["first"].get(), v["last"].get(), code, E.BATS.index(v["bats"].get()),
                                      E.THROWS.index(v["throws"].get()), born, v["level"].get(),
-                                     int(float(v["number"].get())), db=database())
+                                     num, db=database())
                 e2.write(root, "Save Editor - create player")
             except Exception as ex:
                 return msg.configure(text=f"Nothing was changed: {ex}.")

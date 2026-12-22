@@ -417,6 +417,9 @@ def patch_standings(root, folder, games=162, say=print):
     t, recs = _standings_at(payload)
     if not any(w + l for w, l in recs):
         raise SaveError("no MLB team has played a game in this save yet")
+    if not all(w + l for w, l in recs):  # (in the postseason the game keeps the playoffs' records there)
+        raise SaveError("not every club has a record in this save: the playoffs have started, or the season has just "
+                        "begun. Use a save from after the last regular season game")
     if all(w + l == games for w, l in recs):
         raise SaveError(f"every team already has {games} games: this save's standings are already projected")
     for i, (w, l) in enumerate(recs):

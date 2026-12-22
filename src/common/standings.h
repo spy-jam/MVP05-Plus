@@ -18,11 +18,10 @@ struct Record {
 struct Table {
     uint32_t va = 0;  // guest address of the 120 bytes
     char format = 0;  // 'A': W L 0 0 per team; 'B': W L for each half of the season
-    int score = 0;
     std::array<Record, kTeams> records{};
 };
 
-// the standings of a season of season_games, by the patcher's search over the game's memory; false when not found
+// the standings of a season of season_games, read where the game keeps them; false when not found
 bool Find(int season_games, Table& out);
 // the same 120 bytes read again and checked; false when they changed or moved since Find
 bool StillThere(int season_games, Table& t);

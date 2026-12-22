@@ -14,6 +14,9 @@ struct Found {
 
 std::vector<Found> FindAttrib();
 
+// where the majors' standings are (30 clubs x 4 bytes, before the loaded attrib.dat), or 0 with no database loaded
+uint32_t StandingsVa();
+
 // Team Changer (tywiggins): the organization a dynasty's player controls, one of 30 ids, in the database's memory
 constexpr int kOrgCount = 30;
 extern const char* const kOrgNames[kOrgCount];  // Angels ... Yankees, alphabetical by nickname
