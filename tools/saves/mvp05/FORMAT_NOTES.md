@@ -1016,8 +1016,13 @@ the hitter's contact (low -70, high +10), speed (low -70, high +10) and power (h
   ("Insert Closer: Lead %d"), in a tie at home ("Tie Situation"), or with a bigger lead when the lead less the runners
   on is 3 or less ("Lead %d Runners %d": the tying run at the plate or on deck). The setup man (0xD00F0): the same
   leads, from the eighth (0xC79B0 with 1 inning left allowed), unless the closer is the one to bring in. The bullpen's
-  two warm slots count as ready above 0.6 readiness (0xC76E0). The fatigue and strategic-swap thresholds aren't
-  worked through.
+  two warm slots count as ready above 0.6 readiness (0xC76E0).
+- Pulling a tired pitcher (0xDD300 -> 0xD51E0): a "pitcher rating" built from biases, each logged by EA's debug
+  lines; at 120 or more he's replaced (RDR_PITCHER_FATIGUE). With 3+ innings left 0xD0DF0 adds: Energy (0xAD700: his
+  energy under 0.1 +120, so out at once; under 0.25 +75; under 0.4 +40; under 0.6 +15), TeamLead (0xBBCA0), RunsAllowed
+  (0xC9320), RunsAllowed This Inning (0xC9410), StarLevel (0xBBD80, full, half or none), BasesAllowed (0xBBE60), Num
+  Outs and Runners (0xD0D00), the coming Batter (0xC9520, from his contact and power, 0x8DF70/0x8DE00) and Innings
+  Remaining (0xC9640); late in the game 0xD0E80 instead. The other biases' sizes aren't worked through.
 
 **Retirement** (the offseason's rookie/retirement object, built at 0x486730; retire.csv loaded by 0x44A920 at +8,
 22 ages from 24 x 5 star levels, as fractions): each player is tried by 0x460E00(player, years ahead, flag):
