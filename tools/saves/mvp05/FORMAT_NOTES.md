@@ -951,3 +951,13 @@ says -1; 0x0B8F50(id) reads a slider of the playing set as 0-1, 0.5 at 50):
 - Fielders' speed (0x88D70): CPU Outfielder Speed (20) or CPU Infielder Speed (23) for a CPU side, the user's
   Manual/MVP rows (18/19, 21/22) for yours, with difficulty constants of their own; the throw rows 24-27 and the
   others through the same reader.
+
+**CPU-initiated trades.** A daily inbox step (0x49ABB0) runs only with the dynasty's CPU Initiated Trades option on
+([db+4]+0x1DC), not past the deadline when Trade Deadline is on (+0x1D8, 0x1BDFE0), and not in the playoffs; it calls
+0x4991F0, which gathers the user's organization (its four clubs) and every club's players by value (0x45A7F0), and
+builds an offer (0x48E8E0, 0x44D1F0) with a weight from where the season is: (10 / players) x f^3 in the regular
+season (5 / players in owner mode), f from the days played against the days left, x 15; out of season 1 / players x
+15 (not worked through further). CPU clubs trade among themselves too: the save's trade log (30 kept, FORMAT_NOTES
+3.5) in the test dynasty's BTD08 holds 30 CPU-to-CPU trades from July 15 to the 31st (six on the 31st), 21 of them
+one player each way, 17 between big-league clubs, the rest between farm clubs; none with the user. Over the winter
+(OD09) three, all farm clubs.
