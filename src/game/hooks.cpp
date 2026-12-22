@@ -417,12 +417,42 @@ namespace {
 constexpr uint32_t kAttribTable = 0x5ADCC4, kInjuryDays = 31, kEnergy = 29;
 constexpr uint32_t kSuspension = 0x1CDC58;  // the write of a suspension's days (0x1BEB60's), not an injury's
 constexpr uint32_t kDailyEnergy = 0x4609F4;  // the day's energy change (0x460830): w = playedtoday / 16, + 30 x (1 - w)
+// Trainers (dynasty_trainer). After a game in a dynasty or owner mode, 0x1C6C20 changes each new injury's days by the
+// club's trainer (staff rating 0x0A, 36 when he isn't found): days - trunc(random x 0.4 x days x f), f = (rating - 70) /
+// 30 at 70 or more, (rating - 70) / 34 under it, at least 1 day, written here (field 31) from 0x1C6EF1. In a dynasty,
+// with dynasty_trainer 40-100, that write is made again from the days before it with every club's trainer at that
+// rating (70: no change). Owner mode keeps the game's.
+constexpr uint32_t kTrainerDays = 0x1C6EF1;
+bool InOwnerMode(X86Context& ctx) {
+    uint32_t saved_ecx = ctx.ecx;
+    bool owner = (kernel::CallGuest(ctx, 0x20DF10, {}) & 0xFF) != 0;  // the owner-mode test (game mode 13)
+    ctx.ecx = saved_ecx;
+    return owner;
+}
 }  // namespace
 X86_EXTERN_FUNC(__imp__sub_001A1CA0);
 X86_FUNC(sub_001A1CA0) {
     uint32_t self = ctx.ecx, ret = kernel::R32(ctx.esp), field = kernel::R32(ctx.esp + 4),
              rec = kernel::R32(ctx.esp + 8), value = kernel::R32(ctx.esp + 12);
     uint32_t pct = std::min<uint32_t>(tools::g_injury_length, 400);
+    uint32_t trainer = tools::g_dynasty_trainer;
+    if (field == kInjuryDays && ret == kTrainerDays && trainer >= 40 && trainer <= 100 &&
+        kernel::R32(self) == kAttribTable && !InOwnerMode(ctx)) {
+        uint32_t saved_ecx = ctx.ecx;
+        ctx.ecx = self;
+        int before = int(kernel::CallGuest(ctx, 0x1A16A0, {kInjuryDays, rec}));
+        ctx.ecx = saved_ecx;
+        if (before > 0 && before < 1000) {
+            static std::mt19937 rng{std::random_device{}()};
+            double f = trainer >= 70 ? (int(trainer) - 70) / 30.0 : (int(trainer) - 70) / 34.0;
+            double share = std::uniform_real_distribution<double>(0.0, 1.0)(rng);
+            int days = std::max(1, before - int(share * 0.4 * before * f));  // (truncated toward 0, as the game's)
+            LOG_FIRST(3, "trainers: an injury's %d days made %d (the game's %u), every club's trainer at %u", before,
+                      days, value, trainer);
+            value = uint32_t(days);
+            kernel::W32(ctx.esp + 12, value);
+        }
+    }
     if (field == kEnergy && ret == kDailyEnergy && kernel::R32(self) == kAttribTable && tools::g_energy_recovery != 30 &&
         tools::g_energy_recovery >= 1 && tools::g_energy_recovery <= 100) {
         uint32_t saved_ecx = ctx.ecx;

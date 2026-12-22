@@ -43,6 +43,7 @@ uint32_t g_sim_hitting = 100;
 bool g_sim_cpu_bonus_off = false;
 uint32_t g_cpu_rest = 0;
 uint32_t g_energy_use = 100;
+uint32_t g_dynasty_trainer = 35;
 uint32_t g_cpu_rest_max = 2;
 std::atomic<int> g_fo_grade{-1};
 std::atomic<float> g_fo_budget_change{0.0f};

@@ -24,6 +24,7 @@ extern uint32_t g_energy_recovery;  // a day off's energy gain (30: as the game;
 extern uint32_t g_energy_tired;  // the energy below which players lose points (60: as the game; hooks.cpp)
 extern uint32_t g_cpu_budget_growth;  // CPU clubs' budget rise each spring, $100K steps (60: as the game; hooks.cpp)
 extern uint32_t g_sim_hitting;  // percent of contact and power in games nobody plays (100: as the game; hooks.cpp)
+extern uint32_t g_dynasty_trainer;  // every club's trainer rating in a dynasty, 40-100 (35: the game's; hooks.cpp)
 extern uint32_t g_energy_use;  // percent of the game's daily energy loss (100: as the game; hooks.cpp)
 extern uint32_t g_cpu_rest_max;  // how many tired regulars a CPU club rests before a game (2: as the game)
 extern uint32_t g_cpu_rest;  // CPU clubs resting tired regulars: 0 the game's, 1 as EA's table was laid out, 2 more, 3 never

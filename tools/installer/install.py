@@ -2432,6 +2432,16 @@ TWEAKS = {
          "days in a 64-game season. Suspensions aren't changed.",
          {"MVP 05 Default: same days in any season": False,
           "Scaled to the season": True}),
+        ("dynasty_trainer", "Trainers",
+         "A club's trainer changes how long its new injuries last: over 70 shorter, under 70 longer, by a random share "
+         "up to 40%. Clubs whose trainer the game can't find count as 36. Dynasty only: owner mode keeps its trainers.",
+         Slider(35, 100, 5, 35, lambda v: "Game's" if v == 35 else f"{v}",
+                lambda v: ("each club's trainer, as the game finds him" if v == 35 else
+                           "trainers don't change how long injuries last" if v == 70 else
+                           f"every club's trainer rated {v}: injuries up to {round(40 * (70 - v) / 34)}% longer"
+                           if v < 70 else
+                           f"every club's trainer rated {v}: injuries up to {round(40 * (v - 70) / 30)}% shorter"),
+                {70: 'Off'})),
         ("energy_recovery", "Energy recovery",
          "How much energy players get back on a day off (less after a game). Needs the game's Energy Level Effect "
          "option on.",
@@ -2469,7 +2479,7 @@ CHECK_DEFAULTS = {"player_full_detail": True, "award_full_season": True}  # on/o
 
 # The Dynasty Adjustments page's tabs, by key, in order
 DYNASTY_SECTIONS = (
-    ("Season", ("injury_length", "injury_season", "chemistry_effect", "award_full_season")),
+    ("Season", ("injury_length", "injury_season", "dynasty_trainer", "chemistry_effect", "award_full_season")),
     ("Rest", ("pitcher_recovery", "energy_use", "energy_recovery", "energy_tired", "cpu_rest", "cpu_rest_max")),
     ("Playing time", ("playing_time_hitters", "playing_time_pitchers", "playing_time_closers", "happiness_debug")),
     ("Development", ("dev_speed", "aging", "prog_fix_slips", "prog_equal", "prog_playing_time", "rookie_quality",

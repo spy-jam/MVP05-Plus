@@ -40,6 +40,7 @@ const app::GameInfo app::kGame = {
                 {"sim_cpu_bonus_off", &tools::g_sim_cpu_bonus_off, nullptr},
                 {"cpu_rest", nullptr, &tools::g_cpu_rest},
                 {"cpu_rest_max", nullptr, &tools::g_cpu_rest_max},  // tired regulars a CPU club may rest a game (2)
+                {"dynasty_trainer", nullptr, &tools::g_dynasty_trainer},  // every club's trainer rating in a dynasty (35: the game's)
                 {"energy_use", nullptr, &tools::g_energy_use},  // % of the game's daily energy loss  // CPU clubs resting tired regulars: 0 the game's ... 3 never  // games nobody plays: no CPU difficulty bonus
                 {"playing_time_hitters", nullptr, &tools::g_playing_time_hitters},  // the plate appearances a role asks: 100 the game's, 1-3 the Launcher's sets, 0 custom
                 {"playing_time_pitchers", nullptr, &tools::g_playing_time_pitchers},  // % of the starts and innings a role asks (0 custom)
