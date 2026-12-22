@@ -1033,3 +1033,11 @@ speed and fielding are lowered when his energy is under 60 (0x1B8320 -> 0x1AE370
 when the in-game copies are made, 0x1DD720, and on the player screens, 0x243E9D): speed by 10/7/5/3/2/1 and fielding
 (0-15 steps) by 3/2/2/1/1/0 for energy 0-9, 10-19, 20-29, 30-39, 40-49, 50-59 (tables 0x5AB418, 0x5AB430); never
 below 0. Nothing else reads it there: contact, power and the arm aren't touched.
+
+**Team goals** (the manager's contract goals; org fields 15 numyearsin, 16 tieratstart, 26-33 frangoal1-8, 34
+completekeygoals): 0x45F5D0 picks them, not at random but from a seed of the organization's key x 0xFEEDBEEF and its
+years in, through one picker per goal slot (0x636070), from the goal list of the club's tier (datafile tier1-6: which
+goals can come up and their X/Y, e.g. tier 1 300 wins over the contract, tier 6 220). So the same club in the same
+year of a contract always gets the same goals. Progress is tracked by 0x499730 on (FORMAT_NOTES' short-season goal
+notes); the job offers after a contract (0x519FE0, reading completekeygoals) and "You have been fired!" (text 7051)
+and the front office's warning (7721) aren't worked through.
