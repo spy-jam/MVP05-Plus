@@ -1027,3 +1027,9 @@ less often than the table says. The Dynasty Adjustments' Retirement setting scal
 (0x462720) and places him by pick number (0x4721E0: under 25, under 50, under 75, the rest), the order from
 0x45E430. Seen (the 2009 class, 332): 225 in A ball (179 of them 1-stars), 66 in AA, 20 in AAA (3- to 5-stars), 3 in the
 majors (a 3-, a 4- and a 5-star), 18 unsigned; pay $100,000 for 248 of them (up to $500,000), 3 years for 286, 2 for 28.
+
+**Energy** (playerattrib 0x1D, 0-100). With the dynasty's Energy Level Effect option on ([db+4]+0x1F4), a player's
+speed and fielding are lowered when his energy is under 60 (0x1B8320 -> 0x1AE370 for speed, 0x1AE3E0 for fielding,
+when the in-game copies are made, 0x1DD720, and on the player screens, 0x243E9D): speed by 10/7/5/3/2/1 and fielding
+(0-15 steps) by 3/2/2/1/1/0 for energy 0-9, 10-19, 20-29, 30-39, 40-49, 50-59 (tables 0x5AB418, 0x5AB430); never
+below 0. Nothing else reads it there: contact, power and the arm aren't touched.
