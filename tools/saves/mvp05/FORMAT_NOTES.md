@@ -858,15 +858,16 @@ itself reads durability only for the player screens (0x531642).
   retirement chance for players hurt more than 100 days (the retirement notes).
 - Suspensions (kind 49; 0x1BEB60, from 0x1CDC3D for a player whose game state is 3, an ejection): a 16% chance;
   a starter in the five-man rotation gets 1-3 days half the time, 5-6 40%, 8-9 10%; anyone else 5-6 80%, 8-9 20%.
-- A game's wear (0x1B67F0, after each game from 0x1CEC5C): each player's games at each position (P, C, 1B, 2B, 3B,
-  SS, LF, CF, RF, DH; the counts at his game entry +0x3E4) add 16/d to playerattrib 0x1C (playedtoday), d between a
-  low and a high by his durability (0 up to 0.4 of its range, full from 0.99): P 1.5-3, C 1.5-3.5, 1B 3.5-6, 2B 2.5-5,
-  3B 3-5.5, SS 2.5-5, LF/CF/RF 3.5-6, DH 6-9. So a catcher's day is worth about four DH days, and a durable player
-  wears about half as fast.
-- Each day (0x460830, every player, from 0x49B04C): w = playedtoday / 16 (the day's wear in games). Energy (field
-  0x1D) goes up by round(30 x (1 - w)), or down by round(2 x (w - 1)) if w is 1 or more; playedtoday back to 0. So a
-  day off gives +30, a DH day about +27, a low-durability catcher's day +10. The drop itself is the game's own energy
-  use, written back after each game. Energy is only read with Energy Level Effect on (0x1ACA00).
+- A game's wear (0x1B67F0, after each game from 0x1CEC5C): each player's count at each position (P, C, 1B, 2B, 3B,
+  SS, LF, CF, RF, DH; the bytes at his game entry +0x3E4, innings by the numbers below) adds 16/d to playerattrib 0x1C
+  (playedtoday), d between a low and a high by his durability (0 up to 0.4 of its range, the high from 0.99): P 1.5-3,
+  C 1.5-3.5, 1B 3.5-6, 2B 2.5-5, 3B 3-5.5, SS 2.5-5, LF/CF/RF 3.5-6, DH 6-9.
+- Each day (0x460830, every player, from 0x49B04C): w = playedtoday / 16. Energy (field 0x1D) goes up by
+  round(30 x (1 - w)) when w is under 1, down by round(2 x (w - 1)) otherwise; playedtoday back to 0. With innings,
+  a nine-inning game is w = 9/d: a DH about 1-1.5 (no change), an outfielder or first baseman 1.5-2.6 (-1 to -3),
+  a low-durability catcher 6 (-10); a day off +30. That fits the saves (everyday players 91-94, a starting catcher
+  70, the bench 100), and nothing else in the dynasty code writes energy apart from the resets to 100 (0x1C1120,
+  0x1A5190) and the rookie maker. Energy is only read with Energy Level Effect on (0x1ACA00).
 - The same daily pass counts injuries down a day, except suspensions (counted per game, 0x1BE940) and injuries of
   365 days or more, which wait for the winter.
 - Energy and injuries: only a pitcher's in-game energy counts, at each pitch (0x7C6F0 -> 0x7CB7A): under the pitcher
