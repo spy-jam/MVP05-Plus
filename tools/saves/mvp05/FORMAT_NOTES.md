@@ -897,8 +897,21 @@ itself reads durability only for the player screens (0x531642).
   (durability, in-game field 0x12, made 0-1 between the table's least and most) sits when a roll falls under
   1 - (70.69 + 91.31 x durability) / 162, kept between 1% and 70%, or when his entry's +0x13 flag is 1; no limit on how
   many. That's "a player plays 71 to 162 games of 162 by his durability": the big-leaguers who batted most in 2008
-  (test dynasty) would play about 125 of 162. Dynasty games never use it: their clubs get mode 1 (CPU) or 0 (the user's,
-  spring training); mode 2 comes only from the other set-ups' flags (0x228B70: the mode & 2).
+  (test dynasty) would play about 125 of 162. Only EA's soak test uses it. The game set-up 0x1D1200 gives both clubs
+  mode 1, then 0 for the user's club, a club 0x19AEF0 marks, or when [game+0x6C] is 2 (spring training); the
+  team-select, controller-select and calendar screens (0x4E59F0, 0x4E9F00, 0x4F0860) pass 0. Mode 2 comes only from
+  0x228B70, "SOAKING REGULAR GAME - Soak #%d": a CPU-vs-CPU loop that plays game after game. Its type ([this+0xC],
+  0x210FC0) is 0 = the attract demo's random teams (no resting), 1 = random from all 124 clubs, 2 = each club in turn;
+  types 1 and 2 use mode 2, so each soak game had varied lineups. It's a tester's tool, never a mode players reach.
+
+Debug menu (0x4F4C60, built at start-up into 0x65A71C, 0x4694 bytes). EA's developer options, still in the retail
+xbe: Stat Pumper (Franchise Only), Sim Log Tuning, Owner Mode Sim Tool, Shortcut To Off-Season, Happiness Tuning, Owner
+Mode Tuning (Budgets, Manager Rating, Game Impact, Fair Trades, Cpu-Initiated Trades, Trade Deadline), Override Manager
+Rating, Franchise Soak Test, Force Momentum, Unlock All Unlockables, MVP Points, Run Player Progression (Dynasty Only),
+Injure Players Frequently, Cpu Budget Adjustment Percent (10, 1 to 100), Make All Players Free Agents, Override Staff
+Enable/Attribs, field and sky overrides, memory/roster/database dumps, Show FPS, Show Xbox Safe Zone and more. Only one
+retail function (0x4C9D80, no direct callers, reads the Manager Rating override at +0x1DB0/+0x1DB4) reads any of them;
+the rest are names with nothing behind them, the code that used them left out of the retail build.
   never. Clubs still play tired players when the bench has nobody for the position or two have sat: below 60 they
   lose contact, power, speed and fielding (the energy notes below). Energy is only read with Energy Level Effect on (0x1ACA00).
 - In a game only pitchers have an energy meter (the player's +0x400 block, 0x86E80; anyone else reads 0 there, so
