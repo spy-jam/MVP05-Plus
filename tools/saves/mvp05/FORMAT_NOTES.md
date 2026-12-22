@@ -850,3 +850,18 @@ the 25th percentile, 79.0 median), so the CPU leaves a few useful arms unsigned;
 
 **Spring training mini-games** boost the user's own players (feeng.loc 23400-23450, a most per game per player);
 not decoded.
+
+**The CPU's free agency: the roster fill before spring training** (offseason step 6, 0x49CB20 -> 0x48F2C0). For each
+of the 30 organizations in order (the user's only when its auto-finish is asked for), 0x487500(club):
+- Builds each level from the club down (MLB, AAA, AA, A; 0x487300): its own players plus the free agents, sorted by
+  value (0x45A7F0: 0x1BFC20, the value contracts and trades use), filled position by position to the roster minimums
+  (0x461370, 0x461110, 0x4614A0), then lineups (0x4870B0, 0x44B930).
+- Signs everyone on it with no contract (0x486F00): pay, years and role from the contract talks' ask (0x462720,
+  FORMAT_NOTES' contract section), with its auto flag (its pay floor at the player's current pay skipped).
+- Players left over get contract years 0 (released).
+- With Budgets on and the organization over budget (0x1C1090 below 0), it cuts pay to the minimum (0x1AC680: $300,000
+  in the majors, [db+0x1F4] in the farm) one player at a time, from the A club up to the majors and from the end of
+  each roster (the newest signings first), until it's under.
+- Seen over the 2008 winter (AWS08 -> ST09): 787 players whose deals ran out were signed in the spring, 552 by their
+  own clubs (median pay $400,000 -> $600,000) and 235 by others (148 of them at exactly their old pay; 2 or 3 years
+  whatever their age; 54% at the minimum). No sign that clubs earlier in the order get the better players.
