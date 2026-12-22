@@ -74,7 +74,14 @@ const app::GameInfo app::kGame = {
                 {"retirement", nullptr, &tools::g_retirement},
                 {"contract_prices", nullptr, &tools::g_contract_prices},
                 {"resign_chance", nullptr, &tools::g_resign_chance},
-                {"rookie_quality", nullptr, &tools::g_rookie_quality}},
+                {"rookie_quality", nullptr, &tools::g_rookie_quality},
+                {"contact_effect", nullptr, &tools::g_contact_effect},  // Gameplay Adjustments (gameplay_tuning.h)
+                {"power_effect", nullptr, &tools::g_power_effect},
+                {"zone_effect", nullptr, &tools::g_zone_effect},
+                {"blown_calls", nullptr, &tools::g_blown_calls},
+                {"arguments", nullptr, &tools::g_arguments},
+                {"tired_injuries", nullptr, &tools::g_tired_injuries},
+                {"pitch_pace", nullptr, &tools::g_pitch_pace}},
     .load = nullptr,                      // reads more from the settings file's toml::table
     .save = nullptr,                      // writes more into it
     .init = [] {                           // after the settings load, before the window and boot

@@ -121,6 +121,17 @@ rookie_quality = 0
 prog_fix_slips = false
 prog_equal = false
 prog_playing_time = false
+# Gameplay Adjustments (the game's datafile.txt numbers, in every kind of game): how much a hitter's contact, his power
+# and the hot and cold zones count, as percents of the game's (100: as the game); the percent chance of a blown call on a
+# close play at a base (3; needs the game's Base Umpire Blown Calls option on) and of an argument on a close play (10);
+# the energy under which a tired pitcher gets hurt far more often (20); the CPU pitchers' time between pitches, percent.
+contact_effect = 100
+power_effect = 100
+zone_effect = 100
+blown_calls = 3
+arguments = 10
+tired_injuries = 20
+pitch_pace = 100
 
 # The keyboard plays as controller 1 when the game starts with no controller plugged in (plug one in and it takes over). Each control's
 # keys, separated by commas: a letter or digit, or Up Down Left Right Enter Space Backspace Tab Shift LeftShift

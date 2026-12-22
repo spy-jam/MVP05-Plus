@@ -65,6 +65,8 @@ bool g_sharp_pixels = false;
 bool g_gamecube_loudness = false, g_gamecube_stereo = false;
 uint32_t g_dev_speed = 100, g_aging = 100, g_retirement = 100, g_contract_prices = 100, g_resign_chance = 100,
          g_rookie_quality = 0;
+uint32_t g_contact_effect = 100, g_power_effect = 100, g_zone_effect = 100, g_blown_calls = 3, g_arguments = 10,
+         g_tired_injuries = 20, g_pitch_pace = 100;
 bool g_unlock_all = false;
 std::atomic<int> g_unlock_request{0};
 std::atomic<int> g_points_request{0};

@@ -3,9 +3,9 @@
 ## Console Patcher (new tool, test)
 - **Console Patcher** (*Tools*): puts a schedule from the *Schedule* tab into a GameCube, Xbox or PS2 copy of the game, with its season length (the season goes on to the playoffs by itself) and the dynasty goals sized for it. Saved as a new image beside yours; an Xbox game folder is patched where it is, its changed files kept to put back.
 - **Mods on a console:** the mods that are on in the *Mods* tab replace the disc's files of the same name (files the disc doesn't have are left out). Made for the Xbox and PC, so on GameCube or PS2 art and models may not work.
-- **Gameplay numbers** (console only): change the numbers behind the game's play, by EA's own names (*Edit...*). MVP05-Plus on PC doesn't use them.
 - **Patch files:** also save a patch file (.xdelta) others can apply to their own copy of the disc, in the Console Patcher (*Apply a patch file...*) or with xdelta3. It only applies to the same, unchanged dump.
 - **What was patched** is kept on the disc and shown when you open it again.
+- **Your Gameplay Adjustments on a console:** all of them, on GameCube, Xbox and PS2.
 - **Your Dynasty Adjustments on a console:** the same on GameCube, Xbox and PS2: Pitchers' rest 50%, Energy use, Energy recovery, Tired below, Injury length, Short-season injuries, CPU rests a game, CPU resting, Trainers, CPU budgets, Team chemistry's effect, Hitters', Pitchers' and Closers' playing time, Player development, Aging, Retirement, Re-signing and Rookies. On a console, Trainers apply to owner mode too. The page lists which of yours go in and which stay on PC for now (Contract prices, Short-season awards, the progression fixes and Sim games).
 
 ## Save Editor
@@ -21,6 +21,12 @@
 ## In the game
 - **Front office grade** (Tools menu, F10, *Dynasty*): your grade so far this season, F to A+, and what it would do to next spring's budget. C- or lower brings the front office's warning, and F gets you fired.
 - **All-Star votes:** the Votes column on the game's League News screen, always blank before, now shows each player's votes, the same as League News.
+
+## Gameplay Adjustments (new tool, test)
+- **Gameplay Adjustments** (*Tools*): how games play, in every mode, on sliding bars like Dynasty Adjustments. Everything starts at MVP 05 Default.
+- **Hitting:** Contact's effect, Power's effect and Hot and cold zones: how much each one counts.
+- **Pitching:** CPU pitchers' pace (how long they wait before a pitch) and Tired pitchers' injuries (how tired a pitcher has to be before he's in danger).
+- **Umpires:** Blown calls on close plays at a base (needs the game's Base Umpire Blown Calls option on) and Arguments.
 
 ## Dynasty Adjustments
 - **On tabs:** Season, Rest, Playing time, Development, Money and Sim games, every setting on one line.

@@ -14,17 +14,12 @@
 #include "core/log.h"
 #include "kernel/kernel.h"
 #include "bigfile.h"
+#include "gameplay_tuning.h"
 #include "tools_overlay.h"
 
 namespace tuning {
 namespace {
 namespace fs = std::filesystem;
-
-struct Edit {
-    const char* record;  // e.g. "xbox_render"
-    const char* field;   // e.g. "IsActive"
-    const char* value;
-};
 
 std::string Lower(std::string s) {
     for (auto& c : s) c = char(std::tolower(static_cast<unsigned char>(c)));
@@ -212,9 +207,10 @@ int ConsoleLighting(bigfile::Archive& big, uint32_t which) {
 }  // namespace
 
 void Apply() {
-    std::vector<Edit> edits;
-    // (none at present: depth of field, its one edit, was taken out in Beta 2.5. The copy an earlier version
-    // left is still cleared below)
+    // the Gameplay Adjustments (gameplay_tuning.h), off the game's values only
+    Gameplay g{tools::g_contact_effect, tools::g_power_effect, tools::g_zone_effect, tools::g_blown_calls,
+               tools::g_arguments,      tools::g_tired_injuries, tools::g_pitch_pace};
+    const std::vector<Edit> edits = GameplayEdits(g);
     std::error_code rm;
     fs::remove(app::ExeDir() / "tweaks" / "data" / "datafile" / "datafile.big", rm);  // last time's, if any
     if (edits.empty() && tools::g_console_lighting != 1 && tools::g_console_lighting != 2) return;

@@ -1083,9 +1083,9 @@ lights and effects. The ones that decide play (2005 Xbox values):
 - **cpubatter** (when the CPU swings, % by the zone's heat and the count): hot zone 85-100%, warm 25-70%, cold 5-15%,
   a low strike 75-90%; 90/70 the "high"/"medium" contact, power and discipline marks; pitch-path errors 0.40 (0.10 on
   fastballs), at most 10 mph misread.
-- **pitcher**: BestPitches 150 / WorstPitches 50, LowEnergyInjury 0.20 (a tired pitcher's injury chance), how often
-  the CPU throws over by situation (CC/CU/UC/UU: CPU or user pitching and batting, same or new batter, runners or
-  none: 0.5-2.0), effectiveness and fatigue curves (Pitch_Effectiveness_Spline, Pitch_Fatigue_Spline).
+- **pitcher**: BestPitches 150 / WorstPitches 50, LowEnergyInjury 0.20 (a tired pitcher's injury chance), the seconds
+  before a pitch by situation (CC/CU/UC/UU: CPU or user pitching and batting, same or new batter, runners or none:
+  0.5-2.0; below), effectiveness and fatigue curves (Pitch_Effectiveness_Spline, Pitch_Fatigue_Spline).
 - **runner**: a steal is safe 10/20/30% by the lead's steps when read (0/1/2), the lead safe on a pickoff 92% (1
   step), 73% (2 steps); CPUStealingRate 1 against the user's 25 (also on pickoffs); StealSpeedFactor 0.85.
 - **stealtune** (whether the CPU runs: points added to a base chance): 2 strikes -10, two outs with a runner on first
@@ -1107,6 +1107,20 @@ lights and effects. The ones that decide play (2005 Xbox values):
   slowed (FastestTimeWarp 70-80%, SlowestTimeWarp 100-160%); the infield and outfield alignments (if_*, of_*: feet
   and depths for standard, pull, slap, shifts, bunts, in).
 
+**Followed to the code that uses them** (2026-12-22; the Gameplay Adjustments, src/common/gameplay_tuning.h). A record is
+an object at a fixed place, found by its type's hash (0x2C7E50) and kept by its user:
+- batterai (the batter's +0x10C): contact quality is multiplied, for each of its six parts, by min + (max - min) x the
+  part, 0-1 (0x1BBC0; the pairs at +0xB8/+0xBC, 0x20 apart, left alone when either is 0); ball speed the same (0x1B99D).
+- blowncall (the umpires' +0x5C): at a base, a roll under the base's probability (0xD1922, 0xAF870) gives the runner
+  TimeWindowSecs (0.05 s) more, so only a play closer than that is missed; TagProbability at 0xD2C42. Skipped when the
+  option at settings +0x150 is off (Base Umpire Blown Calls, text 23800).
+- arguments (the game's +0x3F0, 0xB09B9): 1.00 after a blown call; ProbabilityOnCloseCalls when the play was closer
+  than MinimumCloseCallTimeDelta.
+- pitcher (+0x730): the CC/CU/UC/UU numbers are **seconds before the next pitch**, not throw-over rates (EA's groups
+  "CPUCPU_Pitching_Batting" and so on; 0x78CB5, x 60 into the pitch timer). LowEnergyInjury: 0x7CB53.
+- stealtune (0xD0540): the runner's points (speed, steal rating, the pickoff, the catcher's arm, the score) are the
+  percent chance, x the CPU Steal Rate slider, against a roll of 100; there's no other base number.
+
 **Which of these the game reads** (checked 2026-12-22): a datafile.txt field reaches the game only through a tunable
 registered by its name (the registration calls name each field, sometimes built from parts: "ContQualityMinMod_%s",
 "%s_Use"; Owner Mode's 0x1EC9F0 is one, "FanHappiness0t20" and so on). A field whose name, or any piece of it, is
@@ -1118,7 +1132,7 @@ nowhere in default.xbe isn't read. By that test these are dead on Xbox, whatever
 - **runner**, all 89 (the lead and steal percents above), and **baseball** (the cursor sizes).
 - In **pitcher**: MinAccuracyMiss, BallBreakingEff, BallFastballEff, Pitch_Fatigue_Spline, CPUPitch_MissExecuteBias,
   mMedRisk/mLowRisk/SaferHighRisk, the un-prefixed Delay group (SameBatter_NoRunners ...) and the Pitching group.
-  Read: LowEnergyInjury, Best/WorstPitches, the CC/CU/UC/UU throw-over rates, Pitch_Effectiveness_Spline,
+  Read: LowEnergyInjury, Best/WorstPitches, the CC/CU/UC/UU waits before a pitch, Pitch_Effectiveness_Spline,
   CPUPitch_PitchBias.
 - In the difficulty levels (skillbase, rookie, pro, allstar, mvp): BatTimeWindow and the Min/MaxVertContactZone.
 - Read in full or nearly: batterai (all but BallUDInfluence), stealtune (all but ManagerRating), hitnrun (all but

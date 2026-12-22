@@ -2476,6 +2476,52 @@ TWEAKS = {
 }
 
 
+TWEAKS["Gameplay"] = [
+    ("contact_effect", "Contact's effect",
+     "How much a hitter's contact changes how well he meets the ball. By default, up to 15% better or worse than a "
+     "hitter with 50 contact. Most big-leaguers are over 50, so more also means a few more hits.",
+     Slider(0, 200, 10, 100, lambda v: f"{15 * v / 100:g}%" if v else "Off",
+            lambda v: f"100 contact meets the ball {15 * v / 100:g}% better, 0 contact {15 * v / 100:g}% worse" if v
+            else "every hitter meets the ball the same", {0: 'Off', 50: 'Half', 200: 'Double'})),
+    ("power_effect", "Power's effect",
+     "How much a hitter's power changes how hard he hits the ball. By default, up to 15% harder or softer than a hitter "
+     "with 50 power. Most big-leaguers are over 50, so more also means a few more home runs.",
+     Slider(0, 200, 10, 100, lambda v: f"{15 * v / 100:g}%" if v else "Off",
+            lambda v: f"100 power hits the ball {15 * v / 100:g}% harder, 0 power {15 * v / 100:g}% softer" if v
+            else "every hitter hits the ball as hard", {0: 'Off', 50: 'Half', 200: 'Double'})),
+    ("zone_effect", "Hot and cold zones",
+     "How much a pitch in a hitter's hot or cold zone changes how well he meets it. By default, up to 10% either way.",
+     Slider(0, 300, 25, 100, lambda v: f"{10 * v / 100:g}%" if v else "Off",
+            lambda v: f"up to {10 * v / 100:g}% better in his hottest zone, {10 * v / 100:g}% worse in his coldest" if v
+            else "hot and cold zones don't count", {0: 'Off', 50: 'Half', 200: 'Double', 300: 'Triple'})),
+    ("pitch_pace", "CPU pitchers' pace",
+     "How long a CPU pitcher waits before each pitch. By default, 1 to 2 seconds when you bat: longer for a new hitter "
+     "or with runners on.",
+     Slider(25, 200, 25, 100, lambda v: f"{v}%",
+            lambda v: f"a CPU pitcher waits {v / 100:g} to {2 * v / 100:g} seconds",
+            {25: 'Much faster', 50: 'Faster', 75: 'A little faster', 150: 'Slower', 200: 'Much slower'})),
+    ("tired_injuries", "Tired pitchers' injuries",
+     "How tired a pitcher has to be before he's in danger: under this energy, each pitch is about 200 times as likely to "
+     "hurt him. How often pitchers get hurt is also set by the game's Pitcher Injury Frequency slider.",
+     Slider(0, 50, 5, 20, lambda v: f"{v}%" if v else "Off",
+            lambda v: f"pitchers are in danger under {v}% energy" if v else "tired pitchers are in no extra danger",
+            {0: 'Off', 10: 'Later', 30: 'Sooner', 50: 'Much sooner'})),
+    ("blown_calls", "Blown calls",
+     "How often the umpire misses a close play at a base and calls an out runner safe. Needs the game's Base Umpire "
+     "Blown Calls option on.",
+     Slider(0, 25, 1, 3, lambda v: f"{v}%",
+            lambda v: f"{v} in 100 close plays are missed" if v else "the umpires never miss one",
+            {0: 'Never', 10: 'Often', 25: 'One in four'})),
+    ("arguments", "Arguments",
+     "How often a close call at a base starts an argument. A blown call always does.",
+     Slider(0, 100, 5, 10, lambda v: f"{v}%",
+            lambda v: f"{v} in 100 close calls are argued" if v else "only blown calls are argued",
+            {0: 'Blown calls only', 50: 'Half the time', 100: 'Always'})),
+]
+GAMEPLAY_SECTIONS = (("Hitting", ("contact_effect", "power_effect", "zone_effect")),
+                     ("Pitching", ("pitch_pace", "tired_injuries")),
+                     ("Umpires", ("blown_calls", "arguments")))
+
 CHECK_DEFAULTS = {"player_full_detail": True, "award_full_season": True}  # on/off settings on by default (the others are off)
 
 # The Dynasty Adjustments page's tabs, by key, in order
@@ -3174,6 +3220,16 @@ def settings_tab(tabs, root, tk, ttk):
     load()
 
 
+SCHEDULE_KINDS = {"original": "default, MVP 2005 disc", "mvp2004": "from the MVP 2004 disc",
+                  "custom": "made for MVP05-Plus", "shuffled": "MVP 2005 disc", "imported": "imported by you",
+                  "made": "created by you"}
+
+
+def schedule_label(e):
+    """a schedule in a list: its name and where it's from (the Schedule tab, the Console Patcher)"""
+    return f"{e['name']}  ({SCHEDULE_KINDS.get(e['kind'], e['kind'])})"
+
+
 def schedule_tab(tabs, root, tk, ttk):
     """The season schedule the game uses: its own 162 games, MVP 2004's shorter ones, ones made for Plus, or one you
     imported from any version of MVP 2005."""
@@ -3190,8 +3246,6 @@ def schedule_tab(tabs, root, tk, ttk):
         row=1, column=0, sticky="w", pady=(0, 8))
     have = ttk.Label(frm, font=("Segoe UI", 9, "bold"))
     have.grid(row=2, column=0, sticky="w", pady=(0, 6))
-    kinds = {"original": "default, MVP 2005 disc", "mvp2004": "from the MVP 2004 disc", "custom": "made for MVP05-Plus",
-             "shuffled": "MVP 2005 disc", "imported": "imported by you", "made": "created by you"}
     cat, label, by_label = [], {}, {}
     pick = tk.StringVar()
     box = ttk.Combobox(frm, state="readonly", width=58)
@@ -3200,7 +3254,7 @@ def schedule_tab(tabs, root, tk, ttk):
     def load_catalog():
         cat[:] = SCH.catalog(root)
         label.clear()
-        label.update({e["id"]: f"{e['name']}  ({kinds.get(e['kind'], e['kind'])})" for e in cat})
+        label.update({e["id"]: schedule_label(e) for e in cat})
         by_label.clear()
         by_label.update({v: k for k, v in label.items()})
         box.configure(values=[label[e["id"]] for e in cat])
@@ -4615,12 +4669,17 @@ def tools_tab(tabs, root, tk, ttk):
          adjustments_tool("Dynasty", "Dynasty Adjustments",
                           "Changes to how a dynasty runs, built into MVP05-Plus. Your game files stay as they "
                           "are.", DYNASTY_SECTIONS)),
+        ("Gameplay Adjustments", "Contact, power, hot and cold zones, CPU pitchers' pace, tired pitchers' injuries, "
+         "blown calls and arguments.",
+         adjustments_tool("Gameplay", "Gameplay Adjustments",
+                          "Changes to how games play, in every mode, built into MVP05-Plus. Your game files stay as "
+                          "they are.", GAMEPLAY_SECTIONS)),
         ("Playoffs Editor", "Swap teams in a playoff round before its first game. Based on tywiggins' Playoffs "
          "Creator.", playoffs_tool),
         ("Standings Projector", "Projects every team's record to 162 games at its winning percentage.",
          short_season_tool),
-        ("Console Patcher", "Puts a schedule, your Dynasty Adjustments and mods into a GameCube, Xbox or PS2 copy "
-         "of the game.", console_patcher_tool),
+        ("Console Patcher", "Puts a schedule, your Dynasty and Gameplay Adjustments and your mods into a GameCube, "
+         "Xbox or PS2 copy of the game.", console_patcher_tool),
     ]
     pages = {}
 
@@ -4688,28 +4747,25 @@ def console_patcher_tool(frm, root, tk, ttk):
     seen.grid_remove()
     row = ttk.Frame(frm)
     row.grid(row=4, column=0, sticky="w", pady=(10, 0))
-    ttk.Label(row, text="Schedule:", width=11).pack(side="left")
-    sched = ttk.Combobox(row, state="readonly", width=40)
-    sched.pack(side="left")
+    ttk.Label(row, text="Season Schedule", font=("Segoe UI", 9, "bold")).grid(row=0, column=0, sticky="w")
+    sched = ttk.Combobox(row, state="readonly", width=58)
+    sched.grid(row=1, column=0, sticky="w", pady=(2, 0))
+    blurb = ttk.Label(row, foreground="#555", wraplength=560, justify="left")
+    blurb.grid(row=2, column=0, sticky="w", pady=(2, 0))
     goals = tk.BooleanVar(value=True)
-    goals_c = ttk.Checkbutton(frm, variable=goals, text="Scale dynasty goals to the shorter season")
+    goals_c = ttk.Checkbutton(frm, variable=goals, text="Dynasty goals scaled to the season")
     goals_c.grid(row=5, column=0, sticky="w", pady=(4, 0))
     mods_v = tk.BooleanVar(value=True)
-    mods_c = ttk.Checkbutton(frm, variable=mods_v, text="My mods")
+    mods_c = ttk.Checkbutton(frm, variable=mods_v, text="Mods")
     mods_c.grid(row=6, column=0, sticky="w", pady=(4, 0))
-    trow = ttk.Frame(frm)
-    trow.grid(row=7, column=0, sticky="w", pady=(4, 0))
-    tune_v = tk.BooleanVar(value=True)
-    tune_c = ttk.Checkbutton(trow, variable=tune_v, text="Gameplay numbers")
-    tune_c.pack(side="left")
-    ttk.Button(trow, text="Edit...", command=lambda: tuning_editor()).pack(side="left", padx=(6, 0))
-    adj = tk.BooleanVar(value=True)
-    ttk.Checkbutton(frm, variable=adj, text="My Dynasty Adjustments",
-                    command=lambda: refresh()).grid(row=8, column=0, sticky="w", pady=(4, 0))
-    goes = ttk.Label(frm, text="", foreground="#444", wraplength=560, justify="left")
-    goes.grid(row=9, column=0, sticky="w", padx=(22, 0))
-    stays = ttk.Label(frm, text="", foreground="#888", wraplength=560, justify="left")
-    stays.grid(row=10, column=0, sticky="w", padx=(22, 0))
+    lists = {}
+    for i_, (key_, name_) in enumerate((("dynasty", "Dynasty Adjustments"), ("gameplay", "Gameplay Adjustments"))):
+        v_ = tk.BooleanVar(value=True)
+        box_ = ttk.Checkbutton(frm, variable=v_, text=name_, command=lambda: refresh())
+        box_.grid(row=7 + 2 * i_, column=0, sticky="w", pady=(4, 0))
+        list_ = ttk.Label(frm, text="", foreground="#555", wraplength=560, justify="left")
+        list_.grid(row=8 + 2 * i_, column=0, sticky="w", padx=(22, 0))
+        lists[key_] = (v_, box_, name_, list_)
     share = tk.BooleanVar(value=False)
     ttk.Checkbutton(frm, variable=share, text="Also make a patch file (.xdelta) to share").grid(
         row=11, column=0, sticky="w", pady=(8, 0))
@@ -4728,7 +4784,7 @@ def console_patcher_tool(frm, root, tk, ttk):
         frm.after(0, lambda: note.configure(text=text, foreground=colour))
 
     def adjustments():
-        """(options, what goes in, what stays out, what needs a shorter schedule) from the saved Dynasty Adjustments, for this platform"""
+        """the Dynasty Adjustments: (options, what goes in, what stays out, what needs a shorter schedule) from the saved Dynasty Adjustments, for this platform"""
         st = ST.read(root)
         take = CP.available(state["platform"]) if state["platform"] else CP.OPTIONS["xbox"]
         o, yes, no, later = {}, [], [], []
@@ -4841,34 +4897,53 @@ def console_patcher_tool(frm, root, tk, ttk):
             var.set(True)
         box.configure(state="normal" if some else "disabled", **({"text": text} if text else {}))
 
+    def gameplay():
+        """the Gameplay Adjustments: (datafile.txt's changes, what they are)"""
+        import tuning05 as TU
+        st = ST.read(root)
+        yes = []
+        for key, title, _about, bar_ in TWEAKS["Gameplay"]:
+            v = bar_.snap(st.get(key, bar_.default))
+            if v != bar_.default:
+                yes.append(f"{title} {bar_.short(v)}")
+        return TU.gameplay_edits(st), yes
+
+    def show_list(key, yes, no=(), later=()):
+        v, box, name, line = lists[key]
+        offer_tick(box, v, bool(yes), name + ("" if yes or no or later else ": all at MVP 05 Default"))
+        out = ([", ".join(yes) + "."] if yes and v.get() else []) + (
+            ["PC only: " + ", ".join(no) + "."] if no else []) + (
+            ["Needs a season under 162 games: " + ", ".join(later) + "."] if later else [])
+        line.configure(text="\n".join(out))
+        (line.grid if out else line.grid_remove)()
+
     def refresh(*_):
-        o, yes, no, later = adjustments()
-        goes.configure(text=("Included: " + ", ".join(yes) + ".") if yes and adj.get() else
-                       ("You haven't changed any." if adj.get() and not no + later else ""))
-        out = (["PC only: " + ", ".join(no) + "."] if no else []) + (
-            ["Needs a schedule under 162 games: " + ", ".join(later) + "."] if later else [])
-        stays.configure(text="\n".join(out) if adj.get() else "")
-        names = ["Keep the game's schedule"]
-        entries[:] = [None]
-        for e in S.catalog(root):
+        cat = S.catalog(root)
+        first = next((e for e in cat if e["id"] == S.ORIGINAL), None)
+        names = [schedule_label(first) if first else "162 games"]  # (the disc's own, left as it is)
+        entries[:] = [first]
+        for e in cat:
             if e["id"] == S.ORIGINAL:
                 continue
             entries.append(e)
-            names.append(f"{e['name']}")
+            names.append(schedule_label(e))
         mf = CP.mod_files(root)
         on_disc = [k for k in mf if not state["files"] or k in state["files"]]
         plat = state["platform"]
         n = len(on_disc)
-        offer_tick(mods_c, mods_v, n, ("My mods: none are turned on" if not mf else "My mods: none fit this disc") if not n
-                   else f"My mods ({n} file{'' if n == 1 else 's'})" + (
+        offer_tick(mods_c, mods_v, n, ("Mods: none are on" if not mf else "Mods: the ones that are on have no files this "
+                                                                         "disc has") if not n
+                   else f"Mods ({n} file{'' if n == 1 else 's'} from the ones that are on)" + (
                        f". Made for Xbox and PC: art and models may not work on {CP.NAMES[plat]}"
                        if plat in ("gamecube", "ps2") else ""))
-        n = len(CP.read_tuning(root))
-        offer_tick(tune_c, tune_v, n, "Gameplay numbers (console only): " + (f"{n} changed" if n else "none changed"))
         cur = sched.get()
         sched.configure(values=names)
         sched.set(cur if cur in names else names[0])
+        e = entries[sched.current()] if 0 <= sched.current() < len(entries) else None
+        blurb.configure(text=(e.get("short") or e.get("about", "")) if e and e.get("kind") != "imported" else "")
         offer_tick(goals_c, goals, short_season())  # (nothing to scale for a full season)
+        show_list("dynasty", *adjustments()[1:])
+        show_list("gameplay", gameplay()[1])
         go_b.configure(state="normal" if state["path"] and not state["busy"] else "disabled")
 
     sched.bind("<<ComboboxSelected>>", refresh)
@@ -4914,7 +4989,7 @@ def console_patcher_tool(frm, root, tk, ttk):
 
     def schedule_texts():
         i = sched.current()
-        e = entries[i] if 0 < i < len(entries) else None
+        e = entries[i] if 0 < i < len(entries) else None  # (the first is the disc's own)
         if e is None:
             return None
         if e.get("shuffle"):
@@ -4933,12 +5008,12 @@ def console_patcher_tool(frm, root, tk, ttk):
             texts = schedule_texts()
         except Exception as e:
             return say(f"Couldn't read that schedule: {e}", "#a33")
-        o = dict(adjustments()[0]) if adj.get() else {}
+        o = dict(adjustments()[0]) if lists["dynasty"][0].get() else {}
         o.update(schedule=texts, goals=goals.get())
         if mods_v.get():
             o["mods"] = CP.mod_files(root)
-        if tune_v.get():
-            o["tuning"] = CP.read_tuning(root)
+        if lists["gameplay"][0].get():
+            o["tuning"], o["tuning_what"] = gameplay()
         dest = None
         if not os.path.isdir(p):
             stem, ext = os.path.splitext(os.path.basename(p))
@@ -5012,88 +5087,6 @@ def console_patcher_tool(frm, root, tk, ttk):
                 state["busy"] = False
                 frm.after(0, refresh)
         threading.Thread(target=work, daemon=True).start()
-
-    def tuning_editor():
-        import tuning05 as TU
-        try:
-            recs = TU.records(os.path.join(root, "assets"))
-        except (OSError, KeyError, ValueError) as e:
-            return say(f"The gameplay numbers can't be read from this folder's game files ({e}).", "#a33")
-        names = [r for r in TU.GAMEPLAY if r in recs and r not in CP.TUNING_DEAD_RECORDS]
-        edits = {(r, f): v for r, f, v in CP.read_tuning(root)}
-        w = tk.Toplevel(frm.winfo_toplevel())
-        w.title("Gameplay numbers")
-        w.transient(frm.winfo_toplevel())
-        f = ttk.Frame(w, padding=12)
-        f.grid(sticky="nsew")
-        ttk.Label(f, foreground="#666", wraplength=520, justify="left", text=(
-            "The numbers behind the game's play, by EA's own names. They only go into the console copy: MVP05-Plus on "
-            "your PC doesn't use them. Pick a group, then a number to change. Changes are saved as you make them.")).grid(
-            row=0, column=0, columnspan=4, sticky="w", pady=(0, 8))
-        rec_box = ttk.Combobox(f, state="readonly", values=names, width=28)
-        rec_box.grid(row=1, column=0, sticky="w")
-        tree = ttk.Treeview(f, columns=("f", "d", "y"), show="headings", height=14)
-        for c, h, wd in (("f", "Field", 240), ("d", "Original", 110), ("y", "Yours", 110)):
-            tree.heading(c, text=h)
-            tree.column(c, width=wd, anchor="w")
-        tree.grid(row=2, column=0, columnspan=4, sticky="nsew", pady=(6, 6))
-        val = tk.StringVar()
-        ttk.Label(f, text="Value:").grid(row=3, column=0, sticky="w")
-        ent = ttk.Entry(f, textvariable=val, width=30)
-        ent.grid(row=3, column=0, sticky="w", padx=(46, 0))
-        btns = ttk.Frame(f)
-        btns.grid(row=4, column=0, columnspan=4, sticky="w", pady=(8, 0))
-
-        def fill(*_):
-            tree.delete(*tree.get_children())
-            r = rec_box.get()
-            dead = CP.TUNING_DEAD_FIELDS.get(r, set())
-            for k in sorted(recs.get(r, {}), key=str.lower):
-                v = recs[r][k]
-                if v == "" or "#" in v or k in dead:
-                    continue
-                tree.insert("", "end", iid=k, values=(k, v, edits.get((r, k), "")))
-
-        def picked(*_):
-            sel = tree.selection()
-            if sel:
-                val.set(edits.get((rec_box.get(), sel[0]), recs[rec_box.get()][sel[0]]))
-
-        def save():
-            CP.write_tuning(root, [(r, k, v) for (r, k), v in sorted(edits.items())])
-            refresh()
-
-        def set_value(clear=False):
-            sel = tree.selection()
-            if not sel:
-                return
-            r, k = rec_box.get(), sel[0]
-            v = val.get().strip()
-            if clear or v == recs[r][k] or not v:
-                edits.pop((r, k), None)
-            else:
-                try:
-                    float(v)
-                except ValueError:
-                    return messagebox.showinfo("Gameplay numbers", "Enter a number.", parent=w)
-                edits[(r, k)] = v
-            tree.set(k, "y", edits.get((r, k), ""))
-            save()
-
-        def clear_all():
-            edits.clear()
-            fill()
-            save()
-        ttk.Button(btns, text="Set", command=set_value).pack(side="left")
-        ttk.Button(btns, text="Original", command=lambda: set_value(True)).pack(side="left", padx=(6, 0))
-        ttk.Button(btns, text="All original", command=clear_all).pack(side="left", padx=(6, 0))
-        ttk.Button(btns, text="Close", command=w.destroy).pack(side="left", padx=(18, 0))
-        rec_box.bind("<<ComboboxSelected>>", fill)
-        tree.bind("<<TreeviewSelect>>", picked)
-        ent.bind("<Return>", lambda e: set_value())
-        if names:
-            rec_box.set(names[0])
-            fill()
 
     def restore():
         try:

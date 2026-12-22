@@ -51,6 +51,44 @@ def records(root):
     return parse(data.decode("latin-1"))
 
 
+# the Gameplay Adjustments' settings and the game's values
+GAMEPLAY_DEFAULTS = {"contact_effect": 100, "power_effect": 100, "zone_effect": 100, "blown_calls": 3, "arguments": 10,
+                     "tired_injuries": 20, "pitch_pace": 100}
+PITCH_WAITS = {  # the CPU pitchers' seconds before a pitch: against the CPU (CC), against you (CU)
+    "CCSameBatter_NoRunners": 0.5, "CCNewBatter_NoRunners": 0.75, "CCSameBatter_WithRunners": 1.0,
+    "CCNewBatter_WithRunners": 1.0, "CCRunnerIncreasesLead": 2.0, "CUSameBatter_NoRunners": 1.0,
+    "CUNewBatter_NoRunners": 1.5, "CUSameBatter_WithRunners": 1.5, "CUNewBatter_WithRunners": 2.0,
+    "CURunnerIncreasesLead": 2.0}
+
+
+def gameplay_edits(settings):
+    """[(record, field, value)] for the Gameplay Adjustments that differ from the game's: the same as the game makes
+    (src/common/gameplay_tuning.h)"""
+    v = {}
+    for k, d in GAMEPLAY_DEFAULTS.items():
+        try:
+            v[k] = max(0, int(settings.get(k, d)))
+        except (TypeError, ValueError):
+            v[k] = d
+    out, num = [], lambda x: f"{x:.3f}"
+    for key, most, field in (("contact_effect", 0.15, "ContQuality%sMod_ContactAttr4Pitch"),
+                             ("power_effect", 0.15, "BallSpeed%sMod_BatterPower"),
+                             ("zone_effect", 0.10, "ContQuality%sMod_HotColdZone")):
+        if v[key] != 100:
+            by = most * min(v[key], 300) / 100
+            out += [("batterai", field % "Min", num(1 - by)), ("batterai", field % "Max", num(1 + by))]
+    if v["blown_calls"] != 3:
+        out += [("blowncall", f"{b}Probability", num(min(v["blown_calls"], 100) / 100))
+                for b in ("FirstBase", "SecondBase", "ThirdBase", "Home")]
+    if v["arguments"] != 10:
+        out.append(("arguments", "ProbabilityOnCloseCalls", num(min(v["arguments"], 100) / 100)))
+    if v["tired_injuries"] != 20:
+        out.append(("pitcher", "LowEnergyInjury", num(min(v["tired_injuries"], 100) / 100)))
+    if v["pitch_pace"] != 100:
+        out += [("pitcher", f, num(min(5.0, s * v["pitch_pace"] / 100))) for f, s in PITCH_WAITS.items()]
+    return out
+
+
 if __name__ == "__main__":
     recs = records(sys.argv[1])
     for name in sys.argv[2:] or GAMEPLAY:

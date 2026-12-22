@@ -8,8 +8,8 @@ Baseball 2005, for Dolphin or Swiss (GameCube), xemu or an Xbox (Xbox) and PCSX2
 
 options: schedule (three season files, as schedules.season_files gives them), games (the season's length; taken from
 the schedule when one is given), goals (dynasty goals sized for the season), mods (mod_files(root): files in place of
-the disc's), tuning ([(record, field, value)] for datafile.txt), and the Dynasty Adjustments in CODE_OPTIONS and
-DATA_OPTIONS (the same on every console).
+the disc's), tuning ([(record, field, value)] for datafile.txt: the Gameplay Adjustments, tuning05.gameplay_edits) and
+tuning_what (their names), and the Dynasty Adjustments in CODE_OPTIONS and DATA_OPTIONS (the same on every console).
 
 What was done is kept with the result (read_record): at the image's end, after everything the disc reads, or in
 mvp05plus-patch.json in an Xbox folder. A disc with one is refused: patch the original.
@@ -49,7 +49,7 @@ ALREADY = ("this disc was patched before: patch a copy of your original disc ins
 DATA_OPTIONS = ("dev_speed", "aging", "retirement", "rookie_quality", "resign_chance")  # data files: every disc
 CODE_OPTIONS = ("five_man", "rest_max", "cpu_rest_fix", "trainer", "budget_growth", "energy_recovery", "energy_use",
                 "energy_tired", "injury_length", "injury_season", "pt_hitters", "pt_pitchers", "chemistry", "closers")
-OPTIONS = {p: ("schedule", "games", "goals", "mods", "tuning") + CODE_OPTIONS + DATA_OPTIONS
+OPTIONS = {p: ("schedule", "games", "goals", "mods", "tuning", "tuning_what") + CODE_OPTIONS + DATA_OPTIONS
            for p in ("xbox", "gamecube", "ps2")}
 NAMES = {"xbox": "Xbox", "gamecube": "GameCube", "ps2": "PS2"}
 
@@ -768,7 +768,8 @@ def _datafile(big, o):
                 d = S.refpack(text.encode("latin-1"))
             out.append((n, d))
         big = S.write_big(out)
-        what.append(f"gameplay numbers: {made} of {len(edits)} changed")
+        what.append(("; ".join(o.get("tuning_what") or []) or "Gameplay Adjustments") + (
+            "" if made == len(edits) else f" ({made} of {len(edits)} numbers found)"))
     return (big if what else None), what
 
 
@@ -1174,48 +1175,3 @@ def apply_patch(original, patch_file, out, progress=None):
             pass
         raise PatchError(str(e))
     return info
-
-
-# ---------------------------------------------------------------- the tuning edits, kept in the game folder
-
-TUNING_FILE = "console-tuning.txt"
-# records the Xbox game never reads (FORMAT_NOTES "Which of these the game reads"): not offered
-TUNING_DEAD_RECORDS = {"batter", "cpubatter", "runner", "baseball"}
-TUNING_DEAD_FIELDS = {"pitcher": {"MinAccuracyMiss", "BallBreakingEff", "BallFastballEff", "Pitch_Fatigue_Spline",
-                                  "CPUPitch_MissExecuteBias", "mMedRisk", "mLowRisk", "SaferHighRisk"},
-                      "batterai": {"BallUDInfluence"}, "stealtune": {"ManagerRating"},
-                      **{k: {"BatTimeWindow", "MinVertContactZone", "MaxVertContactZone"}
-                         for k in ("skillbase", "rookie", "pro", "allstar", "mvp")}}
-
-
-def read_tuning(root):
-    """[(record, field, value)] from console-tuning.txt ("record.field = value" lines)"""
-    out = []
-    try:
-        with open(os.path.join(root, TUNING_FILE), encoding="utf-8") as f:
-            for line in f:
-                line = line.strip()
-                if not line or line.startswith("#") or "=" not in line:
-                    continue
-                k, _, v = line.partition("=")
-                rec, _, fld = k.strip().partition(".")
-                if rec and fld and v.strip():
-                    out.append((rec, fld, v.strip()))
-    except OSError:
-        pass
-    return out
-
-
-def write_tuning(root, edits):
-    p = os.path.join(root, TUNING_FILE)
-    if not edits:
-        try:
-            os.remove(p)
-        except OSError:
-            pass
-        return
-    with open(p + ".tmp", "w", encoding="utf-8", newline="\n") as f:
-        f.write("# Gameplay numbers for the Console Patcher: datafile.txt's record.field = value (the Launcher writes this)\n")
-        for rec, fld, v in edits:
-            f.write(f"{rec}.{fld} = {v}\n")
-    os.replace(p + ".tmp", p)
