@@ -893,6 +893,12 @@ itself reads durability only for the player screens (0x531642).
   the first 60% of the season, 1 to 85%, 2 after it and in the playoffs (games played / the schedule's length), but
   0x1A72D0 works it out as (level - 1) / 2, which is 0 for all three: every game uses the early season's column, and
   columns 1-4 are never used. MVP05-Plus's cpu_rest (hooks.cpp) can use the level as the column, rest more, or
+  A second resting rule, mode 2 (0x1CC840), sits players by durability, not energy: each lineup position's player
+  (durability, in-game field 0x12, made 0-1 between the table's least and most) sits when a roll falls under
+  1 - (70.69 + 91.31 x durability) / 162, kept between 1% and 70%, or when his entry's +0x13 flag is 1; no limit on how
+  many. That's "a player plays 71 to 162 games of 162 by his durability": the big-leaguers who batted most in 2008
+  (test dynasty) would play about 125 of 162. Dynasty games never use it: their clubs get mode 1 (CPU) or 0 (the user's,
+  spring training); mode 2 comes only from the other set-ups' flags (0x228B70: the mode & 2).
   never. Clubs still play tired players when the bench has nobody for the position or two have sat: below 60 they
   lose contact, power, speed and fielding (the energy notes below). Energy is only read with Energy Level Effect on (0x1ACA00).
 - In a game only pitchers have an energy meter (the player's +0x400 block, 0x86E80; anyone else reads 0 there, so
