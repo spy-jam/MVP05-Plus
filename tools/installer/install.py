@@ -2338,7 +2338,7 @@ TWEAKS = {
          "In a season shorter than 162 games, award races and All-Star votes count numbers at a 162-game pace, so a "
          "reliever's few great innings don't outweigh a hitter's whole season. The stats themselves don't change.",
          {"MVP 05 Default: the season's real numbers": False,
-          "162-game paces": True}),
+          "Short season: counted at a 162-game pace": True}),
         ("happiness_debug", "Happiness numbers",
          "Shows the numbers behind each player's happiness on the Current Contract screen, and logs your club's "
          "team chemistry every day to happiness-log.csv.",
