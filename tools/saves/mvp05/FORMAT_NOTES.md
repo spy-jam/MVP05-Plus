@@ -990,6 +990,13 @@ Frequently makes both certain.
   dynasty shows both directions: 365s cut to 251 and lower, and lengths past the table's top (a fractured leg 71 days
   against 70, a fractured ankle 125 against 120, a sprained ankle 16 against 15). Org fields 5-13 (u32 each from
   byte 20) are the same for all 30 clubs there (field 13 0x08046627), so the difference isn't in those fields.
+  More of 0x1C6C20: it runs only when 0x20DF50 says the game is a dynasty or owner mode (mode 12 or 13). The rating:
+  for a club in the AL or NL the club is first found through the staff list (0x1C51A0, [db+0x54]); a club found by
+  neither route counts as 36 (0x24) without a lookup; otherwise its organization's row (0x1BF770) gives field 0x0D, the
+  trainer's key, and the staff table (+0x158) his field 0x0A. Then 70 or more: (rating - 70) / 30 (0.0333 a point),
+  under 70: (rating - 70) / 34 (0.0294), times 40% and a random share, on the days. In a dynasty every organization
+  holds the same trainer word (field 13), so the clubs are treated alike: a difference shows only between a club whose
+  lookup finds that trainer and one that falls to 36 (longer, up to +40%).
 
 **Simulated games** have no formula of their own: no quick-sim code or source file is in the game (its source paths
 are the gameplay AI: batterai/batteraicpu, pitcherai/pitcheraicpu, fielderai and liveplay*, runnerai,
