@@ -860,7 +860,8 @@ itself reads durability only for the player screens (0x531642).
   15 days stays on his club's roster; 15-39 days goes on the 15-day list, 40 or more on the 60-day list (0x1B9980).
   Each club's lists have two places each (the team block's +0x1B4 and +0x1C4, two 8-byte entries: 0x4484F0 counts
   them), and with both taken the player isn't moved: he stays on the roster hurt. A club with three long injuries
-  at once keeps one on its roster.
+  at once keeps one on its roster. In the test saves (H108, ASG08, 2H08) the CPU clubs' 25-man rosters held only
+  players out under 15 days (1-3 a save); the one at 15-39 was on the user's club.
 - Suspensions (kind 49; 0x1BEB60, from 0x1CDC3D for a player whose game state is 3, an ejection): a 16% chance;
   a starter in the five-man rotation gets 1-3 days half the time, 5-6 40%, 8-9 10%; anyone else 5-6 80%, 8-9 20%.
 - A game's wear (0x1B67F0, after each game from 0x1CEC5C): each player's count at each position (P, C, 1B, 2B, 3B,
