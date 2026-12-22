@@ -935,3 +935,19 @@ the ones that move the sim's batting line.
 - In a dynasty save the four sets are the settings header's bytes 0x150-0x2B3. The test dynasty: every visible slider
   50 in every set but set 1's injury frequencies (70, 75, 70, 75); the hidden rows 46-88 the same in each set (0 30 0
   30 80 50 50 82 94 50 50 50 50 75 65 93 ... and thirteen 100s); set 0 is two bytes out of step with the others there.
+
+**How ratings and sliders meet in play** (playerattributes.cpp, 0x85C50-0x8FB15; a side is the CPU's when 0x0B8F00
+says -1; 0x0B8F50(id) reads a slider of the playing set as 0-1, 0.5 at 50):
+- Contact (0x8DF70, per hand, the in-game copy of the rating as 0-1): x (0.8 + 0.4 x (slider + bonus)), 0-1, where
+  the slider is CPU Batting Contact (10) for a CPU side and User Batting Contact (9) for yours, and the bonus, CPU
+  sides only, is by the difficulty (0x86F40: the user's difficulty set, or the game's in a CPU-only game): Rookie 0,
+  Pro 0, All-Star 0.05, MVP 0.10. Then x the side's streak factor (+0x194C, capped 1.25). Power (0x8DE00) the same with
+  CPU/User Batting Power (12/11), bunting (0x85ED0) with CPU/User Bunting (14/13).
+  So at 50, a CPU hitter's contact and power are x1.00 on Rookie and Pro, x1.02 on All-Star and x1.04 on MVP, and a
+  simulated game is CPU against CPU: both lineups get it, by the difficulty you play at.
+- The streak factor (0x1BB230): 1 + 0.01 x one count + 0.02 x another over the side's last ten (up to 1.2), and
+  always 1.0 for a CPU side, so it's only ever the user's.
+- Pitch speed (0x77E00): x (0.85 + 0.3 x Pitch Speed (1)), 0.85-1.15.
+- Fielders' speed (0x88D70): CPU Outfielder Speed (20) or CPU Infielder Speed (23) for a CPU side, the user's
+  Manual/MVP rows (18/19, 21/22) for yours, with difficulty constants of their own; the throw rows 24-27 and the
+  others through the same reader.
