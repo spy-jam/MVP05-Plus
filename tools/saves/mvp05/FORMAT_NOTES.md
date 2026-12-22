@@ -775,6 +775,10 @@ runs (tagged tables 21-23 are empty in every spring and Opening Day save), so ev
 -20. The pitcher's lacks the hitter's -20 (0x48F5B7), so with no innings his is 0 (and one with 19 IP would get
 -19). Speed and every pitch's velocity always get -100: the smallest group, up or down.
 
+- Minor-league playing time exists, but not where the game looks: the season tables 18-23 are the majors' only, while
+  the player history (FORMAT_NOTES 3.6) has every level's line (the 2008 season in the test dynasty: 872 big-league rows
+  and 3,138 farm rows). A playing-time rule that should count the minors would have to read the history.
+
 **Staff** (0x449C00, the user's MLB staff for his big-league club and his minors staff for the farm; org fields 4/5
 manager, 6/7 hitting coach, 8/9 pitching coach, 13 trainer). Only owner mode has coaches and a trainer: a dynasty's
 org records hold the same eight words there for every club, and its database.big has managers only; a key that isn't
