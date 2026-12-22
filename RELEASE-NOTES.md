@@ -15,7 +15,7 @@
 
 ## Dynasty Adjustments
 - **On tabs:** Season, Playing time, Development, Money and Sim games, every setting on one line.
-- **Sliding bars** for the settings that are amounts (pitchers' rest, injury length, development, aging, retirement, contract prices and more), with what each step does beside the bar.
+- **Sliding bars** for the settings that are amounts (pitchers' rest, injury length, development, aging, retirement, contract prices and more). The line under each bar says what that spot does, and names it when it's one of the old choices (Five-man rotation, Much later, ...).
 - **Awards in short seasons** (on by default): the award races and All-Star votes use 162-game paces, so a reliever's few great innings no longer outweigh a hitter's whole short season.
 - **Player development**, three new settings, off by default:
   - **Rating slips:** rounding costs some ratings a point each spring even when they should hold, so 85 and 90 fielders slide to 80. Fixed, they hold.

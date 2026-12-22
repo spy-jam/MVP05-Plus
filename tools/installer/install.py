@@ -2258,10 +2258,11 @@ def fit_to_tab(nb, min_tab=None):
 # checkbox. The first choice is the game's (what an unset key means).
 class Slider:
     """A setting picked on a sliding bar, in place of a dropdown's choices: lo to hi in steps, its MVP 05 Default value,
-    show(v), the few words beside the bar saying what v does, and marks, named stops shown under it."""
-    def __init__(self, lo, hi, step, default, show, marks=None):
-        self.lo, self.hi, self.step, self.default, self.show = lo, hi, step, default, show
-        self.marks = marks or {}  # {value: name}: the old dropdown's choices, a line of links under the bar
+    short(v), the value beside the bar, describe(v), what it does, and marks, the old choices' names by value. The line
+    under the bar names the choice the bar is on (if it's one) and says what it does."""
+    def __init__(self, lo, hi, step, default, short, describe, marks=None):
+        self.lo, self.hi, self.step, self.default = lo, hi, step, default
+        self.short, self.describe, self.marks = short, describe, marks or {}
 
     def snap(self, v):
         try:
@@ -2271,8 +2272,9 @@ class Slider:
         return int(min(self.hi, max(self.lo, self.lo + round((v - self.lo) / self.step) * self.step)))
 
     def label(self, v):
-        return self.show(v) + ("  (MVP 05 Default)" if v == self.default else "")
-
+        name = "MVP 05 Default" if v == self.default else self.marks.get(v)
+        text = self.describe(v)
+        return f"{name}: {text}" if name else text[:1].upper() + text[1:]
 
 TWEAKS = {
     "Graphics": [
@@ -2306,13 +2308,15 @@ TWEAKS = {
         ("pitcher_recovery", "Pitchers' rest",
          "How fast pitchers get their stamina back between games. By default, a starter is ready again two days "
          "after a full start and relievers are almost never tired.",
-         Slider(25, 100, 5, 100, lambda v: f"{v}%: a starter ready in about {round(200 / v)} days",
-                {25: 'Very slow', 35: 'Slow', 50: 'Five-man rotation', 75: 'A little slower', 100: 'Default'})),
+         Slider(25, 100, 5, 100, lambda v: f"{v}%",
+                lambda v: f"a starter is ready about {round(200 / v)} days after a full start",
+                {25: 'Very slow', 35: 'Slow', 50: 'Five-man rotation', 75: 'A little slower'})),
         ("injury_length", "Injury length",
          "How long injured players stay out. By default, most injuries last a few days to a few weeks and the "
          "worst ones months. How often players get hurt is set by the game's Injury sliders.",
-         Slider(25, 300, 25, 100, lambda v: f"{v}%: a 20-day injury lasts {20 * v // 100} days",
-                {25: 'Much shorter', 50: 'Shorter', 75: 'A little shorter', 100: 'Default', 150: 'Longer', 200: 'Much longer', 300: 'Longest'})),
+         Slider(25, 300, 25, 100, lambda v: f"{v}%",
+                lambda v: f"a 20-day injury lasts {20 * v // 100} days",
+                {25: 'Much shorter', 50: 'Shorter', 75: 'A little shorter', 150: 'Longer', 200: 'Much longer', 300: 'Longest'})),
         ("playing_time_hitters", "Hitters' playing time",
          "How many times a hitter has to bat a game to be happy with his role. A starter bats about 4 times a "
          "game. By default: Indispensable 4.2, Everyday 3.5, Situational 2.65, Backup 1.35.",
@@ -2339,8 +2343,9 @@ TWEAKS = {
         ("chemistry_effect", "Team chemistry's effect",
          "How much your club's team chemistry changes its ratings in its games: good chemistry helps, bad hurts. "
          "Needs the game's Team Chemistry Effect option on.",
-         Slider(0, 200, 25, 100, lambda v: f"up to {7 * v / 100:g}%" if v else "off",
-                {0: 'Off', 50: 'Half', 100: 'Default', 150: 'Strong', 200: 'Double'})),
+         Slider(0, 200, 25, 100, lambda v: f"{7 * v / 100:g}%" if v else "Off",
+                lambda v: f"chemistry moves ratings up to {7 * v / 100:g}% either way" if v else "chemistry doesn't count",
+                {0: 'Off', 50: 'Half', 150: 'Strong', 200: 'Double'})),
         ("award_full_season", "Short-season awards",
          "In a season shorter than 162 games, award races and All-Star votes count numbers at a 162-game pace, so a "
          "reliever's few great innings don't outweigh a hitter's whole season. The stats themselves don't change.",
@@ -2354,13 +2359,15 @@ TWEAKS = {
         ("dev_speed", "Player development",
          "The chance a player's ratings go up each spring, by his age and star level. By default, a 25-year-old "
          "3-star has a 60% chance, and 3-stars and better always go up until 23.",
-         Slider(50, 150, 5, 100, lambda v: f"{v}%: a 25-year-old 3-star, {min(100, round(60 * v / 100))}%",
-                {50: 'Much slower', 70: 'Slower', 85: 'A little slower', 100: 'Default', 115: 'A little faster', 130: 'Faster', 150: 'Much faster'})),
+         Slider(50, 150, 5, 100, lambda v: f"{v}%",
+                lambda v: f"a 25-year-old 3-star improves {min(100, round(60 * v / 100))}% of the time",
+                {50: 'Much slower', 70: 'Slower', 85: 'A little slower', 115: 'A little faster', 130: 'Faster', 150: 'Much faster'})),
         ("aging", "Aging",
          "The chance a player's ratings go down each spring, by his age and star level. By default, a 34-year-old "
          "3-star has a 50% chance, and a 37-year-old 80%.",
-         Slider(50, 150, 5, 100, lambda v: f"{v}%: a 34-year-old 3-star, {min(100, round(50 * v / 100))}%",
-                {50: 'Much gentler', 70: 'Gentler', 85: 'A little gentler', 100: 'Default', 115: 'A little harsher', 130: 'Harsher', 150: 'Much harsher'})),
+         Slider(50, 150, 5, 100, lambda v: f"{v}%",
+                lambda v: f"a 34-year-old 3-star declines {min(100, round(50 * v / 100))}% of the time",
+                {50: 'Much gentler', 70: 'Gentler', 85: 'A little gentler', 115: 'A little harsher', 130: 'Harsher', 150: 'Much harsher'})),
         ("prog_fix_slips", "Rating slips",
          "Ratings are worked out again each spring, and rounding can take a point off one that should stay the same: "
          "85 and 90 fielders slide to 80 over a few seasons.",
@@ -2379,18 +2386,21 @@ TWEAKS = {
         ("retirement", "Retirement",
          "The chance a player retires in the off-season, by his age and star level. By default, a 37-year-old "
          "2-star has a 30% chance, stars never retire before 40, and everyone has retired by 45.",
-         Slider(25, 200, 25, 100, lambda v: f"{v}%: a 37-year-old 2-star, {min(100, round(30 * v / 100))}%",
-                {25: 'Much later', 50: 'Later', 75: 'A little later', 100: 'Default', 125: 'A little earlier', 150: 'Earlier', 200: 'Much earlier'})),
+         Slider(25, 200, 25, 100, lambda v: f"{v}%",
+                lambda v: f"a 37-year-old 2-star retires {min(100, round(30 * v / 100))}% of the time",
+                {25: 'Much later', 50: 'Later', 75: 'A little later', 125: 'A little earlier', 150: 'Earlier', 200: 'Much earlier'})),
         ("contract_prices", "Contract prices",
          "What players ask for in a new contract, free agents and your own players alike. By default, it comes from "
          "the player's ratings and what he's paid now.",
-         Slider(50, 200, 5, 100, lambda v: f"{v}%: a $4M ask is ${4 * v / 100:.1f}M".replace(".0M", "M"),
-                {50: 'Half', 75: 'Lower', 90: 'A little lower', 100: 'Default', 110: 'A little higher', 125: 'Higher', 150: 'Much higher', 200: 'Double'})),
+         Slider(50, 200, 5, 100, lambda v: f"{v}%",
+                lambda v: f"a $4M asking price becomes ${4 * v / 100:.1f}M".replace(".0M", "M"),
+                {50: 'Half', 75: 'Lower', 90: 'A little lower', 110: 'A little higher', 125: 'Higher', 150: 'Much higher', 200: 'Double'})),
         ("resign_chance", "Re-signing",
          "How often your own players agree to a new contract when theirs runs out. By default, an ordinary veteran "
          "agrees about half the time and a star almost every time.",
-         Slider(70, 130, 5, 100, lambda v: f"a 50% player agrees {50 + v - 100}%",
-                {70: 'Much harder', 85: 'Harder', 100: 'Default', 115: 'Easier', 130: 'Much easier'})),
+         Slider(70, 130, 5, 100, lambda v: f"{50 + v - 100}%",
+                lambda v: f"a player who agreed 50% of the time agrees {50 + v - 100}%",
+                {70: 'Much harder', 85: 'Harder', 115: 'Easier', 130: 'Much easier'})),
         ("rookie_quality", "Rookies",
          "The star levels of the rookies the game makes up each year. By default, 52% are 1-stars and 4% are "
          "5-stars.",
@@ -2406,23 +2416,27 @@ TWEAKS = {
         ("energy_recovery", "Energy recovery",
          "How much energy players get back on a day off (less after a game). Needs the game's Energy Level Effect "
          "option on.",
-         Slider(5, 60, 5, 30, lambda v: f"+{v} a day off",
-                {15: 'Much slower', 20: 'Slower', 30: 'Default', 40: 'Faster', 50: 'Much faster'})),
+         Slider(5, 60, 5, 30, lambda v: f"+{v}",
+                lambda v: f"players get back {v} energy on a day off",
+                {15: 'Much slower', 20: 'Slower', 40: 'Faster', 50: 'Much faster'})),
         ("energy_tired", "Tired below",
          "The energy where players start to tire. The lower they go, the more they lose: up to 10 points of "
          "contact, power and speed, and 3 steps of fielding. Needs the game's Energy Level Effect option on.",
-         Slider(20, 90, 10, 60, lambda v: f"{v} energy",
-                {40: 'Later', 50: 'A little later', 60: 'Default', 70: 'A little sooner', 80: 'Sooner'})),
+         Slider(20, 90, 10, 60, lambda v: f"{v}",
+                lambda v: f"players start to tire below {v} energy",
+                {40: 'Later', 50: 'A little later', 70: 'A little sooner', 80: 'Sooner'})),
         ("cpu_budget_growth", "CPU budgets",
          "How much every CPU club's budget goes up each spring. By default, $6M every year with no end, so Budgets "
          "hold the CPU clubs back less each season.",
-         Slider(0, 60, 10, 60, lambda v: f"+${v / 10:g}M a spring" if v else "no change",
-                {0: 'No change', 30: 'Half', 60: 'Default'})),
+         Slider(0, 60, 10, 60, lambda v: f"${v / 10:g}M" if v else "$0",
+                lambda v: f"every CPU club's budget goes up ${v / 10:g}M each spring" if v else "CPU clubs' budgets stay the same",
+                {0: 'No change', 30: 'Half'})),
         ("sim_hitting", "Sim hitting",
          "Contact and power in simulated games, to bring their batting averages down (.284 in a test dynasty; MLB "
          "hit .264 in 2005). Games you play aren't changed. (test)",
-         Slider(80, 100, 1, 100, lambda v: f"{v}% contact and power",
-                {90: 'Much lower', 94: 'Lower', 97: 'A little lower', 100: 'Default'})),
+         Slider(80, 100, 1, 100, lambda v: f"{v}%",
+                lambda v: f"contact and power at {v}% in simulated games",
+                {90: 'Much lower', 94: 'Lower', 97: 'A little lower'})),
         ("sim_cpu_bonus_off", "CPU difficulty bonus",
          "On All-Star and MVP, CPU hitters get a bonus (+2% and +4%). In a simulated game both clubs are the CPU's, "
          "so it only adds hits. Games you play aren't changed.",
@@ -2474,45 +2488,37 @@ def tweak_controls(parent, items, saved, tk, ttk, row=0, width=58, about=None, o
     for key, title, text, choices in items:
         if isinstance(choices, Slider):  # (only on pages that explain a setting where the pointer is)
             name = ttk.Label(parent, text=title)
-            name.grid(row=r, column=0, sticky="w", pady=3)
+            name.grid(row=r, column=0, sticky="w", pady=(3, 0))
             row_f = ttk.Frame(parent)
-            row_f.grid(row=r, column=1, sticky="w", padx=(14, 0), pady=3)
+            row_f.grid(row=r, column=1, sticky="w", padx=(14, 0), pady=(3, 0))
             var = tk.IntVar(value=choices.default)
-            shown = ttk.Label(row_f, text=choices.label(choices.default), width=40, anchor="w")
+            value_l = ttk.Label(row_f, text=choices.short(choices.default), width=7, anchor="w")
+            # (the line under the bar: the choice it's on and what that does, changing as it slides)
+            line = ttk.Label(parent, text=choices.label(choices.default), foreground="#555", font=("Segoe UI", 8))
+            line.grid(row=r + 1, column=1, sticky="w", padx=(14, 0), pady=(0, 4))
 
-            def moved(v, var=var, spec=choices, shown=shown, holder=[]):
+            def moved(v, var=var, spec=choices, value_l=value_l, line=line, holder=[]):
                 n = spec.snap(v)
                 if holder and abs(float(v) - n) > 1e-6:
                     holder[0].set(n)  # (on its steps: comes back here with n)
                     return
-                shown.configure(text=spec.label(n))
+                value_l.configure(text=spec.short(n))
+                line.configure(text=spec.label(n))
                 if var.get() != n:
                     var.set(n)
-            bar_ = ttk.Scale(row_f, from_=choices.lo, to=choices.hi, orient="horizontal", length=200, command=moved)
+            bar_ = ttk.Scale(row_f, from_=choices.lo, to=choices.hi, orient="horizontal", length=220, command=moved)
             moved.__defaults__[-1].append(bar_)
             for keys, d in ((("<Left>", "<Down>"), -1), (("<Right>", "<Up>"), 1)):
                 for k_ in keys:
                     bar_.bind(k_, lambda _, d=d, var=var, spec=choices, b=bar_:
                               (b.set(spec.snap(var.get() + d * spec.step)), "break")[1])
             bar_.pack(side="left")
-            shown.pack(side="left", padx=(10, 0))
-            hover = [name, bar_, shown]
-            if choices.marks:  # (a short line of the named stops, each one a link that moves the bar there)
-                marks_f = ttk.Frame(parent)
-                marks_f.grid(row=r + 1, column=1, sticky="w", padx=(14, 0), pady=(0, 4))
-                for i_, (mv, mn) in enumerate(sorted(choices.marks.items())):
-                    if i_:
-                        ttk.Label(marks_f, text="·", foreground="#999", font=("Segoe UI", 8)).pack(side="left", padx=3)
-                    link = ttk.Label(marks_f, text=mn, foreground="#555", cursor="hand2", font=("Segoe UI", 8))
-                    link.pack(side="left")
-                    link.bind("<Button-1>", lambda _, mv=mv, b=bar_: b.set(mv))
-                    hover.append(link)
-                r += 1
-            for w in hover:
+            value_l.pack(side="left", padx=(10, 0))
+            for w in (name, bar_, value_l, line):
                 for event in ("<Enter>", "<FocusIn>"):
                     w.bind(event, lambda _, title=title, text=text: about(title, text), add="+")
-            r += 1
-            controls.append((key, var, (choices, bar_, shown)))
+            r += 2
+            controls.append((key, var, (choices, bar_, (value_l, line))))
             continue
         if choices is not None and about:
             name = ttk.Label(parent, text=title)
@@ -2565,12 +2571,13 @@ def tweak_controls(parent, items, saved, tk, ttk, row=0, width=58, about=None, o
                 var.set(saved.get(key, CHECK_DEFAULTS.get(key, False)) is True)
                 continue
             if isinstance(c[0], Slider):
-                spec, bar_, shown = c
+                spec, bar_, (value_l, line) = c
                 v = saved.get(key, spec.default)
                 v = spec.snap(v) if isinstance(v, int) and not isinstance(v, bool) else spec.default
                 var.set(v)
                 bar_.set(v)
-                shown.configure(text=spec.label(v))
+                value_l.configure(text=spec.short(v))
+                line.configure(text=spec.label(v))
                 continue
             choices, box = c
             if key in custom:  # (its custom choice named for what's set)
