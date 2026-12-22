@@ -768,7 +768,7 @@ def _datafile(big, o):
                 d = S.refpack(text.encode("latin-1"))
             out.append((n, d))
         big = S.write_big(out)
-        what.append(f"game tuning: {made} of {len(edits)} values")
+        what.append(f"gameplay numbers: {made} of {len(edits)} changed")
     return (big if what else None), what
 
 
@@ -1215,7 +1215,7 @@ def write_tuning(root, edits):
             pass
         return
     with open(p + ".tmp", "w", encoding="utf-8", newline="\n") as f:
-        f.write("# Game tuning for the Console Patcher: datafile.txt's record.field = value (the Launcher writes this)\n")
+        f.write("# Gameplay numbers for the Console Patcher: datafile.txt's record.field = value (the Launcher writes this)\n")
         for rec, fld, v in edits:
             f.write(f"{rec}.{fld} = {v}\n")
     os.replace(p + ".tmp", p)

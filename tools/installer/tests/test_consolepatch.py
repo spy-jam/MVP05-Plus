@@ -83,7 +83,7 @@ for base in (0, 0x2080000):
     assert open(src_img, "rb").read() == before, "the original changed"
     rec = CP.read_record(out)
     assert rec and rec["platform"] == "xbox" and rec["games"] == 64 and not CP.read_record(src_img), rec
-    assert any("game tuning: 1 of 2" in x for x in done) and any("mod Test" in x for x in done), done
+    assert any("gameplay numbers: 1 of 2" in x for x in done) and any("mod Test" in x for x in done), done
     with discs.open_xbox(out) as d:
         assert d.read("data/other/a.bin") == MOD_A
         import tuning05 as T5

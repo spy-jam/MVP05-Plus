@@ -4619,8 +4619,8 @@ def tools_tab(tabs, root, tk, ttk):
          "Creator.", playoffs_tool),
         ("Standings Projector", "Projects every team's record to 162 games at its winning percentage.",
          short_season_tool),
-        ("Console Patcher", "Puts a schedule, its season length and your Dynasty Adjustments into a GameCube, Xbox "
-         "or PS2 copy of the game.", console_patcher_tool),
+        ("Console Patcher", "Puts a schedule, your Dynasty Adjustments and mods into a GameCube, Xbox or PS2 copy "
+         "of the game.", console_patcher_tool),
     ]
     pages = {}
 
@@ -4674,9 +4674,8 @@ def console_patcher_tool(frm, root, tk, ttk):
     frm.columnconfigure(0, weight=1)
     ttk.Label(frm, text="Console Patcher", font=("Segoe UI", 10, "bold")).grid(row=0, column=0, sticky="w")
     ttk.Label(frm, foreground="#666", wraplength=580, justify="left", text=(
-        "Puts a schedule, its season length and your Dynasty Adjustments into a console copy of the game: GameCube "
-        "(Dolphin, Swiss), Xbox (xemu, a modded Xbox) or PS2 (PCSX2). Your disc image stays as it is; the patched "
-        "copy is saved beside it.")).grid(row=1, column=0, sticky="w", pady=(2, 8))
+        "Makes a patched copy of your GameCube, Xbox or PS2 game, for the console or an emulator. Your original disc "
+        "image isn't changed. Pick your game, then what to put in it.")).grid(row=1, column=0, sticky="w", pady=(2, 8))
     pick = ttk.Frame(frm)
     pick.grid(row=2, column=0, sticky="w")
     ttk.Button(pick, text="Choose a disc image...", command=lambda: choose(False)).pack(side="left")
@@ -4693,26 +4692,26 @@ def console_patcher_tool(frm, root, tk, ttk):
     sched = ttk.Combobox(row, state="readonly", width=40)
     sched.pack(side="left")
     goals = tk.BooleanVar(value=True)
-    ttk.Checkbutton(frm, variable=goals, text="Dynasty goals sized for the season (a shorter one)").grid(
-        row=5, column=0, sticky="w", pady=(4, 0))
+    goals_c = ttk.Checkbutton(frm, variable=goals, text="Scale dynasty goals to the shorter season")
+    goals_c.grid(row=5, column=0, sticky="w", pady=(4, 0))
     mods_v = tk.BooleanVar(value=True)
-    mods_c = ttk.Checkbutton(frm, variable=mods_v, text="Mods that are on in the Mods tab")
+    mods_c = ttk.Checkbutton(frm, variable=mods_v, text="My mods")
     mods_c.grid(row=6, column=0, sticky="w", pady=(4, 0))
     trow = ttk.Frame(frm)
     trow.grid(row=7, column=0, sticky="w", pady=(4, 0))
     tune_v = tk.BooleanVar(value=True)
-    tune_c = ttk.Checkbutton(trow, variable=tune_v, text="Game tuning")
+    tune_c = ttk.Checkbutton(trow, variable=tune_v, text="Gameplay numbers")
     tune_c.pack(side="left")
     ttk.Button(trow, text="Edit...", command=lambda: tuning_editor()).pack(side="left", padx=(6, 0))
     adj = tk.BooleanVar(value=True)
-    ttk.Checkbutton(frm, variable=adj, text="My Dynasty Adjustments, where a console can take them:",
+    ttk.Checkbutton(frm, variable=adj, text="My Dynasty Adjustments",
                     command=lambda: refresh()).grid(row=8, column=0, sticky="w", pady=(4, 0))
     goes = ttk.Label(frm, text="", foreground="#444", wraplength=560, justify="left")
     goes.grid(row=9, column=0, sticky="w", padx=(22, 0))
     stays = ttk.Label(frm, text="", foreground="#888", wraplength=560, justify="left")
     stays.grid(row=10, column=0, sticky="w", padx=(22, 0))
     share = tk.BooleanVar(value=False)
-    ttk.Checkbutton(frm, variable=share, text="Also save a patch file (.xdelta) others can apply to their own disc").grid(
+    ttk.Checkbutton(frm, variable=share, text="Also make a patch file (.xdelta) to share").grid(
         row=11, column=0, sticky="w", pady=(8, 0))
     bar = ttk.Frame(frm)
     bar.grid(row=12, column=0, sticky="w", pady=(10, 0))
@@ -4723,16 +4722,16 @@ def console_patcher_tool(frm, root, tk, ttk):
     note = ttk.Label(frm, text="", wraplength=580, justify="left")
     note.grid(row=13, column=0, sticky="w", pady=(8, 0))
     state = {"path": None, "platform": None, "busy": False, "files": set()}
-    entries = []
+    entries, off = [], {}
 
     def say(text, colour="#555"):
         frm.after(0, lambda: note.configure(text=text, foreground=colour))
 
     def adjustments():
-        """(options, what goes in, what stays out) from the saved Dynasty Adjustments, for this platform"""
+        """(options, what goes in, what stays out, what needs a shorter schedule) from the saved Dynasty Adjustments, for this platform"""
         st = ST.read(root)
         take = CP.available(state["platform"]) if state["platform"] else CP.OPTIONS["xbox"]
-        o, yes, no = {}, [], []
+        o, yes, no, later = {}, [], [], []
 
         def offer(key, value, text, ok=True):
             if not ok:
@@ -4746,7 +4745,7 @@ def console_patcher_tool(frm, root, tk, ttk):
         if pr != 100:
             offer("five_man", True, "Pitchers' rest 50%", ok=pr == 50)
             if pr != 50:
-                no[-1] = f"Pitchers' rest {pr}% (a console takes 50% only)"
+                no[-1] = f"Pitchers' rest {pr}% (only 50% works on a console)"
         rm = int(st.get("cpu_rest_max", 2))
         if rm != 2:
             offer("rest_max", rm, f"CPU rests a game: {rm}")
@@ -4782,7 +4781,10 @@ def console_patcher_tool(frm, root, tk, ttk):
         if il != 100:
             offer("injury_length", il, f"Injury length {il}%")
         if on("injury_season"):
-            offer("injury_season", True, "Short-season injuries")
+            if short_season():
+                offer("injury_season", True, "Short-season injuries")
+            else:
+                later.append("Short-season injuries")
         import news05 as N_
         ph = num("playing_time_hitters", 100)
         marks = N_.HITTER_MARKS.get(ph) if ph else None
@@ -4823,15 +4825,30 @@ def console_patcher_tool(frm, root, tk, ttk):
         for key in ("award_full_season", "prog_fix_slips", "prog_equal", "prog_playing_time", "sim_cpu_bonus_off"):
             if on(key) if key != "award_full_season" else str(st.get(key, True)).lower() not in ("false", "0"):
                 no.append(title.get(key, key))
-        return o, yes, no
+        return o, yes, no, later
+
+    def short_season():
+        i = sched.current()
+        return 0 < i < len(entries) and (entries[i].get("games") or 162) < 162
+
+    def offer_tick(box, var, some, text=None):
+        """a check box with nothing to put in is off and grey; it's ticked again when there's something"""
+        was = off.get(box, False)
+        off[box] = not some
+        if not some:
+            var.set(False)
+        elif was:
+            var.set(True)
+        box.configure(state="normal" if some else "disabled", **({"text": text} if text else {}))
 
     def refresh(*_):
-        o, yes, no = adjustments()
-        goes.configure(text=("Goes in: " + ", ".join(yes) + ".") if yes and adj.get() else
-                       ("None of yours differ from the game's." if adj.get() and not no else ""))
-        stays.configure(text=("Stays out (MVP05-Plus on PC only for now): " + ", ".join(no) + ".") if no and adj.get()
-                        else "")
-        names = ["Keep the disc's"]
+        o, yes, no, later = adjustments()
+        goes.configure(text=("Included: " + ", ".join(yes) + ".") if yes and adj.get() else
+                       ("You haven't changed any." if adj.get() and not no + later else ""))
+        out = (["PC only: " + ", ".join(no) + "."] if no else []) + (
+            ["Needs a schedule under 162 games: " + ", ".join(later) + "."] if later else [])
+        stays.configure(text="\n".join(out) if adj.get() else "")
+        names = ["Keep the game's schedule"]
         entries[:] = [None]
         for e in S.catalog(root):
             if e["id"] == S.ORIGINAL:
@@ -4841,17 +4858,20 @@ def console_patcher_tool(frm, root, tk, ttk):
         mf = CP.mod_files(root)
         on_disc = [k for k in mf if not state["files"] or k in state["files"]]
         plat = state["platform"]
-        mods_c.configure(text=f"Mods that are on in the Mods tab: {len(on_disc)} file{'' if len(on_disc) == 1 else 's'}"
-                         + (" this disc has" if state["files"] else "") +
-                         (" (made for the Xbox and PC: art and models may not work on a "
-                          f"{CP.NAMES[plat]})" if plat in ("gamecube", "ps2") and on_disc else ""),
-                         state="normal" if on_disc else "disabled")
+        n = len(on_disc)
+        offer_tick(mods_c, mods_v, n, ("My mods: none are turned on" if not mf else "My mods: none fit this disc") if not n
+                   else f"My mods ({n} file{'' if n == 1 else 's'})" + (
+                       f". Made for Xbox and PC: art and models may not work on {CP.NAMES[plat]}"
+                       if plat in ("gamecube", "ps2") else ""))
         n = len(CP.read_tuning(root))
-        tune_c.configure(text=f"Game tuning: {n} change{'' if n == 1 else 's'}", state="normal" if n else "disabled")
+        offer_tick(tune_c, tune_v, n, "Gameplay numbers (console only): " + (f"{n} changed" if n else "none changed"))
         cur = sched.get()
         sched.configure(values=names)
         sched.set(cur if cur in names else names[0])
+        offer_tick(goals_c, goals, short_season())  # (nothing to scale for a full season)
         go_b.configure(state="normal" if state["path"] and not state["busy"] else "disabled")
+
+    sched.bind("<<ComboboxSelected>>", refresh)
 
     def choose(folder):
         p = filedialog.askdirectory(title="The Xbox game folder (with default.xbe)") if folder else \
@@ -4998,17 +5018,17 @@ def console_patcher_tool(frm, root, tk, ttk):
         try:
             recs = TU.records(os.path.join(root, "assets"))
         except (OSError, KeyError, ValueError) as e:
-            return say(f"The game's tuning can't be read from this folder's game files ({e}).", "#a33")
+            return say(f"The gameplay numbers can't be read from this folder's game files ({e}).", "#a33")
         names = [r for r in TU.GAMEPLAY if r in recs and r not in CP.TUNING_DEAD_RECORDS]
         edits = {(r, f): v for r, f, v in CP.read_tuning(root)}
         w = tk.Toplevel(frm.winfo_toplevel())
-        w.title("Game tuning")
+        w.title("Gameplay numbers")
         w.transient(frm.winfo_toplevel())
         f = ttk.Frame(w, padding=12)
         f.grid(sticky="nsew")
         ttk.Label(f, foreground="#666", wraplength=520, justify="left", text=(
-            "The gameplay numbers in the disc's datafile.txt (FORMAT_NOTES \"Gameplay tuning\" says what they do). "
-            "Records and fields the Xbox game never reads aren't listed. Saved as you set them.")).grid(
+            "The numbers behind the game's play, by EA's own names. They only go into the console copy: MVP05-Plus on "
+            "your PC doesn't use them. Pick a group, then a number to change. Changes are saved as you make them.")).grid(
             row=0, column=0, columnspan=4, sticky="w", pady=(0, 8))
         rec_box = ttk.Combobox(f, state="readonly", values=names, width=28)
         rec_box.grid(row=1, column=0, sticky="w")
@@ -5055,7 +5075,7 @@ def console_patcher_tool(frm, root, tk, ttk):
                 try:
                     float(v)
                 except ValueError:
-                    return messagebox.showinfo("Game tuning", "Enter a number.", parent=w)
+                    return messagebox.showinfo("Gameplay numbers", "Enter a number.", parent=w)
                 edits[(r, k)] = v
             tree.set(k, "y", edits.get((r, k), ""))
             save()
@@ -5065,8 +5085,8 @@ def console_patcher_tool(frm, root, tk, ttk):
             fill()
             save()
         ttk.Button(btns, text="Set", command=set_value).pack(side="left")
-        ttk.Button(btns, text="Original value", command=lambda: set_value(True)).pack(side="left", padx=(6, 0))
-        ttk.Button(btns, text="MVP 05 Default (all)", command=clear_all).pack(side="left", padx=(6, 0))
+        ttk.Button(btns, text="Original", command=lambda: set_value(True)).pack(side="left", padx=(6, 0))
+        ttk.Button(btns, text="All original", command=clear_all).pack(side="left", padx=(6, 0))
         ttk.Button(btns, text="Close", command=w.destroy).pack(side="left", padx=(18, 0))
         rec_box.bind("<<ComboboxSelected>>", fill)
         tree.bind("<<TreeviewSelect>>", picked)
