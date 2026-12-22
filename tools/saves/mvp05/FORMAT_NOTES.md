@@ -867,6 +867,11 @@ itself reads durability only for the player screens (0x531642).
   a nine-inning game is w = 9/d: a DH about 1-1.5 (no change), an outfielder or first baseman 1.5-2.6 (-1 to -3),
   a low-durability catcher 6 (-10); a day off +30. That fits the saves (everyday players 91-94, a starting catcher
   70, the bench 100), and nothing else in the dynasty code writes energy apart from the resets and the rookie
+  Checked over one game day (BTD08 -> ATD08, 22127 -> 22128): every player below 100 who sat gained exactly 30
+  (42 of 42); of 1,009 position players who lost energy, 664 lost exactly round(2 x (9/d - 1)) by their primary
+  position and durability (f12 / 15), the rest mostly 1-2 off (part games, other positions; pitchers don't fit a
+  nine-inning count). Every injury there was a day shorter, suspensions a game shorter, and the new ones fit their
+  ranges (a blister 1, a hip flexor 15, suspensions 3 and 9).
   maker. The resets (0x1C1120): flag 1 every player's energy to 100 and playedtoday to 0, flag 2 every injury
   cleared. Flag 1 at a mid-season break of the calendar (0x49C990's step 10: the 2008 All-Star save has every
   big-leaguer at 100, H108 before it catchers down to 31 and middle infielders to 53); flags 1+2 before spring
@@ -890,7 +895,7 @@ itself reads durability only for the player screens (0x531642).
   resets (the mid-season one and spring's) fill every pitcher's stamina too (0x1C11E0).
 - The same daily pass, for pitchers (0x460A13 on): stamina left (pitching field 0x1B) below his stamina (field 0)
   gets 10 + 15% of his stamina back each day (0x44A4E0), plus 0-4 at random with an organization trainer over 70
-  (up to (rating - 70) / 30 x 5; 70 counts as none), capped at his stamina. So a pitcher with stamina 80 gets 22 a
+  (up to (rating - 70) / 30 x 5; with none found it counts as 70, no bonus), capped at his stamina. So a pitcher with stamina 80 gets 22 a
   day and is full again four days after being emptied: the five-man rotation's rhythm.
 - The same daily pass counts injuries down a day, except suspensions (counted per game, 0x1BE940) and injuries of
   365 days or more, which wait for the winter.
@@ -899,12 +904,13 @@ itself reads durability only for the player screens (0x531642).
   Pitcher Injury Frequency slider and durability as above: 200 times as likely. Hitters', runners' and fielders'
   rolls don't read energy at all.
 - Injury days are rolled between the kind's range (0x1AA9F0: low + random(high - low)), then in a dynasty or owner
-  mode (0x1C6C20, from 0x1D05CA) changed by the organization's trainer (its staff record's rating 0x0A; 36 with
-  none): at 70 or more cut by up to 40% x (rating - 70) / 30, under 70 lengthened by up to 40% x (70 - rating) / 34
-  (a random share of that), at least 1 day. That's how a 365 becomes 251 and starts counting down.
-  In a dynasty every club has the same hidden staff: org fields 5-13 (u32 each from byte 20) are identical for all
-  30 clubs in the test dynasty's saves (field 13, the trainer, 0x08046627), so this and the trainer's stamina bonus
-  below are the same for everyone.
+  mode (0x1C6C20, from 0x1D05CA) changed by a trainer's rating (staff rating 0x0A; 36 when none is found): at 70 or
+  more cut by up to 40% x (rating - 70) / 30, under 70 lengthened by up to 40% x (70 - rating) / 34 (a random
+  share of that), at least 1 day. The trainer is looked up through the staff list (0x1C51A0, [db+0x54]) only for
+  the clubs matching two globals (0x635DC8/0x635DCC), otherwise from the club itself; not worked through. The test
+  dynasty shows both directions: 365s cut to 251 and lower, and lengths past the table's top (a fractured leg 71 days
+  against 70, a fractured ankle 125 against 120, a sprained ankle 16 against 15). Org fields 5-13 (u32 each from
+  byte 20) are the same for all 30 clubs there (field 13 0x08046627), so the difference isn't in those fields.
 
 **Simulated games** have no formula of their own: no quick-sim code or source file is in the game (its source paths
 are the gameplay AI: batterai/batteraicpu, pitcherai/pitcheraicpu, fielderai and liveplay*, runnerai,
