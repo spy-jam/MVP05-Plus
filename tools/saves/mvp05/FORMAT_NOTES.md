@@ -886,6 +886,9 @@ itself reads durability only for the player screens (0x531642).
   mode (0x1C6C20, from 0x1D05CA) changed by the organization's trainer (its staff record's rating 0x0A; 36 with
   none): at 70 or more cut by up to 40% x (rating - 70) / 30, under 70 lengthened by up to 40% x (70 - rating) / 34
   (a random share of that), at least 1 day. That's how a 365 becomes 251 and starts counting down.
+  In a dynasty every club has the same hidden staff: org fields 5-13 (u32 each from byte 20) are identical for all
+  30 clubs in the test dynasty's saves (field 13, the trainer, 0x08046627), so this and the trainer's stamina bonus
+  below are the same for everyone.
 
 **Simulated games** have no formula of their own: no quick-sim code or source file is in the game (its source paths
 are the gameplay AI: batterai/batteraicpu, pitcherai/pitcheraicpu, fielderai and liveplay*, runnerai,
