@@ -886,6 +886,8 @@ itself reads durability only for the player screens (0x531642).
   knuckle curve, splitter 1.05; screwball 1.25. Bullpen warm-up throws cost too (0x8FA10, x Bullpen Fatigue Rate,
   slider 7, for a CPU side). A reliever who isn't warm shows up to 70% less (0x86E80: - 0.7 x (1 - warmth), warmth
   from 0x86DD0, warm-up throws against 7-20 by role); the bullpen's 0.6 readiness check reads that warmth.
+- After the game his stamina left goes back to the dynasty (0x1CEC4B, pitching field 0x1B), and both energy
+  resets (the mid-season one and spring's) fill every pitcher's stamina too (0x1C11E0).
 - The same daily pass, for pitchers (0x460A13 on): stamina left (pitching field 0x1B) below his stamina (field 0)
   gets 10 + 15% of his stamina back each day (0x44A4E0), plus 0-4 at random with an organization trainer over 70
   (up to (rating - 70) / 30 x 5; 70 counts as none), capped at his stamina. So a pitcher with stamina 80 gets 22 a
