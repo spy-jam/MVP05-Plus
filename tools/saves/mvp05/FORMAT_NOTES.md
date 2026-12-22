@@ -582,7 +582,7 @@ all): four parts, individual, team, role and contract, each scored out of 25 (24
 Player record fields, each 0-15, shown as 0-50 by tens and then 55-95 by fives, 15 as 99 (6 is 55; 15 read 99 on the screen): fielding f10,
 range f11, throwing strength f0E, throwing accuracy f0F, durability f12, stealing aggressiveness f14, baserunning f15
 (speed is f0D, 0-100 as shown). Checked against the screens of 25 Royals in the 2009 Opening Day save: every value.
-f0C and f13 are other ratings, not on this page.
+f0C is bunting and f13 plate discipline (the game's names, playerattrib 0x0C and 0x13), not on this page.
 
 ## Pitch types and movement
 
@@ -726,3 +726,63 @@ qualifiers" 13135), Votes (0x4FE040), League and Team Transactions (0x4D19A0), F
   and the in-game Votes column gets the score x 10,000 (hooks.cpp, 0x2DE8FD returning to 0x4FE640).
 - Checked: the decoded rule picks 40 of the 42 position players and starters on the 2008 All-Star Game day save
   (ts/s/ASG08: AL 20 of 21, NL 20 of 21; the rule has Damon and Cintron where the game has others).
+
+## Player progression (Xbox default.xbe, MVP05-Plus, 2026-12-21)
+
+**When.** Once a year, when spring training ends: the dynasty's step 10 (0x49C990 -> 0x48F340). Ratings don't move
+during the season or the offseason: in the test dynasty they change between ST08 and OD08 (2,145 players' contact vs
+RHP) and between ST09 and OD09 (2,110), and not between any other pair of saves (2008 Opening Day to the 2009 spring).
+Star power never changes (0 of 3,250 players over every pair).
+
+**Who.** 0x48F340 builds the tables (0x44A350: progress.big's progbadj/progbinc/progbdec for hitters, progp* for
+pitchers), then for each level (majors, AAA, AA, A) works out the club's coaching modifiers (0x449C00) and runs
+0x486200 for every player on it; then every player left (free agents) with no coaching modifiers and no
+playing-time penalty. A pitcher uses the pitcher tables for all his ratings, hitting and fielding too.
+
+**One rating** (0x1D3800 / 0x1D3870 for the vs-L/R contact and power / 0x1D38E0 for the pitching ratings; the roll
+is 0x460470, the size table 0x44A2D0):
+- pct = 100 x (rating - min) / (max - min), the rating as a percent of its range (0-100 for contact, power and
+  speed; 0-15 for the 4-bit ratings, so a 1-5 point change there is usually 0 steps).
+- Age: this year less his birth year, 18-45 (older is read as 45). Star: playerattrib 0x16, 0-4 (the csv's 1-5).
+- Direction: r = random + coach/100 (0 if below 0), then the age/star row's Down, Same and Up chances are added in
+  that order, and the first sum over r wins. Nothing wins (r of 1 or more: only with a coaching bonus) counts as Same.
+  So a bonus can't raise the Up chance: it turns Downs into Sames, and when Down + Same is under the bonus (an
+  18-19-year-old's row is Up 1.0) it turns Ups into Sames too (a +20 coach leaves a teenager Up 80%, Same 20%).
+  A penalty moves its size from Up to Down.
+- Same: + trunc(random x 3 - 1), so +1 a third of the time, else 0.
+- Up or Down: the size row by age and the rating's band (pct over 79, 59, 39, else the lowest), its three chances in
+  order; r2 = random + playing-time/100 for Up, - playing-time/100 for Down (playing-time is 0 or less); nothing
+  winning is the first group. Size = trunc(n x random) + n x group, n 5 for hitters (0-4, 5-9, 10-14: the csv's
+  1-5/6-10/11-15 labels are one high) and 3 for pitchers (0-2, 3-5, 6-8). Up adds star / 2 (0-2).
+- New rating = trunc(min + (min(max, 100) - min) x (pct + change) x 0.01), clamped to the range. In float32 the round
+  trip loses a point for some values even with no change: of 0-100, 5, 10, 20, 23, 40, 43, 46, 49, 53, 59, 67, 73,
+  80, 86, 92, 98, 99; of 0-15, 3, 6, 12 and 13. Seen in the saves: contact/power at those values ends a point down
+  19% of the time against 8% for the rest, and 0 changes 16% against 35%.
+- Checked: simulated with the stock tables and no coaching modifiers, the hitters' contact/power changes match ST08
+  -> OD08 and ST09 -> OD09 (51/54% two or more up, 17/16% down, sizes up to +14 and the star bonus to +16).
+
+**Playing time** (0x48F55E, this season's numbers when it runs; it fits as spring training's): a hitter with under 30
+plate appearances (batting stat 11) gets -20 + 2/3 x PA; a pitcher with under 20 IP gets -IP. The pitcher's lacks
+the hitter's -20 (0x48F5B7), so a pitcher who didn't pitch gets no penalty and one with 19 IP gets -19. Speed and
+every pitch's velocity always get -100: the smallest group, up or down.
+
+**Coaching** (0x449C00, the club's MLB staff for the majors and its minors staff for the farm; org fields 4/5
+manager, 6/7 hitting coach, 8/9 pitching coach, 13 trainer): each staff rating below 40 is -20, 40-60 -10, 61-70 0,
+71-90 +10, over 90 +20. Which drives which rating:
+- Hitting coach contact (field 14): contact and power vs both hands (its power, field 13, isn't used); bunting (15):
+  bunting; discipline (16): plate discipline. A pitcher's contact and power always get -40.
+- Pitching coach (its field names in the game are wrong past control): 13 control (every pitch's), 14 movement, 15
+  velocity, 16 stamina, 17 pickoff.
+- Trainer: durability (11) durability; arm strength (12) throwing strength; leg strength (13) speed and range.
+- Manager: baserunning (19) stealing aggressiveness and baserunning; fielding (20) fielding and throwing accuracy.
+
+**Pitchers after.** Stamina under 50 makes him a reliever (position 10, second 0), over 70 a starter (0, second 10).
+Each pitch's velocity change is followed by 0x44A420: changeups, curveballs, knuckleballs, circle changes, knuckle
+curves and palmballs move the other way (twice the change taken back), and every pitch is kept within its type's
+speeds (0x6361AC: fastball 77-100, changeup 70-86, curve 68-84, knuckleball 58-73, screwball 75-82, sinker 80-95,
+slider 79-93, splitter 78-91, two-seamer 86-97, cutter 81-96, circle change 69-85, forkball 75-88, knuckle curve
+63-71, palmball 65-80, slurve 73-86) and 2 under the fastball. Then 0x460690 resets a hitter's take/chase/miss
+tendencies from his plate discipline.
+
+**MVP05-Plus.** The Dynasty Adjustments' development and aging settings scale progbadj/progpadj's Up and Down
+(dynasty_data.cpp); nothing else here is changed.
