@@ -825,10 +825,14 @@ edits star.csv) has next to no effect.
 
 **Injuries** happen in the games themselves (played or simulated), by event (EA's playerinjuries.cpp, the categories
 at 0x5832A4: hit by a pitch, a foul ball or a comebacker, wall and diving catches, plays at the plate, slides,
-throws, a pitcher's stamina, ...), at the rates of the game's four Injury Frequency sliders (runner, pitcher,
-batter, fielder); a tired pitcher has a low-energy injury chance of its own (tunable LowEnergyInjury, 0x75A30). A
-dynasty only applies them (0x1BE8EA, 0x1CDC55): durability (playerattrib 0x12) isn't read by the dynasty code at all,
-only by the player screens (0x531642).
+throws, a pitcher's stamina, ...). A dynasty only applies them afterwards (0x1BE8EA, 0x1CDC55). The roll, in
+playerattributes.cpp (0x8E870-0x8F625, thirteen events): a random 0-100 against base x f(slider) x g(durability),
+where f = 4 x slider^2 (slider 0-1, so 1.0 at 50, 4.0 at 100, 0 at 0) of the event's Injury Frequency slider (0x8E7C0:
+41 runner, 42 pitcher, 43 batter, 44 fielder) and g = (2 - durability)^2 / 2 with the in-game durability (field 0x12
+as 0-1, 0x87D10): 2.0 at 0, 1.125 at 0.5, 0.5 at 1. So durability does count, in the game: the least durable player is
+hurt four times as often as the most. The bases (0x62D8D8 on, % each time the event happens): runner 0.25, 0.25, 0.25;
+pitcher 2.0, 0.01, and one scaled by 100 (0x8ED50, with the pitcher's energy: the low-energy injury); fielder 5.0, 1.0,
+5.0, 1.0; batter 3.0, 10.0, 1.5. The dynasty code itself reads durability only for the player screens (0x531642).
 
 **Simulated games** have no formula of their own: no quick-sim code or source file is in the game (its source paths
 are the gameplay AI: batterai/batteraicpu, pitcherai/pitcheraicpu, fielderai and liveplay*, runnerai,
