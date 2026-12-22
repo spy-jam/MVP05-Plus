@@ -947,8 +947,11 @@ says -1; 0x0B8F50(id) reads a slider of the playing set as 0-1, 0.5 at 50):
   sides only, is by the difficulty (0x86F40: the user's difficulty set, or the game's in a CPU-only game): Rookie 0,
   Pro 0, All-Star 0.05, MVP 0.10. Then x the side's streak factor (+0x194C, capped 1.25). Power (0x8DE00) the same with
   CPU/User Batting Power (12/11), bunting (0x85ED0) with CPU/User Bunting (14/13).
-  So at 50, a CPU hitter's contact and power are x1.00 on Rookie and Pro, x1.02 on All-Star and x1.04 on MVP, and a
-  simulated game is CPU against CPU: both lineups get it, by the difficulty you play at.
+  So at 50, a CPU hitter's contact and power are x1.00 on Rookie and Pro, x1.02 on All-Star and x1.04 on MVP. Which
+  difficulty a CPU-only game uses: 0x86F40 returns 1 (Pro, no bonus) when the game object's mode (+0x6F0, set by its
+  constructor 0xDC230 from game.cpp's callers: 0, 2, 4, 5, 7-12, or 1 at 0x3D01FC) is 1; otherwise for a side no
+  controller plays, the game's setting (0xAC040). Which mode a simulated dynasty game runs in isn't confirmed, so
+  whether simulated games get the All-Star/MVP bonus isn't either.
 - The streak factor (0x1BB230): 1 + 0.01 x one count + 0.02 x another over the side's last ten (up to 1.2), and
   always 1.0 for a CPU side, so it's only ever the user's.
 - Pitch speed (0x77E00): x (0.85 + 0.3 x Pitch Speed (1)), 0.85-1.15.
