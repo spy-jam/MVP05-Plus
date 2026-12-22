@@ -2410,10 +2410,10 @@ TWEAKS = {
           "Much better: 30% 1-stars, 10% 5-stars": 2}),
         ("cpu_rest", "CPU resting",
          "Before each game the CPU clubs rest up to two tired regulars, more often the more tired they are (a player "
-         "in the 30s sits 60% of the time). EA meant them to rest less late in the season and in the playoffs, but a "
+         "in the 30s sits 60% of the time). EA built in less resting late in the season and in the playoffs, but a "
          "slip in the game keeps the early-season rate all year.",
          {"MVP 05 Default: the same all season": 0,
-          "As EA planned: less late and in the playoffs": 1,
+          "Less late in the season, least in the playoffs": 1,
           "More rest": 2,
           "Never": 3}),
         ("injury_season", "Short-season injuries",

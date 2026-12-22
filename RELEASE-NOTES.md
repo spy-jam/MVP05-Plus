@@ -25,7 +25,7 @@
 - **Short-season injuries** (off by default): in a season shorter than 162 games, a new injury lasts the same share of the season as in a full one, so a 40-day injury is 16 days in a 64-game season. Even the longest injuries heal within the season. Suspensions aren't changed.
 - **Energy recovery:** the energy players get back on a day off, from +5 to +60 (the game's is +30). Needs the game's Energy Level Effect option on.
 - **Tired below:** the energy where players start to tire, from 20 to 90 (the game's is 60). Tired players lose up to 10 points of contact, power and speed and 3 steps of fielding.
-- **CPU resting:** before each game the CPU clubs rest up to two tired regulars. EA meant them to rest less late in the season and in the playoffs, but a slip keeps the early-season rate all year. Choose *As EA planned*, *More rest* or *Never*. Tired below moves it too.
+- **CPU resting:** before each game the CPU clubs rest up to two tired regulars. EA built in less resting late in the season and in the playoffs, but a slip keeps the early-season rate all year. Choose *Less late in the season*, *More rest* or *Never*. Tired below moves it too.
 - **CPU budgets:** every CPU club's budget goes up $6M every spring with no end, so Budgets hold them back less each season. Set it anywhere from $6M down to no change.
 - **Sim games** (test), for the high batting averages in simulated games:
   - **Sim hitting:** contact and power a little lower in simulated games, down to 80%.
