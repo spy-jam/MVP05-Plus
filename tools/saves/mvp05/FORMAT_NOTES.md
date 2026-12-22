@@ -839,6 +839,23 @@ hurt four times as often as the most. The bases (0x62D8D8 on, % each time the ev
 pitcher 2.0, 0.01, and one scaled by 100 (0x8ED50, with the pitcher's energy: the low-energy injury); fielder 5.0, 1.0,
 5.0, 1.0; batter 3.0, 10.0, 1.5. The dynasty code itself reads durability only for the player screens (0x531642).
 
+**Which injury and how long** (0x866E0, after a roll above passes; tables in default.xbe, not in the data files):
+- 30% of the time (0x62D478 = 30) the injury comes from the event's major list (0x62DD50, up to 10 kinds per event
+  category), otherwise from its minor list (0x62D918). Every kind weighs the same (0x62D7A0, 1.0; 0 for none and
+  suspension).
+- Days: each kind has two ranges, the first 60% of the time, the second 40% (0x62D47C = 40). Kinds by the injury
+  names (FORMAT_NOTES' injury-name map): minor ones 1-15 or 1-20 days (a blister or a dislocated finger 1-3, an
+  inflamed shoulder 5-10, an ACL/PCL/MCL sprain 7-15); a bruised ankle 1-4 or 2-5. Major: tendonitis 10-21 or
+  22-35, fractured knee/toe/finger/ankle and hernia 14-40, a concussion 30-60 or 61-120, a fractured hand 21-40 or
+  60-365, a fractured leg 15-30 or 31-60, a torn rotator cuff 60-100 or 61-365, torn shoulder muscles 40-60 or a full
+  365, torn knee ligaments or meniscus 50-100 or 61-365.
+- Days are calendar days, the same in a short season. In the 64-game test dynasty at the 2008 All-Star break 77
+  players (all levels) were hurt, 15 for more than 100 days. Nobody is on the injured list in the next spring
+  (ST09: 0): the winter clears every injury, so the 365s end the season and, in between, count toward the 50%
+  retirement chance for players hurt more than 100 days (the retirement notes).
+- Suspensions (kind 49; 0x1BEB60, from 0x1CDC3D for a player whose game state is 3, an ejection): a 16% chance;
+  a starter in the five-man rotation gets 1-3 days half the time, 5-6 40%, 8-9 10%; anyone else 5-6 80%, 8-9 20%.
+
 **Simulated games** have no formula of their own: no quick-sim code or source file is in the game (its source paths
 are the gameplay AI: batterai/batteraicpu, pitcherai/pitcheraicpu, fielderai and liveplay*, runnerai,
 playerattributes, playerinjuries, interfaces/batterpitcher, script/simtoendofplay). A simmed game is played out by
