@@ -872,6 +872,10 @@ itself reads durability only for the player screens (0x531642).
   big-leaguer at 100, H108 before it catchers down to 31 and middle infielders to 53); flags 1+2 before spring
   (0x485BF0, from 0x48F323), which is the winter's injury clear. So CPU clubs do play tired players: below 60 they
   lose speed and fielding (the energy notes above). Energy is only read with Energy Level Effect on (0x1ACA00).
+- The same daily pass, for pitchers (0x460A13 on): stamina left (pitching field 0x1B) below his stamina (field 0)
+  gets 10 + 15% of his stamina back each day (0x44A4E0), plus 0-4 at random with an organization trainer over 70
+  (up to (rating - 70) / 30 x 5; 70 counts as none), capped at his stamina. So a pitcher with stamina 80 gets 22 a
+  day and is full again four days after being emptied: the five-man rotation's rhythm.
 - The same daily pass counts injuries down a day, except suspensions (counted per game, 0x1BE940) and injuries of
   365 days or more, which wait for the winter.
 - Energy and injuries: only a pitcher's in-game energy counts, at each pitch (0x7C6F0 -> 0x7CB7A): under the pitcher
