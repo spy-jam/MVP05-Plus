@@ -20,6 +20,7 @@ assets/*
 /screenshots/
 /hdd/
 /save backups/
+/console patcher/
 /*.log
 /gcbridge.out
 /mvp05.ico

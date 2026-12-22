@@ -700,12 +700,13 @@ RECORD_MAGIC = b"MVP05PLUS-PATCH1"
 RECORD_FILE = "mvp05plus-patch.json"
 
 
-def mod_files(root):
-    """{game path, lower case: (file, mod)} from the Mods tab's mods that are on, the first in the list winning"""
+def mod_files(root, chosen=None):
+    """{game path, lower case: (file, mod)} from the Mods tab's mods that are on (or the ones in chosen, on or not), the
+    first in the list winning"""
     import mods as M
     out = {}
     for name, on in M.read_list(root):
-        if not on:
+        if not (on if chosen is None else name in chosen):
             continue
         for rel in M.mod_files(root, name):
             key = rel.lower()

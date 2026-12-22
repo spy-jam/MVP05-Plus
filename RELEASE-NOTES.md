@@ -3,10 +3,12 @@
 ## Console Patcher (new tool, test)
 - **Console Patcher** (*Tools*): puts a schedule from the *Schedule* tab into a GameCube, Xbox or PS2 copy of the game, with its season length (the season goes on to the playoffs by itself) and the dynasty goals sized for it. Saved as a new image beside yours; an Xbox game folder is patched where it is, its changed files kept to put back.
 - **Mods on a console:** the mods that are on in the *Mods* tab replace the disc's files of the same name (files the disc doesn't have are left out). Made for the Xbox and PC, so on GameCube or PS2 art and models may not work.
+- **Edit... for the console alone:** beside Mods, Dynasty Adjustments and Gameplay Adjustments, to make a console copy different from your MVP05-Plus. MVP05-Plus keeps its own; *Same as MVP05-Plus* goes back.
+- **Your own schedules** are in its list with the rest, and you can create or import one there without changing MVP05-Plus's.
 - **Patch files:** also save a patch file (.xdelta) others can apply to their own copy of the disc, in the Console Patcher (*Apply a patch file...*) or with xdelta3. It only applies to the same, unchanged dump.
 - **What was patched** is kept on the disc and shown when you open it again.
 - **Your Gameplay Adjustments on a console:** all of them, on GameCube, Xbox and PS2.
-- **Your Dynasty Adjustments on a console:** the same on GameCube, Xbox and PS2: Pitchers' rest 50%, Energy use, Energy recovery, Tired below, Injury length, Short-season injuries, CPU rests a game, CPU resting, Trainers, CPU budgets, Team chemistry's effect, Hitters', Pitchers' and Closers' playing time, Player development, Aging, Retirement, Re-signing and Rookies. On a console, Trainers apply to owner mode too. The page lists which of yours go in and which stay on PC for now (Contract prices, Short-season awards, the progression fixes and Sim games).
+- **Your Dynasty Adjustments on a console:** the same on GameCube, Xbox and PS2: Pitchers' rest 50%, Energy use, Energy recovery, Tired below, Injury length, Short-season injuries, CPU rests a game, CPU resting, Trainers, CPU budgets, Team chemistry's effect, Hitters', Pitchers' and Closers' playing time, Player development, Aging, Retirement, Re-signing and Rookies. On a console, Trainers apply to owner mode too. The page lists which of yours go in and which are for MVP05-Plus only (Contract prices, Short-season awards, the progression fixes and Sim games).
 
 ## Save Editor
 - **Player card from the Trade Finder:** double-clicking a player in the Trade Finder now opens his card on top of it.

@@ -2696,21 +2696,24 @@ def write_settings(root, changes, note, done="Saved. Restart the game if it's ru
     return True
 
 
-def adjustments_tool(group, heading, about, sections=None):
+def adjustments_tool(group, heading, about, sections=None, only=None, on_save=None):
     """A Tools page for one TWEAKS group, short enough to fit the Launcher: its settings on tabs (sections: (tab name,
     keys) in order; one list without), one row a setting, a title and a dropdown, all lined up; one place under them
     explains the setting the pointer is on; then MVP 05 Default. Saved as they're changed; used at the game's next
-    start."""
+    start. only: other items in place of the group's (the Console Patcher's: what a console takes), saved for the
+    console copy, on_save() called after each change."""
+    tail = "" if only else " Changes save as you make them; the game uses them the next time it starts."
+    said = ("Saved." if only else "Saved. Restart the game if it's running.")
+
     def build(frm, root, tk, ttk):
         import settings as ST
         frm.columnconfigure(0, weight=1)
         ttk.Label(frm, text=heading, font=("Segoe UI", 10, "bold")).grid(row=0, column=0, sticky="w")
-        ttk.Label(frm, foreground="#666", wraplength=600, justify="left", text=about + (
-            " Changes save as you make them; the game uses them the next time it starts.")).grid(
+        ttk.Label(frm, foreground="#666", wraplength=600, justify="left", text=about + tail).grid(
             row=1, column=0, sticky="w", pady=(2, 8))
-        items = {it[0]: it for it in TWEAKS[group]}
-        groups = [(n, [items[k] for k in keys if k in items]) for n, keys in sections] if sections else \
-            [(None, TWEAKS[group])]
+        items = {it[0]: it for it in only or TWEAKS[group]}
+        groups = [(n, [items[k] for k in keys if k in items]) for n, keys in sections if any(k in items for k in keys)] \
+            if sections else [(None, list(items.values()))]
         if sections:
             tabs = ttk.Notebook(frm)
             tabs.grid(row=2, column=0, sticky="we")
@@ -2744,9 +2747,14 @@ def adjustments_tool(group, heading, about, sections=None):
             v = [saved.get(k) for k in N_.PT_CUSTOM_PIT]
             return f"Custom: Ace {v[0]} starts, reliever {v[3] + 1} innings" if all(v) else "Custom..."
 
+        def save(done=said):
+            write_settings(root, values(), note, done)
+            if on_save:
+                on_save()
+
         def custom_open(key):
             playing_time_window(frm, root, tk, ttk, key, lambda: (load(ST.read(root)), note.configure(
-                text="Saved. Restart the game if it's running.", foreground="#1a7f37")),
+                text=said, foreground="#1a7f37"), on_save and on_save()),
                 lambda: load(ST.read(root)))
 
         parts = []  # (values, load) of each tab
@@ -2770,7 +2778,7 @@ def adjustments_tool(group, heading, about, sections=None):
                 page.grid(row=2, column=0, sticky="w")
             page.columnconfigure(0, minsize=190)  # (the titles' column the same width on every tab)
             v, l, _ = tweak_controls(page, its, saved, tk, ttk, width=56, about=explain,
-                                     on_change=lambda: write_settings(root, values(), note),
+                                     on_change=save,
                                      custom={k: (custom_label, custom_open)
                                              for k in ("playing_time_hitters", "playing_time_pitchers")})
             parts.append((v, l))
@@ -2780,7 +2788,7 @@ def adjustments_tool(group, heading, about, sections=None):
 
         def defaults():
             load({})
-            write_settings(root, values(), note, "Back to MVP 05 Default. Restart the game if it's running.")
+            save("Back to MVP 05 Default." + ("" if only else " Restart the game if it's running."))
 
         default_b.configure(command=defaults)
         return lambda: (load(ST.read(root)), note.configure(text=""), explain())
@@ -3230,6 +3238,25 @@ def schedule_label(e):
     return f"{e['name']}  ({SCHEDULE_KINDS.get(e['kind'], e['kind'])})"
 
 
+def import_a_schedule(frm, root, wrong):
+    """Import a schedule: its file and a name asked for, added to the list (the game's own isn't changed). Its entry,
+    or None (wrong(why) if it can't be)"""
+    from tkinter import filedialog, simpledialog
+    import schedules as SCH
+    paths = filedialog.askopenfilenames(parent=frm, title="A schedule.big, mlb162 .dat files, or a zip", filetypes=[
+        ("MVP 2005 schedules", "*.big *.dat *.zip"), ("All files", "*.*")])
+    if not paths:
+        return None
+    try:
+        games = SCH.check_season(SCH.read_schedule_files(list(paths)))
+        name = simpledialog.askstring("Import a schedule", f"{games} games a team. A name for it:",
+                                      initialvalue=f"{games} games", parent=frm)
+        return SCH.import_schedule(root, list(paths), name) if name else None
+    except (SCH.ScheduleError, OSError) as e:
+        wrong(e)
+        return None
+
+
 def schedule_tab(tabs, root, tk, ttk):
     """The season schedule the game uses: its own 162 games, MVP 2004's shorter ones, ones made for Plus, or one you
     imported from any version of MVP 2005."""
@@ -3332,24 +3359,8 @@ def schedule_tab(tabs, root, tk, ttk):
     use.configure(command=go)
 
     def do_import():
-        from tkinter import filedialog, simpledialog
-        paths = filedialog.askopenfilenames(parent=frm, title="A schedule.big, mlb162 .dat files, or a zip", filetypes=[
-            ("MVP 2005 schedules", "*.big *.dat *.zip"), ("All files", "*.*")])
-        if not paths:
-            return
-        try:
-            games = SCH.check_season(SCH.read_schedule_files(list(paths)))
-        except (SCH.ScheduleError, OSError) as e:
-            note.configure(text=f"Not imported: {e}", foreground="#a33")
-            return
-        name = simpledialog.askstring("Import a schedule", f"{games} games a team. A name for it:",
-                                      initialvalue=f"{games} games", parent=frm)
-        if not name:
-            return
-        try:
-            e = SCH.import_schedule(root, list(paths), name)
-        except (SCH.ScheduleError, OSError) as e:
-            note.configure(text=f"Not imported: {e}", foreground="#a33")
+        e = import_a_schedule(frm, root, lambda t: note.configure(text=f"Not imported: {t}", foreground="#a33"))
+        if not e:
             return
         load_catalog()
         box.set(label[e["id"]])
@@ -4721,13 +4732,202 @@ def tools_tab(tabs, root, tk, ttk):
     show_home()
 
 
+CONSOLE_FOLDER = "console patcher"  # beside the game: what was edited for the console copy alone
+PT_CUSTOM_KEYS = ("playing_time_custom_1", "playing_time_custom_2", "playing_time_custom_3", "playing_time_custom_4",
+                  "playing_time_custom_ace", "playing_time_custom_starter", "playing_time_custom_spot",
+                  "playing_time_custom_relief")
+# the Dynasty Adjustments a console can't take
+PLUS_ONLY = ("contract_prices", "award_full_season", "happiness_debug", "prog_fix_slips", "prog_equal",
+             "prog_playing_time", "sim_hitting", "sim_cpu_bonus_off")
+
+
+def console_items(group):
+    """a TWEAKS group's settings as a console takes them: MVP05-Plus's alone left out, and only the choices that work"""
+    out = []
+    for key, title, text, choices in TWEAKS[group]:
+        if key in PLUS_ONLY:
+            continue
+        if key == "pitcher_recovery":
+            choices = {"MVP 05 Default: ready two days after a start": 100, "50%: a five-man rotation": 50}
+        elif key == "cpu_rest":
+            choices = {n: v for n, v in choices.items() if v in (0, 1)}
+        out.append((key, title, text, choices))
+    return out
+
+
+def console_settings(root, group):
+    """(the settings the Console Patcher uses for a group, whether they were edited for the console copy): MVP05-Plus's
+    own, or the ones in the console patcher folder"""
+    import settings as ST
+    keys = [it[0] for it in console_items(group)] + (list(PT_CUSTOM_KEYS) if group == "Dynasty" else [])
+    mine = {k: v for k, v in ST.read(os.path.join(root, CONSOLE_FOLDER)).items() if k in keys}
+    if not mine:
+        return ST.read(root), False
+    return dict(mine, award_full_season=False), True  # (nothing MVP05-Plus alone can do is in an edited set)
+
+
+def console_start(root, group):
+    """MVP05-Plus's values for a group, as a console takes them, to start editing from"""
+    import settings as ST
+    st, out = ST.read(root), {}
+    for key, _title, _text, choices in console_items(group):
+        v = st.get(key, default_choice(choices, key))
+        out[key] = v if isinstance(choices, Slider) or v in choices.values() else default_choice(choices, key)
+    if group == "Dynasty":
+        out.update({k: st[k] for k in PT_CUSTOM_KEYS if k in st})
+    return out
+
+
+def console_forget(root, group):
+    """back to the same as MVP05-Plus: the group's console values taken out"""
+    import settings as ST
+    d = os.path.join(root, CONSOLE_FOLDER)
+    drop = {it[0] for it in TWEAKS[group]} | (set(PT_CUSTOM_KEYS) if group == "Dynasty" else set())
+    left = {k: v for k, v in ST.read(d).items() if k not in drop}
+    p = os.path.join(d, ST.FILE)
+    if os.path.isfile(p):
+        os.remove(p)
+    if left:
+        ST.write(d, left)
+
+
+def console_mods(root, chosen=None):
+    """the mods picked for the console copy alone ([names]), or None: the ones that are on in MVP05-Plus. chosen: saved
+    (False: back to MVP05-Plus's)"""
+    p = os.path.join(root, CONSOLE_FOLDER, "mods.json")
+    if chosen is None:
+        try:
+            with open(p, encoding="utf-8") as f:
+                got = json.load(f)
+            return [n for n in got if isinstance(n, str)] if isinstance(got, list) else None
+        except (OSError, ValueError):
+            return None
+    if chosen is False:
+        if os.path.isfile(p):
+            os.remove(p)
+        return None
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p + ".part", "w", encoding="utf-8") as f:
+        json.dump(chosen, f)
+    os.replace(p + ".part", p)
+    return chosen
+
+
+def console_edit_window(parent, root, tk, ttk, group, changed):
+    """Edit... beside Dynasty or Gameplay Adjustments: that page, for the console copy alone"""
+    import settings as ST
+    d = os.path.join(root, CONSOLE_FOLDER)
+    name = f"{group} Adjustments"
+    if not console_settings(root, group)[1]:
+        os.makedirs(d, exist_ok=True)
+        ST.write(d, console_start(root, group))
+    w = tk.Toplevel(parent.winfo_toplevel())
+    w.title(f"{name} for the console copy")
+    w.transient(parent.winfo_toplevel())
+    w.resizable(False, False)
+    f = ttk.Frame(w, padding=14)
+    f.grid()
+    adjustments_tool(group, name, "Only for the console copy: MVP05-Plus keeps its own. Starts as yours are in "
+                     "MVP05-Plus.", DYNASTY_SECTIONS if group == "Dynasty" else GAMEPLAY_SECTIONS,
+                     only=console_items(group), on_save=changed)(f, d, tk, ttk)
+    bar = ttk.Frame(w, padding=(14, 0, 14, 14))
+    bar.grid(row=1, column=0, sticky="w")
+
+    def close():
+        # (left as MVP05-Plus has them: it goes on following MVP05-Plus)
+        mine, start = ST.read(d), console_start(root, group)
+        if all(mine.get(k) == v for k, v in start.items()):
+            console_forget(root, group)
+        w.destroy()
+        changed()
+
+    def same():
+        console_forget(root, group)
+        w.destroy()
+        changed()
+    ttk.Button(bar, text="Close", command=close).pack(side="left")
+    ttk.Button(bar, text="Same as MVP05-Plus", command=same).pack(side="left", padx=(6, 0))
+    w.protocol("WM_DELETE_WINDOW", close)
+    w.grab_set()
+    centre(w)
+
+
+def console_mods_window(parent, root, tk, ttk, changed):
+    """Edit... beside Mods: which of the installed mods go into the console copy, on in MVP05-Plus or not"""
+    import mods as MD
+    items = MD.read_list(root)
+    picked = console_mods(root)
+    on = {n: (n in picked if picked is not None else o) for n, o in items}
+    w = tk.Toplevel(parent.winfo_toplevel())
+    w.title("Mods for the console copy")
+    w.transient(parent.winfo_toplevel())
+    w.resizable(False, False)
+    f = ttk.Frame(w, padding=14)
+    f.grid()
+    ttk.Label(f, foreground="#666", wraplength=460, justify="left", text=(
+        "Tick the mods to put in the console copy. MVP05-Plus keeps its own. When two change the same file, the higher "
+        "one in the list is used." if items else "No mods yet: add them in the Mods tab. They can stay off there.")).grid(
+        row=0, column=0, sticky="w", pady=(0, 8))
+    tree = ttk.Treeview(f, columns=("types",), show="tree headings", height=min(12, max(4, len(items))),
+                        selectmode="browse")
+    tree.heading("#0", text="Mod")
+    tree.heading("types", text="File type")
+    tree.column("#0", width=280, anchor="w")
+    tree.column("types", width=180, anchor="w")
+    boxes = _checkbox_images(tk)
+    tree._boxes = boxes  # (kept, or Tk drops the images)
+    if items:
+        tree.grid(row=1, column=0, sticky="we")
+    names = {}
+    for n, _o in items:
+        names[tree.insert("", "end", text="  " + n, image=boxes[on[n]], values=(MD.summary(root, n)[0],))] = n
+
+    def toggle(iid):
+        if iid in names:
+            n = names[iid]
+            on[n] = not on[n]
+            tree.item(iid, image=boxes[on[n]])
+            try:
+                console_mods(root, [m for m, _o in items if on[m]])
+            except OSError as e:
+                from tkinter import messagebox
+                messagebox.showerror("Mods for the console copy", f"Not saved: {e}.", parent=w)
+            changed()
+
+    def click(e):  # on a row's checkbox, as in Mods
+        iid = tree.identify_row(e.y)
+        if iid and tree.identify_column(e.x) == "#0" and (
+                "image" in str(tree.identify_element(e.x, e.y)).lower() or e.x < 40):
+            toggle(iid)
+            return "break"
+    tree.bind("<Button-1>", click)
+    tree.bind("<space>", lambda _: (toggle(tree.focus()), "break")[1])
+
+    def close():
+        if console_mods(root) is not None and all(on[n] == o for n, o in items):
+            console_mods(root, False)
+        w.destroy()
+        changed()
+
+    def same():
+        console_mods(root, False)
+        w.destroy()
+        changed()
+    bar = ttk.Frame(f)
+    bar.grid(row=2, column=0, sticky="w", pady=(10, 0))
+    ttk.Button(bar, text="Close", command=close).pack(side="left")
+    ttk.Button(bar, text="Same as MVP05-Plus", command=same).pack(side="left", padx=(6, 0))
+    w.protocol("WM_DELETE_WINDOW", close)
+    w.grab_set()
+    centre(w)
+
+
 def console_patcher_tool(frm, root, tk, ttk):
     """Console Patcher (consolepatch.py): a schedule, the season's length and the Dynasty Adjustments a console can
     take, written into a copy of a console disc (or an Xbox game folder, where it is)."""
     import consolepatch as CP
     import schedules as S
     D = discs
-    import settings as ST
     from tkinter import filedialog, messagebox
 
     frm.columnconfigure(0, weight=1)
@@ -4752,17 +4952,31 @@ def console_patcher_tool(frm, root, tk, ttk):
     sched.grid(row=1, column=0, sticky="w", pady=(2, 0))
     blurb = ttk.Label(row, foreground="#555", wraplength=560, justify="left")
     blurb.grid(row=2, column=0, sticky="w", pady=(2, 0))
+    sbar = ttk.Frame(row)
+    sbar.grid(row=3, column=0, sticky="w", pady=(4, 0))
+    ttk.Button(sbar, text="Create a schedule\u2026", command=lambda: make_schedule(frm, root, tk, ttk, added)).pack(
+        side="left")
+    ttk.Button(sbar, text="Import a schedule\u2026", command=lambda: added(import_a_schedule(
+        frm, root, lambda t: say(f"Not imported: {t}", "#a33")))).pack(side="left", padx=(6, 0))
     goals = tk.BooleanVar(value=True)
     goals_c = ttk.Checkbutton(frm, variable=goals, text="Dynasty goals scaled to the season")
     goals_c.grid(row=5, column=0, sticky="w", pady=(4, 0))
     mods_v = tk.BooleanVar(value=True)
-    mods_c = ttk.Checkbutton(frm, variable=mods_v, text="Mods")
-    mods_c.grid(row=6, column=0, sticky="w", pady=(4, 0))
+    mrow = ttk.Frame(frm)
+    mrow.grid(row=6, column=0, sticky="w", pady=(4, 0))
+    mods_c = ttk.Checkbutton(mrow, variable=mods_v, text="Mods")
+    mods_c.pack(side="left")
+    ttk.Button(mrow, text="Edit\u2026", command=lambda: console_mods_window(frm, root, tk, ttk, refresh)).pack(
+        side="left", padx=(8, 0))
     lists = {}
     for i_, (key_, name_) in enumerate((("dynasty", "Dynasty Adjustments"), ("gameplay", "Gameplay Adjustments"))):
         v_ = tk.BooleanVar(value=True)
-        box_ = ttk.Checkbutton(frm, variable=v_, text=name_, command=lambda: refresh())
-        box_.grid(row=7 + 2 * i_, column=0, sticky="w", pady=(4, 0))
+        line_ = ttk.Frame(frm)
+        line_.grid(row=7 + 2 * i_, column=0, sticky="w", pady=(4, 0))
+        box_ = ttk.Checkbutton(line_, variable=v_, text=name_, command=lambda: refresh())
+        box_.pack(side="left")
+        ttk.Button(line_, text="Edit\u2026", command=lambda g=name_.split()[0]: console_edit_window(
+            frm, root, tk, ttk, g, refresh)).pack(side="left", padx=(8, 0))
         list_ = ttk.Label(frm, text="", foreground="#555", wraplength=560, justify="left")
         list_.grid(row=8 + 2 * i_, column=0, sticky="w", padx=(22, 0))
         lists[key_] = (v_, box_, name_, list_)
@@ -4784,8 +4998,9 @@ def console_patcher_tool(frm, root, tk, ttk):
         frm.after(0, lambda: note.configure(text=text, foreground=colour))
 
     def adjustments():
-        """the Dynasty Adjustments: (options, what goes in, what stays out, what needs a shorter schedule) from the saved Dynasty Adjustments, for this platform"""
-        st = ST.read(root)
+        """the Dynasty Adjustments: (options, what goes in, what stays out, what needs a shorter schedule), for this
+        platform: MVP05-Plus's, or the ones edited for the console copy"""
+        st = console_settings(root, "Dynasty")[0]
         take = CP.available(state["platform"]) if state["platform"] else CP.OPTIONS["xbox"]
         o, yes, no, later = {}, [], [], []
 
@@ -4900,7 +5115,7 @@ def console_patcher_tool(frm, root, tk, ttk):
     def gameplay():
         """the Gameplay Adjustments: (datafile.txt's changes, what they are)"""
         import tuning05 as TU
-        st = ST.read(root)
+        st = console_settings(root, "Gameplay")[0]
         yes = []
         for key, title, _about, bar_ in TWEAKS["Gameplay"]:
             v = bar_.snap(st.get(key, bar_.default))
@@ -4910,9 +5125,11 @@ def console_patcher_tool(frm, root, tk, ttk):
 
     def show_list(key, yes, no=(), later=()):
         v, box, name, line = lists[key]
-        offer_tick(box, v, bool(yes), name + ("" if yes or no or later else ": all at MVP 05 Default"))
+        offer_tick(box, v, bool(yes), name + (
+            " (edited for the console copy)" if console_settings(root, name.split()[0])[1] else "") + (
+            "" if yes or no or later else ": all at MVP 05 Default"))
         out = ([", ".join(yes) + "."] if yes and v.get() else []) + (
-            ["PC only: " + ", ".join(no) + "."] if no else []) + (
+            ["MVP05-Plus only: " + ", ".join(no) + "."] if no else []) + (
             ["Needs a season under 162 games: " + ", ".join(later) + "."] if later else [])
         line.configure(text="\n".join(out))
         (line.grid if out else line.grid_remove)()
@@ -4927,15 +5144,16 @@ def console_patcher_tool(frm, root, tk, ttk):
                 continue
             entries.append(e)
             names.append(schedule_label(e))
-        mf = CP.mod_files(root)
+        mf = CP.mod_files(root, console_mods(root))
         on_disc = [k for k in mf if not state["files"] or k in state["files"]]
         plat = state["platform"]
         n = len(on_disc)
-        offer_tick(mods_c, mods_v, n, ("Mods: none are on" if not mf else "Mods: the ones that are on have no files this "
-                                                                         "disc has") if not n
-                   else f"Mods ({n} file{'' if n == 1 else 's'} from the ones that are on)" + (
-                       f". Made for Xbox and PC: art and models may not work on {CP.NAMES[plat]}"
-                       if plat in ("gamecube", "ps2") else ""))
+        own = " (edited for the console copy)" if console_mods(root) is not None else ""
+        offer_tick(mods_c, mods_v, n, "Mods" + own + (
+            ": none are on" if not mf else ": this disc has none of their files" if not n else
+            f": {n} file{'' if n == 1 else 's'} from " + ", ".join(sorted({mf[k][1] for k in on_disc}, key=str.lower)[:4])
+            + (" and more" if len({mf[k][1] for k in on_disc}) > 4 else "") + (
+                f". Art and models may not work on {CP.NAMES[plat]}" if plat in ("gamecube", "ps2") else "")))
         cur = sched.get()
         sched.configure(values=names)
         sched.set(cur if cur in names else names[0])
@@ -4946,7 +5164,14 @@ def console_patcher_tool(frm, root, tk, ttk):
         show_list("gameplay", gameplay()[1])
         go_b.configure(state="normal" if state["path"] and not state["busy"] else "disabled")
 
+    def added(e):  # (a schedule just created or imported: picked here; MVP05-Plus keeps its own)
+        if e:
+            refresh()
+            sched.set(schedule_label(e))
+            refresh()
+
     sched.bind("<<ComboboxSelected>>", refresh)
+    frm.bind("<Map>", refresh)  # (back from another tab: a schedule made there, a setting changed)
 
     def choose(folder):
         p = filedialog.askdirectory(title="The Xbox game folder (with default.xbe)") if folder else \
@@ -5011,7 +5236,7 @@ def console_patcher_tool(frm, root, tk, ttk):
         o = dict(adjustments()[0]) if lists["dynasty"][0].get() else {}
         o.update(schedule=texts, goals=goals.get())
         if mods_v.get():
-            o["mods"] = CP.mod_files(root)
+            o["mods"] = CP.mod_files(root, console_mods(root))
         if lists["gameplay"][0].get():
             o["tuning"], o["tuning_what"] = gameplay()
         dest = None
