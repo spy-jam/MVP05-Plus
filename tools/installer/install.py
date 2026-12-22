@@ -4763,12 +4763,65 @@ def console_patcher_tool(frm, root, tk, ttk):
         er = int(st.get("energy_recovery", 30))
         if er != 30:
             offer("energy_recovery", er, f"Energy recovery +{er}")
-        for key, default, text in (("injury_length", 100, "Injury length"), ("injury_season", False,
-                                   "Short-season injuries"), ("energy_use", 100, "Energy use"),
-                                   ("energy_tired", 60, "Tired below"), ("sim_hitting", 100, "Sim hitting"),
-                                   ("sim_cpu_bonus_off", False, "Sim CPU bonus")):
-            if st.get(key, default) not in (default, str(default).lower()):
-                no.append(text)
+        def num(key, default):
+            try:
+                return int(st.get(key, default))
+            except (TypeError, ValueError):
+                return default
+
+        def on(key):
+            return str(st.get(key, False)).lower() in ("true", "1", "yes")
+        eu = num("energy_use", 100)
+        if eu != 100:
+            offer("energy_use", eu, f"Energy use {eu}%")
+        et = num("energy_tired", 60)
+        if et != 60:
+            offer("energy_tired", et, f"Tired below {et}")
+        il = num("injury_length", 100)
+        if il != 100:
+            offer("injury_length", il, f"Injury length {il}%")
+        if on("injury_season"):
+            offer("injury_season", True, "Short-season injuries")
+        import news05 as N_
+        ph = num("playing_time_hitters", 100)
+        marks = N_.HITTER_MARKS.get(ph) if ph else None
+        if ph == 0 and all(num(k, 0) for k in N_.PT_CUSTOM_HIT):
+            marks = tuple(num(k, 0) / 100 for k in N_.PT_CUSTOM_HIT)
+        if marks and tuple(marks) != N_.PA_MARKS:
+            offer("pt_hitters", tuple(marks), "Hitters' playing time")
+        pp = num("playing_time_pitchers", 100)
+        base = CP.PT_PITCH
+        rows = None
+        if pp == 0 and all(num(k, 0) for k in N_.PT_CUSTOM_PIT):
+            cp = [min(num(k, 0), 255) for k in N_.PT_CUSTOM_PIT]
+            rows = [max(1, min(255, int(base[9 * r + c] * cp[r] / base[9 * r + 2] + 0.5))) for r in range(4)
+                    for c in range(9)]
+        elif pp and pp != 100:
+            pp = max(25, min(200, pp))
+            rows = [max(1, min(255, int(v * pp / 100 + 0.5))) for v in base]
+        if rows and tuple(rows) != base:
+            offer("pt_pitchers", rows, "Pitchers' playing time")
+        for key, default, text in (("dev_speed", 100, "Player development"), ("aging", 100, "Aging"),
+                                   ("retirement", 100, "Retirement"), ("resign_chance", 100, "Re-signing")):
+            v = num(key, default)
+            if v != default:
+                offer(key, v, f"{text} {v}%" if key != "resign_chance" else f"{text} {v - 100:+d} points")
+        rq = num("rookie_quality", 0)
+        if rq in (1, 2, 3):
+            offer("rookie_quality", rq, "Rookies")
+        title = {it[0]: it[1] for g in TWEAKS.values() for it in g}
+        ch = num("chemistry_effect", 100)
+        if ch != 100:
+            offer("chemistry", ch, f"{title.get('chemistry_effect', 'Team chemistry')} {ch}%")
+        cl = num("playing_time_closers", 20)
+        if cl and cl != 20:
+            offer("closers", cl, f"{title.get('playing_time_closers', 'Closers')} {cl / 100:.2f}")
+        for key, default in (("contract_prices", 100), ("sim_hitting", 100)):
+            if num(key, default) not in (default, 0):
+                no.append(title.get(key, key))
+        for key in ("award_full_season", "prog_fix_slips", "prog_equal", "prog_playing_time", "sim_cpu_bonus_off"):
+            if on(key) if key != "award_full_season" else str(st.get(key, True)).lower() not in ("false", "0"):
+                no.append(title.get(key, key))
         return o, yes, no
 
     def refresh(*_):

@@ -46,11 +46,13 @@ ALREADY = ("this disc was patched before: patch a copy of your original disc ins
 
 # ---------------------------------------------------------------- what each platform takes
 
+DATA_OPTIONS = ("dev_speed", "aging", "retirement", "rookie_quality", "resign_chance")  # data files: every disc
 OPTIONS = {
-    "xbox": ("schedule", "games", "goals", "mods", "tuning", "five_man", "rest_max", "cpu_rest_fix", "trainer", "budget_growth",
-             "energy_recovery"),
-    "gamecube": ("schedule", "games", "goals", "mods", "tuning", "five_man"),
-    "ps2": ("schedule", "goals", "mods", "tuning"),  # (no code patches yet: the season's length stays 162)
+    "xbox": ("schedule", "games", "goals", "mods", "tuning", "five_man", "rest_max", "cpu_rest_fix", "trainer",
+             "budget_growth", "energy_recovery", "energy_use", "energy_tired", "injury_length", "injury_season",
+             "pt_hitters", "pt_pitchers", "chemistry", "closers") + DATA_OPTIONS,
+    "gamecube": ("schedule", "games", "goals", "mods", "tuning", "five_man") + DATA_OPTIONS,
+    "ps2": ("schedule", "goals", "mods", "tuning") + DATA_OPTIONS,  # (no code patches yet: the season stays 162)
 }
 NAMES = {"xbox": "Xbox", "gamecube": "GameCube", "ps2": "PS2"}
 
@@ -150,7 +152,85 @@ def xbox_patches(o):
             raise PatchError("energy recovery is 5 to 60")
         out += [(XBOX_CAVE[1], b"\xcc" * 4, _f32(float(e)), "energy recovery (the constant)"),
                 _jmp_ops(0x4609B8, 0x58E2A0, XBOX_CAVE[1]) + (f"players get back {e} energy on a day off",)]
+    u = o.get("energy_use")
+    if u and u != 100:
+        if not 10 <= u <= 500:
+            raise PatchError("energy use is 10% to 500%")
+        # the day's loss round(2 x (wear - 1)) (0x4609D0): its 2.0 made 2 x energy_use%
+        out += [(XBOX_CAVE[2], b"\xcc" * 4, _f32(2.0 * u / 100), "energy use (the constant)"),
+                _jmp_ops(0x4609D4, 0x58E254, XBOX_CAVE[2]) + (f"players lose {u}% of the game's energy a day",)]
+    t = o.get("energy_tired")
+    if t and t != 60:
+        if not 20 <= t <= 90:
+            raise PatchError("tired below is 20 to 90")
+        # each "under 60" (cmp r,0x3C) made t, and the two penalty tables (by energy / 10) rebuilt for t in the
+        # never-called 0x8ED50 (9 entries each): a band's middle energy (of those under t) taken as energy x 60 / t on the game's tables
+        bat, fld = (10, 7, 5, 3, 2, 1), (3, 2, 2, 1, 1, 0)
+
+        def table(base):
+            vals = []
+            for i in range(9):  # (the band's middle, of its energies under t)
+                mid = (10 * i + min(10 * i + 9, t - 1)) / 2
+                j = int(mid * 60 / t) // 10
+                vals.append(base[j] if 10 * i < t and j < 6 else 0)
+            return struct.pack("<9i", *vals)
+        out.append((XBOX_DEAD, XBOX_DEAD_BYTES[:72], table(bat) + table(fld),
+                    f"tired below {t}: the penalty tables"))
+        for at in (0x1AE39B, 0x1CC513, 0x1CC5CD, 0x1AE40B, 0x1CC624):
+            out.append((at + 2, b"\x3c", bytes([t]), f"tired below {t}"))
+        for at in (0x1AE3B7, 0x1CC52C, 0x1CC5E6):
+            out.append(_jmp_ops(at, 0x5AB418, XBOX_DEAD) + (f"tired below {t}: contact, power, speed",))
+        for at in (0x1AE427, 0x1CC63D):
+            out.append(_jmp_ops(at, 0x5AB430, XBOX_DEAD + 36) + (f"tired below {t}: fielding",))
+    pct = o.get("injury_length") or 100
+    games = o.get("games") or 162
+    f = pct / 100 * (games / 162 if o.get("injury_season") and 12 <= games < 162 else 1)
+    if abs(f - 1) > 1e-9:
+        if not 0.1 <= pct / 100 <= 4:
+            raise PatchError("injury length is 10% to 400%")
+        # each kind's two day ranges (0x62D480: four tables of 50); 0 and the season-ending 365 kept
+        vals = INJURY_DAYS
+        new = [v if v == 0 or v >= 365 else max(1, int(v * f + 0.5)) for v in vals]
+        out.append((0x62D480, struct.pack("<200I", *vals), struct.pack("<200I", *new),
+                    f"injuries {round(f * 100)}% as long" + (f" ({pct}%, sized to {games} games)"
+                                                              if o.get("injury_season") and games < 162 else "")))
+    c = o.get("chemistry")
+    if c is not None and c != 100:
+        if not 0 <= c <= 300:
+            raise PatchError("team chemistry's effect is 0% to 300%")
+        # 0x1B4870: each rating moved by chemistry x 0.1 x 0.7; its 0.1 (0x58E274, shared) made 0.1 x c% in free room
+        out += [(XBOX_DEAD + 72, XBOX_DEAD_BYTES[72:76], _f32(0.1 * c / 100), "team chemistry (the constant)"),
+                _jmp_ops(0x1B48C7, 0x58E274, XBOX_DEAD + 72) + (f"team chemistry's effect {c}%",)]
+    k = o.get("closers")
+    if k and k != 20:
+        if not 5 <= k <= 100:
+            raise PatchError("a closer's mark is 0.05 to 1.00 save chances a game")
+        # 0x45FAD0: a Closer at 0.2 save chances a game (0x58E688, shared): its comparison pointed at k / 100
+        out += [(XBOX_DEAD + 76, XBOX_DEAD_BYTES[76:80], _f32(k / 100), "closers' playing time (the constant)"),
+                _jmp_ops(0x45FB52, 0x58E688, XBOX_DEAD + 76) + (f"a Closer at {k / 100:.2f} save chances a game",)]
+    h = o.get("pt_hitters")
+    if h:
+        out.append((0x5AF164, struct.pack("<4f", 4.2, 3.5, 2.65, 1.35), struct.pack("<4f", *h),
+                    "hitters' playing time: " + " / ".join(f"{x:g}" for x in h) + " plate appearances a game"))
+    pp = o.get("pt_pitchers")
+    if pp:
+        out.append((0x5AF174, bytes(PT_PITCH), bytes(pp), "pitchers' playing time (starts and games they expect)"))
     return out
+
+
+XBOX_DEAD = 0x8ED50  # a function nothing calls or points to (FORMAT_NOTES: the third pitcher injury roll): free room
+XBOX_DEAD_BYTES = bytes.fromhex("558bec6aff684897410064a100000000506489250000000083ec74f30f1005cc0859000f2f450c538bd9"
+                                "0f87c8010000e8fb78ffff84c00f84bb0100008b450883f80ec745f01b00000077390fb68070")
+INJURY_DAYS = (1, 1, 1, 2, 10, 10, 5, 5, 10, 3, 3, 7, 10, 1, 3, 1, 1, 7, 7, 7, 1, 3, 1, 1, 3, 40, 40, 10, 10, 14, 14,
+               14, 21, 21, 21, 21, 14, 30, 21, 1, 15, 60, 30, 30, 40, 50, 50, 50, 40, 0, 1, 15, 15, 15, 20, 20, 10,
+               10, 15, 14, 14, 10, 15, 3, 14, 14, 3, 15, 15, 15, 15, 15, 15, 4, 7, 60, 60, 21, 21, 20, 20, 20, 28, 40,
+               40, 28, 20, 60, 40, 28, 30, 100, 50, 50, 60, 100, 100, 80, 60, 0, 1, 15, 15, 15, 20, 20, 10, 10, 15,
+               14, 14, 10, 15, 3, 14, 14, 3, 15, 15, 15, 15, 15, 15, 2, 7, 365, 365, 22, 22, 21, 21, 21, 29, 29, 29,
+               29, 21, 61, 60, 29, 31, 61, 51, 51, 51, 61, 61, 61, 61, 0, 1, 15, 15, 15, 20, 20, 10, 10, 15, 14, 14,
+               10, 15, 3, 14, 14, 3, 15, 15, 15, 15, 15, 15, 5, 7, 365, 365, 35, 35, 28, 28, 28, 40, 40, 40, 40, 28,
+               120, 365, 65, 60, 365, 70, 70, 70, 365, 365, 365, 365, 0)
+PT_PITCH = (1, 4, 8, 12, 16, 20, 24, 28, 32, 1, 3, 7, 10, 13, 17, 20, 23, 27, 1, 1, 3, 5, 7, 9, 11, 13, 15, 1, 7, 16, 25,
+            34, 43, 52, 60, 68)
 
 
 def xbe_offset(xbe_head, va):
@@ -449,6 +529,123 @@ def _datafile(big, o):
     return (big if what else None), what
 
 
+# ---------------------------------------------------------------- dynasty data files (src/common/dynasty_data.cpp)
+
+PROGRESS, ROOKIE, RESIGN = "data/database/progress.big", "data/database/rookie.big", "data/database/resign.csv"
+
+
+def _num(v):
+    return format(v, ".6g")
+
+
+def _each_row(text, edit):
+    out = []
+    for line in text.split("\n"):
+        cr = line.endswith("\r")
+        body = line[:-1] if cr else line
+        f = body.split(",")
+        if f and f[0][:1].isdigit():
+            edit(f)
+            body = ",".join(f)
+        out.append(body + ("\r" if cr else ""))
+    return "\n".join(out)
+
+
+def _development(t, up_x, down_x):  # progbadj/progpadj: Age,Star,Up,Down,Same
+    def e(f):
+        if len(f) < 5:
+            return
+        up, down = float(f[2] or 0) * up_x, float(f[3] or 0) * down_x
+        if up + down > 1:
+            k = 1 / (up + down)
+            up, down = up * k, down * k
+        f[2], f[3], f[4] = _num(up), _num(down), _num(max(0.0, 1 - up - down))
+    return _each_row(t, e)
+
+
+def _resign(t, delta):  # resign.csv: Age,Star Level,Chance (percent)
+    def e(f):
+        if len(f) >= 3:
+            try:
+                c = int(f[2])
+            except ValueError:
+                return
+            if c > 0:
+                f[2] = str(min(99, max(1, c + delta)))
+    return _each_row(t, e)
+
+
+def _retire(t, x):  # retire.csv: Age,SL1..SL5 (percent a year); 45, where everyone retires, kept
+    def e(f):
+        try:
+            if int(f[0]) >= 45:
+                return
+        except ValueError:
+            return
+        for i in range(1, len(f)):
+            if f[i].strip():
+                f[i] = str(min(100, max(0, int(int(f[i]) * x + 0.5))))
+    return _each_row(t, e)
+
+
+ROOKIE_SHARES = {1: (0.40, 0.26, 0.16, 0.11, 0.07), 2: (0.30, 0.25, 0.20, 0.15, 0.10), 3: (0.62, 0.20, 0.10, 0.06, 0.02)}
+
+
+def _rookies(t, level):  # star.csv: position,distro,1..5 (the header line kept)
+    out = []
+    for i, line in enumerate(t.split("\n")):
+        cr = line.endswith("\r")
+        body = line[:-1] if cr else line
+        f = body.split(",")
+        if i and body and len(f) >= 7:
+            f[2:7] = [_num(v) for v in ROOKIE_SHARES[level]]
+            body = ",".join(f)
+        out.append(body + ("\r" if cr else ""))
+    return "\n".join(out)
+
+
+def _edit_big(big, edits):
+    """a BIG's entries given new text by edits {lower-case name: function}; (bytes, [names]) """
+    out, names = [], []
+    for n, d in S.read_big(big):
+        fn = edits.get(n.lower())
+        if fn:
+            text = S.unpacked(d).decode("latin-1")
+            new = fn(text).encode("latin-1")
+            d = S.refpack(new) if d[1:2] == b"\xfb" else new
+            names.append(n.lower())
+        out.append((n, d))
+    return S.write_big(out), names
+
+
+def dynasty_files(o, read, has):
+    """{disc path: (bytes, what)} for development, aging, retirement, rookies and re-signing"""
+    files = {}
+    up, down = (o.get("dev_speed") or 100) / 100, (o.get("aging") or 100) / 100
+    if (up != 1 or down != 1) and has(PROGRESS):
+        data, names = _edit_big(read(PROGRESS), {n: (lambda t: _development(t, up, down))
+                                                 for n in ("progbadj.csv", "progpadj.csv")})
+        if names:
+            files[PROGRESS] = (data, f"development {round(up * 100)}%, aging {round(down * 100)}%")
+    retire, q = (o.get("retirement") or 100) / 100, o.get("rookie_quality") or 0
+    ed, what = {}, []
+    if retire != 1:
+        ed["retire.csv"] = lambda t: _retire(t, retire)
+        what.append(f"retirement {round(retire * 100)}%")
+    if q in ROOKIE_SHARES:
+        ed["star.csv"] = lambda t: _rookies(t, q)
+        what.append({1: "better rookies", 2: "much better rookies", 3: "weaker rookies"}[q])
+    if ed and has(ROOKIE):
+        data, names = _edit_big(read(ROOKIE), ed)
+        if names:
+            files[ROOKIE] = (data, ", ".join(what))
+    delta = (o.get("resign_chance") or 100) - 100
+    if delta and has(RESIGN):
+        files[RESIGN] = (_resign(read(RESIGN).decode("latin-1"), delta).encode("latin-1"),
+                         f"re-signing {'+' if delta > 0 else ''}{delta} points")
+    return files
+
+
 def prepare(o, read, has):
     """{disc path: (bytes, what)} for the files that change: read(path) gives the disc's, has(path) says it's there"""
     files = {}
@@ -460,6 +657,8 @@ def prepare(o, read, has):
         base = files[SCHEDULE][0] if SCHEDULE in files else read(SCHEDULE)
         files[SCHEDULE] = (new_schedule(base, o["schedule"]),
                            f"the schedule: {o['games']} games a team, all three dynasty years")
+    for key, item in dynasty_files(o, lambda k: files[k][0] if k in files else read(k), has).items():
+        files[key] = item
     if o.get("goals") or o.get("tuning"):
         base = files[DATAFILE][0] if DATAFILE in files else read(DATAFILE)
         data, what = _datafile(base, o)

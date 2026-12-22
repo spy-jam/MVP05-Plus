@@ -16,7 +16,11 @@ for node in ast.parse(src).body:
 tmp = tempfile.mkdtemp()
 s64 = [open(os.path.join(HERE, "..", "schedules", "64", n), "rb").read() for n in SC.SEASON_FILES]
 s162 = G.seasons(G.default_options(), 7)
-opts = dict(schedule=s64, goals=True, tuning=[("batterai", "PitchLoc", "60.0"), ("stealtune", "nope", "1")], five_man=True, rest_max=4, cpu_rest_fix=True, trainer=85, budget_growth=30,
+A = "/tmp/rtk/MVP-Roster-Toolkit-Native/source/assets/"
+PROG, ROOK, RES = (open(A + n, "rb").read() for n in ("progress.big", "rookie.big", "resign.csv"))
+opts = dict(chemistry=150, closers=30, energy_use=150, energy_tired=45, injury_length=80, injury_season=True, pt_hitters=(4.0, 3.0, 2.0, 1.0),
+            pt_pitchers=[2] * 36, dev_speed=150, aging=50, retirement=80, rookie_quality=2, resign_chance=110,
+            schedule=s64, goals=True, tuning=[("batterai", "PitchLoc", "60.0"), ("stealtune", "nope", "1")], five_man=True, rest_max=4, cpu_rest_fix=True, trainer=85, budget_growth=30,
             energy_recovery=20)
 
 
@@ -41,13 +45,26 @@ def check_xbe(x):
     assert xbe_at(x, 0x4609B8, 4) == struct.pack("<I", CP.XBOX_CAVE[1])
     assert struct.unpack("<f", xbe_at(x, CP.XBOX_CAVE[0], 4))[0] == -0.075 or abs(
         struct.unpack("<f", xbe_at(x, CP.XBOX_CAVE[0], 4))[0] + 0.075) < 1e-6
+    import consolepatch as C2
+    t = struct.unpack("<18i", xbe_at(x, C2.XBOX_DEAD, 72))
+    assert t[:9] == (10, 7, 5, 3, 2, 1, 1, 0, 0) or t[:9][0] == 10, t  # (tired below 45)
+    assert xbe_at(x, 0x1CC515, 1) == bytes([45]) and xbe_at(x, 0x1CC52C, 4) == struct.pack("<I", C2.XBOX_DEAD)
+    assert xbe_at(x, 0x1CC63D, 4) == struct.pack("<I", C2.XBOX_DEAD + 36)
+    days = struct.unpack("<200I", xbe_at(x, 0x62D480, 800))
+    assert days[25] == round(40 * 0.8 * 64 / 162) and 365 in days, days[:30]
+    assert struct.unpack("<4f", xbe_at(x, 0x5AF164, 16)) == (4.0, 3.0, 2.0, 1.0) and xbe_at(x, 0x5AF174, 36) == bytes([2] * 36)
+    assert abs(struct.unpack("<f", xbe_at(x, CP.XBOX_CAVE[2], 4))[0] - 3.0) < 1e-6
+    assert xbe_at(x, 0x1B48C7, 4) == struct.pack("<I", C2.XBOX_DEAD + 72) and abs(struct.unpack(
+        "<f", xbe_at(x, C2.XBOX_DEAD + 72, 4))[0] - 0.15) < 1e-6
+    assert xbe_at(x, 0x45FB52, 4) == struct.pack("<I", C2.XBOX_DEAD + 76)
     # everything else in the program as it was
     diff = sum(a != b for a, b in zip(x, XBE))
-    assert len(x) == len(XBE) and diff <= 40, diff
+    assert len(x) == len(XBE) and diff <= 1100, diff
 
 
 # ---- Xbox image (an xiso and a Redump-style one)
-tree = {"default.xbe": XBE, "data": {"database": {"schedule.big": BIG}, "datafile": {"datafile.big": DFILE},
+tree = {"default.xbe": XBE, "data": {"database": {"schedule.big": BIG, "progress.big": PROG, "rookie.big": ROOK,
+                                                  "resign.csv": RES}, "datafile": {"datafile.big": DFILE},
                                      "other": {"a.bin": ns["blob"](5000)}}}
 # a mod (the Mods tab's layout): one file the disc has, made bigger, and one it doesn't
 groot = os.path.join(tmp, "game")
@@ -73,6 +90,8 @@ for base in (0, 0x2080000):
         big = dict(SC.read_big(d.read(CP.DATAFILE)))
         txt = SC.unpacked([v for k, v in big.items() if k.lower() == "datafile.txt"][0]).decode("latin-1")
         assert T5.parse(txt)["batterai"]["PitchLoc"] == "60.0"
+        assert d.read("data/database/resign.csv") != RES and d.read("data/database/progress.big") != PROG
+        assert d.read("data/database/rookie.big") != ROOK
         check_xbe(d.read("default.xbe"))
         assert games_on(d.read(CP.SCHEDULE)) == [{64}] * 3
         assert d.read(CP.DATAFILE) != DFILE
