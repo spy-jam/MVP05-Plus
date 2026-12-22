@@ -1058,5 +1058,20 @@ completekeygoals): 0x45F5D0 picks them, not at random but from a seed of the org
 years in, through one picker per goal slot (0x636070), from the goal list of the club's tier (datafile tier1-6: which
 goals can come up and their X/Y, e.g. tier 1 300 wins over the contract, tier 6 220). So the same club in the same
 year of a contract always gets the same goals. Progress is tracked by 0x499730 on (FORMAT_NOTES' short-season goal
-notes); the job offers after a contract (0x519FE0, reading completekeygoals) and "You have been fired!" (text 7051)
-and the front office's warning (7721) aren't worked through.
+notes).
+
+**Front-office rating, firing and job offers** (0x49B870; "You have been fired!" is text 7051):
+- A rating of 0-10. Fired at 0 (0x1DCD50). Owner Mode's debug override (+0x718/+0x714) replaces it.
+- Win part: a blend of expected and actual win %, weighted toward this season as it goes (actual's share is
+  1.7 x the season's progress, all of it from about 59% in). Expected is last season's win %, or with no past season
+  a figure by tier (tier 1 .603, 2 .554, 3 .529, 4 .505, 5 .480, 6 .430). The blend falls into one of 15 bands of
+  about .025 (.648 and up, .623, ... .327) and a table by tier gives points:
+  tier 1 6-0 (0 at .500 or worse), tier 2 7-0 (0 under .450), 3 7-0, 4 8-0, 5 8-0 (0 under .376), 6 9-0 (0 under .327).
+- Goal part: each met goal adds a weight (slot 1 1.0, slots 2, 3 and 6 0.5, the rest 0.4; at most 4 points). Once
+  a third of the season is gone, slots 1-3 are judged by pace (0x49B1B0), otherwise by the goal itself.
+- Total capped at 10. After the season, playoff wins lift it: 11+ (a title) to at least 8, 7+ to at least 6.
+- When fired (0x1DCD60), clubs are ranked (0x47C180) in six groups and the offer is always the bottom club
+  (0x467770(5)); if that's your club, no offer ("Your team is the worst team in the majors!"). When not fired, an
+  offer from your own club comes at the end of every third season (seasons in % 3 == 2), i.e. a new contract.
+- The front office's warning (text 7721) and Owner Mode's job offers (0x519FE0, completekeygoals) aren't worked
+  through.
