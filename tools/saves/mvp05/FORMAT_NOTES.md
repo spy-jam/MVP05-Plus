@@ -861,8 +861,14 @@ the 25th percentile, 79.0 median), so the CPU leaves a few useful arms unsigned;
 boosts won are kept in a list ([db+0x4C], 0x1ACDC0 count, 0x1ACDD0 player, 0x1ACDE0 kind, 0x1ACE00 amount, 0x1ACE10
 hand) and applied at spring's end straight after progression (0x48F718): kind 8 adds the amount to all five pitch
 controls (pitching fields 4, 9, 14, 19, 24: "Control (All Pitches)"), kinds 6 and 7 add it to a hitter's contact and
-power against one hand (per-hand fields 0 and 1); a plain add, no clamp there. What each mini-game level is worth
-(the results screens, 0x24AC80 and 0x24A590) isn't worked out.
+power against one hand (per-hand fields 0 and 1); a plain add, no clamp there.
+- Recording one (0x1B7870, after a mini-game in spring training): the batting mini-game (game mode 4) gives kind 7
+  for the hitter, the pitching one (mode 5) kind 8 for the pitcher; at most 25 a spring per organization (0x4445E0,
+  the org record's +0x190 list, count in bits 1-5 of +0x384). The amount (0x449AF0) from the score s against a
+  par P (pitching 15,000, batting 6,000): over par, (s - P) / P whole points (batting 18,000 is +2); from 3/4 of par
+  to par, 0; from half par to 3/4, -2; half par or less, -4. Then held so the player's boosts of that kind this
+  spring (0x1E01C0) come to no more than +5 and no less than -4. So a poor score lowers the ratings; not playing
+  costs nothing.
 - EA's own words (Operation Sports' interview with associate producer Ben Brinkman): the mini-games "supplement your
   normal player progression by reaching different point goals", and "we addressed some issues with player
   progression from MVP 2004. In MVP 2005 it functions as it's supposed to." Nintendo World Report's review recalls
