@@ -2365,22 +2365,20 @@ TWEAKS = {
           "Harsher (130%): a 34-year-old 3-star, 65%": 130,
           "Much harsher (150%): a 34-year-old 3-star, 75%": 150}),
         ("prog_fix_slips", "Rating slips",
-         "Ratings are worked out again each spring, and rounding costs some of them a point even when they should "
-         "hold: 85 and 90 fielders slide to 80 over a few seasons. Fixed, a rating that should hold, holds.",
-         {"MVP 05 Default: some ratings slip a point": False,
-          "Fixed": True}),
-        ("prog_equal", "Your players' development",
-         "Each spring the game develops your organization by stricter rules than the CPU clubs: it counts coaches a "
-         "dynasty doesn't have and this season's playing time before anyone has played, so your hitters gain less "
-         "and drop more. Owner mode, which has coaches, isn't changed.",
-         {"MVP 05 Default: stricter for your organization": False,
-          "The same as every other club": True}),
-        ("prog_playing_time", "Playing time and development",
-         "Whether last season's big-league playing time counts each spring, for every club: players who barely "
-         "played gain less and drop more, fading out at 200 plate appearances or 50 innings (79 and 20 in a "
-         "64-game season). Players who were in the minors or hurt aren't affected.",
-         {"MVP 05 Default: only your organization, counting this season": False,
-          "Last season counts, for every club": True}),
+         "Ratings are worked out again each spring, and rounding can take a point off one that should stay the same: "
+         "85 and 90 fielders slide to 80 over a few seasons.",
+         {"MVP 05 Default: ratings can slip a point": False,
+          "Fixed: ratings hold": True}),
+        ("prog_equal", "Your organization",
+         "The game develops your players by stricter rules than the CPU clubs', so your hitters gain less and drop "
+         "more each spring. Owner mode isn't changed.",
+         {"MVP 05 Default: your players develop slower": False,
+          "Same as the CPU clubs": True}),
+        ("prog_playing_time", "Playing time's effect",
+         "Players who barely played in the majors last season gain less and drop more each spring, every club alike. "
+         "Full effect with none; gone at 200 plate appearances or 50 innings (79 and 20 in a 64-game season).",
+         {"MVP 05 Default: doesn't count": False,
+          "Last season's playing time counts": True}),
         ("retirement", "Retirement",
          "The chance a player retires in the off-season, by his age and star level. By default, a 37-year-old "
          "2-star has a 30% chance, stars never retire before 40, and everyone has retired by 45.",

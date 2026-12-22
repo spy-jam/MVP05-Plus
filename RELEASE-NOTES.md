@@ -18,8 +18,8 @@
 - **Awards in short seasons** (on by default): the award races and All-Star votes use 162-game paces, so a reliever's few great innings no longer outweigh a hitter's whole short season.
 - **Player development**, three new settings, off by default:
   - **Rating slips:** rounding costs some ratings a point each spring even when they should hold, so 85 and 90 fielders slide to 80. Fixed, they hold.
-  - **Your players' development:** the game develops your organization by stricter rules than the CPU clubs, counting coaches a dynasty doesn't have and this season's playing time before anyone has played. Set it to the same as every other club.
-  - **Playing time and development:** last season's big-league playing time counts, for every club. Players who barely played gain less and drop more, fading out at 200 plate appearances or 50 innings, scaled to the season.
+  - **Your organization:** the game develops your players by stricter rules than the CPU clubs', counting coaches a dynasty doesn't have and this season's playing time before anyone has played. Set it to the same as the CPU clubs.
+  - **Playing time's effect:** last season's big-league playing time counts, for every club. Players who barely played gain less and drop more, fading out at 200 plate appearances or 50 innings, scaled to the season.
 
 ## Fixed
 - **Season awards after the regular season:** once the playoffs began, the game worked its award winners out from the playoff games alone, so a reliever with a few scoreless innings could be named MVP over the season's best player. Awards now come from the season just played.
