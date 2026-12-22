@@ -8,8 +8,8 @@ Baseball 2005, for Dolphin or Swiss (GameCube), xemu or an Xbox (Xbox) and PCSX2
 
 options: schedule (three season files, as schedules.season_files gives them), games (the season's length; taken from
 the schedule when one is given), goals (dynasty goals sized for the season), mods (mod_files(root): files in place of
-the disc's), tuning ([(record, field, value)] for datafile.txt), five_man, rest_max, cpu_rest_fix, trainer,
-budget_growth, energy_recovery.
+the disc's), tuning ([(record, field, value)] for datafile.txt), and the Dynasty Adjustments in CODE_OPTIONS and
+DATA_OPTIONS (the same on every console).
 
 What was done is kept with the result (read_record): at the image's end, after everything the disc reads, or in
 mvp05plus-patch.json in an Xbox folder. A disc with one is refused: patch the original.
@@ -165,7 +165,8 @@ def xbox_patches(o):
         if not 20 <= t <= 90:
             raise PatchError("tired below is 20 to 90")
         # each "under 60" (cmp r,0x3C) made t, and the two penalty tables (by energy / 10) rebuilt for t in the
-        # never-called 0x8ED50 (9 entries each): a band's middle energy (of those under t) taken as energy x 60 / t on the game's tables
+        # never-called 0x8ED50 (9 entries each): a band's middle energy (of those under t) taken as energy x 60 / t
+        # on the game's tables
         bat, fld = (10, 7, 5, 3, 2, 1), (3, 2, 2, 1, 1, 0)
 
         def table(base):
@@ -597,8 +598,10 @@ def _replace_file(f, platform, path, data, entries, xbox_base=0):
     rec, at, size = entries[path]
     f.seek(0, 2)
     end = f.tell()
-    if platform == "gamecube":
-        nexts = [a for _, a, _ in entries.values() if a > at]
+    if platform == "gamecube":  # (up to whatever comes next: a file, the FST or Start.dol)
+        f.seek(0x420)
+        dol_at, fst_at = struct.unpack(">II", f.read(8))
+        nexts = [a for _, a, _ in entries.values() if a > at] + [x for x in (dol_at, fst_at) if x > at]
         room = (min(nexts) if nexts else end) - at
     else:
         room = (size + SECTOR - 1) // SECTOR * SECTOR
@@ -884,7 +887,8 @@ def prepare(o, read, has):
     """{disc path: (bytes, what)} for the files that change: read(path) gives the disc's, has(path) says it's there"""
     files = {}
     for key, (src, name) in sorted((o.get("mods") or {}).items()):
-        if has(key):  # (a schedule or tuning below is made from the mod's file, when there's one)
+        if has(key) and key not in ("start.dol", "system.cnf") and not key.startswith("slus_"):
+            # (a schedule or tuning below is made from the mod's file, when there's one)
             with open(src, "rb") as f:
                 files[key] = (f.read(), f"mod {name}: {key}")
     if o.get("schedule"):
@@ -951,7 +955,7 @@ def patch(path, dest, options, progress=None):
         have = set(disc.files())
         files = prepare(o, disc.read, lambda k: k in have)
     if not files and not code_changes(platform, o):
-        raise PatchError("nothing on this disc to change: these settings are the same as the game's")
+        raise PatchError("nothing on this disc to change: these are the game's original settings")
     _copy(path, dest + ".part", progress)
     done = []
     try:

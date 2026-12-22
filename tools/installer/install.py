@@ -2435,7 +2435,7 @@ TWEAKS = {
         ("dynasty_trainer", "Trainers",
          "A club's trainer changes how long its new injuries last: over 70 shorter, under 70 longer, by a random share "
          "up to 40%. Clubs whose trainer the game can't find count as 36. Dynasty only: owner mode keeps its trainers.",
-         Slider(35, 100, 5, 35, lambda v: "Game's" if v == 35 else f"{v}",
+         Slider(35, 100, 5, 35, lambda v: "Original" if v == 35 else f"{v}",
                 lambda v: ("each club's trainer, as the game finds him" if v == 35 else
                            "trainers don't change how long injuries last" if v == 70 else
                            f"every club's trainer rated {v}: injuries up to {round(40 * (70 - v) / 34)}% longer"
@@ -4949,6 +4949,8 @@ def console_patcher_tool(frm, root, tk, ttk):
                     extra, "#2a6")
             except (CP.PatchError, D.DiscError, S.ScheduleError, OSError) as e:
                 say(f"Nothing was changed: {e}", "#a33")
+            except Exception as e:  # (anything else: said, not lost in the thread)
+                say(f"Nothing was changed: something went wrong ({type(e).__name__}: {e})", "#a33")
             finally:
                 state["busy"] = False
                 frm.after(0, refresh)
@@ -4983,6 +4985,8 @@ def console_patcher_tool(frm, root, tk, ttk):
                 say(f"Done: {os.path.basename(dest)}" + (" (" + "; ".join(did) + ")" if did else "") + ".", "#2a6")
             except (CP.PatchError, OSError) as e:
                 say(f"Nothing was made: {e}", "#a33")
+            except Exception as e:
+                say(f"Nothing was made: something went wrong ({type(e).__name__}: {e})", "#a33")
             finally:
                 state["busy"] = False
                 frm.after(0, refresh)
@@ -5008,7 +5012,7 @@ def console_patcher_tool(frm, root, tk, ttk):
         rec_box = ttk.Combobox(f, state="readonly", values=names, width=28)
         rec_box.grid(row=1, column=0, sticky="w")
         tree = ttk.Treeview(f, columns=("f", "d", "y"), show="headings", height=14)
-        for c, h, wd in (("f", "Field", 240), ("d", "Disc", 110), ("y", "Yours", 110)):
+        for c, h, wd in (("f", "Field", 240), ("d", "Original", 110), ("y", "Yours", 110)):
             tree.heading(c, text=h)
             tree.column(c, width=wd, anchor="w")
         tree.grid(row=2, column=0, columnspan=4, sticky="nsew", pady=(6, 6))
@@ -5060,7 +5064,7 @@ def console_patcher_tool(frm, root, tk, ttk):
             fill()
             save()
         ttk.Button(btns, text="Set", command=set_value).pack(side="left")
-        ttk.Button(btns, text="Disc's value", command=lambda: set_value(True)).pack(side="left", padx=(6, 0))
+        ttk.Button(btns, text="Original value", command=lambda: set_value(True)).pack(side="left", padx=(6, 0))
         ttk.Button(btns, text="MVP 05 Default (all)", command=clear_all).pack(side="left", padx=(6, 0))
         ttk.Button(btns, text="Close", command=w.destroy).pack(side="left", padx=(18, 0))
         rec_box.bind("<<ComboboxSelected>>", fill)
