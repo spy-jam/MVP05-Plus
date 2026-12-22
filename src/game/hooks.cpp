@@ -408,7 +408,8 @@ X86_FUNC(sub_0045FAD0) {
 // season (x games / 162, at least 1), so a 365-day injury (which the daily count skips: 0x460830 leaves 365 and up)
 // becomes one that counts down and ends in the same share of the season.
 // energy_recovery: the day's energy gain (field 29, written by 0x460830 once a day for every player: up to +30 on a day
-// off, less after playing) is made energy_recovery percent of itself, at most 100. Losses are left alone.
+// off, less after playing) is made energy_recovery / 30 of itself (energy_recovery is a day off's gain), at most 100.
+// Losses are left alone.
 namespace {
 constexpr uint32_t kAttribTable = 0x5ADCC4, kInjuryDays = 31, kEnergy = 29;
 constexpr uint32_t kSuspension = 0x1CDC58;  // the write of a suspension's days (0x1BEB60's), not an injury's
@@ -419,14 +420,14 @@ X86_FUNC(sub_001A1CA0) {
     uint32_t self = ctx.ecx, ret = kernel::R32(ctx.esp), field = kernel::R32(ctx.esp + 4),
              rec = kernel::R32(ctx.esp + 8), value = kernel::R32(ctx.esp + 12);
     uint32_t pct = std::min<uint32_t>(tools::g_injury_length, 400);
-    if (field == kEnergy && ret == kDailyEnergy && kernel::R32(self) == kAttribTable && tools::g_energy_recovery != 100 &&
-        tools::g_energy_recovery >= 50 && tools::g_energy_recovery <= 300) {
+    if (field == kEnergy && ret == kDailyEnergy && kernel::R32(self) == kAttribTable && tools::g_energy_recovery != 30 &&
+        tools::g_energy_recovery >= 1 && tools::g_energy_recovery <= 100) {
         uint32_t saved_ecx = ctx.ecx;
         ctx.ecx = self;
         int old = int(kernel::CallGuest(ctx, 0x1A16A0, {kEnergy, rec})), now = int(value);
         ctx.ecx = saved_ecx;
         if (now > old && old >= 0 && old < 100) {
-            int scaled = std::clamp(old + ((now - old) * int(tools::g_energy_recovery) + 50) / 100, old + 1, 100);
+            int scaled = std::clamp(old + ((now - old) * int(tools::g_energy_recovery) + 15) / 30, old + 1, 100);
             LOG_FIRST(3, "energy: a day's recovery %d -> %d made %d -> %d", old, now, old, scaled);
             kernel::W32(ctx.esp + 12, uint32_t(scaled));
         }
@@ -458,6 +459,30 @@ X86_FUNC(sub_001A1CA0) {
         }
     }
     __imp__sub_001A1CA0(ctx, base);
+}
+
+// Tired below (energy_tired). With the game's Energy Level Effect on, a player under 60 energy loses points at each
+// game's start (0x1CC4D0, the in-game copy of his ratings) and on the rating screens (0x1AE370 / 0x1AE3E0), by his
+// energy's tens: contact, power and speed -10 -7 -5 -3 -2 -1 (0x5AB418), fielding -3 -2 -2 -1 -1 0 (0x5AB430). The
+// energy those places read (field 29, through the table's GetField 0x1A16A0) is given to them as energy x 60 /
+// energy_tired, so the losses start at energy_tired and keep the same steps across it. Nothing else reads it changed.
+namespace {
+bool ReadForTiredness(uint32_t ret) {
+    return ret == 0x1CC50A || ret == 0x1CC5C4 || ret == 0x1CC61B || ret == 0x1AE392 || ret == 0x1AE402;
+}
+}  // namespace
+X86_EXTERN_FUNC(__imp__sub_001A16A0);
+X86_FUNC(sub_001A16A0) {
+    uint32_t ret = kernel::R32(ctx.esp), field = kernel::R32(ctx.esp + 4);
+    __imp__sub_001A16A0(ctx, base);
+    uint32_t tired = tools::g_energy_tired;
+    if (field == kEnergy && tired != 60 && tired >= 10 && tired <= 100 && ReadForTiredness(ret)) {
+        int energy = int(ctx.eax);
+        if (energy >= 0 && energy <= 100) {
+            ctx.eax = uint32_t(std::clamp(int(std::lround(energy * 60.0 / tired)), 0, 100));
+            LOG_FIRST(3, "energy: %d read as %u for tiredness (tired below %u)", energy, ctx.eax, tired);
+        }
+    }
 }
 
 // Season awards after the regular season. The award engine (0x4947E0 by award, 0x48E590 by position, 0x483600 the

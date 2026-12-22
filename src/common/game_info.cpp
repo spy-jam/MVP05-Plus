@@ -33,7 +33,8 @@ const app::GameInfo app::kGame = {
                 {"pitcher_recovery", nullptr, &tools::g_pitcher_recovery},  // % of the game's daily stamina recovery
                 {"injury_length", nullptr, &tools::g_injury_length},  // % of the game's injury lengths
                 {"injury_season", &tools::g_injury_season, nullptr},  // short seasons: new injuries scaled to the season
-                {"energy_recovery", nullptr, &tools::g_energy_recovery},  // % of the game's daily energy recovery
+                {"energy_recovery", nullptr, &tools::g_energy_recovery},  // a day off's energy gain (30 the game's)
+                {"energy_tired", nullptr, &tools::g_energy_tired},  // the energy below which players lose points (60)
                 {"cpu_budget_growth", nullptr, &tools::g_cpu_budget_growth},  // CPU budgets' rise each spring, $100K steps
                 {"sim_hitting", nullptr, &tools::g_sim_hitting},  // % of contact and power in games nobody plays
                 {"sim_cpu_bonus_off", &tools::g_sim_cpu_bonus_off, nullptr},  // games nobody plays: no CPU difficulty bonus

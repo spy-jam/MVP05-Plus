@@ -876,11 +876,11 @@ itself reads durability only for the player screens (0x531642).
   cleared. Flag 1 at a mid-season break of the calendar (0x49C990's step 10: the 2008 All-Star save has every
   big-leaguer at 100, H108 before it catchers down to 31 and middle infielders to 53); flags 1+2 before spring
   (0x485BF0, from 0x48F323), which is the winter's injury clear. So CPU clubs do play tired players: below 60 they
-  lose speed and fielding (the energy notes above). Energy is only read with Energy Level Effect on (0x1ACA00).
+  lose contact, power, speed and fielding (the energy notes below). Energy is only read with Energy Level Effect on (0x1ACA00).
 - In a game only pitchers have an energy meter (the player's +0x400 block, 0x86E80; anyone else reads 0 there, so
   the CPU manager's energy biases and the low-energy injury are pitchers' alone). At-bats, running, dives and plays
   in the field cost nothing: a position player's tiredness is the dynasty's daily energy above (innings at a
-  position x durability), applied at the game's start as the speed and fielding drops below 60.
+  position x durability), applied at the game's start as the contact, power, speed and fielding drops below 60.
 - A pitcher's meter (0x8F670 when he comes in): his stamina left (pitching field 0x1B in a dynasty, his stamina
   rating otherwise) as a pool of points, shown as left / stamina. Each pitch (0x789D0 -> 0x8F8D0) takes
   pitch kind x (0.72 - 0.053 x stamina rating 0-1) x (Pitcher Fatigue slider mapped 0.5-1.5, User 3 / CPU 4, + 0.1),
@@ -1131,7 +1131,10 @@ majors (a 3-, a 4- and a 5-star), 18 unsigned; pay $100,000 for 248 of them (up 
 speed and fielding are lowered when his energy is under 60 (0x1B8320 -> 0x1AE370 for speed, 0x1AE3E0 for fielding,
 when the in-game copies are made, 0x1DD720, and on the player screens, 0x243E9D): speed by 10/7/5/3/2/1 and fielding
 (0-15 steps) by 3/2/2/1/1/0 for energy 0-9, 10-19, 20-29, 30-39, 40-49, 50-59 (tables 0x5AB418, 0x5AB430); never
-below 0. Nothing else reads it there: contact, power and the arm aren't touched.
+below 0. Contact and power (fields 0 and 1 of both batting tables, db+0x18C, vs left and right) lose the speed
+steps too: at the game's start (0x1CC4D0's first loop, into the in-game team's +0xCB4) and on the screens
+(0x1B8390 -> 0x1AE370). The arm and the pitchers' ratings aren't touched. (Corrected 2026-12-22: contact and power
+were missed before.) MVP05-Plus's energy_tired moves where this starts (hooks.cpp, 0x1A16A0).
 
 **Team goals** (the manager's contract goals; org fields 15 numyearsin, 16 tieratstart, 26-33 frangoal1-8, 34
 completekeygoals): 0x45F5D0 picks them, not at random but from a seed of the organization's key x 0xFEEDBEEF and its

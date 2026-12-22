@@ -2256,6 +2256,23 @@ def fit_to_tab(nb, min_tab=None):
 # Game Tweaks, by group (Dynasty a page in the Tools tab, Graphics a window from Settings): (key in
 # mvp05-settings.toml, title, explanation, {choice: value}) for a dropdown, or (key, None, text, None) for a
 # checkbox. The first choice is the game's (what an unset key means).
+class Slider:
+    """A setting picked on a sliding bar, in place of a dropdown's choices: lo to hi in steps, its MVP 05 Default value,
+    and show(v), the few words beside the bar saying what v does."""
+    def __init__(self, lo, hi, step, default, show):
+        self.lo, self.hi, self.step, self.default, self.show = lo, hi, step, default, show
+
+    def snap(self, v):
+        try:
+            v = float(v)
+        except (TypeError, ValueError):
+            return self.default
+        return int(min(self.hi, max(self.lo, self.lo + round((v - self.lo) / self.step) * self.step)))
+
+    def label(self, v):
+        return self.show(v) + ("  (MVP 05 Default)" if v == self.default else "")
+
+
 TWEAKS = {
     "Graphics": [
         ("player_full_detail", None, "More detail: umpires and fielders away from the play get the game's "
@@ -2286,23 +2303,13 @@ TWEAKS = {
     ],
     "Dynasty": [
         ("pitcher_recovery", "Pitchers' rest",
-         "How fast pitchers get their stamina back between games. By default, a starter is ready again two days after "
-         "a full start and relievers are almost never tired.",
-         {"Very slow (25%): starters ready after about 8 days": 25,
-          "Slow (35%): starters ready after about 6 days": 35,
-          "Five-man rotation (50%): starters ready after about 4 days": 50,
-          "A little slower (75%): starters ready after about 3 days": 75,
-          "MVP 05 Default (100%): starters ready after about 2 days": 100}),
+         "How fast pitchers get their stamina back between games. By default, a starter is ready again two days "
+         "after a full start and relievers are almost never tired.",
+         Slider(25, 100, 5, 100, lambda v: f"{v}%: a starter ready in about {round(200 / v)} days")),
         ("injury_length", "Injury length",
-         "How long injured players stay out in a dynasty. By default, most injuries last a few days to a few weeks "
-         "and the worst ones months. How often players get hurt is set by the game's Injury sliders.",
-         {"Much shorter (25%): a 20-day injury lasts 5 days": 25,
-          "Shorter (50%): a 20-day injury lasts 10 days": 50,
-          "A little shorter (75%): a 20-day injury lasts 15 days": 75,
-          "MVP 05 Default (100%): a 20-day injury lasts 20 days": 100,
-          "Longer (150%): a 20-day injury lasts 30 days": 150,
-          "Much longer (200%): a 20-day injury lasts 40 days": 200,
-          "Longest (300%): a 20-day injury lasts 60 days": 300}),
+         "How long injured players stay out. By default, most injuries last a few days to a few weeks and the "
+         "worst ones months. How often players get hurt is set by the game's Injury sliders.",
+         Slider(25, 300, 25, 100, lambda v: f"{v}%: a 20-day injury lasts {20 * v // 100} days")),
         ("playing_time_hitters", "Hitters' playing time",
          "How many times a hitter has to bat a game to be happy with his role. A starter bats about 4 times a "
          "game. By default: Indispensable 4.2, Everyday 3.5, Situational 2.65, Backup 1.35.",
@@ -2327,13 +2334,9 @@ TWEAKS = {
           "Much easier: a save chance every 10 games": 10,
           "Harder: a save chance every 4 games": 25}),
         ("chemistry_effect", "Team chemistry's effect",
-         "How much your club's team chemistry changes its ratings in its games: good chemistry helps, bad hurts, "
-         "50 does nothing. Needs the game's Team Chemistry Effect option on.",
-         {"Off: chemistry doesn't count": 0,
-          "Half: up to 3.5%": 50,
-          "MVP 05 Default: up to 7%": 100,
-          "Strong: up to 10.5%": 150,
-          "Double: up to 14%": 200}),
+         "How much your club's team chemistry changes its ratings in its games: good chemistry helps, bad hurts. "
+         "Needs the game's Team Chemistry Effect option on.",
+         Slider(0, 200, 25, 100, lambda v: f"up to {7 * v / 100:g}%" if v else "off")),
         ("award_full_season", "Short-season awards",
          "In a season shorter than 162 games, award races and All-Star votes count numbers at a 162-game pace, so a "
          "reliever's few great innings don't outweigh a hitter's whole season. The stats themselves don't change.",
@@ -2345,25 +2348,13 @@ TWEAKS = {
          {"MVP 05 Default: hidden": False,
           "Shown, with a daily chemistry log": True}),
         ("dev_speed", "Player development",
-         "The chance a player's ratings go up each spring, by his age and star level. By default, a "
-         "25-year-old 3-star has a 60% chance, and 3-stars and better always go up until 23.",
-         {"Much slower (50%): a 25-year-old 3-star, 30%": 50,
-          "Slower (70%): a 25-year-old 3-star, 42%": 70,
-          "A little slower (85%): a 25-year-old 3-star, 51%": 85,
-          "MVP 05 Default (100%): a 25-year-old 3-star, 60%": 100,
-          "A little faster (115%): a 25-year-old 3-star, 69%": 115,
-          "Faster (130%): a 25-year-old 3-star, 78%": 130,
-          "Much faster (150%): a 25-year-old 3-star, 90%": 150}),
+         "The chance a player's ratings go up each spring, by his age and star level. By default, a 25-year-old "
+         "3-star has a 60% chance, and 3-stars and better always go up until 23.",
+         Slider(50, 150, 5, 100, lambda v: f"{v}%: a 25-year-old 3-star, {min(100, round(60 * v / 100))}%")),
         ("aging", "Aging",
-         "The chance a player's ratings go down each spring, by his age and star level. By default, a "
-         "34-year-old 3-star has a 50% chance, and a 37-year-old 80%.",
-         {"Much gentler (50%): a 34-year-old 3-star, 25%": 50,
-          "Gentler (70%): a 34-year-old 3-star, 35%": 70,
-          "A little gentler (85%): a 34-year-old 3-star, 43%": 85,
-          "MVP 05 Default (100%): a 34-year-old 3-star, 50%": 100,
-          "A little harsher (115%): a 34-year-old 3-star, 58%": 115,
-          "Harsher (130%): a 34-year-old 3-star, 65%": 130,
-          "Much harsher (150%): a 34-year-old 3-star, 75%": 150}),
+         "The chance a player's ratings go down each spring, by his age and star level. By default, a 34-year-old "
+         "3-star has a 50% chance, and a 37-year-old 80%.",
+         Slider(50, 150, 5, 100, lambda v: f"{v}%: a 34-year-old 3-star, {min(100, round(50 * v / 100))}%")),
         ("prog_fix_slips", "Rating slips",
          "Ratings are worked out again each spring, and rounding can take a point off one that should stay the same: "
          "85 and 90 fielders slide to 80 over a few seasons.",
@@ -2382,33 +2373,15 @@ TWEAKS = {
         ("retirement", "Retirement",
          "The chance a player retires in the off-season, by his age and star level. By default, a 37-year-old "
          "2-star has a 30% chance, stars never retire before 40, and everyone has retired by 45.",
-         {"Much later (25%): a 37-year-old 2-star, 8%": 25,
-          "Later (50%): a 37-year-old 2-star, 15%": 50,
-          "A little later (75%): a 37-year-old 2-star, 23%": 75,
-          "MVP 05 Default (100%): a 37-year-old 2-star, 30%": 100,
-          "A little earlier (125%): a 37-year-old 2-star, 38%": 125,
-          "Earlier (150%): a 37-year-old 2-star, 45%": 150,
-          "Much earlier (200%): a 37-year-old 2-star, 60%": 200}),
+         Slider(25, 200, 25, 100, lambda v: f"{v}%: a 37-year-old 2-star, {min(100, round(30 * v / 100))}%")),
         ("contract_prices", "Contract prices",
-         "What players ask for in a new contract, free agents and your own players alike. By default, it comes "
-         "from the player's ratings and what he's paid now.",
-         {"Half (50%): a $4M asking price becomes $2M": 50,
-          "Lower (75%): a $4M asking price becomes $3M": 75,
-          "A little lower (90%): a $4M asking price becomes $3.6M": 90,
-          "MVP 05 Default (100%): a $4M asking price stays $4M": 100,
-          "A little higher (110%): a $4M asking price becomes $4.4M": 110,
-          "Higher (125%): a $4M asking price becomes $5M": 125,
-          "Much higher (150%): a $4M asking price becomes $6M": 150,
-          "Double (200%): a $4M asking price becomes $8M": 200}),
+         "What players ask for in a new contract, free agents and your own players alike. By default, it comes from "
+         "the player's ratings and what he's paid now.",
+         Slider(50, 200, 5, 100, lambda v: f"{v}%: a $4M ask is ${4 * v / 100:.1f}M".replace(".0M", "M"))),
         ("resign_chance", "Re-signing",
-         "How often your own players agree to a new contract with you when theirs runs out. By default, an "
-         "ordinary veteran agrees about half the time and a star almost every time. Each choice makes every "
-         "player that much more or less likely to agree.",
-         {"Much harder: a player who agreed 50% of the time agrees 20%": 70,
-          "Harder: a player who agreed 50% of the time agrees 35%": 85,
-          "MVP 05 Default: an ordinary veteran agrees 50% of the time": 100,
-          "Easier: a player who agreed 50% of the time agrees 65%": 115,
-          "Much easier: a player who agreed 50% of the time agrees 80%": 130}),
+         "How often your own players agree to a new contract when theirs runs out. By default, an ordinary veteran "
+         "agrees about half the time and a star almost every time.",
+         Slider(70, 130, 5, 100, lambda v: f"a 50% player agrees {50 + v - 100}%")),
         ("rookie_quality", "Rookies",
          "The star levels of the rookies the game makes up each year. By default, 52% are 1-stars and 4% are "
          "5-stars.",
@@ -2417,33 +2390,30 @@ TWEAKS = {
           "Better: 40% 1-stars, 7% 5-stars": 1,
           "Much better: 30% 1-stars, 10% 5-stars": 2}),
         ("injury_season", "Short-season injuries",
-         "In a season shorter than 162 games, new injuries last the same share of the season as in a full one: a "
-         "40-day injury is 16 days in a 64-game season. Suspensions aren't changed.",
-         {"MVP 05 Default: the same days in any season": False,
-          "Scaled to the season's length": True}),
+         "In a season shorter than 162 games, new injuries last the same share of the season: a 40-day injury is 16 "
+         "days in a 64-game season. Suspensions aren't changed.",
+         {"MVP 05 Default: same days in any season": False,
+          "Scaled to the season": True}),
         ("energy_recovery", "Energy recovery",
-         "How fast players get their energy back between games. By default, +30 on a day off, and catchers and "
-         "everyday players stay tired. Needs the game's Energy Level Effect option on.",
-         {"MVP 05 Default: +30 a day off": 100,
-          "Faster: +40 a day off": 133,
-          "Much faster: +50 a day off": 167}),
+         "How much energy players get back on a day off (less after a game). Needs the game's Energy Level Effect "
+         "option on.",
+         Slider(5, 60, 5, 30, lambda v: f"+{v} a day off")),
+        ("energy_tired", "Tired below",
+         "The energy where players start to tire. The lower they go, the more they lose: up to 10 points of "
+         "contact, power and speed, and 3 steps of fielding. Needs the game's Energy Level Effect option on.",
+         Slider(20, 90, 10, 60, lambda v: f"{v} energy")),
         ("cpu_budget_growth", "CPU budgets",
-         "How much every CPU club's budget goes up each spring. By default, $6M a year with no end, so Budgets "
-         "hold the CPU clubs back less every season.",
-         {"MVP 05 Default: up $6M every spring": 60,
-          "Up $3M every spring": 30,
-          "Stay the same": 0}),
+         "How much every CPU club's budget goes up each spring. By default, $6M every year with no end, so Budgets "
+         "hold the CPU clubs back less each season.",
+         Slider(0, 60, 10, 60, lambda v: f"+${v / 10:g}M a spring" if v else "no change")),
         ("sim_hitting", "Sim hitting",
-         "Contact and power in simulated games, to bring their batting averages down (.284 in a test dynasty; "
-         "MLB hit .264 in 2005). Games you play aren't changed. (test)",
-         {"MVP 05 Default (100%)": 100,
-          "A little lower (97%)": 97,
-          "Lower (94%)": 94,
-          "Much lower (90%)": 90}),
+         "Contact and power in simulated games, to bring their batting averages down (.284 in a test dynasty; MLB "
+         "hit .264 in 2005). Games you play aren't changed. (test)",
+         Slider(80, 100, 1, 100, lambda v: f"{v}% contact and power")),
         ("sim_cpu_bonus_off", "CPU difficulty bonus",
          "On All-Star and MVP, CPU hitters get a bonus (+2% and +4%). In a simulated game both clubs are the CPU's, "
          "so it only adds hits. Games you play aren't changed.",
-         {"MVP 05 Default: in every game": False,
+         {"MVP 05 Default: every game": False,
           "Not in simulated games": True}),
     ],
 }
@@ -2453,8 +2423,8 @@ CHECK_DEFAULTS = {"player_full_detail": True, "award_full_season": True}  # on/o
 
 # The Dynasty Adjustments page's tabs, by key, in order
 DYNASTY_SECTIONS = (
-    ("Season", ("pitcher_recovery", "energy_recovery", "injury_length", "injury_season", "chemistry_effect",
-                "award_full_season")),
+    ("Season", ("pitcher_recovery", "energy_recovery", "energy_tired", "injury_length", "injury_season",
+                "chemistry_effect", "award_full_season")),
     ("Playing time", ("playing_time_hitters", "playing_time_pitchers", "playing_time_closers", "happiness_debug")),
     ("Development", ("dev_speed", "aging", "prog_fix_slips", "prog_equal", "prog_playing_time", "rookie_quality",
                      "retirement")),
@@ -2466,6 +2436,8 @@ DYNASTY_SECTIONS = (
 def default_choice(choices, key=None):
     """The value of a setting's MVP 05 Default choice (the first, if none is named that); an on/off setting's is
     CHECK_DEFAULTS' (off if it isn't there)."""
+    if isinstance(choices, Slider):
+        return choices.default
     if all(isinstance(v, bool) for v in choices.values()):
         return CHECK_DEFAULTS.get(key, False)
     return next((v for k, v in choices.items() if k.startswith("MVP 05 Default")), list(choices.values())[0])
@@ -2487,6 +2459,36 @@ def tweak_controls(parent, items, saved, tk, ttk, row=0, width=58, about=None, o
             on_change()
     r = row
     for key, title, text, choices in items:
+        if isinstance(choices, Slider):  # (only on pages that explain a setting where the pointer is)
+            name = ttk.Label(parent, text=title)
+            name.grid(row=r, column=0, sticky="w", pady=3)
+            row_f = ttk.Frame(parent)
+            row_f.grid(row=r, column=1, sticky="w", padx=(14, 0), pady=3)
+            var = tk.IntVar(value=choices.default)
+            shown = ttk.Label(row_f, text=choices.label(choices.default), width=40, anchor="w")
+
+            def moved(v, var=var, spec=choices, shown=shown, holder=[]):
+                n = spec.snap(v)
+                if holder and abs(float(v) - n) > 1e-6:
+                    holder[0].set(n)  # (on its steps: comes back here with n)
+                    return
+                shown.configure(text=spec.label(n))
+                if var.get() != n:
+                    var.set(n)
+            bar_ = ttk.Scale(row_f, from_=choices.lo, to=choices.hi, orient="horizontal", length=200, command=moved)
+            moved.__defaults__[-1].append(bar_)
+            for keys, d in ((("<Left>", "<Down>"), -1), (("<Right>", "<Up>"), 1)):
+                for k_ in keys:
+                    bar_.bind(k_, lambda _, d=d, var=var, spec=choices, b=bar_:
+                              (b.set(spec.snap(var.get() + d * spec.step)), "break")[1])
+            bar_.pack(side="left")
+            shown.pack(side="left", padx=(10, 0))
+            for w in (name, bar_, shown):
+                for event in ("<Enter>", "<FocusIn>"):
+                    w.bind(event, lambda _, title=title, text=text: about(title, text), add="+")
+            r += 1
+            controls.append((key, var, (choices, bar_, shown)))
+            continue
         if choices is not None and about:
             name = ttk.Label(parent, text=title)
             name.grid(row=r, column=0, sticky="w", pady=3)
@@ -2537,6 +2539,14 @@ def tweak_controls(parent, items, saved, tk, ttk, row=0, width=58, about=None, o
             if c is None:
                 var.set(saved.get(key, CHECK_DEFAULTS.get(key, False)) is True)
                 continue
+            if isinstance(c[0], Slider):
+                spec, bar_, shown = c
+                v = saved.get(key, spec.default)
+                v = spec.snap(v) if isinstance(v, int) and not isinstance(v, bool) else spec.default
+                var.set(v)
+                bar_.set(v)
+                shown.configure(text=spec.label(v))
+                continue
             choices, box = c
             if key in custom:  # (its custom choice named for what's set)
                 for n_ in [n_ for n_, x in choices.items() if x == 0]:
@@ -2554,7 +2564,8 @@ def tweak_controls(parent, items, saved, tk, ttk, row=0, width=58, about=None, o
             var.set(name)
 
     def values():
-        out = {key: (var.get() if c is None else c[0].get(var.get(), default_choice(c[0], key)))
+        out = {key: (var.get() if c is None else c[0].snap(var.get()) if isinstance(c[0], Slider) else
+                     c[0].get(var.get(), default_choice(c[0], key)))
                for key, var, c in controls}
         for key in custom:  # (custom is saved by its window, with its numbers: not by picking it)
             if out.get(key) == 0 and saved_now.get(key) != 0:

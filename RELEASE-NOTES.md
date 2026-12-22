@@ -14,17 +14,19 @@
 - **All-Star votes:** the Votes column on the game's League News screen, always blank before, now shows each player's votes, the same as League News.
 
 ## Dynasty Adjustments
-- **On tabs:** Season, Playing time, Development, Money and Sim games, every setting a title and a dropdown, lined up.
+- **On tabs:** Season, Playing time, Development, Money and Sim games, every setting on one line.
+- **Sliding bars** for the settings that are amounts (pitchers' rest, injury length, development, aging, retirement, contract prices and more), with what each step does beside the bar.
 - **Awards in short seasons** (on by default): the award races and All-Star votes use 162-game paces, so a reliever's few great innings no longer outweigh a hitter's whole short season.
 - **Player development**, three new settings, off by default:
   - **Rating slips:** rounding costs some ratings a point each spring even when they should hold, so 85 and 90 fielders slide to 80. Fixed, they hold.
   - **Your organization:** the game develops your players by stricter rules than the CPU clubs', counting coaches a dynasty doesn't have and this season's playing time before anyone has played. Set it to the same as the CPU clubs.
   - **Playing time's effect:** last season's big-league playing time counts, for every club. Players who barely played gain less and drop more, fading out at 200 plate appearances or 50 innings, scaled to the season.
 - **Short-season injuries** (off by default): in a season shorter than 162 games, a new injury lasts the same share of the season as in a full one, so a 40-day injury is 16 days in a 64-game season. Even the longest injuries heal within the season. Suspensions aren't changed.
-- **Energy recovery:** how fast players get their energy back between games, from the game's +30 on a day off to +40 or +50. Needs the game's Energy Level Effect option on.
-- **CPU budgets:** every CPU club's budget goes up $6M every spring with no end, so Budgets hold them back less each season. Choose $3M, or keep them where they are.
+- **Energy recovery:** the energy players get back on a day off, from +5 to +60 (the game's is +30). Needs the game's Energy Level Effect option on.
+- **Tired below:** the energy where players start to tire, from 20 to 90 (the game's is 60). Tired players lose up to 10 points of contact, power and speed and 3 steps of fielding.
+- **CPU budgets:** every CPU club's budget goes up $6M every spring with no end, so Budgets hold them back less each season. Set it anywhere from $6M down to no change.
 - **Sim games** (test), for the high batting averages in simulated games:
-  - **Sim hitting:** contact and power a little lower in simulated games, down to 90%.
+  - **Sim hitting:** contact and power a little lower in simulated games, down to 80%.
   - **CPU difficulty bonus:** on All-Star and MVP, CPU hitters get a bonus. In a simulated game both clubs are the CPU's, so it only adds hits. Leave it out of simulated games.
   - Games you play aren't changed.
 
