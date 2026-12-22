@@ -1294,3 +1294,17 @@ notes).
 - The contract-end screen (0x519FE0 -> 0x51A590; completekeygoals reset): with A- or better, an extension you may
   decline to pick any organization (text 20023); B+ or lower (not fired), the contract is just extended (6904);
   fired, the bottom club's offer, and declining it ends the career (6902/6903).
+
+## Console Patcher (tools/installer/consolepatch.py, 2026-12-22)
+
+Patches a console copy instead of hooking: each one checks the bytes it replaces. Xbox default.xbe: the season
+length (0x19D1A3), the win-percentage goal's 486.0 (0x5B8C30), pitchers' rest (0x44A539 imm 10; 0x44A505 and 0x44A52A
+repointed), the rest limit (0x1D050F), the CPU resting column (0x1A72D6 dec, 0x1A72DC sar taken out), trainers
+(0x1C6E8F jl made jmp, 0x1C6EA2 push t-70 / pop eax, 0x5AEB34), CPU budgets (0x636004), energy recovery and use
+(0x4609B8 and 0x4609D4 repointed), tired below (cmp r,0x3C at 0x1AE39B, 0x1CC513, 0x1CC5CD, 0x1AE40B, 0x1CC624; the
+tables' operands at 0x1AE3B7, 0x1CC52C, 0x1CC5E6 and 0x1AE427, 0x1CC63D repointed to 9-entry tables), injury days
+(0x62D480, 4 x 50; 0 and 365 kept), playing time (0x5AF164, 0x5AF174), team chemistry (0x1B48C7 repointed: its 0.1)
+and closers (0x45FB52 repointed: the 0.2). Free room for new constants: int3 padding at 0x443464/0x443468/0x44346C and
+the never-called 0x8ED50 (about 800 bytes: the tables at +0, chemistry +72, closers +76). Data files on every disc:
+progress.big (progbadj/progpadj), rookie.big (retire.csv, star.csv), resign.csv, datafile.big (goals, tuning),
+schedule.big. What was done is kept after the image's end (JSON, u32 length, "MVP05PLUS-PATCH1").
