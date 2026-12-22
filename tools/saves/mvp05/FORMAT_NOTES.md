@@ -1011,7 +1011,13 @@ kept for their spots ("Don't Replace Setup/Closers"), a strategic swap only with
 "panic substitution" when none fits. The hit-and-run (**hitnrun**) is points on a base chance by the double-play
 situation (DP 2-100: +50), the inning (8+: -50), the runner's steal and speed ratings (low -30 / -80, high +5 / +10),
 the hitter's contact (low -70, high +10), speed (low -70, high +10) and power (high -70); Low/Med/High 60/40/10.
-Thresholds inside each pitching check aren't worked through.
+- The closer (0xC7770): only in the last inning (0xC7650: the game's innings less the current one, less one more
+  for the home side's half, no more than 0) and not if he's already been used; he comes in with a lead of 1-3
+  ("Insert Closer: Lead %d"), in a tie at home ("Tie Situation"), or with a bigger lead when the lead less the runners
+  on is 3 or less ("Lead %d Runners %d": the tying run at the plate or on deck). The setup man (0xD00F0): the same
+  leads, from the eighth (0xC79B0 with 1 inning left allowed), unless the closer is the one to bring in. The bullpen's
+  two warm slots count as ready above 0.6 readiness (0xC76E0). The fatigue and strategic-swap thresholds aren't
+  worked through.
 
 **Retirement** (the offseason's rookie/retirement object, built at 0x486730; retire.csv loaded by 0x44A920 at +8,
 22 ages from 24 x 5 star levels, as fractions): each player is tried by 0x460E00(player, years ahead, flag):
