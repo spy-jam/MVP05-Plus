@@ -978,3 +978,14 @@ one player each way, 17 between big-league clubs, the rest between farm clubs; n
   to 59 / 79 / 89 / 100, each a chance of four outcomes (70/20/10/0, 20/60/20/0, 10/20/60/10, 0/20/50/30) worth
   0.20 / 0.15 / 0.10 / 0.05 (a delay or error size: lower is better). Which rating +0x4C0 is (the in-game player's
   copy) isn't pinned down.
+
+**The CPU manager in games.** Pitching changes are EA's bullpenai.cpp (debug lines from 0x58767F on): the current
+pitcher is replaced for a reason, checked in turn by 0xDD300 (fatigue first: 0xC7770; then 0xD00F0, 0xD0300, the
+strategic swap 0xD51E0), each logging RDR_PITCHER_FATIGUE / _STRATEGICSWAP / _SETUPMAN / _CLOSER; a reliever is
+warmed (_ShouldWarmupPitcher, _GetBullPenWarm) and picked from the two bullpen slots by his energy and readiness, with
+biases for the innings left, the outs, the runners and the lead (_FindPullRelieverLateBias), setup men and closers
+kept for their spots ("Don't Replace Setup/Closers"), a strategic swap only with enough batters to face, and a
+"panic substitution" when none fits. The hit-and-run (**hitnrun**) is points on a base chance by the double-play
+situation (DP 2-100: +50), the inning (8+: -50), the runner's steal and speed ratings (low -30 / -80, high +5 / +10),
+the hitter's contact (low -70, high +10), speed (low -70, high +10) and power (high -70); Low/Med/High 60/40/10.
+Thresholds inside each pitching check aren't worked through.
