@@ -1015,5 +1015,6 @@ Thresholds inside each pitching check aren't worked through.
   the best of his age and position keeps none of the chance, one at the worst all of it.
 - Then against a random 0-1 (0x44D1F0). With the flag (another call, from 0x4760DC), only players 40 or older are
   tried, at (age - 40) x 0.2: 20% at 41, all at 45.
-So a star (no table chance before 37) can still retire at 37 if he's had a long injury, at 50%, and the good ones
-for their age retire far less than the table says. The Dynasty Adjustments' Retirement setting scales retire.csv.
+So any player 24 or older with more than 100 days of injury left faces 0.5 x (1 - how good he is), whatever his
+age and star level (a young star with a season-ending injury included), and the good ones for their age retire far
+less often than the table says. The Dynasty Adjustments' Retirement setting scales retire.csv.
