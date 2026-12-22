@@ -875,7 +875,9 @@ itself reads durability only for the player screens (0x531642).
   The resets (0x1C1120): flag 1 every player's energy to 100 and playedtoday to 0, flag 2 every injury
   cleared. Flag 1 at a mid-season break of the calendar (0x49C990's step 10: the 2008 All-Star save has every
   big-leaguer at 100, H108 before it catchers down to 31 and middle infielders to 53); flags 1+2 before spring
-  (0x485BF0, from 0x48F323), which is the winter's injury clear. So CPU clubs do play tired players: below 60 they
+  (0x485BF0, from 0x48F323), which is the winter's injury clear. Nothing that picks a lineup reads energy: its only
+  readers are the daily pass, the game-start copy, the rating screens' penalty (0x1AE370/0x1AE3E0) and the screens'
+  readouts (0x1A72D0, 0x1ACA00, 0x4D5560 ...). So CPU clubs never rest a tired regular (off days aside): below 60 they
   lose contact, power, speed and fielding (the energy notes below). Energy is only read with Energy Level Effect on (0x1ACA00).
 - In a game only pitchers have an energy meter (the player's +0x400 block, 0x86E80; anyone else reads 0 there, so
   the CPU manager's energy biases and the low-energy injury are pitchers' alone). At-bats, running, dives and plays
