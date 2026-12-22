@@ -836,8 +836,9 @@ where f = 4 x slider^2 (slider 0-1, so 1.0 at 50, 4.0 at 100, 0 at 0) of the eve
 41 runner, 42 pitcher, 43 batter, 44 fielder) and g = (2 - durability)^2 / 2 with the in-game durability (field 0x12
 as 0-1, 0x87D10): 2.0 at 0, 1.125 at 0.5, 0.5 at 1. So durability does count, in the game: the least durable player is
 hurt four times as often as the most. The bases (0x62D8D8 on, % each time the event happens): runner 0.25, 0.25, 0.25;
-pitcher 2.0, 0.01, and one scaled by 100 (0x8ED50, with the pitcher's energy: the low-energy injury); fielder 5.0, 1.0,
-5.0, 1.0; batter 3.0, 10.0, 1.5. The dynasty code itself reads durability only for the player screens (0x531642).
+pitcher 2.0 or 0.01 (0x8EBB0/0x8EC80; a third, 0x8ED50, scaled from a value over 880 by throw kind, is never called); fielder 5.0, 1.0,
+5.0, 1.0; batter 3.0, 10.0, 1.5. The pitcher's 2.0 is under 20% energy, 0.01 otherwise (below). The dynasty code
+itself reads durability only for the player screens (0x531642).
 
 **Which injury and how long** (0x866E0, after a roll above passes; tables in default.xbe, not in the data files):
 - 30% of the time (0x62D478 = 30) the injury comes from the event's major list (0x62DD50, up to 10 kinds per event
@@ -861,8 +862,21 @@ pitcher 2.0, 0.01, and one scaled by 100 (0x8ED50, with the pitcher's energy: th
   SS, LF, CF, RF, DH; the counts at his game entry +0x3E4) add 16/d to playerattrib 0x1C (playedtoday), d between a
   low and a high by his durability (0 up to 0.4 of its range, full from 0.99): P 1.5-3, C 1.5-3.5, 1B 3.5-6, 2B 2.5-5,
   3B 3-5.5, SS 2.5-5, LF/CF/RF 3.5-6, DH 6-9. So a catcher's day is worth about four DH days, and a durable player
-  wears about half as fast. It's 0 in every save (cleared by the day), so it's the day's wear that the energy update
-  works from; that update (field 0x1D) isn't found. Energy is only read with Energy Level Effect on (0x1ACA00).
+  wears about half as fast.
+- Each day (0x460830, every player, from 0x49B04C): w = playedtoday / 16 (the day's wear in games). Energy (field
+  0x1D) goes up by round(30 x (1 - w)), or down by round(2 x (w - 1)) if w is 1 or more; playedtoday back to 0. So a
+  day off gives +30, a DH day about +27, a low-durability catcher's day +10. The drop itself is the game's own energy
+  use, written back after each game. Energy is only read with Energy Level Effect on (0x1ACA00).
+- The same daily pass counts injuries down a day, except suspensions (counted per game, 0x1BE940) and injuries of
+  365 days or more, which wait for the winter.
+- Energy and injuries: only a pitcher's in-game energy counts, at each pitch (0x7C6F0 -> 0x7CB7A): under the pitcher
+  record's LowEnergyInjury (0.20 in datafile.txt) the roll's base is 2.0% (0x8EBB0), otherwise 0.01% (0x8EC80), x the
+  Pitcher Injury Frequency slider and durability as above: 200 times as likely. Hitters', runners' and fielders'
+  rolls don't read energy at all.
+- Injury days are rolled between the kind's range (0x1AA9F0: low + random(high - low)), then in a dynasty or owner
+  mode (0x1C6C20, from 0x1D05CA) changed by the organization's trainer (its staff record's rating 0x0A; 36 with
+  none): at 70 or more cut by up to 40% x (rating - 70) / 30, under 70 lengthened by up to 40% x (70 - rating) / 34
+  (a random share of that), at least 1 day. That's how a 365 becomes 251 and starts counting down.
 
 **Simulated games** have no formula of their own: no quick-sim code or source file is in the game (its source paths
 are the gameplay AI: batterai/batteraicpu, pitcherai/pitcheraicpu, fielderai and liveplay*, runnerai,
