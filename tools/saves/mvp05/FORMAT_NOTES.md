@@ -1004,3 +1004,16 @@ kept for their spots ("Don't Replace Setup/Closers"), a strategic swap only with
 situation (DP 2-100: +50), the inning (8+: -50), the runner's steal and speed ratings (low -30 / -80, high +5 / +10),
 the hitter's contact (low -70, high +10), speed (low -70, high +10) and power (high -70); Low/Med/High 60/40/10.
 Thresholds inside each pitching check aren't worked through.
+
+**Retirement** (the offseason's rookie/retirement object, built at 0x486730; retire.csv loaded by 0x44A920 at +8,
+22 ages from 24 x 5 star levels, as fractions): each player is tried by 0x460E00(player, years ahead, flag):
+- His age: days since his birth date / 365.25 (+ the years ahead). Under 24 he never retires; 45 or older always.
+- If he's hurt (injury kind, field 0x1E) for more than 100 more days (field 0x1F), the chance is 0.5; otherwise
+  retire.csv's for his age and star level (field 0x16).
+- That chance x (1 - how good he is for his age and position): 0x44AA00 first works out every player's skill (+0xE74
+  by player) and, for each age and each of 14 position groups, the best and worst (+0x413C, +0x460C); a player at
+  the best of his age and position keeps none of the chance, one at the worst all of it.
+- Then against a random 0-1 (0x44D1F0). With the flag (another call, from 0x4760DC), only players 40 or older are
+  tried, at (age - 40) x 0.2: 20% at 41, all at 45.
+So a star (no table chance before 37) can still retire at 37 if he's had a long injury, at 50%, and the good ones
+for their age retire far less than the table says. The Dynasty Adjustments' Retirement setting scales retire.csv.
