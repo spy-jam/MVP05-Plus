@@ -911,6 +911,28 @@ Budget Adjustment Percent (10, 1 to 100), Make All Players Free Agents, Run Play
 through function pointers (Add Points 0x4C9D80, Unlock All Unlockables 0x204600) and check boxes write globals (the
 happiness lines 0x65829E), so a search for reads of the object finds almost nothing; that says nothing about whether an
 option works.
+Each check box or number has a pointer at item+0x48 and its value at +0x4C; the menu's screen code (0x4C9FD0 and
+0x4CA720) copies them to and from the game's globals. The ones bound to globals:
+| Option | Global | What reads it |
+|---|---|---|
+| Franchise Soak Test | 0x658268 | 9 places: pop-ups answer themselves (choice 1), the soak loop's timer (0x658258) |
+| Force Momentum / Value | 0x6572A4 / 0x6572A8 | the Game Impact bonus (FORMAT_NOTES "Fake Game Impact") |
+| ODM Stress Test (Main Menu Only) | 0x658278 | front end 0x4BA2A0-0x4BAAB0, 0x50BAD0, 0x51D530 |
+| Enable Audio EVLOG | 0x65A70D | audio |
+| Show Debug Player Happiness Info | 0x65829E | the Current Contract screen (0x23E7BF) |
+| Injure Players Frequently | 0x658698 | two injury rolls (below): the roll is taken as 0, so every chance hits |
+| Cpu Budget Adjustment Percent | 0x636004 | 0x49C0C0: added to each CPU club's budget each spring (60, in $100K steps, not a percent) |
+| Show FPS, Show Debug Text, Show Xbox Safe Zone, Draw Frame Rate Graph | 0x63A5C0, 0x65A778, 0x660396, 0x6603D6 | |
+| Override Field/Sky Variation and Index | 0x653F24-0x653F30 | stadium look |
+| Enable Pad Recording | 0x658699 | |
+Options without a global (Stat Pumper, Shortcut To Off-Season, Make All Players Free Agents, ...) are buttons whose
+callbacks the item holds.
+
+Simulated-game injury roll (0x479B80, thiscall: player slot, team side, kind; 16 callers in the sim engine
+0x479D00-0x497B70 and the day's sims 0x49C160/0x49CCC0): chance = max(1 - durability, 0.01) x (kind 0: 0.001, 1: 0.0125,
+2: 0.015), durability being field 0x12 made 0-1 (0x1ABD40); a hit then takes 30% (0x62D478) from the major list as
+the in-game roll does. 0x47A860 (from the day pass 0x49BD93 / 0x49C301) is a second roll of the same form. Injure Players
+Frequently makes both certain.
   never. Clubs still play tired players when the bench has nobody for the position or two have sat: below 60 they
   lose contact, power, speed and fielding (the energy notes below). Energy is only read with Energy Level Effect on (0x1ACA00).
 - In a game only pitchers have an energy meter (the player's +0x400 block, 0x86E80; anyone else reads 0 there, so
