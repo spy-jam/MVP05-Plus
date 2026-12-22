@@ -107,7 +107,7 @@ def xbox_patches(o):
     games = o.get("games")
     if games and games != 162:
         out.append((0x19D1A3, struct.pack("<I", 162), struct.pack("<I", games),
-                    f"the season is {games} games (it goes on to the playoffs by itself)"))
+                    f"the season is {games} games (it ends by itself)"))
         if o.get("goals"):
             ff = max(1, round(40 * games / 162))
             out += [(0x5B8C30, _f32(486.0), _f32(3.0 * games), f"win-percentage goal: checked over 3 x {games} games"),
@@ -118,9 +118,9 @@ def xbox_patches(o):
     if o.get("five_man"):
         # pitchers' daily rest (0x44A4E0): 10 + 15% of stamina + up to (rating - 70) / 30 x 5 at random, halved
         out += [(0x44A539, b"\x0a", b"\x05", "pitchers' rest: 5 a day instead of 10"),
-                _jmp_ops(0x44A505, 0x5901B4, 0x58EADC) + ("pitchers' rest: half the random bonus (2.5)",),
-                (XBOX_CAVE[0], b"\xcc" * 4, _f32(-0.075), "pitchers' rest: 7.5% of stamina (the constant)"),
-                _jmp_ops(0x44A52A, 0x592AD8, XBOX_CAVE[0]) + ("pitchers' rest: 7.5% of stamina instead of 15%",)]
+                _jmp_ops(0x44A505, 0x5901B4, 0x58EADC) + ("pitchers' rest: half the random bonus",),
+                (XBOX_CAVE[0], b"\xcc" * 4, _f32(-0.075), "pitchers' rest: 7.5% of the rating instead of 15%"),
+                _jmp_ops(0x44A52A, 0x592AD8, XBOX_CAVE[0]) + ("pitchers' rest: 7.5% of the rating instead of 15%",)]
     n = o.get("rest_max")
     if n and n != 2:
         if not 1 <= n <= 9:
@@ -137,10 +137,10 @@ def xbox_patches(o):
         # 0x1C6C20: every club's trainer rated t (both of its paths through the <70 branch, its constant 1/34
         # made 1/30 when t is 70 or more): push t - 70 / pop eax in place of add eax,-70
         f = 1 / 30 if t >= 70 else 1 / 34
-        out += [(0x1C6E8F, b"\x7c", b"\xeb", "trainers: one rating for every club (1 of 3)"),
+        out += [(0x1C6E8F, b"\x7c", b"\xeb", f"trainers: every club's trainer rated {t}"),
                 (0x1C6EA2, b"\x83\xc0\xba", bytes([0x6A, (t - 70) & 0xFF, 0x58]),
-                 "trainers: one rating for every club (2 of 3)"),
-                (0x5AEB34, _f32(1 / 34), _f32(f), f"trainers: every club's trainer rated {t} (3 of 3)")]
+                 f"trainers: every club's trainer rated {t}"),
+                (0x5AEB34, _f32(1 / 34), _f32(f), f"trainers: every club's trainer rated {t}")]
     g = o.get("budget_growth")
     if g is not None and g != 60:
         if not 0 <= g <= 60:
@@ -151,14 +151,14 @@ def xbox_patches(o):
     if e and e != 30:
         if not 5 <= e <= 60:
             raise PatchError("energy recovery is 5 to 60")
-        out += [(XBOX_CAVE[1], b"\xcc" * 4, _f32(float(e)), "energy recovery (the constant)"),
+        out += [(XBOX_CAVE[1], b"\xcc" * 4, _f32(float(e)), f"players get back {e} energy on a day off"),
                 _jmp_ops(0x4609B8, 0x58E2A0, XBOX_CAVE[1]) + (f"players get back {e} energy on a day off",)]
     u = o.get("energy_use")
     if u and u != 100:
         if not 10 <= u <= 500:
             raise PatchError("energy use is 10% to 500%")
         # the day's loss round(2 x (wear - 1)) (0x4609D0): its 2.0 made 2 x energy_use%
-        out += [(XBOX_CAVE[2], b"\xcc" * 4, _f32(2.0 * u / 100), "energy use (the constant)"),
+        out += [(XBOX_CAVE[2], b"\xcc" * 4, _f32(2.0 * u / 100), f"players lose {u}% of the game's energy a day"),
                 _jmp_ops(0x4609D4, 0x58E254, XBOX_CAVE[2]) + (f"players lose {u}% of the game's energy a day",)]
     t = o.get("energy_tired")
     if t and t != 60:
@@ -176,13 +176,13 @@ def xbox_patches(o):
                 vals.append(base[j] if 10 * i < t and j < 6 else 0)
             return struct.pack("<9i", *vals)
         out.append((XBOX_DEAD, XBOX_DEAD_BYTES[:72], table(bat) + table(fld),
-                    f"tired below {t}: the penalty tables"))
+                    f"tired below {t}"))
         for at in (0x1AE39B, 0x1CC513, 0x1CC5CD, 0x1AE40B, 0x1CC624):
             out.append((at + 2, b"\x3c", bytes([t]), f"tired below {t}"))
         for at in (0x1AE3B7, 0x1CC52C, 0x1CC5E6):
-            out.append(_jmp_ops(at, 0x5AB418, XBOX_DEAD) + (f"tired below {t}: contact, power, speed",))
+            out.append(_jmp_ops(at, 0x5AB418, XBOX_DEAD) + (f"tired below {t}",))
         for at in (0x1AE427, 0x1CC63D):
-            out.append(_jmp_ops(at, 0x5AB430, XBOX_DEAD + 36) + (f"tired below {t}: fielding",))
+            out.append(_jmp_ops(at, 0x5AB430, XBOX_DEAD + 36) + (f"tired below {t}",))
     pct = o.get("injury_length") or 100
     games = o.get("games") or 162
     f = pct / 100 * (games / 162 if o.get("injury_season") and 12 <= games < 162 else 1)
@@ -200,14 +200,14 @@ def xbox_patches(o):
         if not 0 <= c <= 300:
             raise PatchError("team chemistry's effect is 0% to 300%")
         # 0x1B4870: each rating moved by chemistry x 0.1 x 0.7; its 0.1 (0x58E274, shared) made 0.1 x c% in free room
-        out += [(XBOX_DEAD + 72, XBOX_DEAD_BYTES[72:76], _f32(0.1 * c / 100), "team chemistry (the constant)"),
+        out += [(XBOX_DEAD + 72, XBOX_DEAD_BYTES[72:76], _f32(0.1 * c / 100), f"team chemistry's effect {c}%"),
                 _jmp_ops(0x1B48C7, 0x58E274, XBOX_DEAD + 72) + (f"team chemistry's effect {c}%",)]
     k = o.get("closers")
     if k and k != 20:
         if not 5 <= k <= 100:
             raise PatchError("a closer's mark is 0.05 to 1.00 save chances a game")
         # 0x45FAD0: a Closer at 0.2 save chances a game (0x58E688, shared): its comparison pointed at k / 100
-        out += [(XBOX_DEAD + 76, XBOX_DEAD_BYTES[76:80], _f32(k / 100), "closers' playing time (the constant)"),
+        out += [(XBOX_DEAD + 76, XBOX_DEAD_BYTES[76:80], _f32(k / 100), f"a Closer at {k / 100:.2f} save chances a game"),
                 _jmp_ops(0x45FB52, 0x58E688, XBOX_DEAD + 76) + (f"a Closer at {k / 100:.2f} save chances a game",)]
     h = o.get("pt_hitters")
     if h:
@@ -285,9 +285,9 @@ def gc_patches(o):
     if t:
         if not 40 <= t <= 100:
             raise PatchError("a trainer's rating is 40 to 100")
-        out += [(0x800A5384, 0x2C030045, 0x38600000 | t, f"trainers: every club's trainer rated {t} (1 of 2)"),
+        out += [(0x800A5384, 0x2C030045, 0x38600000 | t, f"trainers: every club's trainer rated {t}"),
                 (0x800A5388, 0x4081002C, 0x60000000 if t >= 70 else 0x4800002C,
-                 f"trainers: every club's trainer rated {t} (2 of 2)")]
+                 f"trainers: every club's trainer rated {t}")]
     g = o.get("budget_growth")
     if g is not None and g != 60:
         if not 0 <= g <= 60:
@@ -304,7 +304,7 @@ def gc_patches(o):
             raise PatchError("energy use is 10% to 500%")
         hi, lo = (GC_FREE + 0x8000) >> 16, GC_FREE & 0xFFFF
         what = f"players lose {u}% of the game's energy a day"
-        out += [(GC_FREE, 0x9421FD40, _bf(2.0 * u / 100), "energy use (the constant)"),
+        out += [(GC_FREE, 0x9421FD40, _bf(2.0 * u / 100), f"players lose {u}% of the game's energy a day"),
                 (0x8055A5F8, 0x3D208060, 0x3D200000 | hi, what), (0x8055A5FC, 0xEC00002A, 0xC1890000 | lo, what),
                 (0x8055A600, 0xC189F6A4, 0xEC000332, what), (0x8055A604, 0xD001000C, 0x3D208060, what),
                 (0x8055A608, 0xC001000C, 0xC189F6A4, what)]
@@ -395,8 +395,8 @@ def ps2_patches(o):
     if t:
         if not 40 <= t <= 100:
             raise PatchError("a trainer's rating is 40 to 100")
-        word(0x1B7CCC, 0x28620046, 0x24020000 | (1 if t < 70 else 0), f"trainers: every club's trainer rated {t} (1 of 2)")
-        word(0x1B7CD4, 0x2462FFBA, 0x24020000 | ((t - 70) & 0xFFFF), f"trainers: every club's trainer rated {t} (2 of 2)")
+        word(0x1B7CCC, 0x28620046, 0x24020000 | (1 if t < 70 else 0), f"trainers: every club's trainer rated {t}")
+        word(0x1B7CD4, 0x2462FFBA, 0x24020000 | ((t - 70) & 0xFFFF), f"trainers: every club's trainer rated {t}")
     g = o.get("budget_growth")
     if g is not None and g != 60:
         if not 0 <= g <= 60:
@@ -656,6 +656,19 @@ def new_datafile(big, games):
 
 
 # ---------------------------------------------------------------- the whole job
+
+def code_changes(platform, o):
+    """the program's changes for options o on this console"""
+    if platform == "xbox":
+        return xbox_patches(o)
+    if platform == "ps2":
+        return ps2_patches(o)
+    import gciso
+    todo = gciso.patches(o.get("games") if o.get("games") != 162 else None, bool(o.get("five_man")))
+    if not o.get("goals"):
+        todo = [p for p in todo if p[0] == gciso.SEASON_AT or p[0] not in GC_GOALS]
+    return todo + gc_patches(o)
+
 
 def plan(platform, options):
     """the options cleaned for the platform: (options, notes)"""
@@ -937,9 +950,8 @@ def patch(path, dest, options, progress=None):
     with open_target(path)[1] as disc:  # (checks it's MVP 2005 first)
         have = set(disc.files())
         files = prepare(o, disc.read, lambda k: k in have)
-    if not files and not any(k in o for k in ("five_man", "rest_max", "cpu_rest_fix", "trainer", "budget_growth",
-                                               "energy_recovery", "games")):
-        raise PatchError("nothing on this disc to change")
+    if not files and not code_changes(platform, o):
+        raise PatchError("nothing on this disc to change: these settings are the same as the game's")
     _copy(path, dest + ".part", progress)
     done = []
     try:
@@ -952,11 +964,8 @@ def patch(path, dest, options, progress=None):
                 f.seek(dol_at + gciso._file_offset(dol_head, gciso.SEASON_AT))
                 if struct.unpack(">I", f.read(4))[0] != gciso.LI_R3 | 162:
                     raise PatchError(ALREADY)
-                todo = gciso.patches(o.get("games") if o.get("games") != 162 else None, bool(o.get("five_man")))
-                if not o.get("goals"):
-                    todo = [p for p in todo if p[0] == gciso.SEASON_AT or p[0] not in GC_GOALS]
                 try:
-                    done += gciso._patch(f, dol_at, dol_head, todo + gc_patches(o))
+                    done += gciso._patch(f, dol_at, dol_head, code_changes(platform, o))
                 except gciso.IsoError as e:
                     raise PatchError(str(e))
                 entries, xb = _gc_entries(f), 0
@@ -992,12 +1001,12 @@ def patch(path, dest, options, progress=None):
             if moved:
                 done.append(f"{moved} file{'s' if moved > 1 else ''} too big for {'its' if moved == 1 else 'their'} "
                             "place, added at the disc's end")
-            rec = json.dumps(_record(platform, done, o)).encode("utf-8")
+            rec = json.dumps(_record(platform, _tidy(done), o)).encode("utf-8")
             f.seek(0, 2)
             f.write(rec + struct.pack("<I", len(rec)) + RECORD_MAGIC)
         _verify(dest + ".part", platform, files)
         os.replace(dest + ".part", dest)
-        done = list(dict.fromkeys(d.split(" (1 of")[0].split(" (2 of")[0].split(" (3 of")[0] for d in done))
+        done = _tidy(done)
     except BaseException:
         try:
             os.remove(dest + ".part")
@@ -1067,8 +1076,14 @@ def _patch_folder(path, o, platform="xbox"):
         os.replace(p + ".new", p)
         done.append(what)
     with open(os.path.join(root, RECORD_FILE), "w", encoding="utf-8") as f:
-        json.dump(_record(platform, done, o), f, indent=1)
-    return list(dict.fromkeys(done))
+        json.dump(_record(platform, _tidy(done), o), f, indent=1)
+    return _tidy(done)
+
+
+def _tidy(done):
+    """each change once, its parts ("(1 of 3)") as one"""
+    import re
+    return list(dict.fromkeys(re.sub(r" \(\d of \d\)$", "", d) for d in done))
 
 
 def restore_folder(path):
