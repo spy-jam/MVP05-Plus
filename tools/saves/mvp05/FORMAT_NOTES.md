@@ -1018,6 +1018,24 @@ lights and effects. The ones that decide play (2005 Xbox values):
   slowed (FastestTimeWarp 70-80%, SlowestTimeWarp 100-160%); the infield and outfield alignments (if_*, of_*: feet
   and depths for standard, pull, slap, shifts, bunts, in).
 
+**Which of these the game reads** (checked 2026-12-22): a datafile.txt field reaches the game only through a tunable
+registered by its name (the registration calls name each field, sometimes built from parts: "ContQualityMinMod_%s",
+"%s_Use"; Owner Mode's 0x1EC9F0 is one, "FanHappiness0t20" and so on). A field whose name, or any piece of it, is
+nowhere in default.xbe isn't read. By that test these are dead on Xbox, whatever datafile.txt says:
+- **cpubatter**, all 37 (no "PathErr", "MPH_MaxMiss", "HOT_"/"WARM_" names, "PredictedPath"...): editing the CPU's
+  swing percents or pitch-path errors does nothing.
+- **batter**, all 63 (the launch angles, Hit_Speed_MPH, Best/WorstHitPower, the hot/cold contact and power mods,
+  spin, bat sizes; the "HitPower" and "BALL_RADIUS" in the xbe belong to other things).
+- **runner**, all 89 (the lead and steal percents above), and **baseball** (the cursor sizes).
+- In **pitcher**: MinAccuracyMiss, BallBreakingEff, BallFastballEff, Pitch_Fatigue_Spline, CPUPitch_MissExecuteBias,
+  mMedRisk/mLowRisk/SaferHighRisk, the un-prefixed Delay group (SameBatter_NoRunners ...) and the Pitching group.
+  Read: LowEnergyInjury, Best/WorstPitches, the CC/CU/UC/UU throw-over rates, Pitch_Effectiveness_Spline,
+  CPUPitch_PitchBias.
+- In the difficulty levels (skillbase, rookie, pro, allstar, mvp): BatTimeWindow and the Min/MaxVertContactZone.
+- Read in full or nearly: batterai (all but BallUDInfluence), stealtune (all but ManagerRating), hitnrun (all but
+  its Low/Med/High/Max steps), the pitch kinds, MomentImpactVariables, emotion, blowncall, arguments, tier1-6, fintweak.
+  So the notes on batter, cpubatter and runner above describe data the Xbox game never loads.
+
 **The gameplay sliders** (Options, Gameplay Tuning, text 1399; saved in the settings header of a dynasty save, four
 89-byte sets from 0x150, defaults 50): the menu rows (0x21BD60) in order: User Pitch Meter Difficulty, Pitch Speed, CPU
 Pitcher Ball Rate, User/CPU Pitcher Fatigue, User/CPU Pitch Control, Bullpen Fatigue Rate and Grace, User/CPU Batting
