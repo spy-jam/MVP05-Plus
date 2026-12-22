@@ -872,6 +872,20 @@ itself reads durability only for the player screens (0x531642).
   big-leaguer at 100, H108 before it catchers down to 31 and middle infielders to 53); flags 1+2 before spring
   (0x485BF0, from 0x48F323), which is the winter's injury clear. So CPU clubs do play tired players: below 60 they
   lose speed and fielding (the energy notes above). Energy is only read with Energy Level Effect on (0x1ACA00).
+- In a game only pitchers have an energy meter (the player's +0x400 block, 0x86E80; anyone else reads 0 there, so
+  the CPU manager's energy biases and the low-energy injury are pitchers' alone). At-bats, running, dives and plays
+  in the field cost nothing: a position player's tiredness is the dynasty's daily energy above (innings at a
+  position x durability), applied at the game's start as the speed and fielding drops below 60.
+- A pitcher's meter (0x8F670 when he comes in): his stamina left (pitching field 0x1B in a dynasty, his stamina
+  rating otherwise) as a pool of points, shown as left / stamina. Each pitch (0x789D0 -> 0x8F8D0) takes
+  pitch kind x (0.72 - 0.053 x stamina rating 0-1) x (Pitcher Fatigue slider mapped 0.5-1.5, User 3 / CPU 4, + 0.1),
+  x 1.1 in one state of the meter. The 0.72 and 0.667 are 36 / WorstPitches and 100 / BestPitches (datafile.txt's
+  pitcher record, 50 and 150), so from full a stamina-36 pitcher has about 50 pitch units and a stamina-100 one 150,
+  before the slider (x 1.1 at 50). Pitch kinds (datafile.txt's Fatigue in each pitch record): changeup, circle
+  change, palmball, knuckleball 0.75; fastball, two-seam, slider 1.00; cutter, curve, forkball, sinker, slurve,
+  knuckle curve, splitter 1.05; screwball 1.25. Bullpen warm-up throws cost too (0x8FA10, x Bullpen Fatigue Rate,
+  slider 7, for a CPU side). The meter also drops while he isn't warm (0x86DD0, warm-up throws against 7-20 by
+  role).
 - The same daily pass, for pitchers (0x460A13 on): stamina left (pitching field 0x1B) below his stamina (field 0)
   gets 10 + 15% of his stamina back each day (0x44A4E0), plus 0-4 at random with an organization trainer over 70
   (up to (rating - 70) / 30 x 5; 70 counts as none), capped at his stamina. So a pitcher with stamina 80 gets 22 a
