@@ -969,7 +969,10 @@ Pitching mini-game difficulty. A simulated game is CPU against CPU, so only the 
 Contact and Power, CPU Infielder and Outfielder Speed, CPU Catch Effort and Errors, CPU Pitch Control and Ball Rate are
 the ones that move the sim's batting line.
 - Where they're kept: the gameplay settings object ([[[0x65A690]+8]+0x6F4]+0x10) holds four sets of 89 signed bytes
-  at +0x234 (set n at +0x234 + 0x59n), the set a side uses at +0x18 + 4 x side (+0x230 for the user's). 0x19EE40 reads
+  at +0x234 (set n at +0x234 + 0x59n), the set a side uses at +0x18 + 4 x side (+0x230 for the user's). That side
+  field is the side's difficulty (0x86F40 reads it for a user side), so the four sets are the sliders of Rookie, Pro,
+  All-Star and MVP, and a game, simmed ones too, uses the set of each side's difficulty. A CPU side's difficulty bonus
+  comes from the game's difficulty instead (0x86F40 -> 0xAC040). 0x19EE40 reads
   slider id i of a set, 0x19EE80 reads it as i x 0.01, 0x19EE10 writes it (the Gameplay Tuning screen, 0x21BC00, with
   its row's value + 50). The menu's ids (0x21BD60's pairs) are the byte indexes: 0 User Pitch Meter Difficulty, 1 Pitch
   Speed, 2 CPU Pitcher Ball Rate, 3 User Pitcher Fatigue, 4 CPU Pitcher Fatigue, 5 User Pitch Control, 6 CPU Pitch
