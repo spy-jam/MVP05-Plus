@@ -802,3 +802,43 @@ tendencies from his plate discipline.
 - prog_playing_time: every player is given a penalty from last season's big-league numbers (table 0): -20 x (1 -
   used / needed), needed 200 plate appearances or 50 innings x season games / 162; none with no big-league numbers.
 - The log shows the user's staff modifiers the first time (to see what a dynasty's missing coaches give).
+
+## Star power, rookies, injuries, simulated games, CPU clubs (Xbox default.xbe, MVP05-Plus, 2026-12-21)
+
+**Star power never changes.** Only two places write playerattrib 0x16: the rookie maker (0x472510, at 0x4728B1) and
+the Edit Player screen (fe_sec 0x5290D8). Over every pair of the test dynasty's saves, 2007's World Series to the
+2009 Opening Day, no player's star power changed.
+
+**Rookies take the retired players' places, and their star levels.** Each winter 0x4840C0 gives every retired
+player's key to a new player through 0x472510(key, mode). With a key and mode other than 1, the new player gets the
+retired player's star power (0x472544) and position (0x4726BB); only with mode 1 is the star drawn from rookie.big's
+star.csv (the five shares at +0x135FC), and only with no key the position from its distro column (14 at +0x1359C).
+The second loop (0x484486: key 0, mode 1) makes new players only while the league has fewer than 3,250 (0xCB2), which
+a running dynasty never does. Seen: the league's count of hitters and pitchers at each star level is exactly the same
+in all four saves (1,724 hitters: 616, 435, 352, 211, 110 at 1-5 stars; 1,440 pitchers: 524, 380, 327, 148, 61), and
+the 332 players new in the 2009 spring are 65% 1-stars, 26% 2-stars, 6%, 2%, 1% (the retired players' mix, not
+star.csv's 52/24/12/8/4). So the league's star mix never changes, and the Dynasty Adjustments' Rookies setting (which
+edits star.csv) has next to no effect.
+- Their ratings: rookie.big's tables by star level and position (contact.csv, power.csv, fielding.csv, baserun.csv;
+  stamina.csv, control.csv, movement.csv, 4sfbvel.csv for pitchers; discipli.csv, durable.csv, pickoff.csv, ...), in
+  5-point bands. Ages 19-22 (2009: 87, 102, 107 and 36). retire.csv: the retirement chance by age and star level.
+
+**Injuries** happen in the games themselves (played or simulated), by event (EA's playerinjuries.cpp, the categories
+at 0x5832A4: hit by a pitch, a foul ball or a comebacker, wall and diving catches, plays at the plate, slides,
+throws, a pitcher's stamina, ...), at the rates of the game's four Injury Frequency sliders (runner, pitcher,
+batter, fielder); a tired pitcher has a low-energy injury chance of its own (tunable LowEnergyInjury, 0x75A30). A
+dynasty only applies them (0x1BE8EA, 0x1CDC55): durability (playerattrib 0x12) isn't read by the dynasty code at all,
+only by the player screens (0x531642).
+
+**Simulated games** use the gameplay engine's sim (SIM_MODE_PER_AT_BAT, "Simulating Game Per At Bat"), not a
+separate formula; not decoded. What it makes (the test dynasty's 2005-2008 seasons, every club, 64 games): AVG
+.279-.289, OBP .346-.357, SLG .437-.459, HR 2.9-3.2% of plate appearances, K 17.6%, BB 9.5-10.1%, BABIP .316-.327,
+SB 63-66%. MLB 2005: .264/.330/.419, HR 2.7%, K 16.4%, BB 8.2%, BABIP .295: the sim's batting average is about 20
+points high, nearly all of it on balls in play, with a point and a half more walks.
+
+**CPU roster moves.** In OD08, 2H08 and OD09, 24-28 CPU minor leaguers in all were clearly better (5+ on the Save
+Editor's skill) than the bottom quarter of their own big-league club at their side (hitters or pitchers): veterans
+in AAA (Quinlan, Gload, Torrealba, Werth), not prospects. Nothing that needs fixing.
+
+**Spring training mini-games** boost the user's own players (feeng.loc 23400-23450, a most per game per player);
+not decoded.
