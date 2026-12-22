@@ -984,6 +984,13 @@ of the 30 organizations in order (the user's only when its auto-finish is asked 
   own clubs (median pay $400,000 -> $600,000) and 235 by others (148 of them at exactly their old pay; 2 or 3 years
   whatever their age; 54% at the minimum). No sign that clubs earlier in the order get the better players.
 
+**The CPU's rosters during the season**: the daily pass (0x49B020) runs 0x496CC0 for each organization; for one that
+isn't the user's it runs 0x487C10 (the injured lists and roster fix, 0x476700 -> 0x44BAD0 above) and 0x48F840, which
+builds the free-agent list (0x4827F0) and runs the same roster fill as the spring (0x487500, above), so CPU clubs sign
+free agents to fill holes in season too. The user's clubs get none of it. The roster changes in the test saves come in
+bursts (22 of 30 clubs changed 1-4 big-leaguers over the 2008 All-Star day, H108 -> ASG08; none over the deadline
+day, BTD08 -> ATD08), so the pass has conditions of its own (0x496D8E) not worked through.
+
 ## Gameplay tuning (datafile.big's datafile.txt; MVP05-Plus, 2026-12-21)
 
 Every game, played or simulated, is played by the engine, and the engine's numbers are in datafile.txt: 21,425
