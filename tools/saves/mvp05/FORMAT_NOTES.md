@@ -729,15 +729,20 @@ qualifiers" 13135), Votes (0x4FE040), League and Team Transactions (0x4D19A0), F
 
 ## Player progression (Xbox default.xbe, MVP05-Plus, 2026-12-21)
 
-**When.** Once a year, when spring training ends: the dynasty's step 10 (0x49C990 -> 0x48F340). Ratings don't move
+**When.** Once a year, when spring training ends, whatever the season's length: the dynasty's step 10 (0x49C990 -> 0x48F340). Ratings don't move
 during the season or the offseason: in the test dynasty they change between ST08 and OD08 (2,145 players' contact vs
 RHP) and between ST09 and OD09 (2,110), and not between any other pair of saves (2008 Opening Day to the 2009 spring).
 Star power never changes (0 of 3,250 players over every pair).
 
 **Who.** 0x48F340 builds the tables (0x44A350: progress.big's progbadj/progbinc/progbdec for hitters, progp* for
-pitchers), then for each level (majors, AAA, AA, A) works out the club's coaching modifiers (0x449C00) and runs
-0x486200 for every player on it; then every player left (free agents) with no coaching modifiers and no
-playing-time penalty. A pitcher uses the pitcher tables for all his ratings, hitting and fielding too.
+pitchers). Then only the user's organization (0x1ADF50(0), its MLB, AAA, AA and A clubs) goes through 0x486200 with
+staff modifiers (0x449C00) and the playing-time penalty; every other player not hidden (playerattrib 0x0B), the 29
+CPU organizations and the free agents alike, goes through with neither (0x48F6BB: no modifiers, penalty 0). A
+pitcher uses the pitcher tables for all his ratings, hitting and fielding too.
+- Seen in ST08 -> OD08 and ST09 -> OD09: the CPU clubs' hitters match the model with no modifiers; the Royals' don't
+  (contact/power: big-leaguers 49% down against 36% modelled, farm 49% two or more up against 61%). Best fit for
+  the Royals: modifier -10 to -20 and playing time -20 on every hitter. Their pitchers (stamina, fastball control)
+  match no modifier, the same as the CPU's.
 
 **One rating** (0x1D3800 / 0x1D3870 for the vs-L/R contact and power / 0x1D38E0 for the pitching ratings; the roll
 is 0x460470, the size table 0x44A2D0):
@@ -757,17 +762,22 @@ is 0x460470, the size table 0x44A2D0):
 - New rating = trunc(min + (min(max, 100) - min) x (pct + change) x 0.01), clamped to the range. In float32 the round
   trip loses a point for some values even with no change: of 0-100, 5, 10, 20, 23, 40, 43, 46, 49, 53, 59, 67, 73,
   80, 86, 92, 98, 99; of 0-15, 3, 6, 12 and 13. Seen in the saves: contact/power at those values ends a point down
-  19% of the time against 8% for the rest, and 0 changes 16% against 35%.
-- Checked: simulated with the stock tables and no coaching modifiers, the hitters' contact/power changes match ST08
-  -> OD08 and ST09 -> OD09 (51/54% two or more up, 17/16% down, sizes up to +14 and the star bonus to +16).
+  19% of the time against 8% for the rest; the 0-15 ratings at 3, 6, 12 and 13 drop 28-41% of the time against
+  17-18% at every other value (so 85 and 90 fielding, range, arm ... slide to 80 on rolls meant to hold them).
+- Checked: simulated with the stock tables, no modifiers and no penalty, the CPU clubs' hitters' contact/power
+  changes match ST08 -> OD08 and ST09 -> OD09 (about half two or more up, a sixth down, sizes to +14, +16 with the
+  star bonus).
 
-**Playing time** (0x48F55E, this season's numbers when it runs; it fits as spring training's): a hitter with under 30
-plate appearances (batting stat 11) gets -20 + 2/3 x PA; a pitcher with under 20 IP gets -IP. The pitcher's lacks
-the hitter's -20 (0x48F5B7), so a pitcher who didn't pitch gets no penalty and one with 19 IP gets -19. Speed and
-every pitch's velocity always get -100: the smallest group, up or down.
+**Playing time** (0x48F55E, the user's organization only): a hitter with under 30 plate appearances this season
+(batting stat 11) gets -20 + 2/3 x PA; a pitcher with under 20 IP gets -IP. This season's tables are empty when it
+runs (tagged tables 21-23 are empty in every spring and Opening Day save), so every one of the user's hitters gets
+-20. The pitcher's lacks the hitter's -20 (0x48F5B7), so with no innings his is 0 (and one with 19 IP would get
+-19). Speed and every pitch's velocity always get -100: the smallest group, up or down.
 
-**Coaching** (0x449C00, the club's MLB staff for the majors and its minors staff for the farm; org fields 4/5
-manager, 6/7 hitting coach, 8/9 pitching coach, 13 trainer): each staff rating below 40 is -20, 40-60 -10, 61-70 0,
+**Staff** (0x449C00, the user's MLB staff for his big-league club and his minors staff for the farm; org fields 4/5
+manager, 6/7 hitting coach, 8/9 pitching coach, 13 trainer). Only owner mode has coaches and a trainer: a dynasty's
+org records hold the same eight words there for every club, and its database.big has managers only; a key that isn't
+found reads the table's default row (0x19AA20): each staff rating below 40 is -20, 40-60 -10, 61-70 0,
 71-90 +10, over 90 +20. Which drives which rating:
 - Hitting coach contact (field 14): contact and power vs both hands (its power, field 13, isn't used); bunting (15):
   bunting; discipline (16): plate discipline. A pitcher's contact and power always get -40.
