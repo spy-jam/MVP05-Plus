@@ -891,6 +891,12 @@ itself reads durability only for the player screens (0x531642).
   knuckle curve, splitter 1.05; screwball 1.25. Bullpen warm-up throws cost too (0x8FA10, x Bullpen Fatigue Rate,
   slider 7, for a CPU side). A reliever who isn't warm shows up to 70% less (0x86E80: - 0.7 x (1 - warmth), warmth
   from 0x86DD0, warm-up throws against 7-20 by role); the bullpen's 0.6 readiness check reads that warmth.
+- The day's starter (0x1C3280, at a game's set-up from 0x1D107C, for a club whose set-up's fourth argument is 0,
+  most likely the CPU's): the scheduled starter's rotation slot (0x1B8D20) decides a chance of a swap. Slots 1-3:
+  only when he has under 70% of his stamina left (then always); slot 4: 5%; slot 5: 15%. A swap (0x1BC960) draws
+  one pitcher at random from the club's list at +0x18 (count +0x1C) and starts him (0x1BC320) only if he isn't hurt
+  and is fully rested; otherwise the scheduled starter goes. So with slower rest (Pitchers' rest under 100%) a tired
+  starter is often replaced by a rested arm, but on one random draw: a miss and he starts tired.
 - After the game his stamina left goes back to the dynasty (0x1CEC4B, pitching field 0x1B), and both energy
   resets (the mid-season one and spring's) fill every pitcher's stamina too (0x1C11E0).
 - The same daily pass, for pitchers (0x460A13 on): stamina left (pitching field 0x1B) below his stamina (field 0)
