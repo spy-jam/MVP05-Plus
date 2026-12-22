@@ -14,6 +14,7 @@
 #include <mutex>
 #include <string>
 #include <vector>
+#include <random>
 #include <cmath>
 #include <cstring>
 #include <chrono>
@@ -407,6 +408,8 @@ X86_FUNC(sub_0045FAD0) {
 // injury_season: in a season shorter than 162 games a new injury's days (not a suspension's) are first scaled to the
 // season (x games / 162, at least 1), so a 365-day injury (which the daily count skips: 0x460830 leaves 365 and up)
 // becomes one that counts down and ends in the same share of the season.
+// energy_use: the day's energy loss (the same write, when a day's wear is a game or more: round(2 x (wear - 1))) is
+// made energy_use percent of itself, at least 0. Losses are what tire the regulars the CPU then rests.
 // energy_recovery: the day's energy gain (field 29, written by 0x460830 once a day for every player: up to +30 on a day
 // off, less after playing) is made energy_recovery / 30 of itself (energy_recovery is a day off's gain), at most 100.
 // Losses are left alone.
@@ -429,6 +432,18 @@ X86_FUNC(sub_001A1CA0) {
         if (now > old && old >= 0 && old < 100) {
             int scaled = std::clamp(old + ((now - old) * int(tools::g_energy_recovery) + 15) / 30, old + 1, 100);
             LOG_FIRST(3, "energy: a day's recovery %d -> %d made %d -> %d", old, now, old, scaled);
+            kernel::W32(ctx.esp + 12, uint32_t(scaled));
+        }
+    }
+    if (field == kEnergy && ret == kDailyEnergy && kernel::R32(self) == kAttribTable && tools::g_energy_use != 100 &&
+        tools::g_energy_use >= 10 && tools::g_energy_use <= 500) {
+        uint32_t saved_ecx = ctx.ecx;
+        ctx.ecx = self;
+        int old = int(kernel::CallGuest(ctx, 0x1A16A0, {kEnergy, rec})), now = int(kernel::R32(ctx.esp + 12));
+        ctx.ecx = saved_ecx;
+        if (now < old && old <= 100) {
+            int scaled = std::max(0, old - int(std::lround((old - now) * tools::g_energy_use / 100.0)));
+            LOG_FIRST(3, "energy: a day's loss %d -> %d made %d -> %d", old, now, old, scaled);
             kernel::W32(ctx.esp + 12, uint32_t(scaled));
         }
     }
@@ -1342,4 +1357,52 @@ X86_FUNC(sub_001A72D0) {
     ctx.ecx = saved_ecx;
     ctx.eax = saved_eax;
     LOG_FIRST(3, "resting: club's rest chances made by cpu_rest %u (level %u, column %u)", mode, level, column);
+}
+
+// How many tired regulars a CPU club rests before a game (cpu_rest_max, the game's 2). 0x1D04A0 (thiscall on the
+// in-game team, the level as its one argument) fills a chances[10] array (0x1A72D0), then, until its list of
+// substitutions (a small vector at [ebp-0x20]: vtable 0x5AE598, data, count, capacity 10, its 10-byte buffer after it)
+// holds 2, takes the highest chance left, rolls it (x100, truncated: sat if it's no more than the chance) and puts in a
+// bench player through 0x1CC720 (thiscall: position, chances, list), and zeroes that chance. For another limit the
+// same is done here, with the arrays on the guest stack and the limit in place of 2.
+X86_EXTERN_FUNC(__imp__sub_001D04A0);
+X86_FUNC(sub_001D04A0) {
+    uint32_t limit = tools::g_cpu_rest_max;
+    if (limit == 2 || limit < 1 || limit > 9) {
+        __imp__sub_001D04A0(ctx, base);
+        return;
+    }
+    uint32_t team = ctx.ecx, level = kernel::R32(ctx.esp + 4), saved_esp = ctx.esp;
+    ctx.esp -= 0x100;  // (room below the caller's stack for the arrays, kept clear of the calls' own pushes)
+    uint32_t area = ctx.esp + 0x40, chances = area, list = area + 0x40, buf = area + 0x60;
+    for (uint32_t i = 0; i < 0x80; i += 4) kernel::W32(area + i, 0);
+    kernel::W32(list, 0x5AE598);
+    kernel::W32(list + 4, buf);
+    kernel::W32(list + 8, 0);
+    kernel::W32(list + 12, 10);
+    kernel::W32(list + 16, 0);
+    ctx.ecx = team;
+    kernel::CallGuest(ctx, 0x1A72D0, {chances, level});
+    static std::mt19937 rng{std::random_device{}()};
+    uint32_t rested = 0;
+    for (int guard = 0; guard < 10; guard++) {
+        if (kernel::R32(list + 8) >= limit) break;
+        int best = -1, top = 0;
+        for (int i = 0; i < 10; i++) {
+            int c = int(kernel::R32(chances + 4 * uint32_t(i)));
+            if (c > top) top = c, best = i;
+        }
+        if (best < 0) break;
+        int roll = int(std::uniform_real_distribution<double>(0.0, 1.0)(rng) * 100.0);
+        if (roll <= top) {
+            ctx.ecx = team;
+            kernel::CallGuest(ctx, 0x1CC720, {uint32_t(best), chances, list});
+            rested++;
+        }
+        kernel::W32(chances + 4 * uint32_t(best), 0);
+    }
+    ctx.esp = saved_esp;
+    ctx.ecx = team;
+    LOG_FIRST(3, "resting: up to %u rested before a game (%u sat)", limit, rested);
+    kernel::Return(ctx, 0, 1);
 }

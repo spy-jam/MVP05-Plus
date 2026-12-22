@@ -2408,6 +2408,13 @@ TWEAKS = {
           "MVP 05 Default: 52% 1-stars, 4% 5-stars": 0,
           "Better: 40% 1-stars, 7% 5-stars": 1,
           "Much better: 30% 1-stars, 10% 5-stars": 2}),
+        ("energy_use", "Energy use",
+         "How much energy players lose from playing. By default an everyday player loses only 1-3 a game and a "
+         "catcher about 10, so few regulars ever tire enough to be rested. Needs the game's Energy Level Effect "
+         "option on for the ratings to drop; resting happens either way.",
+         Slider(50, 300, 25, 100, lambda v: f"{v}%",
+                lambda v: f"an everyday player loses about {max(1, round(2 * v / 100))} a game, a catcher {round(10 * v / 100)}",
+                {50: 'Less', 150: 'More', 200: 'Much more', 300: 'Most'})),
         ("cpu_rest", "CPU resting",
          "Before each game the CPU clubs rest up to two tired regulars, more often the more tired they are (a player "
          "in the 30s sits 60% of the time). EA built in less resting late in the season and in the playoffs, but a "
@@ -2416,6 +2423,10 @@ TWEAKS = {
           "Less late in the season, least in the playoffs": 1,
           "More rest": 2,
           "Never": 3}),
+        ("cpu_rest_max", "CPU rests a game",
+         "The most tired regulars a CPU club rests before one game, if its bench has players for their positions.",
+         Slider(1, 6, 1, 2, lambda v: f"{v}", lambda v: f"up to {v} player{'s' if v > 1 else ''} a game",
+                {1: 'Fewer', 3: 'More', 4: 'Many'})),
         ("injury_season", "Short-season injuries",
          "In a season shorter than 162 games, new injuries last the same share of the season: a 40-day injury is 16 "
          "days in a 64-game season. Suspensions aren't changed.",
@@ -2458,9 +2469,8 @@ CHECK_DEFAULTS = {"player_full_detail": True, "award_full_season": True}  # on/o
 
 # The Dynasty Adjustments page's tabs, by key, in order
 DYNASTY_SECTIONS = (
-    ("Season", ("chemistry_effect", "award_full_season")),
-    ("Rest & injuries", ("pitcher_recovery", "energy_recovery", "energy_tired", "cpu_rest", "injury_length",
-                         "injury_season")),
+    ("Season", ("injury_length", "injury_season", "chemistry_effect", "award_full_season")),
+    ("Rest", ("pitcher_recovery", "energy_use", "energy_recovery", "energy_tired", "cpu_rest", "cpu_rest_max")),
     ("Playing time", ("playing_time_hitters", "playing_time_pitchers", "playing_time_closers", "happiness_debug")),
     ("Development", ("dev_speed", "aging", "prog_fix_slips", "prog_equal", "prog_playing_time", "rookie_quality",
                      "retirement")),

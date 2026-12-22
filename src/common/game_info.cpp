@@ -38,7 +38,9 @@ const app::GameInfo app::kGame = {
                 {"cpu_budget_growth", nullptr, &tools::g_cpu_budget_growth},  // CPU budgets' rise each spring, $100K steps
                 {"sim_hitting", nullptr, &tools::g_sim_hitting},  // % of contact and power in games nobody plays
                 {"sim_cpu_bonus_off", &tools::g_sim_cpu_bonus_off, nullptr},
-                {"cpu_rest", nullptr, &tools::g_cpu_rest},  // CPU clubs resting tired regulars: 0 the game's ... 3 never  // games nobody plays: no CPU difficulty bonus
+                {"cpu_rest", nullptr, &tools::g_cpu_rest},
+                {"cpu_rest_max", nullptr, &tools::g_cpu_rest_max},  // tired regulars a CPU club may rest a game (2)
+                {"energy_use", nullptr, &tools::g_energy_use},  // % of the game's daily energy loss  // CPU clubs resting tired regulars: 0 the game's ... 3 never  // games nobody plays: no CPU difficulty bonus
                 {"playing_time_hitters", nullptr, &tools::g_playing_time_hitters},  // the plate appearances a role asks: 100 the game's, 1-3 the Launcher's sets, 0 custom
                 {"playing_time_pitchers", nullptr, &tools::g_playing_time_pitchers},  // % of the starts and innings a role asks (0 custom)
                 {"playing_time_custom_1", nullptr, &tools::g_pt_custom[0]},  // custom playing time (Dynasty Adjustments)

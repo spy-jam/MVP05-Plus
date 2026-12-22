@@ -24,6 +24,8 @@ extern uint32_t g_energy_recovery;  // a day off's energy gain (30: as the game;
 extern uint32_t g_energy_tired;  // the energy below which players lose points (60: as the game; hooks.cpp)
 extern uint32_t g_cpu_budget_growth;  // CPU clubs' budget rise each spring, $100K steps (60: as the game; hooks.cpp)
 extern uint32_t g_sim_hitting;  // percent of contact and power in games nobody plays (100: as the game; hooks.cpp)
+extern uint32_t g_energy_use;  // percent of the game's daily energy loss (100: as the game; hooks.cpp)
+extern uint32_t g_cpu_rest_max;  // how many tired regulars a CPU club rests before a game (2: as the game)
 extern uint32_t g_cpu_rest;  // CPU clubs resting tired regulars: 0 the game's, 1 as EA's table was laid out, 2 more, 3 never
 extern std::atomic<int> g_fo_grade;  // the front office's grade 0-10 (F-A+), -1 none (hooks.cpp, for the Tools menu)
 extern std::atomic<float> g_fo_budget_change;  // next spring's budget change at that grade, dollars

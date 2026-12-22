@@ -15,7 +15,7 @@
 - **All-Star votes:** the Votes column on the game's League News screen, always blank before, now shows each player's votes, the same as League News.
 
 ## Dynasty Adjustments
-- **On tabs:** Season, Rest & injuries, Playing time, Development, Money and Sim games, every setting on one line.
+- **On tabs:** Season, Rest, Playing time, Development, Money and Sim games, every setting on one line.
 - **Sliding bars** for the settings that are amounts (pitchers' rest, injury length, development, aging, retirement, contract prices and more). The line under each bar says what that spot does, and names it when it's one of the old choices (Five-man rotation, Much later, ...).
 - **Awards in short seasons** (on by default): the award races and All-Star votes use 162-game paces, so a reliever's few great innings no longer outweigh a hitter's whole short season.
 - **Player development**, three new settings, off by default:
@@ -25,6 +25,8 @@
 - **Short-season injuries** (off by default): in a season shorter than 162 games, a new injury lasts the same share of the season as in a full one, so a 40-day injury is 16 days in a 64-game season. Even the longest injuries heal within the season. Suspensions aren't changed.
 - **Energy recovery:** the energy players get back on a day off, from +5 to +60 (the game's is +30). Needs the game's Energy Level Effect option on.
 - **Tired below:** the energy where players start to tire, from 20 to 90 (the game's is 60). Tired players lose up to 10 points of contact, power and speed and 3 steps of fielding.
+- **Energy use:** how much energy players lose from playing, 50% to 300%. By default an everyday player loses only 1-3 a game and a catcher about 10, so few regulars ever tire enough to sit; more makes the CPU rest its regulars, and use its bench, as the season wears on.
+- **CPU rests a game:** up to 1-6 tired regulars a CPU club may rest before a game (the game's limit is 2).
 - **CPU resting:** before each game the CPU clubs rest up to two tired regulars. EA built in less resting late in the season and in the playoffs, but a slip keeps the early-season rate all year. Choose *Less late in the season*, *More rest* or *Never*. Tired below moves it too.
 - **CPU budgets:** every CPU club's budget goes up $6M every spring with no end, so Budgets hold them back less each season. Set it anywhere from $6M down to no change.
 - **Sim games** (test), for the high batting averages in simulated games:
