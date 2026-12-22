@@ -404,19 +404,47 @@ X86_FUNC(sub_0045FAD0) {
 // left. A new injury's days are written through SetField (0x1A1CA0, thiscall: field, record, value), from the game
 // just played (0x1BE8EA) or the dynasty's own (0x1CDC55), and the days count down from there. A rise of field 31 in
 // attrib.dat (the in-game teams' copies are far smaller) is made injury_length percent of itself.
+// injury_season: in a season shorter than 162 games a new injury's days (not a suspension's) are first scaled to the
+// season (x games / 162, at least 1), so a 365-day injury (which the daily count skips: 0x460830 leaves 365 and up)
+// becomes one that counts down and ends in the same share of the season.
+// energy_recovery: the day's energy gain (field 29, written by 0x460830 once a day for every player: up to +30 on a day
+// off, less after playing) is made energy_recovery percent of itself, at most 100. Losses are left alone.
 namespace {
-constexpr uint32_t kAttribTable = 0x5ADCC4, kInjuryDays = 31;
+constexpr uint32_t kAttribTable = 0x5ADCC4, kInjuryDays = 31, kEnergy = 29;
+constexpr uint32_t kSuspension = 0x1CDC58;  // the write of a suspension's days (0x1BEB60's), not an injury's
+constexpr uint32_t kDailyEnergy = 0x4609F4;  // the day's energy change (0x460830): w = playedtoday / 16, + 30 x (1 - w)
 }  // namespace
 X86_EXTERN_FUNC(__imp__sub_001A1CA0);
 X86_FUNC(sub_001A1CA0) {
     uint32_t self = ctx.ecx, ret = kernel::R32(ctx.esp), field = kernel::R32(ctx.esp + 4),
              rec = kernel::R32(ctx.esp + 8), value = kernel::R32(ctx.esp + 12);
     uint32_t pct = std::min<uint32_t>(tools::g_injury_length, 400);
+    if (field == kEnergy && ret == kDailyEnergy && kernel::R32(self) == kAttribTable && tools::g_energy_recovery != 100 &&
+        tools::g_energy_recovery >= 50 && tools::g_energy_recovery <= 300) {
+        uint32_t saved_ecx = ctx.ecx;
+        ctx.ecx = self;
+        int old = int(kernel::CallGuest(ctx, 0x1A16A0, {kEnergy, rec})), now = int(value);
+        ctx.ecx = saved_ecx;
+        if (now > old && old >= 0 && old < 100) {
+            int scaled = std::clamp(old + ((now - old) * int(tools::g_energy_recovery) + 50) / 100, old + 1, 100);
+            LOG_FIRST(3, "energy: a day's recovery %d -> %d made %d -> %d", old, now, old, scaled);
+            kernel::W32(ctx.esp + 12, uint32_t(scaled));
+        }
+    }
     if (field == kInjuryDays && kernel::R32(self) == kAttribTable) {
         uint32_t count = kernel::R32(self + 0x20);
         if (rec < count && count >= 1000) {
             int old = int(kernel::G<uint8_t>(kernel::R32(self + 0x24) + rec * 60 + 0x14)), now = std::clamp(int(value), 0, 255);
             int scaled = now;
+            uint32_t games = SeasonGames();
+            if (tools::g_injury_season && old == 0 && now > 0 && ret != kSuspension && games >= 12 && games < 162) {
+                int before = now;
+                now = std::max(1, int(std::lround(now * double(games) / 162)));
+                scaled = now;
+                LOG_FIRST(3, "injury: a new injury's %d days made %d for a %u-game season", before, now, games);
+                value = uint32_t(now);
+                kernel::W32(ctx.esp + 12, value);
+            }
             if (pct != 100 && pct > 0 && now > old) scaled = std::clamp(old + ((now - old) * int(pct) + 50) / 100, old + 1, 255);
             static std::mutex m;
             static std::map<uint32_t, int> seen;
@@ -1093,7 +1121,7 @@ X86_FUNC(sub_002F8D00) {
 //   roll means no change. A thousandth is added before the truncation (0x1D2EF0, 0x1D2FA0, 0x1D3050).
 namespace {
 bool OwnerMode(X86Context& ctx) {
-    return (kernel::CallGuest(ctx, 0x20DF10, {}) & 0xFF) != 0;  // the game'ser-mode test (game mode 13), as its staff pay uses
+    return (kernel::CallGuest(ctx, 0x20DF10, {}) & 0xFF) != 0;  // the owner-mode test (game mode 13), as its staff pay uses
 }
 int LastSeasonPenalty(X86Context& ctx, uint32_t player, uint32_t& used, bool& pitcher) {
     uint32_t db = kernel::R32(0x657288), saved_ecx = ctx.ecx;
@@ -1157,3 +1185,69 @@ PROGRESSION_ROUNDING(001D2EF0)
 PROGRESSION_ROUNDING(001D2FA0)
 PROGRESSION_ROUNDING(001D3050)
 #undef PROGRESSION_ROUNDING
+
+// CPU budgets each spring (FORMAT_NOTES "Front-office rating"): 0x49C0C0 sets an organization's budget for the
+// new season. The user's moves by his grade; every CPU club's goes up by the global at 0x636004 (60, in $100K steps:
+// $6M a year, without end). cpu_budget_growth is put there for the call and the game's value put back after it.
+X86_EXTERN_FUNC(__imp__sub_0049C0C0);
+X86_FUNC(sub_0049C0C0) {
+    uint32_t step = tools::g_cpu_budget_growth;
+    if (step >= 60 || !kernel::R32(0x657288)) {
+        __imp__sub_0049C0C0(ctx, base);
+        return;
+    }
+    uint32_t game_value = kernel::R32(0x636004);
+    kernel::W32(0x636004, step);
+    LOG_FIRST(1, "budgets: CPU clubs' budgets up %u ($100K steps) this spring, not %u", step, game_value);
+    __imp__sub_0049C0C0(ctx, base);
+    kernel::W32(0x636004, game_value);
+}
+
+// Simulated games (FORMAT_NOTES "How ratings and sliders meet in play"): a game whose two sides no controller plays
+// (the game object's +0x588 and +0x58C both -1), as every simulated dynasty game is. Contact (0x8DF70) and power
+// (0x8DE00) are thiscall on a player's ratings, whose +0xA4 is the player and his +0x3E4 the game; the difficulty
+// (0x86F40) is thiscall on the player.
+// - sim_cpu_bonus_off: the CPU's difficulty bonus to contact and power (All-Star +0.05, MVP +0.10 on the slider: x1.02
+//   and x1.04 at 50) is skipped there, by answering Pro (1, no bonus) to those two calls alone. The difficulty's other
+//   uses (fielders' effort and so on) keep the game's answer, so both sides stay at the same level.
+// - sim_hitting: contact and power there are made sim_hitting percent of themselves.
+namespace {
+bool Readable(uint32_t va, uint32_t n) {  // the heap, or the game's image and its data (up to 0x700000)
+    return InHeap(va, n) || (va >= 0x10000 && va < 0x700000 && n < 0x700000 - va);
+}
+bool NobodyPlays(uint32_t player) {
+    if (!Readable(player, 0x3E8)) return false;
+    uint32_t game = kernel::R32(player + 0x3E4);
+    if (!Readable(game, 0x590)) return false;
+    return kernel::R32(game + 0x588) == 0xFFFFFFFFu && kernel::R32(game + 0x58C) == 0xFFFFFFFFu;
+}
+void SimHitting(X86Context& ctx, uint32_t ratings, const char* what) {
+    uint32_t pct = tools::g_sim_hitting;
+    if (pct == 100 || pct < 50 || pct > 150 || !Readable(ratings, 0xA8)) return;
+    if (!NobodyPlays(kernel::R32(ratings + 0xA4))) return;
+    ctx.st[ctx.top & 7] = ctx.st[ctx.top & 7] * pct / 100.0;
+    LOG_FIRST(2, "sim games: %s made %u%%", what, pct);
+}
+}  // namespace
+X86_EXTERN_FUNC(__imp__sub_00086F40);
+X86_FUNC(sub_00086F40) {
+    uint32_t ret = kernel::R32(ctx.esp), player = ctx.ecx;
+    __imp__sub_00086F40(ctx, base);
+    if (tools::g_sim_cpu_bonus_off && (ret == 0x8E004 || ret == 0x8DE94) && ctx.eax > 1 && NobodyPlays(player)) {
+        LOG_FIRST(2, "sim games: the CPU's difficulty bonus (difficulty %u) left out of %s", ctx.eax,
+                  ret == 0x8E004 ? "contact" : "power");
+        ctx.eax = 1;
+    }
+}
+X86_EXTERN_FUNC(__imp__sub_0008DF70);
+X86_FUNC(sub_0008DF70) {
+    uint32_t ratings = ctx.ecx;
+    __imp__sub_0008DF70(ctx, base);
+    SimHitting(ctx, ratings, "contact");
+}
+X86_EXTERN_FUNC(__imp__sub_0008DE00);
+X86_FUNC(sub_0008DE00) {
+    uint32_t ratings = ctx.ecx;
+    __imp__sub_0008DE00(ctx, base);
+    SimHitting(ctx, ratings, "power");
+}

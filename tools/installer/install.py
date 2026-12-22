@@ -2416,6 +2416,35 @@ TWEAKS = {
           "MVP 05 Default: 52% 1-stars, 4% 5-stars": 0,
           "Better: 40% 1-stars, 7% 5-stars": 1,
           "Much better: 30% 1-stars, 10% 5-stars": 2}),
+        ("injury_season", "Short-season injuries",
+         "In a season shorter than 162 games, new injuries last the same share of the season as in a full one: a "
+         "40-day injury is 16 days in a 64-game season. Suspensions aren't changed.",
+         {"MVP 05 Default: the same days in any season": False,
+          "Scaled to the season's length": True}),
+        ("energy_recovery", "Energy recovery",
+         "How fast players get their energy back between games. By default, +30 on a day off, and catchers and "
+         "everyday players stay tired. Needs the game's Energy Level Effect option on.",
+         {"MVP 05 Default: +30 a day off": 100,
+          "Faster: +40 a day off": 133,
+          "Much faster: +50 a day off": 167}),
+        ("cpu_budget_growth", "CPU budgets",
+         "How much every CPU club's budget goes up each spring. By default, $6M a year with no end, so Budgets "
+         "hold the CPU clubs back less every season.",
+         {"MVP 05 Default: up $6M every spring": 60,
+          "Up $3M every spring": 30,
+          "Stay the same": 0}),
+        ("sim_hitting", "Sim hitting",
+         "Contact and power in simulated games, to bring their batting averages down (.284 in a test dynasty; "
+         "MLB hit .264 in 2005). Games you play aren't changed. (test)",
+         {"MVP 05 Default (100%)": 100,
+          "A little lower (97%)": 97,
+          "Lower (94%)": 94,
+          "Much lower (90%)": 90}),
+        ("sim_cpu_bonus_off", "CPU difficulty bonus",
+         "On All-Star and MVP, CPU hitters get a bonus (+2% and +4%). In a simulated game both clubs are the CPU's, "
+         "so it only adds hits. Games you play aren't changed.",
+         {"MVP 05 Default: in every game": False,
+          "Not in simulated games": True}),
     ],
 }
 
@@ -2424,11 +2453,13 @@ CHECK_DEFAULTS = {"player_full_detail": True, "award_full_season": True}  # on/o
 
 # The Dynasty Adjustments page's tabs, by key, in order
 DYNASTY_SECTIONS = (
-    ("Season", ("pitcher_recovery", "injury_length", "chemistry_effect", "award_full_season")),
+    ("Season", ("pitcher_recovery", "energy_recovery", "injury_length", "injury_season", "chemistry_effect",
+                "award_full_season")),
     ("Playing time", ("playing_time_hitters", "playing_time_pitchers", "playing_time_closers", "happiness_debug")),
     ("Development", ("dev_speed", "aging", "prog_fix_slips", "prog_equal", "prog_playing_time", "rookie_quality",
                      "retirement")),
-    ("Contracts", ("contract_prices", "resign_chance")),
+    ("Money", ("contract_prices", "resign_chance", "cpu_budget_growth")),
+    ("Sim games", ("sim_hitting", "sim_cpu_bonus_off")),
 )
 
 
@@ -4506,8 +4537,8 @@ def tools_tab(tabs, root, tk, ttk):
         ("Dynasty/Roster/Owner Save Editor", "Edit a dynasty, roster or owner mode save: players, contracts, "
                                              "lineups, trades, free agents, budget and the team you control.",
          save_editor_tool),
-        ("Dynasty Adjustments", "Pitchers' rest, injuries, playing time, chemistry, player development, aging, "
-         "retirement, contracts and rookies.",
+        ("Dynasty Adjustments", "Pitchers' rest, energy, injuries, playing time, chemistry, player development, "
+         "aging, retirement, contracts, budgets, rookies and simulated games.",
          adjustments_tool("Dynasty", "Dynasty Adjustments",
                           "Changes to how a dynasty runs, built into MVP05-Plus. Your game files stay as they "
                           "are.", DYNASTY_SECTIONS)),

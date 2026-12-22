@@ -60,7 +60,7 @@ XB, PC, PS2, GC = range(4)
 # true/false values kept in a byte (then padding) on the Xbox and PC and in 4 bytes on the PS2 and GameCube, by their
 # offset in the Xbox's section 4: the last field of the 82 16-byte records from 0x12CD0
 BOOLS4 = tuple(range(0x12CDC, 0x131F0, 16))
-BANK_AT = 0x12B80  # in section 4 (the same on every console): the game'ser object +0x12B7C, the section being that object from its +0 on, 4 bytes in
+BANK_AT = 0x12B80  # in section 4 (the same on every console): the owner object +0x12B7C, the section being that object from its +0 on, 4 bytes in
 
 
 class OwnerError(Exception):
@@ -420,7 +420,7 @@ def set_bank(payload, dollars):
     return bytes(p)
 
 
-# ---- the owner's books (FORMAT_NOTES 3.8, "Owner mode's money"): section 4 is the game'ser object from its +0,
+# ---- the owner's books (FORMAT_NOTES 3.8, "Owner mode's money"): section 4 is the owner object from its +0,
 # 4 bytes in (after the marker)
 
 REVENUE = ("Tickets", "Concessions", "Merchandise", "Media & Sponsorship")

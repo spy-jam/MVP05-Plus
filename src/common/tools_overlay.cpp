@@ -34,6 +34,11 @@ namespace tools {
 uint32_t g_season_games = standings::kFullSeason;
 uint32_t g_pitcher_recovery = 100;
 uint32_t g_injury_length = 100;
+bool g_injury_season = false;
+uint32_t g_energy_recovery = 100;
+uint32_t g_cpu_budget_growth = 60;
+uint32_t g_sim_hitting = 100;
+bool g_sim_cpu_bonus_off = false;
 uint32_t g_playing_time_hitters = 100, g_playing_time_pitchers = 100;
 uint32_t g_pt_custom[8] = {};
 uint32_t g_playing_time_closers = 20;

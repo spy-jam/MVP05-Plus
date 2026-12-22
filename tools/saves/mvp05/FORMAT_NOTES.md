@@ -179,7 +179,7 @@ GameCube before a u32 at Xbox 0x1321F, 3 before the float at Xbox 0x132C4, a fin
 4 (PS2, GameCube), 82 more true/false fields kept the same ways (the last field of the 16-byte records from Xbox
 0x12CD0), and in section 5, 2 bytes of GameCube padding at 0x2E and 6 (PS2) or 4 (GameCube) before the team key.
 GameCube byte order: 4-byte values throughout section 4 (a byte or a u16 followed by padding stays one), u16s in
-section 5. The owner's bank balance is the float at section 4 + 0x12B80 (the game'ser object +0x12B7C: the
+section 5. The owner's bank balance is the float at section 4 + 0x12B80 (the owner object +0x12B7C: the
 section is that object from its +0 on, 4 bytes in); $2,000,000 in a new owner mode. MVP05-Plus `tools/saves/owner05.py`
 converts it: the dynasty part as a dynasty, the two owner sections by those maps. Checked by round trips (PC exact;
 PS2 and GameCube exact up to the history, whose link words are written as zero). The long table at the start of
@@ -899,8 +899,8 @@ itself reads durability only for the player screens (0x531642).
   day and is full again four days after being emptied. Not confirmed by the saves: over the same game day the
   saves' stamina-left bits (bits 167-173, Editor.pitches' "current") rose by about half that (the usual gain 8 at
   stamina 30-49, 9-10 at 50-69, 11 at 80s, 13 at 100: about (10 + 0.15 x stamina) / 2), and some stopped a few short
-  of the rating. Either those bits aren't field 0x1B on the same scale, or warm-ups and relief outings ate part of
-  it; open.
+  of the rating. Most likely the test dynasty was played with MVP05-Plus's Pitchers' rest at 50% (pitcher_recovery,
+  hooks.cpp's 0x19FB30 hook halves every rise: (10 + 0.15 x stamina) / 2 is just what the saves show).
 - The same daily pass counts injuries down a day, except suspensions (counted per game, 0x1BE940) and injuries of
   365 days or more, which wait for the winter.
 - Energy and injuries: only a pitcher's in-game energy counts, at each pitch (0x7C6F0 -> 0x7CB7A): under the pitcher

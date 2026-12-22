@@ -19,6 +19,11 @@ extern bool g_prog_playing_time;  // progression: last season's big-league playi
 extern bool g_happiness_debug;  // EA's happiness debug lines on the Current Contract screen and the daily chemistry log (hooks.cpp)
 extern uint32_t g_playing_time_closers;  // save chances a game a Closer needs, hundredths (20: as the game; hooks.cpp)
 extern uint32_t g_injury_length;  // percent of the game's injury lengths in a dynasty (100: as the game)
+extern bool g_injury_season;  // short seasons: a new injury's days scaled to the season's length (hooks.cpp)
+extern uint32_t g_energy_recovery;  // percent of the game's daily energy recovery (100: as the game; hooks.cpp)
+extern uint32_t g_cpu_budget_growth;  // CPU clubs' budget rise each spring, $100K steps (60: as the game; hooks.cpp)
+extern uint32_t g_sim_hitting;  // percent of contact and power in games nobody plays (100: as the game; hooks.cpp)
+extern bool g_sim_cpu_bonus_off;  // games nobody plays: no CPU difficulty bonus to contact and power (hooks.cpp)
 extern uint32_t g_memory_mb;  // the Xbox's RAM: 64 (as the console) or 128, with the game's heap grown to match
 extern uint32_t g_rain;  // 0 the game's (rain at SBC Park, Safeco at night), 1 at every outdoor park, 2 in every game
 extern bool g_gamecube_loudness;  // the GameCube version's loudness (6 dB more)

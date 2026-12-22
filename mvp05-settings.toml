@@ -36,6 +36,18 @@ season_games = 162
 pitcher_recovery = 100
 # How long injured players are out in a dynasty, as a percent of the game's lengths (100: as the game).
 injury_length = 100
+# In a season shorter than 162 games, a new injury's length scaled to the season (a 40-day injury is 16 days in a
+# 64-game season), suspensions left alone. The longest injuries then heal within the season too.
+injury_season = false
+# How fast players get their energy back between games, as a percent of the game's pace (100: as the game: up to
+# +30 a day off). Only matters with the game's Energy Level Effect option on.
+energy_recovery = 100
+# How much every CPU club's budget goes up each spring, in $100K steps (60: as the game, $6M a year without end).
+cpu_budget_growth = 60
+# Contact and power in games nobody plays (simulated games), as a percent of the game's (100: as the game).
+sim_hitting = 100
+# Simulated games without the CPU's difficulty bonus to contact and power (All-Star +2%, MVP +4%).
+sim_cpu_bonus_off = false
 # The Xbox's RAM in MB: 64 (as the console) or 128, which grows the game's heap from 41 MB to 97 MB for mods that
 # load more than the Xbox could hold.
 memory_mb = 64

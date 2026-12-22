@@ -32,6 +32,11 @@ const app::GameInfo app::kGame = {
                 {"season_games", nullptr, &tools::g_season_games},  // the schedule's length, used if schedule.big can't be counted
                 {"pitcher_recovery", nullptr, &tools::g_pitcher_recovery},  // % of the game's daily stamina recovery
                 {"injury_length", nullptr, &tools::g_injury_length},  // % of the game's injury lengths
+                {"injury_season", &tools::g_injury_season, nullptr},  // short seasons: new injuries scaled to the season
+                {"energy_recovery", nullptr, &tools::g_energy_recovery},  // % of the game's daily energy recovery
+                {"cpu_budget_growth", nullptr, &tools::g_cpu_budget_growth},  // CPU budgets' rise each spring, $100K steps
+                {"sim_hitting", nullptr, &tools::g_sim_hitting},  // % of contact and power in games nobody plays
+                {"sim_cpu_bonus_off", &tools::g_sim_cpu_bonus_off, nullptr},  // games nobody plays: no CPU difficulty bonus
                 {"playing_time_hitters", nullptr, &tools::g_playing_time_hitters},  // the plate appearances a role asks: 100 the game's, 1-3 the Launcher's sets, 0 custom
                 {"playing_time_pitchers", nullptr, &tools::g_playing_time_pitchers},  // % of the starts and innings a role asks (0 custom)
                 {"playing_time_custom_1", nullptr, &tools::g_pt_custom[0]},  // custom playing time (Dynasty Adjustments)
