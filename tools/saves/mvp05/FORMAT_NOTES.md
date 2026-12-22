@@ -1106,4 +1106,6 @@ notes).
   tier 6 -3 / -2 / -1.5 / -0.7 / 0 / +3 / +6 / +9 / +12 / +15
   Checked on the test dynasty: all 29 CPU clubs +60 steps each spring; the Royals +100 in 2008 (A+) and -60 in 2009
   (D), tier 4's numbers.
-- Owner Mode's job offers (0x519FE0, completekeygoals) aren't worked through.
+- The contract-end screen (0x519FE0 -> 0x51A590; completekeygoals reset): with A- or better, an extension you may
+  decline to pick any organization (text 20023); B+ or lower (not fired), the contract is just extended (6904);
+  fired, the bottom club's offer, and declining it ends the career (6902/6903).
