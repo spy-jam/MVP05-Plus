@@ -866,13 +866,13 @@ itself reads durability only for the player screens (0x531642).
   round(30 x (1 - w)) when w is under 1, down by round(2 x (w - 1)) otherwise; playedtoday back to 0. With innings,
   a nine-inning game is w = 9/d: a DH about 1-1.5 (no change), an outfielder or first baseman 1.5-2.6 (-1 to -3),
   a low-durability catcher 6 (-10); a day off +30. That fits the saves (everyday players 91-94, a starting catcher
-  70, the bench 100), and nothing else in the dynasty code writes energy apart from the resets and the rookie
+  70, the bench 100), and nothing else in the dynasty code writes energy apart from the resets and the rookie maker.
   Checked over one game day (BTD08 -> ATD08, 22127 -> 22128): every player below 100 who sat gained exactly 30
   (42 of 42); of 1,009 position players who lost energy, 664 lost exactly round(2 x (9/d - 1)) by their primary
   position and durability (f12 / 15), the rest mostly 1-2 off (part games, other positions; pitchers don't fit a
   nine-inning count). Every injury there was a day shorter, suspensions a game shorter, and the new ones fit their
   ranges (a blister 1, a hip flexor 15, suspensions 3 and 9).
-  maker. The resets (0x1C1120): flag 1 every player's energy to 100 and playedtoday to 0, flag 2 every injury
+  The resets (0x1C1120): flag 1 every player's energy to 100 and playedtoday to 0, flag 2 every injury
   cleared. Flag 1 at a mid-season break of the calendar (0x49C990's step 10: the 2008 All-Star save has every
   big-leaguer at 100, H108 before it catchers down to 31 and middle infielders to 53); flags 1+2 before spring
   (0x485BF0, from 0x48F323), which is the winter's injury clear. So CPU clubs do play tired players: below 60 they
