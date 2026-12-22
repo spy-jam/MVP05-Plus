@@ -1018,3 +1018,6 @@ Thresholds inside each pitching check aren't worked through.
 So any player 24 or older with more than 100 days of injury left faces 0.5 x (1 - how good he is), whatever his
 age and star level (a young star with a season-ending injury included), and the good ones for their age retire far
 less often than the table says. The Dynasty Adjustments' Retirement setting scales retire.csv.
+- Seen over the 2008 winter (AWS08 -> ST09, a player gone when his key's birth date changed, which also counts the
+  unsigned players let go): under 33 with more than 100 days of injury left, 6 of 15 gone (40%); under 33 and healthy,
+  9%; 33 and older and healthy, 16%.
