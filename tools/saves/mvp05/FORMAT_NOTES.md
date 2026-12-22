@@ -989,7 +989,8 @@ isn't the user's it runs 0x487C10 (the injured lists and roster fix, 0x476700 ->
 builds the free-agent list (0x4827F0) and runs the same roster fill as the spring (0x487500, above), so CPU clubs sign
 free agents to fill holes in season too. The user's clubs get none of it. The roster changes in the test saves come in
 bursts (22 of 30 clubs changed 1-4 big-leaguers over the 2008 All-Star day, H108 -> ASG08; none over the deadline
-day, BTD08 -> ATD08), so the pass has conditions of its own (0x496D8E) not worked through.
+day, BTD08 -> ATD08): the pass works through the clubs 0x45B140 lists (count at [ebp-0x250]) and their injured
+lists (0x1B9A20 / 0x1B9A70), so it acts when injured lists change, not every day.
 
 ## Gameplay tuning (datafile.big's datafile.txt; MVP05-Plus, 2026-12-21)
 
@@ -1022,7 +1023,8 @@ lights and effects. The ones that decide play (2005 Xbox values):
 - **skillbase**, **rookie**, **pro**, **allstar**, **mvp** (the difficulty levels): contact zones (horizontal 34,
   vertical 4), the bat's timing windows (0.03-0.08 s), pitch speed factors (0.60-0.75 between 70-110 mph on Rookie,
   80-100 Pro, 85-95 All-Star and MVP), power randomness 0.30, the CPU's catch and throw accuracy 1.0, close calls 0.60.
-- **globals**: PlayerRatingSpline (how a rating becomes an in-game strength), the bat and pitch cursors.
+- **globals**: PlayerRatingSpline (stored at 0x65A7C4, read through 0x1DF160 by the player screens and a few dynasty
+  places such as 0x48EDDB: an overall's curve, not the physics), the bat and pitch cursors.
 - **MomentImpactVariables** (team momentum): a simulated win counts 0.8 and a loss 1.5 against a played game's 1.5
   and 1.0; the impact of the standings (games back), rivals, the division, the playoffs.
 - **emotion** (the crowd and players' mood), **blowncall** (3% at each base), **arguments**, the pitch types
