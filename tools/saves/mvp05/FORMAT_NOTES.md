@@ -904,14 +904,13 @@ itself reads durability only for the player screens (0x531642).
   0x210FC0) is 0 = the attract demo's random teams (no resting), 1 = random from all 124 clubs, 2 = each club in turn;
   types 1 and 2 use mode 2, so each soak game had varied lineups. It's a tester's tool, never a mode players reach.
 
-Debug menu (0x4F4C60, built at start-up into 0x65A71C, 0x4694 bytes). EA's developer options, still in the retail
-xbe: Stat Pumper (Franchise Only), Sim Log Tuning, Owner Mode Sim Tool, Shortcut To Off-Season, Happiness Tuning, Owner
-Mode Tuning (Budgets, Manager Rating, Game Impact, Fair Trades, Cpu-Initiated Trades, Trade Deadline), Override Manager
-Rating, Franchise Soak Test, Force Momentum, Unlock All Unlockables, MVP Points, Run Player Progression (Dynasty Only),
-Injure Players Frequently, Cpu Budget Adjustment Percent (10, 1 to 100), Make All Players Free Agents, Override Staff
-Enable/Attribs, field and sky overrides, memory/roster/database dumps, Show FPS, Show Xbox Safe Zone and more. Only one
-retail function (0x4C9D80, no direct callers, reads the Manager Rating override at +0x1DB0/+0x1DB4) reads any of them;
-the rest are names with nothing behind them, the code that used them left out of the retail build.
+EA's debug menu (Plus: F10 > Extras) builds its front-end/dynasty page at 0x4F4C60 (object at 0x65A71C, 0x4694 bytes):
+Stat Pumper, Sim Log Tuning, Owner Mode Sim Tool, Shortcut To Off-Season, Owner Mode Tuning (Budgets, Manager Rating,
+Game Impact, Fair Trades, Cpu-Initiated Trades, Trade Deadline), Franchise Soak Test, Injure Players Frequently, Cpu
+Budget Adjustment Percent (10, 1 to 100), Make All Players Free Agents, Run Player Progression and more. Buttons run
+through function pointers (Add Points 0x4C9D80, Unlock All Unlockables 0x204600) and check boxes write globals (the
+happiness lines 0x65829E), so a search for reads of the object finds almost nothing; that says nothing about whether an
+option works.
   never. Clubs still play tired players when the bench has nobody for the position or two have sat: below 60 they
   lose contact, power, speed and fielding (the energy notes below). Energy is only read with Energy Level Effect on (0x1ACA00).
 - In a game only pitchers have an energy meter (the player's +0x400 block, 0x86E80; anyone else reads 0 there, so
