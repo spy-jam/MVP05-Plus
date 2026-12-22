@@ -1,0 +1,139 @@
+"""Console Patcher on made-up disc images holding the real game files it changes.
+python tests/test_consolepatch.py <tools/installer> <default.xbe> <schedule.big> <datafile.big>"""
+import ast, os, shutil, struct, sys, tempfile, random
+HERE = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), "..")
+sys.path.insert(0, HERE)
+import discs, schedules as SC, schedgen as G, consolepatch as CP
+
+XBE, BIG, DFILE = (open(p, "rb").read() for p in sys.argv[2:5])
+# the image builders from test_discs.py (only their functions)
+src = open(os.path.join(HERE, "tests", "test_discs.py")).read()
+ns = {"discs": discs, "struct": struct, "S": 2048, "rnd": random.Random(1)}
+for node in ast.parse(src).body:
+    if isinstance(node, ast.FunctionDef) and node.name in ("blob", "xiso", "make_xbox", "gcm", "iso", "flat"):
+        exec(compile(ast.Module([node], []), "test_discs", "exec"), ns)
+tmp = tempfile.mkdtemp()
+s64 = [open(os.path.join(HERE, "..", "schedules", "64", n), "rb").read() for n in SC.SEASON_FILES]
+s162 = G.seasons(G.default_options(), 7)
+opts = dict(schedule=s64, goals=True, five_man=True, rest_max=4, cpu_rest_fix=True, trainer=85, budget_growth=30,
+            energy_recovery=20)
+
+
+def games_on(big):
+    have = dict(SC.read_big(big))
+    return [set(SC.games_per_team(SC.unpacked(have[n])).values()) for n in SC.SEASON_FILES]
+
+
+def xbe_at(xbe, va, n):
+    o = CP.xbe_offset(xbe, va)
+    return xbe[o:o + n]
+
+
+def check_xbe(x):
+    assert xbe_at(x, 0x19D1A3, 4) == struct.pack("<I", 64)
+    assert xbe_at(x, 0x1D050F, 1) == b"\x04"
+    assert xbe_at(x, 0x1A72D6, 1) == b"\x90" and xbe_at(x, 0x1A72DC, 2) == b"\x90\x90"
+    assert xbe_at(x, 0x1C6EA2, 3) == bytes([0x6A, 15, 0x58]) and xbe_at(x, 0x1C6E8F, 1) == b"\xeb"
+    assert xbe_at(x, 0x636004, 4) == struct.pack("<I", 30)
+    assert struct.unpack("<f", xbe_at(x, 0x5B8C30, 4))[0] == 192.0
+    assert struct.unpack("<f", xbe_at(x, CP.XBOX_CAVE[1], 4))[0] == 20.0
+    assert xbe_at(x, 0x4609B8, 4) == struct.pack("<I", CP.XBOX_CAVE[1])
+    assert struct.unpack("<f", xbe_at(x, CP.XBOX_CAVE[0], 4))[0] == -0.075 or abs(
+        struct.unpack("<f", xbe_at(x, CP.XBOX_CAVE[0], 4))[0] + 0.075) < 1e-6
+    # everything else in the program as it was
+    diff = sum(a != b for a, b in zip(x, XBE))
+    assert len(x) == len(XBE) and diff <= 40, diff
+
+
+# ---- Xbox image (an xiso and a Redump-style one)
+tree = {"default.xbe": XBE, "data": {"database": {"schedule.big": BIG}, "datafile": {"datafile.big": DFILE},
+                                     "other": {"a.bin": ns["blob"](5000)}}}
+for base in (0, 0x2080000):
+    src_img = os.path.join(tmp, f"x{base}.iso")
+    open(src_img, "wb").write(ns["make_xbox"](tree, base))
+    before = open(src_img, "rb").read()
+    out = os.path.join(tmp, f"x{base}-patched.iso")
+    done = CP.patch(src_img, out, opts)
+    assert open(src_img, "rb").read() == before, "the original changed"
+    with discs.open_xbox(out) as d:
+        check_xbe(d.read("default.xbe"))
+        assert games_on(d.read(CP.SCHEDULE)) == [{64}] * 3
+        assert d.read("data/other/a.bin") == tree["data"]["other"]["a.bin"]
+        assert d.read(CP.DATAFILE) != DFILE
+    print("xbox image ok at", hex(base), "-", len(done), "changes")
+try:
+    CP.patch(out, out + "2", opts)  # a patched disc again: refused (its goals would be sized twice)
+    raise AssertionError("a re-patch should be refused")
+except CP.PatchError as e:
+    assert not os.path.exists(out + "2") and not os.path.exists(out + "2.part")
+    print("patched before:", str(e)[:80])
+open(src_img, "wb").write(before)
+before_x = open(src_img, "rb").read()
+bad = bytearray(XBE); o = CP.xbe_offset(XBE, 0x1D050F); bad[o] = 7  # a different build: refused
+tree2 = dict(tree, **{"default.xbe": bytes(bad)})
+open(src_img, "wb").write(ns["make_xbox"](tree2, 0))
+try:
+    CP.patch(src_img, out + "3", opts)
+    raise AssertionError("a different program should be refused")
+except CP.PatchError as e:
+    print("other build:", str(e)[:80])
+
+# ---- Xbox folder: in place, again, and put back
+fold = os.path.join(tmp, "xf")
+for p, v in ns["flat"](tree):
+    os.makedirs(os.path.dirname(os.path.join(fold, p)), exist_ok=True)
+    open(os.path.join(fold, p), "wb").write(v)
+CP.patch(fold, None, opts)
+check_xbe(open(os.path.join(fold, "default.xbe"), "rb").read())
+CP.patch(fold, None, dict(opts, rest_max=6))  # again: from the originals
+x = open(os.path.join(fold, "default.xbe"), "rb").read()
+assert xbe_at(x, 0x1D050F, 1) == b"\x06"
+CP.patch(fold, None, dict(schedule=s162))  # just a schedule: last time's program changes undone
+x = open(os.path.join(fold, "default.xbe"), "rb").read()
+assert x == XBE and games_on(open(os.path.join(fold, CP.SCHEDULE), "rb").read()) == [{162}] * 3
+back = CP.restore_folder(fold)
+assert open(os.path.join(fold, CP.SCHEDULE), "rb").read() == BIG, back
+print("xbox folder ok")
+
+# ---- GameCube: a made-up Start.dol holding the instructions the patches expect
+import gciso
+words = {a: w for a, w, _, _ in gciso.patches(64, True)}
+lo, hi = 0x80004000, 0x80600000
+dol = bytearray(0x100 + (hi - lo))
+struct.pack_into(">I", dol, 0, 0x100); struct.pack_into(">I", dol, 0x48, lo); struct.pack_into(">I", dol, 0x90, hi - lo)
+for a, w in words.items():
+    struct.pack_into(">I", dol, 0x100 + a - lo, w)
+gtree = {"Start.dol": bytes(dol), "data": {"database": {"schedule.big": BIG}, "datafile": {"datafile.big": DFILE}}}
+img = bytearray(ns["gcm"](gtree, b"GV4E69"))
+gpath = os.path.join(tmp, "g.iso")
+# the disc header's executable offset (0x420): where the FST put Start.dol
+open(gpath, "wb").write(img)
+with discs.open_gamecube(gpath) as d:
+    dol_at = d.files()["start.dol"][0]
+struct.pack_into(">I", img, 0x420, dol_at)
+open(gpath, "wb").write(img)
+out = os.path.join(tmp, "g-patched.iso")
+done = CP.patch(gpath, out, dict(opts, trainer=None))
+with discs.open_gamecube(out) as d:
+    assert games_on(d.read(CP.SCHEDULE)) == [{64}] * 3
+    nd = d.read("start.dol")
+    assert struct.unpack_from(">I", nd, 0x100 + gciso.SEASON_AT - lo)[0] == gciso.LI_R3 | 64
+print("gamecube ok -", "; ".join(done)[:120])
+
+# ---- PS2: schedule only, 162 games
+ptree = {"SYSTEM.CNF": b"BOOT2 = cdrom0:\\SLUS_211.35;1\r\n",
+         "DATA": {"DATABASE": {"SCHEDULE.BIG": BIG}, "DATAFILE": {"DATAFILE.BIG": DFILE}}}
+ppath = os.path.join(tmp, "p.iso")
+open(ppath, "wb").write(ns["iso"](ptree))
+try:
+    CP.patch(ppath, ppath + ".out", dict(schedule=s64))
+    raise AssertionError("a short season on PS2 should be refused")
+except CP.PatchError as e:
+    print("ps2 short season:", str(e)[:70])
+out = os.path.join(tmp, "p-patched.iso")
+CP.patch(ppath, out, dict(schedule=s162, five_man=True))
+with discs.open_ps2(out) as d:
+    assert games_on(d.read(CP.SCHEDULE)) == [{162}] * 3
+print("ps2 ok")
+shutil.rmtree(tmp, ignore_errors=True)
+print("console patcher tests passed")

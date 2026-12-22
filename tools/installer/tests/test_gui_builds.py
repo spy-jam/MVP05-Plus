@@ -62,4 +62,6 @@ dragdrop.accept = lambda widget, on_drop: False  # (on Windows it hooks the real
 install.threading = MagicMock()
 install.threading.Thread = NotStarted
 install.gui(tempfile.mkdtemp())
+refresh = install.console_patcher_tool(MagicMock(), tempfile.mkdtemp(), tk, tk.ttk)  # (a Tools page, built on opening)
+refresh()
 print("Launcher window builds")

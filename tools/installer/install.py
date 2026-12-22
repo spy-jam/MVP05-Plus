@@ -4618,6 +4618,8 @@ def tools_tab(tabs, root, tk, ttk):
          "Creator.", playoffs_tool),
         ("Standings Projector", "Projects every team's record to 162 games at its winning percentage.",
          short_season_tool),
+        ("Console Patcher", "Puts a schedule, its season length and your Dynasty Adjustments into a GameCube, Xbox "
+         "or PS2 copy of the game.", console_patcher_tool),
     ]
     pages = {}
 
@@ -4657,6 +4659,206 @@ def tools_tab(tabs, root, tk, ttk):
                                                                            padx=(12, 0))
     ttk.Separator(home).grid(row=2 + len(tools) * 2, column=0, columnspan=2, sticky="we")
     show_home()
+
+
+def console_patcher_tool(frm, root, tk, ttk):
+    """Console Patcher (consolepatch.py): a schedule, the season's length and the Dynasty Adjustments a console can
+    take, written into a copy of a console disc (or an Xbox game folder, where it is)."""
+    import consolepatch as CP
+    import schedules as S
+    D = discs
+    import settings as ST
+    from tkinter import filedialog, messagebox
+
+    frm.columnconfigure(0, weight=1)
+    ttk.Label(frm, text="Console Patcher", font=("Segoe UI", 10, "bold")).grid(row=0, column=0, sticky="w")
+    ttk.Label(frm, foreground="#666", wraplength=580, justify="left", text=(
+        "Puts a schedule, its season length and your Dynasty Adjustments into a console copy of the game: GameCube "
+        "(Dolphin, Swiss), Xbox (xemu, a modded Xbox) or PS2 (PCSX2). Your disc image stays as it is; the patched "
+        "copy is saved beside it.")).grid(row=1, column=0, sticky="w", pady=(2, 8))
+    pick = ttk.Frame(frm)
+    pick.grid(row=2, column=0, sticky="w")
+    ttk.Button(pick, text="Choose a disc image...", command=lambda: choose(False)).pack(side="left")
+    ttk.Button(pick, text="Choose an Xbox folder...", command=lambda: choose(True)).pack(side="left", padx=(6, 0))
+    found = ttk.Label(pick, text="", foreground="#555")
+    found.pack(side="left", padx=(10, 0))
+
+    row = ttk.Frame(frm)
+    row.grid(row=3, column=0, sticky="w", pady=(10, 0))
+    ttk.Label(row, text="Schedule:", width=11).pack(side="left")
+    sched = ttk.Combobox(row, state="readonly", width=40)
+    sched.pack(side="left")
+    goals = tk.BooleanVar(value=True)
+    ttk.Checkbutton(frm, variable=goals, text="Dynasty goals sized for the season (a shorter one)").grid(
+        row=4, column=0, sticky="w", pady=(4, 0))
+    adj = tk.BooleanVar(value=True)
+    ttk.Checkbutton(frm, variable=adj, text="My Dynasty Adjustments, where a console can take them:",
+                    command=lambda: refresh()).grid(row=5, column=0, sticky="w", pady=(4, 0))
+    goes = ttk.Label(frm, text="", foreground="#444", wraplength=560, justify="left")
+    goes.grid(row=6, column=0, sticky="w", padx=(22, 0))
+    stays = ttk.Label(frm, text="", foreground="#888", wraplength=560, justify="left")
+    stays.grid(row=7, column=0, sticky="w", padx=(22, 0))
+    bar = ttk.Frame(frm)
+    bar.grid(row=8, column=0, sticky="w", pady=(12, 0))
+    go_b = ttk.Button(bar, text="Patch", state="disabled", command=lambda: run())
+    go_b.pack(side="left")
+    back_b = ttk.Button(bar, text="Put the folder back", command=lambda: restore())
+    note = ttk.Label(frm, text="", wraplength=580, justify="left")
+    note.grid(row=9, column=0, sticky="w", pady=(8, 0))
+    state = {"path": None, "platform": None, "busy": False}
+    entries = []
+
+    def say(text, colour="#555"):
+        frm.after(0, lambda: note.configure(text=text, foreground=colour))
+
+    def adjustments():
+        """(options, what goes in, what stays out) from the saved Dynasty Adjustments, for this platform"""
+        st = ST.read(root)
+        take = CP.available(state["platform"]) if state["platform"] else CP.OPTIONS["xbox"]
+        o, yes, no = {}, [], []
+
+        def offer(key, value, text, ok=True):
+            if not ok:
+                no.append(text)
+            elif key in take:
+                o[key] = value
+                yes.append(text)
+            else:
+                no.append(text)
+        pr = int(st.get("pitcher_recovery", 100))
+        if pr != 100:
+            offer("five_man", True, "Pitchers' rest 50%", ok=pr == 50)
+            if pr != 50:
+                no[-1] = f"Pitchers' rest {pr}% (a console takes 50% only)"
+        rm = int(st.get("cpu_rest_max", 2))
+        if rm != 2:
+            offer("rest_max", rm, f"CPU rests a game: {rm}")
+        cr = int(st.get("cpu_rest", 0))
+        if cr == 1:
+            offer("cpu_rest_fix", True, "CPU resting: less late in the season")
+        elif cr:
+            no.append("CPU resting: " + ("more rest" if cr == 2 else "never"))
+        tr = int(st.get("dynasty_trainer", 35))
+        if 40 <= tr <= 100:
+            offer("trainer", tr, "Trainers: off" if tr == 70 else f"Trainers rated {tr}")
+        bg = int(st.get("cpu_budget_growth", 60))
+        if bg != 60:
+            offer("budget_growth", bg, f"CPU budgets ${bg / 10:g}M")
+        er = int(st.get("energy_recovery", 30))
+        if er != 30:
+            offer("energy_recovery", er, f"Energy recovery +{er}")
+        for key, default, text in (("injury_length", 100, "Injury length"), ("injury_season", False,
+                                   "Short-season injuries"), ("energy_use", 100, "Energy use"),
+                                   ("energy_tired", 60, "Tired below"), ("sim_hitting", 100, "Sim hitting"),
+                                   ("sim_cpu_bonus_off", False, "Sim CPU bonus")):
+            if st.get(key, default) not in (default, str(default).lower()):
+                no.append(text)
+        return o, yes, no
+
+    def refresh(*_):
+        o, yes, no = adjustments()
+        goes.configure(text=("Goes in: " + ", ".join(yes) + ".") if yes and adj.get() else
+                       ("None of yours differ from the game's." if adj.get() and not no else ""))
+        stays.configure(text=("Stays out (MVP05-Plus on PC only for now): " + ", ".join(no) + ".") if no and adj.get()
+                        else "")
+        names = ["Keep the disc's"]
+        entries[:] = [None]
+        for e in S.catalog(root):
+            if e["id"] == S.ORIGINAL:
+                continue
+            entries.append(e)
+            names.append(f"{e['name']}")
+        cur = sched.get()
+        sched.configure(values=names)
+        sched.set(cur if cur in names else names[0])
+        go_b.configure(state="normal" if state["path"] and not state["busy"] else "disabled")
+
+    def choose(folder):
+        p = filedialog.askdirectory(title="The Xbox game folder (with default.xbe)") if folder else \
+            filedialog.askopenfilename(title="An MVP Baseball 2005 disc image", filetypes=[
+                ("Disc images", "*.iso *.gcm *.xiso"), ("All files", "*.*")])
+        if not p:
+            return
+        try:
+            platform = CP.detect(p)
+            CP.open_target(p)[1].close()
+        except (CP.PatchError, D.DiscError, OSError) as e:
+            state.update(path=None, platform=None)
+            found.configure(text="")
+            back_b.pack_forget()
+            refresh()
+            return say(f"Can't use that: {e}", "#a33")
+        state.update(path=p, platform=platform)
+        shown = os.path.basename(os.path.normpath(p))
+        found.configure(text=f"{CP.NAMES[platform]}: {shown}")
+        if os.path.isdir(p):
+            back_b.pack(side="left", padx=(6, 0))
+        else:
+            back_b.pack_forget()
+        say("")
+        refresh()
+
+    def schedule_texts():
+        i = sched.current()
+        e = entries[i] if 0 < i < len(entries) else None
+        if e is None:
+            return None
+        if e.get("shuffle"):
+            import random
+            with CP.open_target(state["path"])[1] as d:
+                have = dict(S.read_big(d.read(CP.SCHEDULE)))
+            rng = random.Random()
+            return [S.shuffled(S.unpacked(have[n]), rng) for n in S.SEASON_FILES]
+        return S.season_files(e)
+
+    def run():
+        p, platform = state["path"], state["platform"]
+        if not p:
+            return
+        try:
+            texts = schedule_texts()
+        except Exception as e:
+            return say(f"Couldn't read that schedule: {e}", "#a33")
+        o = dict(adjustments()[0]) if adj.get() else {}
+        o.update(schedule=texts, goals=goals.get())
+        dest = None
+        if not os.path.isdir(p):
+            stem, ext = os.path.splitext(os.path.basename(p))
+            dest = filedialog.asksaveasfilename(title="Save the patched copy as", initialdir=os.path.dirname(p),
+                                                initialfile=f"{stem} (MVP05-Plus){ext}", defaultextension=ext)
+            if not dest:
+                return
+        elif not messagebox.askyesno("Console Patcher", "The folder is patched where it is. Each file that changes "
+                                     "is kept first as <name>.orig, and Put the folder back undoes it. Go on?",
+                                     parent=frm):
+            return
+        state["busy"] = True
+        go_b.configure(state="disabled")
+        say("Copying the disc..." if dest else "Patching...")
+
+        def step(done, total):
+            say(f"Copying the disc... {done * 100 // max(total, 1)}%")
+
+        def work():
+            try:
+                did = CP.patch(p, dest, o, step)
+                say("Done: " + "; ".join(did) + "." + (f"\nSaved as {os.path.basename(dest)}." if dest else ""),
+                    "#2a6")
+            except (CP.PatchError, D.DiscError, S.ScheduleError, OSError) as e:
+                say(f"Nothing was changed: {e}", "#a33")
+            finally:
+                state["busy"] = False
+                frm.after(0, refresh)
+        threading.Thread(target=work, daemon=True).start()
+
+    def restore():
+        try:
+            back = CP.restore_folder(state["path"])
+            say("Put back: " + ", ".join(back) + "." if back else "Nothing to put back: the folder is the game's.")
+        except (D.DiscError, OSError) as e:
+            say(f"Couldn't: {e}", "#a33")
+
+    return refresh
 
 
 def team_changer_tool(frm, root, tk, ttk, shared=None):

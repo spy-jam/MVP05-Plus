@@ -1,5 +1,9 @@
 # MVP05-Plus Beta 4.2
 
+## Console Patcher (new tool, test)
+- **Console Patcher** (*Tools*): puts a schedule from the *Schedule* tab into a GameCube, Xbox or PS2 copy of the game, with its season length (the season goes on to the playoffs by itself) and the dynasty goals sized for it. Saved as a new image beside yours; an Xbox game folder is patched where it is, its changed files kept to put back.
+- **Your Dynasty Adjustments on a console:** Pitchers' rest 50% (GameCube and Xbox); CPU rests a game, CPU resting, Trainers, CPU budgets and Energy recovery (Xbox). The page lists which of yours go in and which stay on PC for now. PS2 takes 162-game schedules only for now.
+
 ## Save Editor
 - **Player card from the Trade Finder:** double-clicking a player in the Trade Finder now opens his card on top of it.
 - **Clubs in alphabetical order** in the Trade, Trade Finder, Lineups and Transactions lists.
