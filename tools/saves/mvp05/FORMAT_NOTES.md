@@ -853,8 +853,18 @@ in AAA (Quinlan, Gload, Torrealba, Werth), not prospects. Free agency: of OD09's
 are pitchers about as good as a big-league staff's bottom quarter (pitch score 74-77.5 against the majors' 76.1 at
 the 25th percentile, 79.0 median), so the CPU leaves a few useful arms unsigned; no hitter close.
 
-**Spring training mini-games** boost the user's own players (feeng.loc 23400-23450, a most per game per player);
-not decoded.
+**Spring training mini-games** boost the user's own players (feeng.loc 23400-23450, a most per game per player). The
+boosts won are kept in a list ([db+0x4C], 0x1ACDC0 count, 0x1ACDD0 player, 0x1ACDE0 kind, 0x1ACE00 amount, 0x1ACE10
+hand) and applied at spring's end straight after progression (0x48F718): kind 8 adds the amount to all five pitch
+controls (pitching fields 4, 9, 14, 19, 24: "Control (All Pitches)"), kinds 6 and 7 add it to a hitter's contact and
+power against one hand (per-hand fields 0 and 1); a plain add, no clamp there. What each mini-game level is worth
+(the results screens, 0x24AC80 and 0x24A590) isn't worked out.
+- EA's own words (Operation Sports' interview with associate producer Ben Brinkman): the mini-games "supplement your
+  normal player progression by reaching different point goals", and "we addressed some issues with player
+  progression from MVP 2004. In MVP 2005 it functions as it's supposed to." Nintendo World Report's review recalls
+  MVP 2004's "Dynasty Mode bug where CPU created rookies barely improved unless a player played the majority of the
+  games in a season": a playing-time penalty on everyone. In 2005 the CPU clubs skip it (0x48F6BB) and the user's
+  organization still gets it, from this season's empty tables (above).
 
 **The CPU's free agency: the roster fill before spring training** (offseason step 6, 0x49CB20 -> 0x48F2C0). For each
 of the 30 organizations in order (the user's only when its auto-finish is asked for), 0x487500(club):
