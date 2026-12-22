@@ -1021,3 +1021,9 @@ less often than the table says. The Dynasty Adjustments' Retirement setting scal
 - Seen over the 2008 winter (AWS08 -> ST09, a player gone when his key's birth date changed, which also counts the
   unsigned players let go): under 33 with more than 100 days of injury left, 6 of 15 gone (40%); under 33 and healthy,
   9%; 33 and older and healthy, 16%.
+
+**The draft** (offseason step 3, 0x49CA3B): with a user-run rookie draft ([+0x107F4] 1) 0x4952F0, otherwise
+0x4840C0 makes the class into the retired players' places (above); then 0x483F20 signs each pick at his ask
+(0x462720) and places him by pick number (0x4721E0: under 25, under 50, under 75, the rest), the order from
+0x45E430. Seen (the 2009 class, 332): 225 in A ball (179 of them 1-stars), 66 in AA, 20 in AAA (3- to 5-stars), 3 in the
+majors (a 3-, a 4- and a 5-star), 18 unsigned; pay $100,000 for 248 of them (up to $500,000), 3 years for 286, 2 for 28.
