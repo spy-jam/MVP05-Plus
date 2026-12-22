@@ -968,3 +968,13 @@ season (5 / players in owner mode), f from the days played against the days left
 3.5) in the test dynasty's BTD08 holds 30 CPU-to-CPU trades from July 15 to the 31st (six on the 31st), 21 of them
 one player each way, 17 between big-league clubs, the rest between farm clubs; none with the user. Over the winter
 (OD09) three, all farm clubs.
+- The difficulty level's own record (rookie/pro/allstar/mvp, through 0xA60E0) is read by 0x86FF0 and 0x87030 (the
+  contact zones, timing windows and pitch speed factors in the tuning list above).
+- A fielder's effort roll (0x8D0C0, for CPU sides; 0x650420 forces it): his in-game rating at +0x4C0 (0-1, x100)
+  in bands to 49 / 69 / 89 / 100 gives 30 / 45 / 60 / 75, x a difficulty factor (Rookie 2.0, Pro 2.4, All-Star 2.6,
+  MVP 2.8), x CPU Catch Effort (31, through 0xC49F0), capped at 100, against a random 0-100: the play is made when
+  the roll is no more. So on Pro and up only a fielder under 70 there ever fails it (72% at Pro, 84% at MVP).
+- Another roll on the same rating (0x85D30 -> 0x85C50, from 0x33DAA): +bonuses for three flags of the play, bands
+  to 59 / 79 / 89 / 100, each a chance of four outcomes (70/20/10/0, 20/60/20/0, 10/20/60/10, 0/20/50/30) worth
+  0.20 / 0.15 / 0.10 / 0.05 (a delay or error size: lower is better). Which rating +0x4C0 is (the in-game player's
+  copy) isn't pinned down.
