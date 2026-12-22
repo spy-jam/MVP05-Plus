@@ -59,8 +59,21 @@ cpu_rest_max = 2
 # everyday player, about 10 for a catcher). More makes regulars tire, and so rest, sooner.
 energy_use = 100
 # Trainers in a dynasty (owner mode keeps its own): every club's trainer counts as this rating for how long new
-# injuries last. 70 changes nothing; under 70 up to 40% longer (at 36), over 70 up to 40% shorter (at 100). 35: the game's.
+# injuries last. 70 changes nothing; under 70 up to 40% longer (at 36), over 70 up to 40% shorter (at 100). 35: the
+game's original trainers.
 dynasty_trainer = 35
+# Playing time players expect (their happiness): hitters 100 as the game, 1 rounded down, 2 bench friendly, 3 strict,
+# 0 custom (playing_time_custom_1-4, plate appearances a game in hundredths); pitchers a percent of the game's marks
+# (0 custom: playing_time_custom_ace/starter/spot/relief); closers the save chances a game for a Closer in hundredths.
+playing_time_hitters = 100
+playing_time_pitchers = 100
+playing_time_closers = 20
+# How much team chemistry moves players' ratings, as a percent of the game's.
+chemistry_effect = 100
+# Award races in a short season measured as over a full season (40/40, 20 wins and the like).
+award_full_season = true
+# The happiness lines on the Current Contract screen (EA's debug display).
+happiness_debug = false
 # The Xbox's RAM in MB: 64 (as the console) or 128, which grows the game's heap from 41 MB to 97 MB for mods that
 # load more than the Xbox could hold.
 memory_mb = 64
