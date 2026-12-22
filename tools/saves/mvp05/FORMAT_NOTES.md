@@ -856,6 +856,11 @@ itself reads durability only for the player screens (0x531642).
   players (all levels) were hurt, 15 for more than 100 days. Nobody is on the injured list in the next spring
   (ST09: 0): the winter clears every injury, so the 365s end the season and, in between, count toward the 50%
   retirement chance for players hurt more than 100 days (the retirement notes).
+- The injured lists (0x44BAD0, from 0x4624A0 over an organization's four clubs, and 0x476700): a player out under
+  15 days stays on his club's roster; 15-39 days goes on the 15-day list, 40 or more on the 60-day list (0x1B9980).
+  Each club's lists have two places each (the team block's +0x1B4 and +0x1C4, two 8-byte entries: 0x4484F0 counts
+  them), and with both taken the player isn't moved: he stays on the roster hurt. A club with three long injuries
+  at once keeps one on its roster.
 - Suspensions (kind 49; 0x1BEB60, from 0x1CDC3D for a player whose game state is 3, an ejection): a 16% chance;
   a starter in the five-man rotation gets 1-3 days half the time, 5-6 40%, 8-9 10%; anyone else 5-6 80%, 8-9 20%.
 - A game's wear (0x1B67F0, after each game from 0x1CEC5C): each player's count at each position (P, C, 1B, 2B, 3B,
