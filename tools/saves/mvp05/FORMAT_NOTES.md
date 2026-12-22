@@ -843,12 +843,14 @@ pitcher 2.0, 0.01, and one scaled by 100 (0x8ED50, with the pitcher's energy: th
 - 30% of the time (0x62D478 = 30) the injury comes from the event's major list (0x62DD50, up to 10 kinds per event
   category), otherwise from its minor list (0x62D918). Every kind weighs the same (0x62D7A0, 1.0; 0 for none and
   suspension).
-- Days: each kind has two ranges, the first 60% of the time, the second 40% (0x62D47C = 40). Kinds by the injury
-  names (FORMAT_NOTES' injury-name map): minor ones 1-15 or 1-20 days (a blister or a dislocated finger 1-3, an
-  inflamed shoulder 5-10, an ACL/PCL/MCL sprain 7-15); a bruised ankle 1-4 or 2-5. Major: tendonitis 10-21 or
-  22-35, fractured knee/toe/finger/ankle and hernia 14-40, a concussion 30-60 or 61-120, a fractured hand 21-40 or
-  60-365, a fractured leg 15-30 or 31-60, a torn rotator cuff 60-100 or 61-365, torn shoulder muscles 40-60 or a full
-  365, torn knee ligaments or meniscus 50-100 or 61-365.
+- Days: each kind has two ranges, the first 60% of the time, the second 40% (0x62D47C = 40). Kind k is text
+  19699+k for 1-22, 23 is 23753, 19698+k for 24-48. Minor (kinds 1-22): a range, else its top (a pulled hamstring or
+  groin 1-15, strained forearms 10-20, an inflamed shoulder 3-14, elbow 7-15, a blister or shin splints 1-3, knee
+  sprains 7-15 or 3-15); a bruised ankle 1-4 or 2-5. Major: hip flexors 10-21 or 22-35, tendonitis 14-28 (achilles
+  21-40), a fractured knee or toe 21-40, a fractured finger 14-28, a fractured ankle 30-60 or 61-120, a hernia 21-40
+  or 60-365, a concussion 1-28 or 29-65, a fractured hand 15-60, a fractured leg or arm 30-70, a separated shoulder
+  40-70, a torn rotator cuff 60-100 or 61-365, torn shoulder muscles 40-60 or a full 365, torn knee ligaments or
+  meniscus 50-100 or 61-365.
 - Days are calendar days, the same in a short season. In the 64-game test dynasty at the 2008 All-Star break 77
   players (all levels) were hurt, 15 for more than 100 days. Nobody is on the injured list in the next spring
   (ST09: 0): the winter clears every injury, so the 365s end the season and, in between, count toward the 50%
