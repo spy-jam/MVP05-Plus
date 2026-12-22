@@ -1,6 +1,7 @@
 #include "tools_overlay.h"
 
 #include <algorithm>
+#include <cmath>
 #include <atomic>
 #include <cstdlib>
 #include <cstring>
@@ -40,6 +41,9 @@ uint32_t g_energy_tired = 60;
 uint32_t g_cpu_budget_growth = 60;
 uint32_t g_sim_hitting = 100;
 bool g_sim_cpu_bonus_off = false;
+uint32_t g_cpu_rest = 0;
+std::atomic<int> g_fo_grade{-1};
+std::atomic<float> g_fo_budget_change{0.0f};
 uint32_t g_playing_time_hitters = 100, g_playing_time_pitchers = 100;
 uint32_t g_pt_custom[8] = {};
 uint32_t g_playing_time_closers = 20;
@@ -604,6 +608,24 @@ void Dynasty() {
             g_budget_want = budget * 1e6f;
             g_budget_request = 1;
         }
+    }
+    ImGui::Separator();
+    // the front office's grade, worked out by the game thread (hooks.cpp RunToolRequests: 0x49B870)
+    Help("Front office grade: how the front office rates your season so far, from F to A+, by your record against "
+         "what your club is expected to do and the goals you've met. C- or lower brings a warning, F gets you "
+         "fired, and the grade sets next spring's budget.");
+    int grade = g_fo_grade.load();
+    if (!d0 || grade < 0 || grade > 10) {
+        ImGui::TextDisabled("Load a dynasty first (not Owner Mode).");
+    } else {
+        static const char* const kGrades[11] = {"F", "D", "C-", "C", "C+", "B-", "B", "B+", "A-", "A", "A+"};
+        ImGui::Text("Grade: %s", kGrades[grade]);
+        float change = g_fo_budget_change.load();
+        if (grade == 0)
+            ImGui::Text("At F: the front office fires you.");
+        else
+            ImGui::Text("Next spring's budget at this grade: %s$%.1f million", change < 0 ? "-" : "+",
+                        std::fabs(change) / 1e6f);
     }
     ImGui::Separator();
     // the manager rating (job security): the dynasty object at 0x658250, +0x718 its override switch and +0x714 the

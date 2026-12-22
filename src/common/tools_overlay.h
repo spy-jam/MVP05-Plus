@@ -24,6 +24,9 @@ extern uint32_t g_energy_recovery;  // a day off's energy gain (30: as the game;
 extern uint32_t g_energy_tired;  // the energy below which players lose points (60: as the game; hooks.cpp)
 extern uint32_t g_cpu_budget_growth;  // CPU clubs' budget rise each spring, $100K steps (60: as the game; hooks.cpp)
 extern uint32_t g_sim_hitting;  // percent of contact and power in games nobody plays (100: as the game; hooks.cpp)
+extern uint32_t g_cpu_rest;  // CPU clubs resting tired regulars: 0 the game's, 1 as EA's table was laid out, 2 more, 3 never
+extern std::atomic<int> g_fo_grade;  // the front office's grade 0-10 (F-A+), -1 none (hooks.cpp, for the Tools menu)
+extern std::atomic<float> g_fo_budget_change;  // next spring's budget change at that grade, dollars
 extern bool g_sim_cpu_bonus_off;  // games nobody plays: no CPU difficulty bonus to contact and power (hooks.cpp)
 extern uint32_t g_memory_mb;  // the Xbox's RAM: 64 (as the console) or 128, with the game's heap grown to match
 extern uint32_t g_rain;  // 0 the game's (rain at SBC Park, Safeco at night), 1 at every outdoor park, 2 in every game

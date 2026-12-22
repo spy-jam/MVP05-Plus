@@ -50,6 +50,9 @@ cpu_budget_growth = 60
 sim_hitting = 100
 # Simulated games without the CPU's difficulty bonus to contact and power (All-Star +2%, MVP +4%).
 sim_cpu_bonus_off = false
+# CPU clubs resting tired regulars before a game: 0 as the game (the same all season), 1 as EA's table was laid out
+# (less late in the season, least in the playoffs), 2 more, 3 never.
+cpu_rest = 0
 # The Xbox's RAM in MB: 64 (as the console) or 128, which grows the game's heap from 41 MB to 97 MB for mods that
 # load more than the Xbox could hold.
 memory_mb = 64

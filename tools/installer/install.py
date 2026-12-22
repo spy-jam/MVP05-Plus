@@ -2408,6 +2408,14 @@ TWEAKS = {
           "MVP 05 Default: 52% 1-stars, 4% 5-stars": 0,
           "Better: 40% 1-stars, 7% 5-stars": 1,
           "Much better: 30% 1-stars, 10% 5-stars": 2}),
+        ("cpu_rest", "CPU resting",
+         "Before each game the CPU clubs rest up to two tired regulars, more often the more tired they are (a player "
+         "in the 30s sits 60% of the time). EA meant them to rest less late in the season and in the playoffs, but a "
+         "slip in the game keeps the early-season rate all year.",
+         {"MVP 05 Default: the same all season": 0,
+          "As EA planned: less late and in the playoffs": 1,
+          "More rest": 2,
+          "Never": 3}),
         ("injury_season", "Short-season injuries",
          "In a season shorter than 162 games, new injuries last the same share of the season: a 40-day injury is 16 "
          "days in a 64-game season. Suspensions aren't changed.",
@@ -2450,8 +2458,9 @@ CHECK_DEFAULTS = {"player_full_detail": True, "award_full_season": True}  # on/o
 
 # The Dynasty Adjustments page's tabs, by key, in order
 DYNASTY_SECTIONS = (
-    ("Season", ("pitcher_recovery", "energy_recovery", "energy_tired", "injury_length", "injury_season",
-                "chemistry_effect", "award_full_season")),
+    ("Season", ("chemistry_effect", "award_full_season")),
+    ("Rest & injuries", ("pitcher_recovery", "energy_recovery", "energy_tired", "cpu_rest", "injury_length",
+                         "injury_season")),
     ("Playing time", ("playing_time_hitters", "playing_time_pitchers", "playing_time_closers", "happiness_debug")),
     ("Development", ("dev_speed", "aging", "prog_fix_slips", "prog_equal", "prog_playing_time", "rookie_quality",
                      "retirement")),

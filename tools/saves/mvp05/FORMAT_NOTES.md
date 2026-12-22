@@ -881,9 +881,19 @@ itself reads durability only for the player screens (0x531642).
   The resets (0x1C1120): flag 1 every player's energy to 100 and playedtoday to 0, flag 2 every injury
   cleared. Flag 1 at a mid-season break of the calendar (0x49C990's step 10: the 2008 All-Star save has every
   big-leaguer at 100, H108 before it catchers down to 31 and middle infielders to 53); flags 1+2 before spring
-  (0x485BF0, from 0x48F323), which is the winter's injury clear. Nothing that picks a lineup reads energy: its only
-  readers are the daily pass, the game-start copy, the rating screens' penalty (0x1AE370/0x1AE3E0) and the screens'
-  readouts (0x1A72D0, 0x1ACA00, 0x4D5560 ...). So CPU clubs never rest a tired regular (off days aside): below 60 they
+  (0x485BF0, from 0x48F323), which is the winter's injury clear.
+- **Resting (corrected 2026-12-22: an earlier note said nothing rests tired players).** Each dynasty game's set-up
+  (0x1D1200 -> 0x1D1180 -> 0x1D0FE0 per club) runs 0x1D04A0 for a club whose mode is 1: every CPU club, except in
+  spring training (the launcher's +0x6C phase 2) and never the user's (0x19AEF0). 0x1A72D0 gives each lineup position
+  (the in-game team's +0x174 slots; the pitcher none) a chance from 0x635D00 by his energy's tens (energy in the
+  in-game team's table, +0xC8C field 0x1D), and the highest is rolled (x100) until two have sat or none is left;
+  0x1CC720 -> 0x1C5D30 puts in a bench player who can play the position (masks 0x5ABEFC). Chances, column 0:
+  under 20 100%, 20s 80, 30s 60, 40s 50, 50s 40, 60s 20, 70s 10, 80s 5, 90s 0. Columns 1-4 rest less and less
+  (column 3: 100 / 60 / 20 under 30, none above; column 4 never). The column was meant to come from 0x1BDC90: 0 for
+  the first 60% of the season, 1 to 85%, 2 after it and in the playoffs (games played / the schedule's length), but
+  0x1A72D0 works it out as (level - 1) / 2, which is 0 for all three: every game uses the early season's column, and
+  columns 1-4 are never used. MVP05-Plus's cpu_rest (hooks.cpp) can use the level as the column, rest more, or
+  never. Clubs still play tired players when the bench has nobody for the position or two have sat: below 60 they
   lose contact, power, speed and fielding (the energy notes below). Energy is only read with Energy Level Effect on (0x1ACA00).
 - In a game only pitchers have an energy meter (the player's +0x400 block, 0x86E80; anyone else reads 0 there, so
   the CPU manager's energy biases and the low-energy injury are pitchers' alone). At-bats, running, dives and plays

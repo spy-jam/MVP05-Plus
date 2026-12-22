@@ -1084,6 +1084,33 @@ void RunToolRequests(X86Context& ctx) {
             ctx.ecx = db;
             uint32_t steps = kernel::CallGuest(ctx, 0x1ACCB0, {0x15, team});
             tools::g_budget_now = steps < 0x100000 ? float(steps) * step + add : -1.0f;
+            // The front office's grade (FORMAT_NOTES "Front-office rating"): 0x49B870 (cdecl, no arguments) works out
+            // the user's 0-10 (F to A+) as the game does for its warnings, firing and next spring's budget; a
+            // dynasty's (game mode 12, [[db+4]+0x228]) only. Next spring's budget change at that grade is 0x49C0C0's
+            // table (0x5AEF40, $100K steps, 11 grades a payroll tier; the tier 0x1ACE20 (0x36, the big-league club,
+            // org field 0)). Worked out twice a second while the Tools menu is open.
+            static uint32_t fo_frames = 0;
+            uint32_t opts = kernel::R32(db + 4);
+            if (InHeap(opts, 0x22C) && kernel::R32(opts + 0x228) == 12) {
+                if (fo_frames++ % 30 == 0) {
+                    int grade = int(kernel::CallGuest(ctx, 0x49B870, {}));
+                    ctx.ecx = db;
+                    uint32_t club = kernel::CallGuest(ctx, 0x1ACCB0, {0, team});
+                    ctx.ecx = db;
+                    uint32_t tier = club ? kernel::CallGuest(ctx, 0x1ACE20, {0x36, club}) : 99;
+                    if (grade >= 0 && grade <= 10 && tier <= 5) {
+                        int change = grade ? int32_t(kernel::R32(0x5AEF40 + 4 * (tier * 11 + uint32_t(grade)))) : 0;
+                        tools::g_fo_grade = grade;
+                        tools::g_fo_budget_change = float(change) * step;
+                        LOG_FIRST(1, "dynasty: front office grade %d (payroll tier %u), next spring's budget %+d steps",
+                                  grade, tier + 1, change);
+                    } else {
+                        tools::g_fo_grade = -1;
+                    }
+                }
+            } else {
+                tools::g_fo_grade = -1;
+            }
         } else {
             tools::g_budget_now = -1.0f;
         }
@@ -1275,4 +1302,44 @@ X86_FUNC(sub_0008DE00) {
     uint32_t ratings = ctx.ecx;
     __imp__sub_0008DE00(ctx, base);
     SimHitting(ctx, ratings, "power");
+}
+
+// CPU resting (FORMAT_NOTES "Energy"). Before each dynasty game but spring training's, 0x1D04A0 rests up to two of
+// a CPU club's tired regulars (the user's clubs are left to the user): 0x1A72D0 (thiscall on the in-game team:
+// chances[10], level) gives each lineup position (+0x174, slots; the pitcher's none) a chance from the table at
+// 0x635D00 by his energy's tens and a column, and the highest is rolled until two have sat or none is left. The level
+// is 0x1BDC90's 0 (the first 60% of the season), 1 (to 85%) or 2 (after, and the playoffs), but the column is worked
+// out as (level - 1) / 2, so it's always 0, the early season's: the table's columns 1-4 (resting less and less) are
+// never used. cpu_rest: 0 as the game; 1 the column is the level (less rest late in the season, least in the
+// playoffs, as the table was laid out); 2 more (each player's chance one energy step lower: a 60s player sits 40% of
+// the time, not 20%); 3 never. Energy is read as Tired below reads it (energy_tired), so a higher mark rests sooner.
+X86_EXTERN_FUNC(__imp__sub_001A72D0);
+X86_FUNC(sub_001A72D0) {
+    uint32_t team = ctx.ecx, chances = kernel::R32(ctx.esp + 4), level = kernel::R32(ctx.esp + 8);
+    __imp__sub_001A72D0(ctx, base);
+    uint32_t mode = tools::g_cpu_rest, tired = tools::g_energy_tired;
+    if ((mode == 0 && (tired == 60 || tired < 10 || tired > 100)) || mode > 3 || !Readable(team, 0xC90) ||
+        !Readable(chances, 40))
+        return;
+    uint32_t table = team + 0xC8C, vt = kernel::R32(table);
+    if (!Readable(vt, 0x14)) return;
+    uint32_t get = kernel::R32(vt + 0x10), saved_ecx = ctx.ecx, saved_eax = ctx.eax;
+    uint32_t column = mode == 1 ? std::min<uint32_t>(level, 4) : 0;
+    for (uint32_t i = 1; i < 10; i++) {
+        uint8_t slot = kernel::G<uint8_t>(team + 0x174 + i);
+        if (slot == 0xFF) continue;
+        int chance = 0;
+        if (mode != 3) {
+            ctx.ecx = table;
+            int energy = int(kernel::CallGuest(ctx, get, {0x1D, uint32_t(slot)}));
+            if (tired >= 10 && tired <= 100) energy = int(std::lround(energy * 60.0 / tired));
+            int step = std::clamp(energy / 10, 0, 9);
+            if (mode == 2) step = std::max(step - 1, 0);
+            chance = int(kernel::R32(0x635D00 + 4 * (uint32_t(step) * 5 + column)));
+        }
+        kernel::W32(chances + 4 * i, uint32_t(chance));
+    }
+    ctx.ecx = saved_ecx;
+    ctx.eax = saved_eax;
+    LOG_FIRST(3, "resting: club's rest chances made by cpu_rest %u (level %u, column %u)", mode, level, column);
 }
