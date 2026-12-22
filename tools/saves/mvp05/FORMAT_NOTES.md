@@ -478,9 +478,10 @@ all): four parts, individual, team, role and contract, each scored out of 25 (24
 - Team chemistry (0x474FB0): the club's players' happiness, each counted by (star level + 1)^2 (his field 0x16, f16:
   a 5-star counts 25 times a 1-star); 70 with no players. It's EA's "Team Chemistry". It matters in games (0x1B5940,
   0x1D159A): your club's (and only yours; CPU against CPU gets none) becomes (chemistry / 100 - 0.5) x 2, -1 to 1,
-  and at the game's start (0x1D1180, 0x1B4870) five of each player's ratings in the in-game copies (fields 4, 9, 14,
-  19, 24 of [team+0xC64]) are made x (1 + that x 0.07) for your club and x (1 - that x 0.07) for the other: up to 7%
-  either way. EA's debug menu can fake it ("Fake Game Impact", 0x6572A4/0x6572A8). HappyTrack (0x49D4F0 starts it,
+  and at the game's start (0x1D1180, 0x1B4870) ratings in the in-game copies are made x (1 + that x 0.07) for your
+  club and x (1 - that x 0.07) for the other, up to 7% either way: a pitcher's (position 0 or 10, from the copy of
+  his record at [team+0xC8C]) five pitch controls (fields 4, 9, 14, 19, 24 of the pitching copy at [team+0xC64]), a
+  hitter's contact and power against both hands (fields 0 and 1 of the per-hand copy at [team+0xCB4]). Nothing else. EA's debug menu can fake it ("Fake Game Impact", 0x6572A4/0x6572A8). HappyTrack (0x49D4F0 starts it,
   0x49D640 records a day, called from 0x4A2280) keeps your MLB, AAA, AA and A clubs' chemistry and winning
   percentage and your last game's grade each day; the debug lines on the Current Contract screen are the byte at
   0x65829E. MVP05-Plus hooks 0x1B4870 (its argument is that -1 to 1) to scale it for the *Team chemistry's effect*
