@@ -1073,5 +1073,18 @@ notes).
 - When fired (0x1DCD60), clubs are ranked (0x47C180) in six groups and the offer is always the bottom club
   (0x467770(5)); if that's your club, no offer ("Your team is the worst team in the majors!"). When not fired, an
   offer from your own club comes at the end of every third season (seasons in % 3 == 2), i.e. a new contract.
-- The front office's warning (text 7721) and Owner Mode's job offers (0x519FE0, completekeygoals) aren't worked
-  through.
+- The rating is the front office's grade (0x49BC40, texts 7110-7120): 0 F, 1 D, 2 C-, 3 C, 4 C+, 5 B-, 6 B, 7 B+,
+  8 A-, 9 A, 10 A+.
+- The warning "The Front Office is really upset..." (text 7721; 0x49BFA0): in a dynasty (mode 12) when the grade is
+  C- or lower, on the front office's news day (the 15th).
+- The budget each spring (0x49C0C0, org field 21 in $100K steps): every CPU club gets +$6M (0x636004 = 60); yours
+  moves by the grade, from a table by tier (0x5AEF40), F giving no change:
+  tier 1 D -$15M, C- -12, C -9, C+ -3, B- 0, B +1.2, B+ +2.5, A- +3.5, A +5, A+ +6
+  tier 2 -12 / -9 / -6 / -3 / 0 / +1.5 / +3 / +4.5 / +6 / +7.5
+  tier 3 -9 / -7 / -4.5 / -2 / 0 / +1.8 / +3.5 / +5.5 / +7.5 / +9
+  tier 4 -6 / -4.5 / -3 / -1.5 / 0 / +2 / +4.5 / +6.5 / +8.5 / +10
+  tier 5 -4.5 / -3.5 / -2 / -1 / 0 / +2.5 / +5 / +7.5 / +10 / +12.5
+  tier 6 -3 / -2 / -1.5 / -0.7 / 0 / +3 / +6 / +9 / +12 / +15
+  Checked on the test dynasty: all 29 CPU clubs +60 steps each spring; the Royals +100 in 2008 (A+) and -60 in 2009
+  (D), tier 4's numbers.
+- Owner Mode's job offers (0x519FE0, completekeygoals) aren't worked through.
