@@ -917,4 +917,21 @@ Accuracy, User/CPU Catch Errors, User Dive Difficulty, CPU Catch Effort, User/CP
 Aggression, User/CPU Runner Steal Speed and Delay, CPU Steal Rate, Runner/Pitcher/Batter/Fielder Injury Frequency,
 Pitching mini-game difficulty. A simulated game is CPU against CPU, so only the CPU sliders count there: CPU Batting
 Contact and Power, CPU Infielder and Outfielder Speed, CPU Catch Effort and Errors, CPU Pitch Control and Ball Rate are
-the ones that move the sim's batting line. Where each row's value sits in the 89 bytes isn't worked out yet.
+the ones that move the sim's batting line.
+- Where they're kept: the gameplay settings object ([[[0x65A690]+8]+0x6F4]+0x10) holds four sets of 89 signed bytes
+  at +0x234 (set n at +0x234 + 0x59n), the set a side uses at +0x18 + 4 x side (+0x230 for the user's). 0x19EE40 reads
+  slider id i of a set, 0x19EE80 reads it as i x 0.01, 0x19EE10 writes it (the Gameplay Tuning screen, 0x21BC00, with
+  its row's value + 50). The menu's ids (0x21BD60's pairs) are the byte indexes: 0 User Pitch Meter Difficulty, 1 Pitch
+  Speed, 2 CPU Pitcher Ball Rate, 3 User Pitcher Fatigue, 4 CPU Pitcher Fatigue, 5 User Pitch Control, 6 CPU Pitch
+  Control, 7 Bullpen Fatigue Rate, 8 Bullpen Fatigue Grace, 9 User Batting Contact, 10 CPU Batting Contact, 11 User
+  Batting Power, 12 CPU Batting Power, 13 User Bunting, 14 CPU Bunting, 15 User Foul Balls, 16 CPU Foul Balls, 17 CPU
+  Swing Frequency, 18 User OF Speed (Manual), 19 User OF Speed (MVP), 20 CPU OF Speed, 21 User INF Speed (Manual), 22
+  User INF Speed (MVP), 23 CPU INF Speed, 24 User Throw Speed, 25 CPU Throw Speed, 26 User Throw Accuracy, 27 CPU Throw
+  Accuracy, 28 User Catch Errors, 29 CPU Catch Errors, 30 User Dive Difficulty, 31 CPU Catch Effort, 32 User
+  Baserunning Speed, 33 CPU Baserunning Speed, 34 User Runner Aggression, 35 CPU Runner Aggression, 36 User Steal Speed,
+  37 CPU Steal Speed, 38 User Steal Delay, 39 CPU Steal Delay, 40 CPU Steal Rate, 41-44 Runner/Pitcher/Batter/Fielder
+  Injury Frequency, 45 Pitching mini-game difficulty; 46-88 EA's hidden tuning rows (the other Gameplay Tuning texts,
+  1376-1446: ground and wall dampening, running speed to first and after, tagging radii, throw-error sizes ...).
+- In a dynasty save the four sets are the settings header's bytes 0x150-0x2B3. The test dynasty: every visible slider
+  50 in every set but set 1's injury frequencies (70, 75, 70, 75); the hidden rows 46-88 the same in each set (0 30 0
+  30 80 50 50 82 94 50 50 50 50 75 65 93 ... and thirteen 100s); set 0 is two bytes out of step with the others there.
