@@ -1077,3 +1077,83 @@ X86_FUNC(sub_002F8D00) {
     __imp__sub_002F8D00(ctx, base);
     RunToolRequests(ctx);
 }
+
+// Player progression (FORMAT_NOTES "Player progression"): once a year when spring training ends, 0x48F340 runs
+// 0x486200(player, staff modifiers, playing-time penalty) for every player. Only the user's organization is given
+// staff modifiers and a penalty; the CPU clubs and free agents get none (no modifiers, 0). In a dynasty, which has no
+// coaches, the user's hitters come out with a staff penalty, and every one of them gets the full playing-time
+// penalty because this season's tables are still empty then. Three Dynasty Adjustments, all off by default:
+// - prog_equal: in a dynasty (not owner mode, which has real staff), the user's organization is given what the CPU
+//   clubs are given.
+// - prog_playing_time: every club's players are given a penalty from last season's big-league numbers: the game's
+//   -20 for a player who barely played, fading to none at 200 plate appearances or 50 innings (scaled to the season's
+//   length). A player with no big-league numbers last season gets none (he was in the minors, or hurt).
+// - prog_fix_slips: the new rating is min + range x percent, truncated, computed in float; for some values (5, 10,
+//   20 ... of 0-100; 3, 6, 12, 13 of 0-15) it comes out just under the whole number and loses a point even when the
+//   roll means no change. A thousandth is added before the truncation (0x1D2EF0, 0x1D2FA0, 0x1D3050).
+namespace {
+bool OwnerMode(X86Context& ctx) {
+    return (kernel::CallGuest(ctx, 0x20DF10, {}) & 0xFF) != 0;  // the game'ser-mode test (game mode 13), as its staff pay uses
+}
+int LastSeasonPenalty(X86Context& ctx, uint32_t player, uint32_t& used, bool& pitcher) {
+    uint32_t db = kernel::R32(0x657288), saved_ecx = ctx.ecx;
+    ctx.ecx = db;
+    pitcher = (kernel::CallGuest(ctx, 0x1B8150, {player}) & 0xFF) != 0;
+    double games = std::clamp<double>(SeasonGames(), 12, 162), have, need;
+    if (pitcher) {
+        uint32_t g = kernel::CallGuest(ctx, 0x1CA0D0, {0u, player, 0u});
+        uint32_t ip = kernel::CallGuest(ctx, 0x1CA0D0, {1u, player, 0u});
+        uint32_t thirds = kernel::CallGuest(ctx, 0x1CA0D0, {2u, player, 0u});
+        used = g ? ip : 0;
+        have = g ? ip + thirds / 3.0 : 0;
+        need = 50 * games / 162;
+    } else {
+        used = kernel::CallGuest(ctx, 0x1C9A00, {11u, player, 0u, 2u});  // plate appearances
+        have = used;
+        need = 200 * games / 162;
+    }
+    ctx.ecx = saved_ecx;
+    if (have <= 0 || have >= need) return 0;
+    return -int(std::lround(20 * (1 - have / need)));
+}
+}  // namespace
+X86_EXTERN_FUNC(__imp__sub_00486200);
+X86_FUNC(sub_00486200) {
+    uint32_t player = kernel::R32(ctx.esp + 4), staff = kernel::R32(ctx.esp + 8);
+    int pt = int(kernel::R32(ctx.esp + 12));
+    bool user = staff != 0;  // (the CPU clubs and free agents are given no modifiers)
+    if (user) {
+        static std::atomic<int> shown{0};
+        if (shown.fetch_add(1) < 1) {
+            std::string m;
+            for (int i = 0; i < 14; i++) m += " " + std::to_string(int32_t(kernel::R32(staff + 4 * i)));
+            LOGR("progression: your organization's staff modifiers:%s (playing-time penalty %d)", m.c_str(), pt);
+        }
+    }
+    if (tools::g_prog_equal && user && !OwnerMode(ctx)) {
+        kernel::W32(ctx.esp + 8, 0);
+        pt = 0;
+        LOG_FIRST(1, "progression: your organization develops by the CPU clubs' rules");
+    }
+    if (tools::g_prog_playing_time) {
+        uint32_t used = 0;
+        bool pitcher = false;
+        pt = LastSeasonPenalty(ctx, player, used, pitcher);
+        static std::atomic<int> logged{0};
+        if (pt && logged.fetch_add(1) < 5)
+            LOGR("progression: %08X had %u %s last season: playing-time penalty %d", player, used,
+                 pitcher ? "innings" : "plate appearances", pt);
+    }
+    kernel::W32(ctx.esp + 12, uint32_t(pt));
+    __imp__sub_00486200(ctx, base);
+}
+#define PROGRESSION_ROUNDING(addr)                                         \
+    X86_EXTERN_FUNC(__imp__sub_##addr);                                    \
+    X86_FUNC(sub_##addr) {                                                 \
+        __imp__sub_##addr(ctx, base);                                      \
+        if (tools::g_prog_fix_slips) ctx.st[ctx.top & 7] += 0.001;         \
+    }
+PROGRESSION_ROUNDING(001D2EF0)
+PROGRESSION_ROUNDING(001D2FA0)
+PROGRESSION_ROUNDING(001D3050)
+#undef PROGRESSION_ROUNDING

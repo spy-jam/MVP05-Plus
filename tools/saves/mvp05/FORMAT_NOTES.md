@@ -795,4 +795,10 @@ slider 79-93, splitter 78-91, two-seamer 86-97, cutter 81-96, circle change 69-8
 tendencies from his plate discipline.
 
 **MVP05-Plus.** The Dynasty Adjustments' development and aging settings scale progbadj/progpadj's Up and Down
-(dynasty_data.cpp); nothing else here is changed.
+(dynasty_data.cpp). Three more, off by default (hooks.cpp, 0x486200 and 0x1D2EF0/0x1D2FA0/0x1D3050):
+- prog_fix_slips: a thousandth added to the new rating before it's truncated.
+- prog_equal: in a dynasty (0x20DF10 says not owner mode), the user's players are given no staff modifiers and no
+  penalty, as the CPU clubs' are.
+- prog_playing_time: every player is given a penalty from last season's big-league numbers (table 0): -20 x (1 -
+  used / needed), needed 200 plate appearances or 50 innings x season games / 162; none with no big-league numbers.
+- The log shows the user's staff modifiers the first time (to see what a dynasty's missing coaches give).

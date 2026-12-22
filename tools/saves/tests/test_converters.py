@@ -307,7 +307,7 @@ t('league news: the postseason', lambda: news('xb_dyn', postseason=True))
 
 
 def news_leaders():
-    """League leaders from the player history's season rows, checked against the game's own League Leaders screen
+    """League leaders from the player history's season rows, checked against the game's League Leaders screen
     (spy_jam's KCR dynasty, April 29, 2007: xb_dyn_kcr.dat, if it's in the samples)."""
     import shutil
     import tempfile

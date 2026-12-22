@@ -87,7 +87,7 @@ HRESULT Factory(const wchar_t* cls, ComPtr<I>& out) {
     return RoGetActivationFactory(HStr(cls), __uuidof(I), reinterpret_cast<void**>(out.ReleaseAndGetAddressOf()));
 }
 
-// LocalState\xbox-start.txt: one line each, written at once (the game's own log may not be open yet, or ever)
+// LocalState\xbox-start.txt: one line each, written at once (the game's log may not be open yet, or ever)
 void StartNote(const std::string& line) {
     if (g_start_log.empty()) return;
     std::ofstream f(fs::path(g_start_log), std::ios::app);

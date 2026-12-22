@@ -7,7 +7,7 @@
   MLB 06-11 The Show and MLB 2006 (PS2), MLB 08 The Show to The Show 16 (PS3, a game folder or its disc image):
       SNDPS2 (or SNDPS3)/SOUND/MUSIC.SKX, Sony VPK files (skx.py); the archive has no
       names: MLB 06's, 08's, 11's and MLB 2006's PS2 songs are named here by their files (SHOW_SONGS), and any The Show
-      disc from MLB 07 to The Show 16 by the game's own jukebox list (its sound banks' <SCRIPT> lines, matched by
+      disc from MLB 07 to The Show 16 by the game's jukebox list (its sound banks' <SCRIPT> lines, matched by
       length) or else its soundtrack's list (SOUNDTRACKS); the rest by number
 
 The discs are only read. What the Music tab keeps is your own copy, converted into the music folder.
@@ -480,7 +480,7 @@ def _pretty(stem):
 
 def soundtrack(path):
     """dict(game, console, tracks): a track is dict(key, title, artist, album, secs, kind ("ea" or "vpk"), file,
-    index), in the game's own order: its menu songs first"""
+    index), in the game's order: its menu songs first"""
     disc = Disc(path)
     tracks = []
     ea = []

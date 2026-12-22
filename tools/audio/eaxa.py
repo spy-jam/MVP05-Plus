@@ -12,7 +12,7 @@ import numpy as np
 
 RATE = 48000
 FRAME = 28
-BLOCK = 3192  # (samples a block: 114 frames, as the game's own files mostly have)
+BLOCK = 3192  # (samples a block: 114 frames, as the game's files mostly have)
 COEF = np.array([[0, 0], [240, 0], [460, -208], [392, -220]], np.int64)
 
 

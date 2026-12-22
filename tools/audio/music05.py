@@ -30,7 +30,7 @@ import loc  # noqa: E402
 SLOTS = 9
 TRAX = 3133            # feeng.loc: "EA SPORTS TRAX", then each slot's artist, title and album
 ROOM = 60              # characters left for each of them
-LOUDNESS = -12.0       # dBFS: the game's own songs (menu2.asf's gated RMS, -11.9)
+LOUDNESS = -12.0       # dBFS: the game's songs (menu2.asf's gated RMS, -11.9)
 PEAK = 0.97
 
 
@@ -67,11 +67,11 @@ def write(root, st):
     publish(root, st)
 
 
-# ---- the game's own songs -------------------------------------------------------------------------------------------
+# ---- the game's songs -------------------------------------------------------------------------------------------
 
 def _winning(root, rel):
     """the game's file at rel (under assets\\data) as the game gets it: from the first mod that's on and has it, else
-    the game's own"""
+    the game's"""
     try:
         import mods as MD
         for name, on in MD.read_list(root):
@@ -79,7 +79,7 @@ def _winning(root, rel):
                 p = os.path.join(MD.mods_dir(root), name, "data", *rel.split("/"))
                 if os.path.isfile(p):
                     return p
-    except Exception:  # (the Mods tab's module isn't there: the game's own)
+    except Exception:  # (the Mods tab's module isn't there: the game's)
         pass
     return _assets(root, *rel.split("/"))
 
@@ -203,7 +203,7 @@ def remove(root, st, sid):
 
 
 def preview(root, song_or_slot):
-    """a .wav of the song as the game will play it (a song dict, or the game's own song k 0-8): -> its path"""
+    """a .wav of the song as the game will play it (a song dict, or the game's song k 0-8): -> its path"""
     if isinstance(song_or_slot, int):
         src = _winning(root, f"audio/music/menu{song_or_slot + 1}.asf")
     else:

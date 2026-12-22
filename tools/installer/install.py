@@ -2334,11 +2334,18 @@ TWEAKS = {
           "MVP 05 Default: up to 7%": 100,
           "Strong: up to 10.5%": 150,
           "Double: up to 14%": 200}),
-        ("award_full_season", None, "Short seasons: award races and All-Star votes use 162-game paces", None),
-        ("happiness_debug", None, "Show happiness numbers on the Current Contract screen and log team chemistry "
-                                  "(happiness-log.csv)", None),
+        ("award_full_season", "Short-season awards",
+         "In a season shorter than 162 games, award races and All-Star votes count numbers at a 162-game pace, so a "
+         "reliever's few great innings don't outweigh a hitter's whole season. The stats themselves don't change.",
+         {"MVP 05 Default: the season's real numbers": False,
+          "162-game paces": True}),
+        ("happiness_debug", "Happiness numbers",
+         "Shows the numbers behind each player's happiness on the Current Contract screen, and logs your club's "
+         "team chemistry every day to happiness-log.csv.",
+         {"MVP 05 Default: hidden": False,
+          "Shown, with a daily chemistry log": True}),
         ("dev_speed", "Player development",
-         "The chance a player's ratings go up in the off-season, by his age and star level. By default, a "
+         "The chance a player's ratings go up each spring, by his age and star level. By default, a "
          "25-year-old 3-star has a 60% chance, and 3-stars and better always go up until 23.",
          {"Much slower (50%): a 25-year-old 3-star, 30%": 50,
           "Slower (70%): a 25-year-old 3-star, 42%": 70,
@@ -2348,7 +2355,7 @@ TWEAKS = {
           "Faster (130%): a 25-year-old 3-star, 78%": 130,
           "Much faster (150%): a 25-year-old 3-star, 90%": 150}),
         ("aging", "Aging",
-         "The chance a player's ratings go down in the off-season, by his age and star level. By default, a "
+         "The chance a player's ratings go down each spring, by his age and star level. By default, a "
          "34-year-old 3-star has a 50% chance, and a 37-year-old 80%.",
          {"Much gentler (50%): a 34-year-old 3-star, 25%": 50,
           "Gentler (70%): a 34-year-old 3-star, 35%": 70,
@@ -2357,6 +2364,23 @@ TWEAKS = {
           "A little harsher (115%): a 34-year-old 3-star, 58%": 115,
           "Harsher (130%): a 34-year-old 3-star, 65%": 130,
           "Much harsher (150%): a 34-year-old 3-star, 75%": 150}),
+        ("prog_fix_slips", "Rating slips",
+         "Ratings are worked out again each spring, and rounding costs some of them a point even when they should "
+         "hold: 85 and 90 fielders slide to 80 over a few seasons. Fixed, a rating that should hold, holds.",
+         {"MVP 05 Default: some ratings slip a point": False,
+          "Fixed": True}),
+        ("prog_equal", "Your players' development",
+         "Each spring the game develops your organization by stricter rules than the CPU clubs: it counts coaches a "
+         "dynasty doesn't have and this season's playing time before anyone has played, so your hitters gain less "
+         "and drop more. Owner mode, which has coaches, isn't changed.",
+         {"MVP 05 Default: stricter for your organization": False,
+          "The same as every other club": True}),
+        ("prog_playing_time", "Playing time and development",
+         "Whether last season's big-league playing time counts each spring, for every club: players who barely "
+         "played gain less and drop more, fading out at 200 plate appearances or 50 innings (79 and 20 in a "
+         "64-game season). Players who were in the minors or hurt aren't affected.",
+         {"MVP 05 Default: only your organization, counting this season": False,
+          "Last season counts, for every club": True}),
         ("retirement", "Retirement",
          "The chance a player retires in the off-season, by his age and star level. By default, a 37-year-old "
          "2-star has a 30% chance, stars never retire before 40, and everyone has retired by 45.",
@@ -2398,11 +2422,23 @@ TWEAKS = {
 }
 
 
-CHECK_DEFAULTS = {"player_full_detail": True, "award_full_season": True}  # checkboxes on by default (the others are off)
+CHECK_DEFAULTS = {"player_full_detail": True, "award_full_season": True}  # on/off settings on by default (the others are off)
+
+# The Dynasty Adjustments page's tabs, by key, in order
+DYNASTY_SECTIONS = (
+    ("Season", ("pitcher_recovery", "injury_length", "chemistry_effect", "award_full_season")),
+    ("Playing time", ("playing_time_hitters", "playing_time_pitchers", "playing_time_closers", "happiness_debug")),
+    ("Development", ("dev_speed", "aging", "prog_fix_slips", "prog_equal", "prog_playing_time", "rookie_quality",
+                     "retirement")),
+    ("Contracts", ("contract_prices", "resign_chance")),
+)
 
 
-def default_choice(choices):
-    """The value of a setting's MVP 05 Default choice (the first, if none is named that)."""
+def default_choice(choices, key=None):
+    """The value of a setting's MVP 05 Default choice (the first, if none is named that); an on/off setting's is
+    CHECK_DEFAULTS' (off if it isn't there)."""
+    if all(isinstance(v, bool) for v in choices.values()):
+        return CHECK_DEFAULTS.get(key, False)
     return next((v for k, v in choices.items() if k.startswith("MVP 05 Default")), list(choices.values())[0])
 
 
@@ -2477,9 +2513,10 @@ def tweak_controls(parent, items, saved, tk, ttk, row=0, width=58, about=None, o
                 for n_ in [n_ for n_, x in choices.items() if x == 0]:
                     del choices[n_]
                 choices[custom[key][0](key, saved)] = 0
-            first = default_choice(choices)
+            first = default_choice(choices, key)
             v = saved.get(key, first)
-            v = v if isinstance(v, int) and not isinstance(v, bool) else first
+            on_off = isinstance(first, bool)
+            v = v if (isinstance(v, bool) if on_off else isinstance(v, int) and not isinstance(v, bool)) else first
             name = next((k for k, x in choices.items() if x == v), None)
             if name is None:  # set by hand in the file
                 name = f"Your own ({v})"
@@ -2488,7 +2525,7 @@ def tweak_controls(parent, items, saved, tk, ttk, row=0, width=58, about=None, o
             var.set(name)
 
     def values():
-        out = {key: (var.get() if c is None else c[0].get(var.get(), default_choice(c[0])))
+        out = {key: (var.get() if c is None else c[0].get(var.get(), default_choice(c[0], key)))
                for key, var, c in controls}
         for key in custom:  # (custom is saved by its window, with its numbers: not by picking it)
             if out.get(key) == 0 and saved_now.get(key) != 0:
@@ -2511,9 +2548,11 @@ def write_settings(root, changes, note, done="Saved. Restart the game if it's ru
     return True
 
 
-def adjustments_tool(group, heading, about):
-    """A Tools page for one TWEAKS group, short enough to fit the Launcher: one row a setting, one place under them
-    that explains the setting the pointer is on, then Defaults. Saved as they're changed; used at the game's next start."""
+def adjustments_tool(group, heading, about, sections=None):
+    """A Tools page for one TWEAKS group, short enough to fit the Launcher: its settings on tabs (sections: (tab name,
+    keys) in order; one list without), one row a setting, a title and a dropdown, all lined up; one place under them
+    explains the setting the pointer is on; then MVP 05 Default. Saved as they're changed; used at the game's next
+    start."""
     def build(frm, root, tk, ttk):
         import settings as ST
         frm.columnconfigure(0, weight=1)
@@ -2521,13 +2560,16 @@ def adjustments_tool(group, heading, about):
         ttk.Label(frm, foreground="#666", wraplength=600, justify="left", text=about + (
             " Changes save as you make them; the game uses them the next time it starts.")).grid(
             row=1, column=0, sticky="w", pady=(2, 8))
-        rows = ttk.Frame(frm)
-        rows.grid(row=2, column=0, sticky="w")
-        ttk.Separator(frm, orient="horizontal").grid(row=3, column=0, sticky="we", pady=(8, 6))
+        items = {it[0]: it for it in TWEAKS[group]}
+        groups = [(n, [items[k] for k in keys if k in items]) for n, keys in sections] if sections else \
+            [(None, TWEAKS[group])]
+        if sections:
+            tabs = ttk.Notebook(frm)
+            tabs.grid(row=2, column=0, sticky="we")
         what = ttk.Label(frm, text="", font=("Segoe UI", 9, "bold"))
-        what.grid(row=4, column=0, sticky="w")
+        what.grid(row=4, column=0, sticky="w", pady=(10, 0))
         # (tall enough for the longest explanation, so the page doesn't move as the pointer does)
-        why_box = ttk.Frame(frm, height=52)
+        why_box = ttk.Frame(frm, height=56)
         why_box.grid(row=5, column=0, sticky="we")
         why_box.grid_propagate(False)
         why_box.columnconfigure(0, weight=1)
@@ -2536,9 +2578,9 @@ def adjustments_tool(group, heading, about):
         bar = ttk.Frame(frm)
         bar.grid(row=6, column=0, sticky="we", pady=(8, 0))
         default_b = ttk.Button(bar, text="MVP 05 Default")
-        default_b.pack(side="right")
+        default_b.pack(side="left")
         note = ttk.Label(bar, text="")
-        note.pack(side="left")
+        note.pack(side="left", padx=(10, 0))
 
         def explain(title=None, text=None):
             what.configure(text=title or "")
@@ -2559,10 +2601,33 @@ def adjustments_tool(group, heading, about):
                 text="Saved. Restart the game if it's running.", foreground="#1a7f37")),
                 lambda: load(ST.read(root)))
 
-        values, load, _ = tweak_controls(rows, TWEAKS[group], ST.read(root), tk, ttk, width=56, about=explain,
-                                         on_change=lambda: write_settings(root, values(), note),
-                                         custom={k: (custom_label, custom_open)
-                                                 for k in ("playing_time_hitters", "playing_time_pitchers")})
+        parts = []  # (values, load) of each tab
+
+        def values():
+            out = {}
+            for v, _l in parts:
+                out.update(v())
+            return out
+
+        def load(saved):
+            for _v, l in parts:
+                l(saved)
+
+        saved = ST.read(root)
+        for name, its in groups:
+            page = ttk.Frame(tabs, padding=(12, 10)) if sections else ttk.Frame(frm)
+            if sections:
+                tabs.add(page, text=f"  {name}  ")
+            else:
+                page.grid(row=2, column=0, sticky="w")
+            page.columnconfigure(0, minsize=190)  # (the titles' column the same width on every tab)
+            v, l, _ = tweak_controls(page, its, saved, tk, ttk, width=56, about=explain,
+                                     on_change=lambda: write_settings(root, values(), note),
+                                     custom={k: (custom_label, custom_open)
+                                             for k in ("playing_time_hitters", "playing_time_pitchers")})
+            parts.append((v, l))
+        if sections:
+            tabs.bind("<<NotebookTabChanged>>", lambda _: explain(), add="+")
         explain()
 
         def defaults():
@@ -4443,11 +4508,11 @@ def tools_tab(tabs, root, tk, ttk):
         ("Dynasty/Roster/Owner Save Editor", "Edit a dynasty, roster or owner mode save: players, contracts, "
                                              "lineups, trades, free agents, budget and the team you control.",
          save_editor_tool),
-        ("Dynasty Adjustments", "Pitchers' rest, injuries, playing time, chemistry, development, aging, "
+        ("Dynasty Adjustments", "Pitchers' rest, injuries, playing time, chemistry, player development, aging, "
          "retirement, contracts and rookies.",
          adjustments_tool("Dynasty", "Dynasty Adjustments",
                           "Changes to how a dynasty runs, built into MVP05-Plus. Your game files stay as they "
-                          "are.")),
+                          "are.", DYNASTY_SECTIONS)),
         ("Playoffs Editor", "Swap teams in a playoff round before its first game. Based on tywiggins' Playoffs "
          "Creator.", playoffs_tool),
         ("Standings Projector", "Projects every team's record to 162 games at its winning percentage.",

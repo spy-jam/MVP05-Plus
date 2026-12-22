@@ -39,7 +39,7 @@
   </Applications>
 
   <Capabilities>
-    <!-- system link and the co-op join: the game's own network play -->
+    <!-- system link and the co-op join: the game's network play -->
     <Capability Name="internetClient" />
     <Capability Name="internetClientServer" />
     <Capability Name="privateNetworkClientServer" />

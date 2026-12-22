@@ -30,11 +30,11 @@ save_backups = 30
 # The Launcher's Schedule tab sets it.
 season_games = 162
 # Game Tweaks (the Launcher's Settings tab, Game Tweaks...).
-# How fast pitchers get their stamina back between games, as a percent of the game's own pace (100: as the game).
+# How fast pitchers get their stamina back between games, as a percent of the game's pace (100: as the game).
 # The game gives a pitcher back about a quarter of his stamina every day, so a starter is ready again two days after
 # a full start and relievers are almost never tired. At 50 a starter needs about four days, like a five-man rotation.
 pitcher_recovery = 100
-# How long injured players are out in a dynasty, as a percent of the game's own lengths (100: as the game).
+# How long injured players are out in a dynasty, as a percent of the game's lengths (100: as the game).
 injury_length = 100
 # The Xbox's RAM in MB: 64 (as the console) or 128, which grows the game's heap from 41 MB to 97 MB for mods that
 # load more than the Xbox could hold.
@@ -66,8 +66,8 @@ rain = 0
 # Umpires and fielders away from the play are given the game's second-best player model (it has ten of them)
 # before its two simplest. The six at full detail stay six: the game's model files hold no more.
 player_full_detail = true
-# Dynasty tweaks (the game's data tables), as percents of the game's own (100: as the game):
-# how often ratings go up (dev_speed) and down (aging) each season, how often players retire, free agents' asking
+# Dynasty tweaks (the game's data tables), as percents of the game's values (100: as the game):
+# how often ratings go up (dev_speed) and down (aging) each spring, how often players retire, free agents' asking
 # prices; resign_chance 100 plus or minus points; rookie_quality 1 or 2 for more, 3 for fewer
 # star rookies.
 dev_speed = 100
@@ -76,12 +76,19 @@ retirement = 100
 contract_prices = 100
 resign_chance = 100
 rookie_quality = 0
+# Player development each spring (Dynasty Adjustments, Development; all off as the game): prog_fix_slips keeps
+# ratings that should hold from losing a point to rounding; prog_equal develops your organization by the CPU clubs'
+# rules in a dynasty (no coaches it doesn't have, no penalty for this season's empty playing time); prog_playing_time
+# counts last season's big-league playing time for every club.
+prog_fix_slips = false
+prog_equal = false
+prog_playing_time = false
 
 # The keyboard plays as controller 1 when the game starts with no controller plugged in (plug one in and it takes over). Each control's
 # keys, separated by commas: a letter or digit, or Up Down Left Right Enter Space Backspace Tab Shift LeftShift
 # RightShift Ctrl LeftCtrl RightCtrl CapsLock Insert Delete Home End PageUp PageDown Comma Period Minus Equals
 # Semicolon Slash Backquote LeftBracket RightBracket Backslash Quote F1 F2 F4-F9 Numpad0-Numpad9 NumpadPlus
-# NumpadMinus NumpadMultiply NumpadDivide NumpadPeriod; "none" for no key. Esc, F3 and F10-F12 are the game's own.
+# NumpadMinus NumpadMultiply NumpadDivide NumpadPeriod; "none" for no key. Esc, F3 and F10-F12 are the game's.
 # Letters are the letters on your keyboard (W is W on an AZERTY one too, wherever it is).
 [keyboard]
 dpad_up = "Up"
