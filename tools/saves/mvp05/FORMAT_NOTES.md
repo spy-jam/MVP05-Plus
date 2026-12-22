@@ -955,6 +955,15 @@ Frequently makes both certain.
   one pitcher at random from the club's list at +0x18 (count +0x1C) and starts him (0x1BC320) only if he isn't hurt
   and is fully rested; otherwise the scheduled starter goes. So with slower rest (Pitchers' rest under 100%) a tired
   starter is often replaced by a rested arm, but on one random draw: a miss and he starts tired.
+  The list at +0x18 is the long relievers. The in-game team's pitching lists (built at each game's set-up by
+  0x1C2AF0) are +0x4 the rotation (5, from the team record through 0x45CB00), then +0x18 LR, +0x2C MR, +0x40 SU, +0x54
+  CP, each a byte vector of roster slots (data, count, capacity), filled from the team record's role lists (+0x34/+0x38,
+  +0x48/+0x4C, +0x5C/+0x60, +0x70/+0x74: the save's LR, MR, SU, CP). Then every other pitcher on the 25 who isn't in a
+  role, isn't in the lineup (+0x174) and whose entry flag (+0x13 x 0x34) is 0 goes to the first list with room, LR
+  first. So a spot start can only go to a long reliever, and a "sixth starter" left in MR or SU never starts. Per game
+  the chance of one is about (0.05 + 0.15) / 5 = 4% from slots 4-5 (plus slots 1-3 when tired), times the chance that
+  the one long reliever drawn has his full stamina back, which a long man who pitched in the last few days won't:
+  roughly 2-3 spot starts a 162-game season at full rest.
 - After the game his stamina left goes back to the dynasty (0x1CEC4B, pitching field 0x1B), and both energy
   resets (the mid-season one and spring's) fill every pitcher's stamina too (0x1C11E0).
 - The same daily pass, for pitchers (0x460A13 on): stamina left (pitching field 0x1B) below his stamina (field 0)
