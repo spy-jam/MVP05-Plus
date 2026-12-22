@@ -830,15 +830,23 @@ batter, fielder); a tired pitcher has a low-energy injury chance of its own (tun
 dynasty only applies them (0x1BE8EA, 0x1CDC55): durability (playerattrib 0x12) isn't read by the dynasty code at all,
 only by the player screens (0x531642).
 
-**Simulated games** use the gameplay engine's sim (SIM_MODE_PER_AT_BAT, "Simulating Game Per At Bat"), not a
-separate formula; not decoded. What it makes (the test dynasty's 2005-2008 seasons, every club, 64 games): AVG
-.279-.289, OBP .346-.357, SLG .437-.459, HR 2.9-3.2% of plate appearances, K 17.6%, BB 9.5-10.1%, BABIP .316-.327,
-SB 63-66%. MLB 2005: .264/.330/.419, HR 2.7%, K 16.4%, BB 8.2%, BABIP .295: the sim's batting average is about 20
-points high, nearly all of it on balls in play, with a point and a half more walks.
+**Simulated games** have no formula of their own: no quick-sim code or source file is in the game (its source paths
+are the gameplay AI: batterai/batteraicpu, pitcherai/pitcheraicpu, fielderai and liveplay*, runnerai,
+playerattributes, playerinjuries, interfaces/batterpitcher, script/simtoendofplay). A simmed game is played out by
+the CPU AI with the gameplay engine, unwatched (the watch modes SIM_MODE_PER_AT_BAT / PER_HALF_INNING show the same
+game). A finished game, played or simmed, comes back through 0x1D0592 -> 0x1CF660 -> 0x1CD710, which applies its
+energies, stats and injuries (0x1BE830, 0x1BE940). Ratings reach the engine through playerattributes.cpp
+(0x85C50 on, 0x8D500 on); EA's tunables (cBatterTunable, cPitcherTunables, cSkillTunables, cStealTunables, ...) are
+set up as debug-menu entries (e.g. 0x75A30). What it makes (the test dynasty's 2005-2008 seasons, every club, 64
+games): AVG .279-.289, OBP .346-.357, SLG .437-.459, HR 2.9-3.2% of plate appearances, K 17.6%, BB 9.5-10.1%,
+BABIP .316-.327, SB 63-66%. MLB 2005: .264/.330/.419, HR 2.7%, K 16.4%, BB 8.2%, BABIP .295: about 20 points of
+batting average high, nearly all on balls in play (the CPU's fielding), and more walks.
 
 **CPU roster moves.** In OD08, 2H08 and OD09, 24-28 CPU minor leaguers in all were clearly better (5+ on the Save
 Editor's skill) than the bottom quarter of their own big-league club at their side (hitters or pitchers): veterans
-in AAA (Quinlan, Gload, Torrealba, Werth), not prospects. Nothing that needs fixing.
+in AAA (Quinlan, Gload, Torrealba, Werth), not prospects. Free agency: of OD09's 309 unsigned free agents the best
+are pitchers about as good as a big-league staff's bottom quarter (pitch score 74-77.5 against the majors' 76.1 at
+the 25th percentile, 79.0 median), so the CPU leaves a few useful arms unsigned; no hitter close.
 
 **Spring training mini-games** boost the user's own players (feeng.loc 23400-23450, a most per game per player);
 not decoded.
