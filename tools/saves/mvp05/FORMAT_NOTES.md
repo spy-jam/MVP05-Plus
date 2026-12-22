@@ -865,3 +865,56 @@ of the 30 organizations in order (the user's only when its auto-finish is asked 
 - Seen over the 2008 winter (AWS08 -> ST09): 787 players whose deals ran out were signed in the spring, 552 by their
   own clubs (median pay $400,000 -> $600,000) and 235 by others (148 of them at exactly their old pay; 2 or 3 years
   whatever their age; 54% at the minimum). No sign that clubs earlier in the order get the better players.
+
+## Gameplay tuning (datafile.big's datafile.txt; MVP05-Plus, 2026-12-21)
+
+Every game, played or simulated, is played by the engine, and the engine's numbers are in datafile.txt: 21,425
+records, named. A field-names line ("0xID fields records;index name;...") gives the names for the records after it
+("0xID fields<record>;index value;..."); `tools/saves/tuning05.py <game folder> [record ...]` prints them. Most are
+animations (batting, f_catching, f_catch_net, fielding, pitching, running, throwing, catcher, umpire), cameras,
+lights and effects. The ones that decide play (2005 Xbox values):
+- **batterai** (what a swing that connects does): contact quality starts at 50 and is moved by the timing (50) and
+  left/right intent (50) through curves (TimingInfluence, LRInfluence, ContQualInfluence), then multiplied by the
+  hitter's contact for the pitch type (x0.85-1.15, ContQuality*Mod_ContactAttr4Pitch), his hot/cold zone (x0.90-1.10)
+  and his up/down swing against the pitch's location and type (x0.95-1.05 each); weights PitchLoc 65, PitchType 35,
+  PitchSpeed 10, AmountOfPull 10. Ball speed off the bat x0.85-1.15 by the hitter's power (BallSpeed*Mod_BatterPower);
+  the pitch's speed, the pull and the contact quality add nothing (0.000).
+- **batter**: Hit_Speed_MPH 140, BestHitPower 90 / WorstHitPower 66 (the range power maps to), launch angles (contact
+  6, power 14, bunt -15), Grounder_Adjust -20, Longball_Adjust 20, hot/cold zone contact +0.15 / -0.15 and none -0.30,
+  power -0.20 with none, Pull/SprayPowerMod 1.02 / 0.90, Inside/Outside power 0.10 / 0.60.
+- **cpubatter** (when the CPU swings, % by the zone's heat and the count): hot zone 85-100%, warm 25-70%, cold 5-15%,
+  a low strike 75-90%; 90/70 the "high"/"medium" contact, power and discipline marks; pitch-path errors 0.40 (0.10 on
+  fastballs), at most 10 mph misread.
+- **pitcher**: BestPitches 150 / WorstPitches 50, LowEnergyInjury 0.20 (a tired pitcher's injury chance), how often
+  the CPU throws over by situation (CC/CU/UC/UU: CPU or user pitching and batting, same or new batter, runners or
+  none: 0.5-2.0), effectiveness and fatigue curves (Pitch_Effectiveness_Spline, Pitch_Fatigue_Spline).
+- **runner**: a steal is safe 10/20/30% by the lead's steps when read (0/1/2), the lead safe on a pickoff 92% (1
+  step), 73% (2 steps); CPUStealingRate 1 against the user's 25 (also on pickoffs); StealSpeedFactor 0.85.
+- **stealtune** (whether the CPU runs: points added to a base chance): 2 strikes -10, two outs with a runner on first
+  -30, a left-hander with a runner on first -20, a runner on second -20, a score gap of 5-9 -30 (10+ -50), a slow
+  runner -100 (speed under 0.63), a fast one +10 (0.85+), the catcher's arm and accuracy and the pitcher's pickoff
+  +5 / -5 to -15, the manager 17. **hitnrun** likewise for the hit-and-run.
+- **skillbase**, **rookie**, **pro**, **allstar**, **mvp** (the difficulty levels): contact zones (horizontal 34,
+  vertical 4), the bat's timing windows (0.03-0.08 s), pitch speed factors (0.60-0.75 between 70-110 mph on Rookie,
+  80-100 Pro, 85-95 All-Star and MVP), power randomness 0.30, the CPU's catch and throw accuracy 1.0, close calls 0.60.
+- **globals**: PlayerRatingSpline (how a rating becomes an in-game strength), the bat and pitch cursors.
+- **MomentImpactVariables** (team momentum): a simulated win counts 0.8 and a loss 1.5 against a played game's 1.5
+  and 1.0; the impact of the standings (games back), rivals, the division, the playoffs.
+- **emotion** (the crowd and players' mood), **blowncall** (3% at each base), **arguments**, the pitch types
+  (fatigue and spin: fastball 1.00 and 600-1000 rpm, changeup 0.75, knuckleball 0.75 and 20-120 rpm), **tier1-6**
+  (the dynasty's team goals by club tier: tier 1 300 wins, .600, 690 home runs, a .280 average, a 3.50 ERA ...; tier 6
+  220, .450, 460, .230, 4.50), **fintweak** (owner mode, above).
+- The fielding: each kind of catch (f_catch_net ... .Fitness) has its animations and how far it may be sped up or
+  slowed (FastestTimeWarp 70-80%, SlowestTimeWarp 100-160%); the infield and outfield alignments (if_*, of_*: feet
+  and depths for standard, pull, slap, shifts, bunts, in).
+
+**The gameplay sliders** (Options, Gameplay Tuning, text 1399; saved in the settings header of a dynasty save, four
+89-byte sets from 0x150, defaults 50): the menu rows (0x21BD60) in order: User Pitch Meter Difficulty, Pitch Speed, CPU
+Pitcher Ball Rate, User/CPU Pitcher Fatigue, User/CPU Pitch Control, Bullpen Fatigue Rate and Grace, User/CPU Batting
+Contact, User/CPU Batting Power, User/CPU Bunting, User/CPU Foul Ball Frequency, CPU Swing Frequency, User OF Speed
+(Manual, MVP), CPU Outfielder Speed, User INF Speed (Manual, MVP), CPU Infielder Speed, User/CPU Throw Speed and
+Accuracy, User/CPU Catch Errors, User Dive Difficulty, CPU Catch Effort, User/CPU Baserunning Speed, User/CPU Runner
+Aggression, User/CPU Runner Steal Speed and Delay, CPU Steal Rate, Runner/Pitcher/Batter/Fielder Injury Frequency,
+Pitching mini-game difficulty. A simulated game is CPU against CPU, so only the CPU sliders count there: CPU Batting
+Contact and Power, CPU Infielder and Outfielder Speed, CPU Catch Effort and Errors, CPU Pitch Control and Ball Rate are
+the ones that move the sim's batting line. Where each row's value sits in the 89 bytes isn't worked out yet.
