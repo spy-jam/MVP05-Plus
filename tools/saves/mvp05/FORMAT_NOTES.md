@@ -1121,7 +1121,9 @@ one player each way, 17 between big-league clubs, the rest between farm clubs; n
 - Another roll on the same rating (0x85D30 -> 0x85C50, from 0x33DAA): +bonuses for three flags of the play, bands
   to 59 / 79 / 89 / 100, each a chance of four outcomes (70/20/10/0, 20/60/20/0, 10/20/60/10, 0/20/50/30) worth
   0.20 / 0.15 / 0.10 / 0.05 (a delay or error size: lower is better). Which rating +0x4C0 is (the in-game player's
-  copy) isn't pinned down.
+  copy) isn't pinned down. It's one of a hitter's ratings: a hitter's worth to the CPU manager (0xAD360) is the mean of
+  (contact + power) / 2 and (+0x4C0 + +0x4B4) / 2, all 0-1. Nothing in the gameplay code stores to +0x4B4 or +0x4C0
+  directly (no float writes there), so the block is filled in bulk; a runtime log would name it.
 
 **The CPU manager in games.** Pitching changes are EA's bullpenai.cpp (debug lines from 0x58767F on): the current
 pitcher is replaced for a reason, checked in turn by 0xDD300 (fatigue first: 0xC7770; then 0xD00F0, 0xD0300, the
