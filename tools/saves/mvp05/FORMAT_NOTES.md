@@ -1104,7 +1104,13 @@ the hitter's contact (low -70, high +10), speed (low -70, high +10) and power (h
   energy under 0.1 +120, so out at once; under 0.25 +75; under 0.4 +40; under 0.6 +15), TeamLead (0xBBCA0), RunsAllowed
   (0xC9320), RunsAllowed This Inning (0xC9410), StarLevel (0xBBD80, full, half or none), BasesAllowed (0xBBE60), Num
   Outs and Runners (0xD0D00), the coming Batter (0xC9520, from his contact and power, 0x8DF70/0x8DE00) and Innings
-  Remaining (0xC9640); late in the game 0xD0E80 instead. The other biases' sizes aren't worked through.
+  Remaining (0xC9640); late in the game 0xD0E80 instead. Each bias has a weight by role (a starter, +0x448 bit 0,
+  else the reliever role +0x44C 15-19): TeamLead 6 / 2 / 2 / 10 / 20, RunsAllowed 5 / 10 / 7 / 15 / 20 a run he's
+  given up (0xC9320, his runs less those already in when he came in), RunsAllowed This Inning 12 / 10 / 7 / 15 / 20.
+  So a starter giving up 4 runs adds 20, and energy alone only pulls him under 10%: between 10% and 25% (+75) he
+  stays in unless 45 more comes from the rest. That's the band where his injury chance per pitch is 200 times as
+  high (under LowEnergyInjury, 20%: "Energy and injuries" below), so tired CPU starters are hurt there. The
+  StarLevel, BasesAllowed, outs/runners, batter and innings biases' sizes aren't worked through.
 
 **Retirement** (the offseason's rookie/retirement object, built at 0x486730; retire.csv loaded by 0x44A920 at +8,
 22 ages from 24 x 5 star levels, as fractions): each player is tried by 0x460E00(player, years ahead, flag):
