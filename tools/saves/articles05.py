@@ -275,7 +275,7 @@ class Ctx:
             if fb or fp:
                 x = self.fmt(k, collections.Counter(fb or {}), collections.Counter(fp or {}))
                 if x:
-                    t = self.db.team_at(max(farm, key=lambda r: sum(r["stats"].values()))["team"])
+                    t = (self.frozen.get("farm_at") or {}).get(str(k))
                     return x + (f" at {self.db.farm(t)}" if t else " in the minors")
         if farm:
             b, p = collections.Counter(), collections.Counter()
@@ -867,10 +867,15 @@ class Ctx:
         s = self.spot(t)
         if not s:
             return ""
+        over = not sum(self.left.values())
+        if over and s == "Wild Card Leader":
+            return "holding the wild card"
         if s.endswith("Leader"):
             return "leading the wild card race" if s.startswith("Wild") else f"in first in the {s[:-7]}"
         gb, _, where = s.partition(" GB in ")
         gb = float(gb)
+        if over and where == "Wild Card":
+            return N._back(gb).replace(" back", " short of the wild card")
         return (f"{N._back(gb)} in the wild card race" if where == "Wild Card" else f"{N._back(gb)} in the {where}")
 
     def needs(self, t):
@@ -1169,9 +1174,10 @@ def standings_article(x, c, s):
     left = [g for g in meet if not g["played"]]
     if meet:
         w = sum(1 for g in played if (g["hr"] > g["ar"]) == (g["home"] == top))
-        txt = f"They've met {N._num(len(played))} times this season, the {x.club(top)} winning {N._num(w)}" \
+        many = lambda n_: {1: "once", 2: "twice"}.get(n_, f"{N._num(n_)} times")
+        txt = f"They've met {many(len(played))} this season, the {x.club(top)} winning {N._num(w) if w else 'none'}" \
               if played else "They haven't met yet this season"
-        txt += f", with {N._num(len(left))} meetings left." if left else ", with no meetings left."
+        txt += f", with {N._num(len(left))} meeting{'s' if len(left) != 1 else ''} left." if left else ", with no meetings left."
         if left:
             txt += f" The next: {_date(left[0]['day'])}."
         blocks += [("h", "Head to head"), ("p", txt)]
@@ -1228,6 +1234,7 @@ def injury_article(x, c, s):
                    and x.db.franchises[i] == x.org(t)), [])
     if mine not in (None, 0, 10):
         depth = [p for p in roster if p != k and (codes.get(p) == mine or second.get(p) == mine)]
+        depth.sort(key=lambda p: (-x.value(p), p))
         if depth:
             spot = {"C": "catches", "DH": "is the DH", "OF": "plays the outfield", "IF": "plays the infield"}.get(
                 pos, f"plays {NEED_WORDS.get(pos, pos)}")
@@ -4890,7 +4897,7 @@ def _trade_article(x, tr):
                 fit.append(pick(seed + "f", f"{opener}; {x.last(star)} gives them {a_} {x.describe(star)} {when}.",
                                 f"The {x.club(B)} went into the season looking for {area}, and {x.last(star)} fits the bill.",
                                 f"The {x.club(B)} are building to win this season, and {area} was the priority.",
-                                f"{cap(area)} was the hole, and the {x.club(B)} filled it with {x.last(star)}.",
+                                f"{cap(area)} was the need, and the {x.club(B)} met it with {x.last(star)}.",
                                 f"The {x.club(B)} needed {area}. Now they have {x.last(star)}."))
             else:
                 fit.append(pick(seed + "f", f"{sit} {x.club(B)} are contending and wanted {area} now; {x.last(star)} "
@@ -4898,7 +4905,8 @@ def _trade_article(x, tr):
                                 f"{sit} {x.club(B)} went looking for {area} {when}, and {x.last(star)} fits the bill.",
                                 f"{sit} {x.club(B)} are playing for this season, and {area} was the priority.",
                                 f"{sit} {x.club(B)} are in it, and they needed {area}; enter {x.last(star)}.",
-                                f"{sit} {x.club(B)} plugged a hole: {area}, with {x.last(star)}."))
+                                f"{sit} {x.club(B)} needed {area}, and {x.last(star)} gives it to them." if not x.role(star)[2]
+                                else f"{sit} {x.club(B)} needed {area} and got one in {x.last(star)}."))
         elif x.control(star)[0] == 0:  # (a rental to a club out of the race, or one whose place isn't known)
             st_ = f" ({x.record(B)}, {x.standing(B)})" if x.standing(B) and not stood else ""
             fit.append(pick(seed + "f", f"{x.last(star)} can become a free agent after the season, so this is a move for "
@@ -5922,7 +5930,8 @@ def game_flow(x, g, seed):
         elif last_one and before < 0 and after < 0:
             line = pick(k, f"{{T}} scored {runs_word(r)} {when}, but it wasn't enough.",
                         f"{{T}} made it interesting with {runs_word(r)} {when}, but fell short.",
-                        f"{{T}} rallied for {runs_word(r)} {when}, but came up short.", f"{{T}} got {runs_word(r)} {when}, too little, too late.",
+                        f"{{T}} rallied for {runs_word(r)} {when}, but came up short.", f"{{T}} got {runs_word(r)} {when}, too little, too late." if inn >= 7 else
+                        f"{{T}} got {runs_word(r)} {when} and nothing after that.",
                         f"A late push brought {{t}} {runs_word(r)} {when}, but no more.", f"{{T}} scored {runs_word(r)} {when}; it wasn't enough.")
         elif before > 0:  # (a run or two more for the club ahead)
             line = pick(k, f"{{T}} added {runs_word(r)} {when} to make it {s}.", f"{{T}} made it {s} {when}.",
@@ -5979,7 +5988,7 @@ def game_flow(x, g, seed):
     for i_ in range(1, len(out)):  # (the same club opening two sentences in a row: "They" the second time)
         for t_ in (g["home"], g["away"]):
             nm_ = cap(x.city(t_)) + " "
-            if out[i_ - 1].startswith(nm_) and out[i_].startswith(nm_) and out[i_][len(nm_):][:1].islower() \
+            if out[i_ - 1].startswith(nm_) and not out[i_ - 1][len(nm_):].startswith("and ") and out[i_].startswith(nm_) and out[i_][len(nm_):][:1].islower() \
                     and not out[i_][len(nm_):].startswith("and "):
                 out[i_] = "They " + out[i_][len(nm_):]
     return " ".join(out)
@@ -7404,7 +7413,7 @@ def next_line(x, t, g, v=0):
     opts = (f"Next time out, the {T} {'beat' if won else 'lost to'} the {O} {sc} on {when}.",
             f"On {when}, the {T} {'beat' if won else 'lost to'} the {O}, {sc}.",
             f"The {T} followed with {an(sc)} {sc} win over the {O} on {when}." if won else
-            f"The {T} dropped their next game, {sc} to the {O} on {when}.",
+            f"The {T} dropped their next game to the {O}, {sc}, on {when}.",
             f"The {T} {'took one from' if won else 'dropped one to'} the {O} on {when}, {sc}.",
             f"The {T} {'won' if won else 'lost'} their next one, {sc} {'over' if won else 'to'} the {O} on {when}.")
     return opts[v % len(opts)]
@@ -7429,6 +7438,9 @@ def game_articles(x, c):
             blocks = [("line", g)]
             sentences = re.split(r"(?<!\bSt)(?<!\b[A-Z])\. ", rc["body"])  # (not "St. Louis", "J. C.")
             first = sentences[0].rstrip(".") + "."
+            here = f"at {x.db.city(g['home'])}"  # (the dateline's said where)
+            first = re.sub(rf"\b{re.escape(here)}\b", "on the road", first)
+            first = re.sub(rf"^{re.escape(cap(here))}\b", "On the road", first)
             flow = game_flow(x, g, seed)
             # (the recap's how-they-came-back is in the story already when it's told from the line score)
             box_ = c.get("box", {}).get(N.game_key(g))
@@ -8349,6 +8361,11 @@ def season_end_articles(x, c):
                     fp[str(k)] = dict(was=x.org(t), pick=pred if pred is not None else x.org(t), rank=i + 1,
                                       proj=[years, pay])
                     led_["dirty"] = True
+        led_ = x.save.get("ledger")  # (off the board since an earlier edition: not graded)
+        fp = ((led_ or {}).get("fa_picks") or {}).get(str(x.year)) or {}
+        for ks_ in [ks_ for ks_ in fp if int(ks_) not in {r["player"] for r in board}]:
+            del fp[ks_]
+            led_["dirty"] = True
         blocks.append(("ol", items))
         head = pick(x.year, f"Top {len(board)} free agents of the {x.year}-{str(x.year + 1)[2:]} offseason",
                     f"The free agent big board: the top {len(board)}",
@@ -10754,7 +10771,13 @@ def power_rankings(x, c):
     seedw = f"{x.year}{today // 7}pr"
     used = set()
 
+    over = not sum(x.left.values()) and not x.post  # (the last rankings: nothing about what's still to come)
+    ahead = re.compile(r"may be coming|may not last|give-back|Expect some|may be ahead|should come|and counting|"
+                       r"If they make a move|won't help|They'll be without")
+
     def say(sd, *opts):  # (each way of saying a thing once, by its place in the list, until they're all used)
+        if over:
+            opts = [o for o in opts if not ahead.search(o)] or opts
         n = zlib.crc32(f"{seedw}{sd}{len(used)}".encode())
         idx = [(n + i) % len(opts) for i in range(len(opts))]
         free = [i for i in idx if (sd, i) not in used]
@@ -11166,7 +11189,9 @@ def power_rankings(x, c):
         if not extra and gpn >= 15 and abs(diff) >= 2 * gpn ** 0.5 * 3:
             best_d = max(clubs, key=lambda o: now[o]["rs"] - now[o]["ra"])
             worst_d = min(clubs, key=lambda o: now[o]["rs"] - now[o]["ra"])
-            if t == best_d:
+            if t == best_d and any(dtxt in z for z in bits):
+                pass  # (said already)
+            elif t == best_d:
                 extra.append(say("dbest", f"Their {dtxt} run differential is the best in baseball.",
                                  f"No one has outscored opponents by more ({dtxt}).",
                                  f"At {dtxt}, the run differential backs up the record.",

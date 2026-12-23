@@ -5910,7 +5910,7 @@ def team_note(g, win, lose, prior, c, cap, v):
                  f"No win this season had come by more for {c(win)}.",
                      f"It was {c(win)}'s biggest win of the year.".replace("s's", "s'"),
                      f"{cap(c(win))} {have_(win, has)} never won by more this season.",
-                     f"That's the widest margin of any win this season for {c(win)}.", f"{cap(c(win))} rolled to their biggest win yet." if c(win).startswith("the ") else f"{cap(c(win))} rolled to its biggest win yet.")
+                     f"That's the widest margin of any win this season for {c(win)}.", f"It's the biggest win yet for {c(win)}.")
     worst = [q[2] - q[1] for q in pl if q[2] > q[1]]
     if wr - lr >= 8 and worst and wr - lr > max(worst):
         return v(f"It was the worst loss of the season for {c(lose)}.",
@@ -8955,16 +8955,18 @@ def _lines_of(save, db, keys):
     if not st or st.get("last_season"):
         return None
     out = dict(day=max((g["day"] for g in save["games"] if g["played"]), default=0), year=st["year"],
-               bat={}, pit={}, farm_bat={}, farm_pit={})
+               bat={}, pit={}, farm_bat={}, farm_pit={}, farm_at={})
     big = len(db.franchises)
     for k in keys:
         for side in ("bat", "pit"):
             if k in st[side]:
                 out[side][str(k)] = dict(st[side][k])
-        fb, fp = collections.Counter(), collections.Counter()
+        fb, fp, most = collections.Counter(), collections.Counter(), 0
         for r in save["history"].get(k, []):
             if r["year"] == st["year"] and r["team"] >= big and r["stats"]:
                 (fb if r["batter"] else fp).update(r["stats"])
+                if sum(r["stats"].values()) > most:  # (where he played most: the game moves the line with him later)
+                    most, out["farm_at"][str(k)] = sum(r["stats"].values()), db.team_at(r["team"])
         if fb:
             out["farm_bat"][str(k)] = dict(fb)
         if fp:
