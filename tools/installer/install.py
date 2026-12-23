@@ -4927,6 +4927,7 @@ def console_patcher_tool(frm, root, tk, ttk):
     take, written into a copy of a console disc (or an Xbox game folder, where it is)."""
     import consolepatch as CP
     import schedules as S
+    import settings as ST
     D = discs
     from tkinter import filedialog, messagebox
 
@@ -4947,13 +4948,15 @@ def console_patcher_tool(frm, root, tk, ttk):
     seen.grid_remove()
     row = ttk.Frame(frm)
     row.grid(row=4, column=0, sticky="w", pady=(10, 0))
-    ttk.Label(row, text="Season Schedule", font=("Segoe UI", 9, "bold")).grid(row=0, column=0, sticky="w")
+    ttk.Button(row, text="Use my MVP05-Plus setup\u2026", command=lambda: plus_setup()).grid(
+        row=0, column=0, sticky="w", pady=(0, 10))
+    ttk.Label(row, text="Season Schedule", font=("Segoe UI", 9, "bold")).grid(row=1, column=0, sticky="w")
     sched = ttk.Combobox(row, state="readonly", width=58)
-    sched.grid(row=1, column=0, sticky="w", pady=(2, 0))
+    sched.grid(row=2, column=0, sticky="w", pady=(2, 0))
     blurb = ttk.Label(row, foreground="#555", wraplength=560, justify="left")
-    blurb.grid(row=2, column=0, sticky="w", pady=(2, 0))
+    blurb.grid(row=3, column=0, sticky="w", pady=(2, 0))
     sbar = ttk.Frame(row)
-    sbar.grid(row=3, column=0, sticky="w", pady=(4, 0))
+    sbar.grid(row=4, column=0, sticky="w", pady=(4, 0))
     ttk.Button(sbar, text="Create a schedule\u2026", command=lambda: make_schedule(frm, root, tk, ttk, added)).pack(
         side="left")
     ttk.Button(sbar, text="Import a schedule\u2026", command=lambda: added(import_a_schedule(
@@ -4997,10 +5000,11 @@ def console_patcher_tool(frm, root, tk, ttk):
     def say(text, colour="#555"):
         frm.after(0, lambda: note.configure(text=text, foreground=colour))
 
-    def adjustments():
+    def adjustments(st=None, short=None):
         """the Dynasty Adjustments: (options, what goes in, what stays out, what needs a shorter schedule), for this
-        platform: MVP05-Plus's, or the ones edited for the console copy"""
-        st = console_settings(root, "Dynasty")[0]
+        platform: MVP05-Plus's, or the ones edited for the console copy (or st, with a short season or not)"""
+        st = console_settings(root, "Dynasty")[0] if st is None else st
+        short = short_season() if short is None else short
         take = CP.available(state["platform"]) if state["platform"] else CP.OPTIONS["xbox"]
         o, yes, no, later = {}, [], [], []
 
@@ -5052,7 +5056,7 @@ def console_patcher_tool(frm, root, tk, ttk):
         if il != 100:
             offer("injury_length", il, f"Injury length {il}%")
         if on("injury_season"):
-            if short_season():
+            if short:
                 offer("injury_season", True, "Short-season injuries")
             else:
                 later.append("Short-season injuries")
@@ -5112,10 +5116,10 @@ def console_patcher_tool(frm, root, tk, ttk):
             var.set(True)
         box.configure(state="normal" if some else "disabled", **({"text": text} if text else {}))
 
-    def gameplay():
+    def gameplay(st=None):
         """the Gameplay Adjustments: (datafile.txt's changes, what they are)"""
         import tuning05 as TU
-        st = console_settings(root, "Gameplay")[0]
+        st = console_settings(root, "Gameplay")[0] if st is None else st
         yes = []
         for key, title, _about, bar_ in TWEAKS["Gameplay"]:
             v = bar_.snap(st.get(key, bar_.default))
@@ -5163,6 +5167,74 @@ def console_patcher_tool(frm, root, tk, ttk):
         show_list("dynasty", *adjustments()[1:])
         show_list("gameplay", gameplay()[1])
         go_b.configure(state="normal" if state["path"] and not state["busy"] else "disabled")
+
+    def plus_setup():
+        """Use my MVP05-Plus setup: what it would put in this copy, listed first; Use this sets the page to it"""
+        try:
+            sid = S.current(root)
+        except Exception:
+            sid = None
+        i = next((n for n, e in enumerate(entries) if e and e["id"] == sid), None)
+        e = entries[i] if i is not None else None
+        short = (e.get("games") or 162) < 162 if e else short_season()  # (with none to read, the page's stays)
+        plus = ST.read(root)
+        _o, yes, no, later = adjustments(plus, short)
+        mf = CP.mod_files(root)
+        mods_ = list(dict.fromkeys(mf[k][1] for k in mf if not state["files"] or k in state["files"]))
+        lines = [("Season Schedule", schedule_label(e) if e else "yours was changed outside the Launcher: pick one on "
+                                                                 "the page" if S.find_big(root) else
+                  "the one picked on the page (no game installed here to read yours from)"),
+                 ("Dynasty goals", "scaled to the season" if short else "as the game has them"),
+                 ("Mods", ", ".join(mods_[:12]) + (f" and {len(mods_) - 12} more" if len(mods_) > 12 else "") if mods_
+                  else "none are on" if not mf else "this disc has none of their files"),
+                 ("Dynasty Adjustments", ", ".join(yes) or (
+                     "none that work on a console" if no or later else "all at MVP 05 Default")),
+                 ("Gameplay Adjustments", ", ".join(gameplay(plus)[1]) or "all at MVP 05 Default")]
+        if no or later:
+            lines.append(("Not used", ", ".join([f"{x} (MVP05-Plus only)" if "(" not in x else x for x in no] + [
+                f"{x} (needs a season under 162 games)" for x in later])))
+        w = tk.Toplevel(frm.winfo_toplevel())
+        w.title("Use my MVP05-Plus setup")
+        w.transient(frm.winfo_toplevel())
+        w.resizable(False, False)
+        f = ttk.Frame(w, padding=14)
+        f.grid()
+        ttk.Label(f, text="This goes into the console copy:").grid(row=0, column=0, columnspan=2, sticky="w",
+                                                                   pady=(0, 6))
+        for n, (name, what) in enumerate(lines):
+            ttk.Label(f, text=name, font=("Segoe UI", 9, "bold")).grid(row=1 + n, column=0, sticky="nw", pady=2)
+            ttk.Label(f, text=what, wraplength=380, justify="left",
+                      foreground="#888" if name == "Not used" else "#444").grid(row=1 + n, column=1, sticky="w",
+                                                                               padx=(14, 0), pady=2)
+        edited = [t for t, own in (("Mods", console_mods(root) is not None),
+                                   ("Dynasty Adjustments", console_settings(root, "Dynasty")[1]),
+                                   ("Gameplay Adjustments", console_settings(root, "Gameplay")[1])) if own]
+        if edited:
+            ttk.Label(f, foreground="#a60", wraplength=520, justify="left", text=(
+                "This replaces what you edited for the console copy: " + ", ".join(edited) + ".")).grid(
+                row=20, column=0, columnspan=2, sticky="w", pady=(8, 0))
+
+        def use():
+            try:
+                console_mods(root, False)
+                console_forget(root, "Dynasty")
+                console_forget(root, "Gameplay")
+            except OSError as err:
+                w.destroy()
+                return say(f"Couldn't: {err}", "#a33")
+            if e:
+                sched.set(schedule_label(e))
+            for v in (goals, mods_v, *(x[0] for x in lists.values())):
+                v.set(True)  # (refresh turns off the ones with nothing to put in)
+            w.destroy()
+            refresh()
+            say("Set to your MVP05-Plus setup. You can still change anything here for this copy.")
+        bar_ = ttk.Frame(f)
+        bar_.grid(row=21, column=0, columnspan=2, sticky="w", pady=(12, 0))
+        ttk.Button(bar_, text="Use this", command=use).pack(side="left")
+        ttk.Button(bar_, text="Cancel", command=w.destroy).pack(side="left", padx=(6, 0))
+        w.grab_set()
+        centre(w)
 
     def added(e):  # (a schedule just created or imported: picked here; MVP05-Plus keeps its own)
         if e:

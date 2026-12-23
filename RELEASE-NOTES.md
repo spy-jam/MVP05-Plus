@@ -3,6 +3,7 @@
 ## Console Patcher (new tool, test)
 - **Console Patcher** (*Tools*): puts a schedule from the *Schedule* tab into a GameCube, Xbox or PS2 copy of the game, with its season length (the season goes on to the playoffs by itself) and the dynasty goals sized for it. Saved as a new image beside yours; an Xbox game folder is patched where it is, its changed files kept to put back.
 - **Mods on a console:** the mods that are on in the *Mods* tab replace the disc's files of the same name (files the disc doesn't have are left out). Made for the Xbox and PC, so on GameCube or PS2 art and models may not work.
+- **Use my MVP05-Plus setup...** sets the page to your current schedule, mods, Dynasty Adjustments and Gameplay Adjustments, after listing what goes in and what can't.
 - **Edit... for the console alone:** beside Mods, Dynasty Adjustments and Gameplay Adjustments, to make a console copy different from your MVP05-Plus. MVP05-Plus keeps its own; *Same as MVP05-Plus* goes back.
 - **Your own schedules** are in its list with the rest, and you can create or import one there without changing MVP05-Plus's.
 - **Patch files:** also save a patch file (.xdelta) others can apply to their own copy of the disc, in the Console Patcher (*Apply a patch file...*) or with xdelta3. It only applies to the same, unchanged dump.
