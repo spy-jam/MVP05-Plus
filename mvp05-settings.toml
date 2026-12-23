@@ -60,7 +60,7 @@ cpu_rest_max = 2
 energy_use = 100
 # Trainers in a dynasty (owner mode keeps its own): every club's trainer counts as this rating for how long new
 # injuries last. 70 changes nothing; under 70 up to 40% longer (at 36), over 70 up to 40% shorter (at 100). 35: the
-game's original trainers.
+# game's original trainers.
 dynasty_trainer = 35
 # Playing time players expect (their happiness): hitters 100 as the game, 1 rounded down, 2 bench friendly, 3 strict,
 # 0 custom (playing_time_custom_1-4, plate appearances a game in hundredths); pitchers a percent of the game's marks

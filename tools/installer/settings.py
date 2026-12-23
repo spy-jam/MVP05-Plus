@@ -75,6 +75,8 @@ def write(root, changes):
             continue
         m = re.match(r"(\s*)([A-Za-z0-9_]+)(\s*=\s*)(.*)$", line)
         if not m:
+            if line.strip() and not line.lstrip().startswith("#") and "=" not in line:
+                lines[i] = "# " + line  # (a stray line: the game's reader would refuse the whole file for it)
             continue
         if section:
             ends[section] = i + 1

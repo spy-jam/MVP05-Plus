@@ -194,5 +194,23 @@ sharp_var[idx].set(True)
 check("ticking Low res pixels in Graphics says the render scale isn't used",
       ST.read(root).get("sharp_pixels") is True and "Not used" in str(sharp_lbl.cget("text")))
 
+# --- the game reads the file with a strict parser: the one that ships has to pass it, and a stray line is healed
+import tomllib
+ours = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "mvp05-settings.toml")
+try:
+    with open(ours, "rb") as f:
+        shipped = tomllib.load(f)
+except tomllib.TOMLDecodeError as e:
+    shipped = {}
+    print("  ", e)
+check("the settings file that ships can be read by the game", len(shipped) > 50)
+check("every Launcher setting is in it", all(o_[0] in shipped for v_ in install.TWEAKS.values() for o_ in v_))
+with tempfile.TemporaryDirectory() as d_:
+    with open(os.path.join(d_, "mvp05-settings.toml"), "w", encoding="utf-8") as f:
+        f.write("# a comment\nits second line, without its mark\nvsync = true\n")
+    ST.write(d_, {"vsync": False})
+    with open(os.path.join(d_, "mvp05-settings.toml"), "rb") as f:
+        check("a stray line is healed when a setting's saved", tomllib.load(f) == {"vsync": False})
+
 print("all good" if not fails else f"{len(fails)} failed")
 sys.exit(1 if fails else 0)

@@ -11,6 +11,8 @@
 #include <atomic>
 #include <fstream>
 #include <sstream>
+#include <string>
+#include <vector>
 
 #include <toml++/toml.hpp>
 
@@ -35,10 +37,28 @@ Settings& Get() {
 void Load() {
     Settings& s = Get();
     toml::table t;
-    try {
-        t = toml::parse_file(File().string());
-    } catch (...) {
-        return;
+    std::ifstream in(File());
+    if (!in) return;
+    std::vector<std::string> lines;
+    for (std::string line; std::getline(in, line);) lines.push_back(line);
+    // a line that can't be read is left out and the rest read again, so one bad line doesn't lose every setting
+    for (int tries = 0;; tries++) {
+        std::string text;
+        for (const std::string& line : lines) text += line + "\n";
+        try {
+            t = toml::parse(text);
+            break;
+        } catch (const toml::parse_error& e) {
+            size_t n = e.source().begin.line;
+            if (tries >= 50 || n < 1 || n > lines.size() || lines[n - 1].empty()) {
+                LOGR("Settings: the file can't be read (line %zu); the defaults are used", n);
+                return;
+            }
+            LOGR("Settings: line %zu can't be read and is left out: %s", n, lines[n - 1].c_str());
+            lines[n - 1].clear();
+        } catch (...) {
+            return;
+        }
     }
     std::string mode = t["display_mode"].value_or(std::string(kModes[uint32_t(s.display_mode)]));
     for (uint32_t i = 0; i < 3; i++)
