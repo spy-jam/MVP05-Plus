@@ -125,6 +125,14 @@ def day(n):
     return DAY0 + datetime.timedelta(days=n - 1)
 
 
+def newest_date(save):
+    """The latest day it can be in the save: the day of the next game, however long the wait for it (a short season's
+    All-Star break is weeks long, with trades every day of it), else the day after the last one. None with no games"""
+    last = max((g["day"] for g in save["games"] if g["played"]), default=None)
+    ahead = min((g["day"] for g in save["games"] if not g["played"] and (last is None or g["day"] > last)), default=None)
+    return ahead if ahead is not None else last + 1 if last is not None else None
+
+
 # ---- your game's database --------------------------------------------------------------------------------------
 class Database:
     """Names and teams from the installed game's database.big (nothing of EA's is shipped)."""
@@ -1467,6 +1475,11 @@ def milestones(save, db, stats):
     near.sort(key=lambda z: z[4] / reach[z[2]] - z[3] / fame[z[2]])
     reached.sort(key=lambda z: -z[3] / fame[z[2]])
     return near, reached
+
+
+def list_name(label):
+    """ "home run", "RBI", "hits": a stat as its all-time list is called"""
+    return {"home runs": "home run", "RBIs": "RBI", "stolen bases": "stolen base"}.get(label, label)
 
 
 def _fold(name):
@@ -2980,6 +2993,12 @@ def archive_season(save, news):
     trades = led.setdefault("trades", [])
     have_t = {(t_["day"], tuple(sorted(k for sd in t_["sides"] for k in sd["players"]))) for t_ in trades}
     for t_ in save.get("trades", []):
+        # (League News once dated a trade made in a long break a year early: that copy goes)
+        d_ = day(t_["day"])
+        who_ = sorted(k for sd in t_["sides"] for k in sd["players"])
+        for old in [o for o in trades if 365 <= t_["day"] - o["day"] <= 366 and day(o["day"]).day == d_.day
+                    and sorted(k for sd in o["sides"] for k in sd["players"]) == who_]:
+            trades.remove(old)
         key = (t_["day"], tuple(sorted(k for sd in t_["sides"] for k in sd["players"])))
         if key not in have_t:
             trades.append(dict(day=t_["day"], sides=[dict(team=sd["team"], players=list(sd["players"]))
@@ -3454,6 +3473,11 @@ def deadline_watch(save, db, today, rec, leader_gb, wildcard, runs, team_of, sto
     start = datetime.date(now.year, *DEADLINE_FROM)
     if now < start and next_day and day(next_day) >= start:
         now = day(next_day)
+    # (the day's trades and moves are in the save before its games are: it's that day already)
+    done = max((e_["day"] for e_ in save["trades"] + save["moves"]
+                if today < e_["day"] <= (newest_date(save) or today)), default=None)
+    if done and day(done) > now:
+        now = day(done)
     deadline = datetime.date(now.year, *DEADLINE)
     if now < start or (now - deadline).days > DEADLINE_WRAP_DAYS:
         return None
@@ -3590,14 +3614,12 @@ def build(save, db):
     # the All-Star Game (the AL All-Stars and the NL All-Stars, teams of no club) is in the schedule from the
     # All-Star break: an exhibition, out of the standings, the scores and the matchups
     clubs = set(teams)
-    # the trades and moves the save keeps from last season carry this season's year: one dated after the newest
-    # game is last year's (the same month and day)
-    newest = max((g["day"] for g in save["games"] if g["played"]), default=None)
-    if newest is None and save["games"]:  # (spring: before the first game)
-        newest = min(g["day"] for g in save["games"]) - 1
+    # the trades and moves the save keeps from last season carry this season's year: one dated after today is last
+    # year's (the same month and day)
+    newest = newest_date(save)
     if newest is not None:
         for ev in list(save["trades"]) + list(save["moves"]):
-            if ev["day"] > newest + 1:
+            if ev["day"] > newest:
                 d = day(ev["day"])
                 try:
                     ev["day"] = (d.replace(year=d.year - 1) - DAY0).days + 1
@@ -5062,7 +5084,7 @@ def build(save, db):
                 top = max(passed, key=lambda r: r[0])
                 rank = all_time_rank(rows, now)
                 add((0.5 + (ALL_TIME_MOST - rank) / ALL_TIME_MOST) * WEIGHTS["milestone"], "Milestone",
-                    f"{last(k)} passes {top[1]} on the all-time {label} list",
+                    f"{last(k)} passes {top[1]} on the all-time {list_name(label)} list",
                     f"{who(k)} of the {db.full(on[k])} has {now:,} career {label}, past {top[1]}'s {top[0]:,}: "
                     f"{_inning(rank)} all-time.", last_day, [on[k]], [k])
                 stories[-1]["milestone"] = dict(player=k, team=on[k], side=side, stat=stat, label=label,
@@ -8967,7 +8989,7 @@ def trade_snapshots(root, save, db):
     changed = False
     for tr in save["trades"]:
         key = trade_key(tr)
-        if key in snaps or tr["day"] > newest + 1 or day(tr["day"]).year != year:
+        if key in snaps or tr["day"] > newest_date(save) or day(tr["day"]).year != year:
             continue
         keys = [k for sd in tr["sides"] for k in sd["players"]]
         first = min((g["day"] for g in save["games"]), default=None)

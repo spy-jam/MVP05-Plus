@@ -325,6 +325,14 @@ class Ctx:
         if not rows:
             return None
         club = max(rows)[1]
+        last_ = {c for y, c in rows if y == max(rows)[0]}
+        if len(last_) > 1:  # (traded during it: the history doesn't say which came last, his last trade does)
+            for t_ in sorted(((self.save.get("ledger") or {}).get("trades") or []) + self.save.get("trades", []),
+                             key=lambda z: z["day"]):
+                if N.day(t_["day"]).year == max(rows)[0] and len(t_["sides"]) == 2:
+                    for sd, other in (t_["sides"], t_["sides"][::-1]):
+                        if k in sd["players"] and self.org(other["team"]) in last_:
+                            club = self.org(other["team"])
         years = {y for y, _ in rows}
         with_ = {y for y, c in rows if c == club}
         return club, len(with_), with_ == years
@@ -571,7 +579,7 @@ class Ctx:
             return ""
         money = N.money(d["pay"])
         n, yrs = d["n"], d["years"]
-        what = f"{N._num(yrs)}-year {d['word']}" + (f" he signed with the {self.club(d['team'])}"
+        what = f"{N._num(yrs)}-year {d['word']}" + (f" with the {self.club(d['team'])}"
                                                     if d["kind"] == "signed" else "")
         when = "first" if n == 1 else "final" if n == yrs else N.ORD_WORDS[n] if n < len(N.ORD_WORDS) else N._ord(n)
         end = d["season"] + yrs - 1
@@ -687,6 +695,8 @@ class Ctx:
         if not days or d is None:
             return "mid"
         first, end = min(days), max(days)
+        if N.day(d).year < N.day(first).year and 4 <= N.day(d).month <= 9:  # (a season gone by: by the calendar)
+            return "early" if N.day(d).month < 6 else "mid" if N.day(d).month < 8 else "stretch"
         if d < first:
             return "spring"
         f = (d - first) / max(1, end - first)
@@ -852,6 +862,8 @@ class Ctx:
             return self.at.get(t, {}).get("text", "")
         if self.post:
             return "in the postseason" if t in self.playoff else "out of the postseason"
+        if not sum(self.rec.get(t, (0, 0))):  # (opening day: everyone's in first)
+            return ""
         s = self.spot(t)
         if not s:
             return ""
@@ -1050,10 +1062,18 @@ def _pct(v):
     return "<1%" if v < 0.5 else ">99%" if v >= 99.5 else f"{v:.0f}%"
 
 
-def _season_words(ln):
+def _season_words(x, ln):
     """x.line as a sentence: "This season: .285 with 12 HR." or "In 2007: ..." when it's an earlier season's"""
     m = re.search(r" in (\d{4})$", ln)
-    return f"In {m.group(1)}: {ln[:m.start()]}." if m else f"This season: {ln}."
+    ln = ln.removesuffix(" this season")
+    return (f"In {m.group(1)}: {ln[:m.start()]}." if m else f"Last season: {ln}." if between_seasons(x) else
+            f"This season: {ln}.")
+
+
+def between_seasons(x):
+    """before a season's first game: x's numbers are the last one's"""
+    first = min((g["day"] for g in x.save["games"]), default=None)
+    return bool(first and x.year and N.day(first).year > x.year)
 
 
 def _date(d):
@@ -1087,21 +1107,26 @@ def milestone_article(x, c, s):
     blocks = [("p", s["body"])]
     if side == "bat":
         avg = f", a .{round(1000 * car['h'] / car['ab']):03d} career average" if car.get("ab") else ""
-        blocks.append(("p", f"For his career: {car['h']:,} hits, {car['hr']:,} home runs, {car['rbi']:,} RBIs and "
-                            f"{car['sb']:,} steals in {car['g']:,} games{avg}."))
+        n_ = lambda v, w: f"{v:,} {w}" + ("" if v == 1 else "s")
+        blocks.append(("p", f"For his career: {n_(car['h'], 'hit')}, {n_(car['hr'], 'home run')}, {n_(car['rbi'], 'RBI')} "
+                            f"and {n_(car['sb'], 'steal')} in {n_(car['g'], 'game')}{avg}."))
     else:
         era = f", a {27 * car['er'] / car['outs']:.2f} ERA" if car.get("outs") else ""
-        blocks.append(("p", f"For his career: {car['w']}-{car['l']} with {car['sv']:,} saves and {car['so']:,} "
+        blocks.append(("p", f"For his career: {car['w']}-{car['l']} with " +
+                            (f"{car['sv']:,} save{'s' if car['sv'] != 1 else ''} and " if car["sv"] else "") + f"{car['so']:,} "
                             f"strikeouts in {car['g']:,} games{era}."))
     ln = x.line(k)
     if ln:
-        blocks.append(("p", _season_words(ln)))
+        blocks.append(("p", _season_words(x, ln)))
+    # (the list goes ALL_TIME_MOST deep, and the retired players' part of it may stop sooner: nothing's said of a total
+    # below it)
+    floor = max(rows[-1][0], min((r[0] for r in rows if r[2] is None), default=0)) if rows else 0
     rank = N.all_time_rank(rows, now) if rows else None
-    if rows:
+    if rows and now >= floor and m.get("mark", now) >= floor:
         if "mark" in m:
             n = sum(1 for r in rows if r[0] >= m["mark"] and r[2] != k) + 1
             blocks.append(("p", f"He's the {N._inning(n)} player to reach {m['mark']:,} {label}."))
-        blocks.append(("h", f"The all-time {label} list"))
+        blocks.append(("h", f"The all-time {N.list_name(label)} list"))
         mine = rank - 1 if rank else None
         lo, hi = (max(0, mine - 3), mine + 4) if mine is not None else (0, 7)
         near = [r for r in rows if r[2] != k]
@@ -1194,24 +1219,27 @@ def injury_article(x, c, s):
     ln = x.line(k)
     note = x.career_note(k, seed=f"{k}inj")
     if ln or note:
-        blocks.append(("p", " ".join(z for z in ((_season_words(ln) if ln else ""), note) if z)))
+        blocks.append(("p", " ".join(z for z in ((_season_words(x, ln) if ln else ""), note) if z)))
     pos = x.db.pos(k)
     codes, second = x.save.get("pos_codes") or {}, x.save.get("sec_codes") or {}
     mine = codes.get(k)
+    last_ = f" ({x.year} numbers)" if between_seasons(x) else ""
     roster = next((ks for i, ks in x.save["rosters"].items() if i < len(x.db.franchises)
                    and x.db.franchises[i] == x.org(t)), [])
     if mine not in (None, 0, 10):
         depth = [p for p in roster if p != k and (codes.get(p) == mine or second.get(p) == mine)]
         if depth:
-            blocks += [("h", f"Who plays {pos}"), ("ul", [f"{x.name(p)}" + (f": {x.short_line(p)}" if x.short_line(p)
+            spot = {"C": "catches", "DH": "is the DH", "OF": "plays the outfield", "IF": "plays the infield"}.get(
+                pos, f"plays {NEED_WORDS.get(pos, pos)}")
+            blocks += [("h", f"Who {spot}" + last_), ("ul", [f"{x.name(p)}" + (f": {x.short_line(p)}" if x.short_line(p)
                                                                              else "") for p in depth[:4]])]
     elif mine in (0, 10):
         same = [p for p in roster if p != k and codes.get(p) == mine]
         if same:
-            blocks += [("h", "The rest of the " + ("rotation" if mine == 0 else "bullpen")),
+            blocks += [("h", "The rest of the " + ("rotation" if mine == 0 else "bullpen") + last_),
                        ("ul", [f"{x.name(p)}" + (f": {x.short_line(p)}" if x.short_line(p) else "") for p in same[:5]])]
     stand = x.standing(t)
-    if stand and x.org(t) in x.rec:
+    if stand and x.org(t) in x.rec and not x.post:
         w, l_ = x.rec[x.org(t)]
         blocks.append(("p", f"The {x.club(t)} are {w}-{l_}, {stand}."))
     return ("Injury", s["head"], "", s["day"], [t], [k], blocks)
@@ -1233,7 +1261,7 @@ def week_article(x, c, stories):
                 continue
             k, t, line = best[role]
             ln = x.line(k)
-            blocks.append(("p", f"{x.who(k)} ({x.club(t)}): {line}." + (" " + _season_words(ln) if ln else "")))
+            blocks.append(("p", f"{x.who(k)} ({x.club(t)}): {line}." + (" " + _season_words(x, ln) if ln else "")))
             ups = [r for r in best.get(many, [])[1:3]]
             if ups:
                 blocks.append(("note", "Also: " + "; ".join(f"{x.name(k_)} ({x.club(t_)}), {l_}" for k_, t_, l_, _ in ups) + "."))
@@ -1825,9 +1853,16 @@ def _team_blurb(x, p, t, place, year, led, units, used=None, extras=None):
     ks = x.save["rosters"].get(i, []) if i is not None else []
     season = int(year)
     new = []
+    # (not one who came during last season: he played for them then, or a trade that summer brought him)
+    here = {k for k in ks if any(r["year"] == season - 1 and r["team"] == i for r in x.save["history"].get(k, []))}
+    for t_ in ((x.save.get("ledger") or {}).get("trades") or []) + x.save.get("trades", []):
+        d_ = N.day(t_["day"])
+        if d_.year == season - 1 and 4 <= d_.month <= 9:
+            here |= {k for sd in t_["sides"] if x.org(sd["team"]) != x.org(t) for k in sd["players"]
+                     if any(x.org(o["team"]) == x.org(t) for o in t_["sides"])}
     for k in ks:
         tn = x.tenure(k, season)
-        if tn and tn[0] != x.org(t):
+        if tn and tn[0] != x.org(t) and k not in here:
             new.append((x.value(k), k, tn[0]))
     if new:
         v_, k, frm = max(new)
@@ -1980,10 +2015,10 @@ def revisit_articles(x, c):
                 return f"{nm(k)} ({x.fmt(k, bt, None)})"
             return f"{nm(k)} (didn't play in the majors)"
         tilt = (got_a - got_b) / (got_a + got_b)  # (-1 .. 1: each side's share of what the deal produced)
-        verdict = (pick(f"{t_['day']}vd", f"Advantage: the {A}.", f"The {A} won this one.", f"So far, it's the {A}'.",
+        verdict = (pick(f"{t_['day']}vd", f"Advantage: the {A}.", f"The {A} won this one.", f"So far, the {A} are ahead.",
                         f"The {A} got the better of it.", f"Score this one for the {A}.", f"Edge: the {A}.")
                    if tilt > 0.25 else
-                   pick(f"{t_['day']}vd", f"Advantage: the {B}.", f"The {B} won this one.", f"So far, it's the {B}'.",
+                   pick(f"{t_['day']}vd", f"Advantage: the {B}.", f"The {B} won this one.", f"So far, the {B} are ahead.",
                         f"The {B} got the better of it.", f"Score this one for the {B}.", f"Edge: the {B}.")
                    if tilt < -0.25 else pick(f"{t_['day']}vd", "Call it even.", "Too close to call.",
                                             "Neither side can complain.", "It's a wash.", "Both sides got what they needed.",
@@ -1992,8 +2027,8 @@ def revisit_articles(x, c):
             winners[A if tilt > 0 else B] += 1
         when = f"{N.AP_MONTHS[N.day(t_['day']).month - 1]} {N.day(t_['day']).day}, {year - 1}"
         items.append((f"{A} and {B}, {when}",
-                       f"The {A} got " + ", ".join(line(k) for k in b_["players"]) + f"; the {B} got " +
-                       (", ".join(line(k) for k in a_["players"]) or "nothing of note") + f". {verdict}"))
+                       f"The {A} got " + (listed([line(k) for k in b_["players"]]) or "nothing of note") +
+                       f"; the {B} got " + (listed([line(k) for k in a_["players"]]) or "nothing of note") + f". {verdict}"))
     blocks.append(("ol", items))
     head = pick(f"{year}rvh", f"One year later: the {year - 1} trades revisited", f"Looking back at the {year - 1} deals",
                 f"Who won the {year - 1} trades?", f"The {year - 1} trades, a year later",
@@ -2776,8 +2811,8 @@ def deal_articles(x, c):
     lede = P("l", f"{nm} isn't happy with his contract.", f"{nm} wants a better deal from the {full}.",
              f"The {full} have a contract problem: {nm} isn't happy with his.",
              f"{nm} feels underpaid.")
-    facts = P("f", "He signed for no more than the least he said he'd take",
-              "His pay came in at or below the least he'd take when he signed",
+    facts = P("f", "He signed for the least he was willing to take",
+              "When he signed, he settled for the least he'd accept",
               "When he signed, the money was at the bottom of what he'd accept") + (
         "." + (P("y", " The deal is also shorter than he wanted.", " He didn't get the years he asked for, either.")
                if years_ok == 0 else ""))
@@ -4832,7 +4867,9 @@ def _trade_article(x, tr):
                                  "Both sides deal from their minor-league depth here.",
                                  "No big-leaguers involved: it's organizational depth for organizational depth.")))
     elif big and x.org(B) in x.rec and star is not None:
-        need = x.needs(B)
+        group = lambda r: {"LSP": "SP", "LRP": "RP", "CL": "RP"}.get(r, r)
+        filled = {group(x.role(k)[0]) for k in buyer["got"] if x.role(k)[0]}
+        need = [r for r in x.needs(B) if group(r) not in filled]  # (not the spot the trade just went to)
         fit = []
         if x.looking_back:
             made = lambda t: "made the postseason" if x.contending(t) else "missed the postseason"
@@ -5844,7 +5881,7 @@ def game_flow(x, g, seed):
                             f"{{T}} scored first, {runs_word(r)} {when}.", f"{{T}} got things started {when}" + (f" with {runs_word(r)}." if r > 1 else ".")), 3
         elif before < 0 and after == 0:
             line, pr = pick(k, f"{{T}} tied it {s} {when}.", f"{{T}} pulled even at {s} {when}.",
-                            f"{{T}} answered {when} to tie it at {score[t]}.",
+                            f"{{T}} came back {when} to tie it at {score[t]}.",
                             f"{{T}} drew level at {s} {when}.", f"{{T}} evened it {when}, {s}.", f"{{T}} knotted it at {s} {when}."), 2
         elif before <= 0 < after and r >= 4 and when.startswith("in the ") and "late" not in when:
             line, pr = pick(k, f"{'An' if N._num(r)[0] in 'aeiou' else 'A'} {N._num(r)}-run {when[7:]} put {{t}} ahead {s}.",
@@ -5874,7 +5911,7 @@ def game_flow(x, g, seed):
                         f"{{T}} pulled within {N._num(-after)} with {runs_word(r)} {when}." if -after <= 3 else
                         f"{{T}} scored {runs_word(r)} {when}, but still trailed {score[o]}-{score[t]}.",
                         f"{{T}} chipped away with {runs_word(r)} {when}, making it {score[o]}-{score[t]}.",
-                        f"{{T}} answered with {runs_word(r)} {when} to close to {score[o]}-{score[t]}.",
+                        f"{{T}} came back with {runs_word(r)} {when} to close to {score[o]}-{score[t]}.",
                         f"{{T}} trimmed the deficit to {score[o]}-{score[t]} {when}.", f"{runs_word(r)[0].upper() + runs_word(r)[1:]} {when} brought {{t}} within {score[o]}-{score[t]}.")
         elif last_one and before > 0 and inn >= 7:
             line = pick(k, f"{{T}} added {runs_word(r)} {when}.",
@@ -5894,7 +5931,7 @@ def game_flow(x, g, seed):
             line = pick(k, f"{{T}} got one back {when}, making it {score[o]}-{score[t]}." if r == 1 else
                         f"{{T}} got {N._num(r)} back {when}, making it {score[o]}-{score[t]}.",
                         f"{{T}} cut it to {score[o]}-{score[t]} {when}.", f"{{T}} trimmed the gap to {score[o]}-{score[t]} {when}.",
-                        f"{{T}} answered {when}, {score[o]}-{score[t]}.", f"{{T}} got closer {when}: {score[o]}-{score[t]}.",
+                        f"{{T}} crept closer {when}, {score[o]}-{score[t]}.", f"{{T}} got closer {when}: {score[o]}-{score[t]}.",
                         f"{{T}} pulled within {score[o]}-{score[t]} {when}.")
         if line:
             said.append(dict(pr=3 if last_one or n == 0 else pr, t=t, line=line, start=start,
@@ -9436,7 +9473,7 @@ def rating_change(before, now):
 SCOUT_LINES = {
     "both up": (
         "Scouts came away raving: he's driving the ball harder and swinging through fewer pitches.",
-        "Scouts noticed his exit velocity jump, and he's barreling more pitches too.",
+        "Scouts noticed how much harder he's hitting the ball, and how often he's squaring it up.",
         "He looks like a better hitter all around, with more pop off the bat and a shorter path to the ball.",
         "Evaluators saw a complete hitter this spring, squaring up more pitches and driving them with authority.",
         "Everything looks sharper at the plate: quicker hands, harder contact, fewer empty swings.",
@@ -9453,14 +9490,14 @@ SCOUT_LINES = {
         "He's getting beat by velocity he used to handle, and the hard contact has dried up.",
         "In camp he looked like a hitter in decline, both in power and in bat-to-ball skill.",
         "The swing has gotten longer and the bat slower, and scouts noticed both.",
-        "His exit velocity is down, scouts say, and he's swinging through more pitches."),
+        "He isn't hitting the ball as hard, scouts say, and he's swinging through more pitches."),
     "power up big": (
         "Scouts came away talking about his power; the ball is jumping off his bat.",
         "He's driving the ball with more authority than a year ago.",
         "There's more loft and carry in his swing, and scouts expect more home runs.",
         "He looks stronger, and balls that died on the track last year are leaving the yard.",
         "Evaluators saw a power bat taking shape.",
-        "His bat speed has ticked up, and so has the exit velocity.",
+        "His bat speed has ticked up, and the ball is coming off it harder.",
         "The ball sounds different coming off his bat this spring."),
     "power up": (
         "He's showing a little more pop.", "Scouts noted a bit more power.",
@@ -9473,7 +9510,7 @@ SCOUT_LINES = {
         "He's hitting the ball softer than he did a year ago.",
         "The thump is missing; evaluators saw a lot of lazy fly balls.",
         "His bat looks slower, and the hard-hit balls have dried up.",
-        "Scouts noticed a drop in his exit velocity."),
+        "Scouts noticed he isn't hitting the ball as hard."),
     "power down": (
         "He's showing a little less pop.", "Scouts noted a bit less power.",
         "The ball isn't coming off his bat quite as hard.", "His fly balls aren't carrying like they did."),
@@ -10151,11 +10188,11 @@ def form_item(x, k, kind, used, seed):
             best = max((dp, "power", 1), (dc, "contact", 0), key=lambda z: abs(z[0]))
             # (the ratings never in the text: what a scout would have seen in them)
             saw_up = {"power": ("more pop in his swing", "the ball carrying farther off his bat",
-                                "him driving the ball with more authority", "a jump in his exit velocity"),
+                                "him driving the ball with more authority", "harder contact than a year ago"),
                       "contact": ("a shorter, quicker swing", "him squaring up more pitches",
                                   "a better eye and a more compact swing")}
             saw_down = {"power": ("less pop in his bat", "the ball dying at the warning track",
-                                  "slower bat speed", "his exit velocity dropping"),
+                                  "slower bat speed", "softer contact than a year ago"),
                         "contact": ("a longer swing with more holes in it", "him swinging through more hittable pitches",
                                     "his timing looking a step off")}
             what = lambda d: pick(seed + "w", *(saw_up if d > 0 else saw_down)[best[1]])
@@ -10457,7 +10494,7 @@ def defense_articles(x, c):
         r = ranked.index(user) + 1
         v = d[user]
         blocks.append(("p", f"The {x.club(user)} rank {inning(r) if r <= 9 else N._ord(r)}, "
-                            f"{'+' if v['oaa'] > 0 else ''}{v['oaa']} outs above average with {v['e']} errors."))
+                            f"{abs(v['oaa'])} outs {'below' if v['oaa'] < 0 else 'above'} average, with {v['e']} error{'s' if v['e'] != 1 else ''}."))
     fe = fielder_errors(x, c, user)
     if fe:
         n, gp, rows = fe
