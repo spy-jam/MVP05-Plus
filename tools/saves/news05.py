@@ -1479,7 +1479,7 @@ def milestones(save, db, stats):
 
 def list_name(label):
     """ "home run", "RBI", "hits": a stat as its all-time list is called"""
-    return {"home runs": "home run", "RBIs": "RBI", "stolen bases": "stolen base"}.get(label, label)
+    return {"home runs": "home run", "RBIs": "RBI", "stolen bases": "stolen base", "strikeouts": "strikeout"}.get(label, label)
 
 
 def _fold(name):
@@ -2148,8 +2148,8 @@ def _staff(x):
 def _all_stars(x):
     """{0 AL / 1 NL: dict(starters [(position, key)], dh key or None, pitchers [keys], reserves [keys])}: the All-Star
     teams, roster blocks 30 (AL) and 31 (NL), as the game has them now (they change during the season: May's are
-    the leaders then). Slots 0-7 are the starters at C, 1B, 2B, SS, 3B, LF, CF and RF (checked: the AL's Mauer,
-    Teixeira, Young, Uribe, Derksen, Ramirez, Ichiro, Guerrero), the first lineup's tenth byte the DH's slot
+    the leaders then). Slots 0-7 are the starters at C, 1B, 2B, 3B, SS, LF, CF and RF (checked against the
+    players' positions: Mauer, Morneau, Mike Chavez, Eric Chavez, Tejada, Ramirez, Matsui, Guerrero), the first lineup's tenth byte the DH's slot
     (Ortiz), and the rest pitchers and reserves."""
     import dynasty05 as DY
     with DY._in_lib():
@@ -2159,7 +2159,7 @@ def _all_stars(x):
     except AssertionError:
         return {}
     out = {}
-    pos = ("C", "1B", "2B", "SS", "3B", "LF", "CF", "RF")
+    pos = ("C", "1B", "2B", "3B", "SS", "LF", "CF", "RF")
     for lg, i in ((0, 30), (1, 31)):
         try:
             keys = list(struct.unpack_from("<25I", x, st[i] + 192))
@@ -4311,12 +4311,12 @@ def build(save, db):
                                       f"No one else is listed {IN_AT(at)}, but {who(backup, False)} can play there: it's "
                                       "his secondary position.",
                                       f"With no true backup, {who(backup, False)}, who lists it as his secondary "
-                                      f"position, could slide over {IN_AT(at)}.",
+                                      f"position, could slide over to {at}.",
                                       f"The likely fill-in is {who(backup, False)}, who can play {IN_AT(at)} as his "
                                       "secondary position.",
                                       f"{who(backup, False)}, who lists it as his secondary position, is the best bet to "
                                       f"cover {IN_AT(at)}.",
-                                      f"{who(backup, False)} can slide over {IN_AT(at)}; it's listed as his secondary position.",
+                                      f"{who(backup, False)} can slide over to {at}; it's listed as his secondary position.",
                                       f"There's no natural backup, but {who(backup, False)} has {at} "
                                       "as his secondary position."))
                     named_.append(backup)
@@ -4742,8 +4742,11 @@ def build(save, db):
                         if t in prev:
                             prev[t][0 if won else 1] -= 1
             before = max(prev, key=lambda t: (prev[t][0] / max(sum(prev[t]), 1), prev[t][0]))
-            if before != top and sum(rec[top]) >= 10:
-                add(WEIGHTS["first_place"] * contention(top), "Standings", f"{db.club(top)} take over first",
+            level = next((r["gb"] for r in d["rows"] if r["team"] == before), 1) == 0
+            if before != top and sum(rec[top]) >= 10 and not (level and prev[top] == prev[before]):
+                add(WEIGHTS["first_place"] * contention(top), "Standings", f"{db.club(top)} pull even with the {db.club(before)}" if level else
+                    f"{db.club(top)} take over first",
+                    f"The {db.club(top)} and {db.club(before)} are tied for the {d['name']} lead." if level else
                     f"{db.club(top)} pass {db.city(before)} for the {d['name']} lead.", last_day, [top, before])
                 stories[-1]["lead_change"] = dict(division=d, top=top, before=before)
 

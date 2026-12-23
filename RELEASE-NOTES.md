@@ -67,6 +67,9 @@
 - **League News, trades in the All-Star break:** in a short season, trades and moves made during a long break were dated a year early, so they had no story and showed up among last season's trades. Editions already published are put right the next time you publish.
 - **League News wording:** a look through every kind of story. Milestones only give a rank when the player is on the all-time list, opening-day stories no longer say every club is in first or call last season's numbers this season's, the deadline story knows when it's deadline day, and season previews only call a player new if he came over the winter.
 - **League News after the season:** the last standings and power rankings no longer talk as if there were games left. Free agent picks are graded from the final board only, and a traded minor leaguer's numbers stay with the farm club he had them for.
+- **League News wouldn't publish** when a good player with no at-bats was unhappy about it. Now one story that can't be written never stops the rest.
+- **League News All-Star starters:** the shortstop and the third baseman were listed at each other's positions.
+- **League News, month by month:** two clubs tied for first are called tied, unsigned players are no longer "signed" by EA's hidden clubs, and unhappy players don't all say the same thing.
 - **League News names:** the injured list is now the Disabled List, as the game calls it, and an outfielder's page gives his own spot (Gary Sheffield: RF, secondary OF, where it said OF twice).
 - **Player development's line** showed too high a chance above 120%: the game keeps a player's chances from adding up past 100%.
 

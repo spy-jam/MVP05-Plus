@@ -869,7 +869,7 @@ class Ctx:
             return ""
         over = not sum(self.left.values())
         if over and s == "Wild Card Leader":
-            return "holding the wild card"
+            return "in the wild card spot"
         if s.endswith("Leader"):
             return "leading the wild card race" if s.startswith("Wild") else f"in first in the {s[:-7]}"
         gb, _, where = s.partition(" GB in ")
@@ -955,6 +955,24 @@ def trade_machine(x, c):
 
 
 # ---- the articles -------------------------------------------------------------------------------------------------
+STRICT = False  # (the tests: a story that can't be written stops them)
+
+
+def teller(x):
+    """told(writer, ...): writer(x, ...)'s stories, or none when it fails: one story that can't be written doesn't
+    stop the paper"""
+    def told(writer, *args):
+        one = writer in (trade_article, move_article)
+        try:
+            got = writer(x, *args)
+            return got if one else list(got or [])
+        except Exception:
+            if STRICT:
+                raise
+            return None if one else []
+    return told
+
+
 def build(save, c, add):
     """Every article for this edition: [article], newest first. add(score, kind, head, body, day, teams, players)
     puts an article's headline among the stories (the articles that have no story of their own: the deadline's
@@ -962,6 +980,7 @@ def build(save, c, add):
     x = Ctx(save, c)
     c["ctx"] = x  # (for the trade machine's numbers: trade_machine)
     arts = []
+    told = teller(x)
 
     def new(kind, head, dek, d, teams, players, blocks, story=None):
         a = dict(id=f"art-{len(arts)}", kind=kind, head=head, dek=dek, day=d, teams=[x.org(t) for t in teams if t],
@@ -981,23 +1000,23 @@ def build(save, c, add):
         ty = N.day(tr["day"]).year
         if ty != x.year and not (ty == x.year + 1 and x.stats.get("last_season")):
             continue
-        a = trade_article(x, tr)
+        a = told(trade_article, tr)
         if a:
             x.trade_art[id(tr)] = new(*a, story=by_trade.get(id(tr)))["id"]
     for mv in save["moves"]:
         s = by_move.get(id(mv))
         if s is None:
             continue
-        a = move_article(x, mv, s)
+        a = told(move_article, mv, s)
         if a:
             new(*a, story=s)
-    for a, head, body, score in deadline_articles(x, c):
+    for a, head, body, score in told(deadline_articles, c):
         art = new(*a)
         if head:
             add(score, a[0], head, body, a[3], a[4], a[5])
             stories[-1]["art"] = art["id"]
     by_game = {}
-    for a in game_articles(x, c):
+    for a in told(game_articles, c):
         *a, rc = a
         art = new(*a)
         rc["art"] = art["id"]
@@ -1005,12 +1024,12 @@ def build(save, c, add):
     for s in stories:
         if s.get("game") is not None and id(s["game"]) in by_game and "art" not in s:
             s["art"] = by_game[id(s["game"])]
-    for a, head, body, score in walkoff_articles(x, c):
+    for a, head, body, score in told(walkoff_articles, c):
         art = new(*a)
         if head:
             add(score, a[0], head, body, a[3], a[4], a[5])
             stories[-1]["art"] = art["id"]
-    for a, head, body, score, prize, lgi in award_articles(x, c):
+    for a, head, body, score, prize, lgi in told(award_articles, c):
         art = new(*a)
         named = next((s for s in stories if s.get("kind") == "Awards" and s["head"].endswith(f"named {('AL', 'NL')[lgi]} MVP")
                       ), None)
@@ -1019,26 +1038,26 @@ def build(save, c, add):
         else:
             add(score, a[0], head, body, a[3], a[4], a[5])
             stories[-1]["art"] = art["id"]
-    for a, head, body, score in offseason_review(x, c) + scouting_articles(x, c) + form_articles(x, c) + \
-            defense_articles(x, c) + power_rankings(x, c) + notebook_articles(x, c) + prediction_articles(x, c) + \
-            revisit_articles(x, c) + fa_picks_articles(x, c) + extension_articles(x, c) + mood_articles(x, c) + \
-            deal_articles(x, c) + \
-            position_articles(x, c) + impact_articles(x, c) + deal_review_articles(x, c) + \
-            deadline_day_articles(x, c):
+    for a, head, body, score in told(offseason_review, c) + told(scouting_articles, c) + told(form_articles, c) + \
+            told(defense_articles, c) + told(power_rankings, c) + told(notebook_articles, c) + told(prediction_articles, c) + \
+            told(revisit_articles, c) + told(fa_picks_articles, c) + told(extension_articles, c) + told(mood_articles, c) + \
+            told(deal_articles, c) + \
+            told(position_articles, c) + told(impact_articles, c) + told(deal_review_articles, c) + \
+            told(deadline_day_articles, c):
         art = new(*a)
         if head:
             add(score, a[0], head, body, a[3], a[4], a[5])
             stories[-1]["art"] = art["id"]
-    for a, st in brief_articles(x, c):
+    for a, st in told(brief_articles, c):
         art = new(*a)
         for s_ in (st if isinstance(st, list) else [st]):
             s_["art"] = art["id"]
-    for a in month_articles(x, c):  # (the month's honors: the headlines News already has, one per league)
+    for a in told(month_articles, c):  # (the month's honors: the headlines News already has, one per league)
         art = new(*a)
         for s_ in stories:
             if s_.get("kind") == "Players of the month":
                 s_["art"] = art["id"]
-    for a, head, body, score, game in all_star_articles(x, c):
+    for a, head, body, score, game in told(all_star_articles, c):
         art = new(*a)
         named = next((s_ for s_ in stories if s_.get("kind") == "All-Star Game"), None) if game else None
         if named is not None:
@@ -1046,15 +1065,20 @@ def build(save, c, add):
         elif head:
             add(score, a[0], head, body, a[3], a[4], a[5])
             stories[-1]["art"] = art["id"]
-    for a, head, body, score in season_end_articles(x, c):
+    for a, head, body, score in told(season_end_articles, c):
         art = new(*a)
         if head:
             add(score, a[0], head, body, a[3], a[4], a[5])
             stories[-1]["art"] = art["id"]
     # (an article with nothing in it: none)
     arts = [a for a in arts if a["blocks"]]
+    jr = lambda o: (re.sub(r"\b([JS]r)\.\.(?!\.)", r"\1.", o) if isinstance(o, str) else
+                    type(o)(jr(z) for z in o) if type(o) in (list, tuple) else o)  # ("Tony Armas Jr.." at a line's end)
     for a in arts:
         unrepeat(a)
+        a.update(head=jr(a["head"]), dek=jr(a["dek"]), blocks=jr(a["blocks"]))
+    for s in stories:
+        s.update(head=jr(s["head"]), body=jr(s["body"]))
     arts.sort(key=lambda a: -a["day"])
     return arts
 
@@ -1153,9 +1177,10 @@ def standings_article(x, c, s):
     blocks = [("p", s["body"])]
     rows = d["rows"]
     lst = []
+    first = "tied for first" if sum(1 for r in rows if not r["gb"]) > 1 else "first"
     for r in rows:
         gb = "-" if not r["gb"] else (f"{r['gb']:g}")
-        bits = [f"{r['w']}-{r['l']}", f"{gb} GB" if r["gb"] else "first", f"last 10 {r['last10']}",
+        bits = [f"{r['w']}-{r['l']}", f"{gb} GB" if r["gb"] else first, f"last 10 {r['last10']}",
                 f"streak {r['streak']}" if r.get("streak") else ""]
         if r.get("odds"):
             bits.append(f"{_pct(r['odds'][0])} to win the division")
@@ -1328,9 +1353,9 @@ def month_articles(x, c):
         ab, h = d.get("ab", 0), d.get("h", 0)
         pa = ab + d.get("bb", 0) + d.get("sf", 0)
         avg, obp, slg = (h / ab if ab else 0), ((h + d.get("bb", 0)) / pa if pa else 0), (d.get("tb", 0) / ab if ab else 0)
-        bits = [f"{d.get('hr', 0)} HR", f"{d.get('rbi', 0)} RBI", f"{d.get('r', 0)} runs"]
+        bits = [f"{d.get('hr', 0)} HR", f"{d.get('rbi', 0)} RBI", f"{d.get('r', 0)} run{'s' if d.get('r', 0) != 1 else ''}"]
         if d.get("sb"):
-            bits.append(f"{d['sb']} steals")
+            bits.append(f"{d['sb']} steal{'s' if d['sb'] != 1 else ''}")
         return f"{N.rate3(avg)}/{N.rate3(obp)}/{N.rate3(slg)}", f"{h}-for-{ab}", listed(bits)
 
     def pit_line(d):
@@ -2763,7 +2788,9 @@ def clubhouse_line(x, seed, user=None):
                f"have the worst ({ch[worst]}).")
     if user in ch and user not in (best, worst) and N.chemistry_effect(x.db.root):
         eff = (ch[user] - 50) / 50 * N.chemistry_effect(x.db.root)
-        out += " " + pick(seed + "cu", f"{N._cap(x.poss(user))} is about {ch[user]}, worth {eff:+.1f}% to their "
+        out += " " + pick(seed + "cu", f"{N._cap(x.poss(user))} is about {ch[user]}, right in the middle: no help and no harm.",
+                          f"The {x.club(user)} are at about {ch[user]}, which doesn't move their ratings.") \
+            if abs(eff) < 0.05 else " " + pick(seed + "cu", f"{N._cap(x.poss(user))} is about {ch[user]}, worth {eff:+.1f}% to their "
                                        f"ratings in every game they play.",
                           f"The {x.club(user)} are at about {ch[user]}: {eff:+.1f}% to their ratings in every game.")
     return out
@@ -2908,8 +2935,10 @@ def mood_articles(x, c):
     P = lambda tag, *o: pick(seed + tag, *o)
     nm, L, club, full = x.name(k), x.last(k), x.club(t), x.full(t)
     G = x.stats["games"].get(t, 0)
+    told_ = " ".join(str(m["art"]) for m in moods.values() if m.get("season") == x.year and m.get("art"))
+    unsaid = lambda qs: [q for q in qs if q.split('"')[1].replace("\\'", "'") not in told_.replace("\\'", "'")] or qs
     if kind == "bat":
-        st = x.stats["bat"][k]
+        st = x.stats["bat"].get(k) or collections.Counter()  # (none: he hasn't batted)
         ab_, g_n = st.get("ab", 0), st.get("g", 0)
         head = P("h", f"{L} unhappy with his playing time", f"{L} wants more at-bats with the {club}",
                  f"Frustrated {L} wants to play every day", f"{L} on his role: he wants more",
@@ -2929,8 +2958,11 @@ def mood_articles(x, c):
                   f"In {x.poss(t)} {G} games he's been to the plate for {ab_} at-bats, a part-time player's share.",
                   f"He's played in {g_n} of {x.poss(t)} {G} games, with {ab_} at-bats.",
                   f"Just {ab_} at-bats in {G} games: that's his share so far.",
-                  f"He has just {ab_} at-bats over {x.poss(t)} {G} games.")
-        quote = P("q", *MOOD_QUOTES_BAT).replace("{L}", L)
+                  f"He has just {ab_} at-bats over {x.poss(t)} {G} games.") if ab_ else \
+            P("f0", f"He hasn't had an at-bat in {x.poss(t)} {G} games.",
+              f"{G} games in, he's still waiting for his first at-bat.",
+              f"The {club} have played {G} games, and he hasn't batted in one.")
+        quote = P("q", *unsaid(MOOD_QUOTES_BAT)).replace("{L}", L)
         role_ = x.role(k)[0]
         ahead = sorted((q for q in x.save["rosters"][x.db.franchises.index(t)] if q != k and not x.is_pitcher(q)
                         and x.role(q)[0] == role_ and (x.stats["bat"].get(q) or {}).get("ab", 0) > st.get("ab", 0)),
@@ -2948,7 +2980,7 @@ def mood_articles(x, c):
                     f"{x.name(q)} has been the choice {at_} {spot}" + (f" ({sl})." if sl else "."),
                     f"Ahead of him {at_} {spot}: {x.name(q)}" + (f", at {sl}." if sl else "."))
     else:
-        st = x.stats["pit"][k]
+        st = x.stats["pit"].get(k) or collections.Counter()
         head = P("h", f"{L} wants more work", f"{L} unhappy with his role in the {club} bullpen",
                  f"{L} wants the ball more", f"{L} speaks up about his role", f"Frustrated {L} wants to pitch more", f"{L} looking for more innings")
         lede = P("l", f"{nm} wants to pitch more.", f"{nm} isn't happy with how little he's pitched for the {full}.",
@@ -2962,8 +2994,9 @@ def mood_articles(x, c):
                   f"In {G} games, the {club} have used him {apps} time{'s' if apps != 1 else ''}.",
                   f"He's thrown just {ipw(st.get('outs', 0))} innings in {G} games.",
                   f"He's made just {N._num(apps)} appearance{'s' if apps != 1 else ''} in {G} games.",
-                  f"The {club} have called on him {apps} time{'s' if apps != 1 else ''} in {G} games.")
-        quote = P("q", *MOOD_QUOTES_PEN).replace("{L}", L)
+                  f"The {club} have called on him {apps} time{'s' if apps != 1 else ''} in {G} games.") if st.get("outs") else \
+            P("f0", f"He hasn't gotten an out in {x.poss(t)} {G} games.", f"{G} games in, he's still waiting for a real chance.")
+        quote = P("q", *unsaid(MOOD_QUOTES_PEN)).replace("{L}", L)
         pen = sorted((q for q in x.save["rosters"][x.db.franchises.index(t)] if q != k and x.role(q)[0] == "RP"
                       and (x.stats["pit"].get(q) or {}).get("outs", 0) > st.get("outs", 0)),
                      key=lambda q: -(x.stats["pit"].get(q) or {}).get("outs", 0))
@@ -4569,7 +4602,7 @@ def grade_reasons(x, side, minors, seed):
             return nm(k)
         said["lines"].add(k)
         age, ln = x.age(k), x.line(k, suffix=False)
-        return f"{nm(k)}" + (f", {age}," if age else "") + (f" who {verb_line(x, k, ln, present=True)}" if ln else "")
+        return f"{nm(k)}" + (f", {age}" + ("," if ln else "") if age else "") + (f" who {verb_line(x, k, ln, present=True)}" if ln else "")
     if minors:
         if bad and lost is not None:  # (the grade's line may already say "gave up": the reason says it another way)
             a_l = about(lost)  # (once: about() marks his line as said)
@@ -5423,7 +5456,7 @@ def _deadline_articles(x, c):
                              f"Help arrived for the {x.club(t)}" + (f" ({sit})" if sit else "") + f": {player_bit(star)}."))
             bits.append(pick_new_dl(seed + "c", f"All it cost was {cost}.", f"The price: {cost}.",
                              f"{cap(cost)} went the other way, a fair price for a contender.", f"They gave up {cost}.",
-                             f"It cost them {cost}.", f"{cap(cost)} was the cost."))
+                             f"It cost them {cost}.", f"{cap(cost)} {'were' if ' and ' in cost else 'was'} the cost."))
             bits.append(pick_new_dl(seed + "z", f"{x.name(star)} makes them better right now.",
                              "It's the kind of move a team in the race should make.",
                              f"They're a better team than they were a week ago.", f"It's an upgrade for the stretch.",
@@ -5478,7 +5511,7 @@ def _deadline_articles(x, c):
                              f"Losing {player_bit(lost)} hurts the {x.club(t)}" + (f" ({sit})." if sit else "."),
                              f"The {x.club(t)}" + (f" ({sit})" if sit else "") + f" said goodbye to {player_bit(lost)}."))
             bits.append(pick_new_dl(seed + "b", f"What came back, {back}, doesn't help much this season.",
-                             f"{cap(back)} is a thin return for a team trying to win now.",
+                             f"{cap(back)} {'are' if ' and ' in back else 'is'} a thin return for a team trying to win now.",
                              f"In return: {back}. That's not the help a contender needs.", f"They got {back} back, which won't move the needle now.",
                              f"{cap(back)} won't help much this year.", f"The return, {back}, is light for a contender."))
         else:
@@ -7483,9 +7516,9 @@ def game_articles(x, c):
             for t in ((win, lose) if not box else ()):
                 hb, hp = club_leaders(x, t)
                 bits = []
-                if hb:
+                if hb and x.short_line(hb):
                     bits.append(f"{x.name(hb)} ({x.short_line(hb)})")
-                if hp:
+                if hp and x.short_line(hp):
                     bits.append(f"{x.name(hp)} ({x.short_line(hp)})")
                 if bits:
                     both = " and ".join(bits)
@@ -7555,7 +7588,12 @@ def walkoff_articles(x, c):
     for t, gs in walk.items():
         if not (len(gs) >= 3 and len(gs) >= top - 1 or t == user and len(gs) >= 2):
             continue
-        items = []
+        items, told_ = [], []
+
+        def tell(sd_, *opts):  # (not a line this list has already)
+            told_.append(pick(sd_, *([o for o in opts if o not in told_] or opts)))
+            return told_[-1]
+
         said_ = set()
 
         def pick(sd, *opts):  # (the list's lines once each, while there are others)
@@ -7572,32 +7610,32 @@ def walkoff_articles(x, c):
             opp = x.club(g["away"])
             sd = f"{g['day']}{t}wo"
             if down and inn > 9:
-                blurb = pick(sd, f"Rallied from {N._num(down)} runs down, then won it in the {inning(inn)}.",
+                blurb = tell(sd, f"Rallied from {N._num(down)} runs down, then won it in the {inning(inn)}.",
                              f"Erased {an(N._num(down))} {N._num(down)}-run deficit and walked off in the {inning(inn)}.",
                              f"Came back from {N._num(down)} down and ended it in the {inning(inn)}.",
                              f"Down {N._num(down)}, they stormed back and won it in the {inning(inn)}.",
                              f"Trailed by {N._num(down)}, then walked off in the {inning(inn)}.",
                              f"{cap(an(N._num(down)))} {N._num(down)}-run hole, and a walk-off in the {inning(inn)}.")
             elif down:
-                blurb = pick(sd, f"Rallied from {N._num(down)} runs down to walk it off.",
+                blurb = tell(sd, f"Rallied from {N._num(down)} runs down to walk it off.",
                              f"Erased {an(N._num(down))} {N._num(down)}-run deficit against the {opp}.",
                              f"Down {N._num(down)}, they came all the way back.",
                              f"Trailed the {opp} by {N._num(down)} and won anyway.",
                              f"{cap(an(N._num(down)))} {N._num(down)}-run comeback, capped by a walk-off.",
                              f"Wiped out {an(N._num(down))} {N._num(down)}-run hole and won it in their last at-bat.")
             elif inn > 9:
-                blurb = pick(sd, f"Won it in the {inning(inn)}.", f"Extra innings, settled in the {inning(inn)}.",
+                blurb = tell(sd, f"Won it in the {inning(inn)}.", f"Extra innings, settled in the {inning(inn)}.",
                              f"Walked off in the {inning(inn)} after a long night.",
                              f"Outlasted the {opp}, ending it in the {inning(inn)}.",
                              f"It took {inn} innings, but they got it.",
                              f"Bonus baseball, and a walk-off in the {inning(inn)}.")
             elif g["ar"] == 0:
-                blurb = pick(sd, "A shutout, finished with a walk-off.", f"Scoreless until the end, then the winning run.",
+                blurb = tell(sd, "A shutout, finished with a walk-off.", f"Scoreless until the end, then the winning run.",
                              "Nothing on the board until the winning run crossed.", "Zeros all night, then a walk-off.",
                              f"The {opp} were shut out, and the last run ended it.", "One run was enough, and it came last.",
                              "A pitchers' duel, decided in the last at-bat.")
             else:
-                blurb = pick(sd, "Won it in the last at-bat.", "A last-inning winner.", "Walked it off in the ninth."
+                blurb = tell(sd, "Won it in the last at-bat.", "A last-inning winner.", "Walked it off in the ninth."
                              if inn == 9 else "Walked it off.", f"Ended it on their final chance against the {opp}.",
                              f"Sent the {opp} home losers.", "A one-run win, decided in the final at-bat."
                              if g["hr"] - g["ar"] == 1 else "The winning runs came in their final at-bat.",
@@ -8500,16 +8538,17 @@ def season_end_articles(x, c):
                           " Only one club has more committed." if rk_ == 2 else
                           " Nobody has less on the books." if rk_ == len(allm) else
                           f" That ranks {inning(rk_)} in the majors." if rk_ <= 5 or rk_ >= len(allm) - 4 else "")
-                blocks.append(("p", pick(t, f"{N.money(money)} is committed to {N._num(n)} players for {x.year + 1}.",
-                                         f"{N.money(money)} for {N._num(n)} players already under contract for "
+                np_, be_ = f"{N._num(n)} player{'s' if n != 1 else ''}", "are" if n != 1 else "is"
+                blocks.append(("p", pick(t, f"{N.money(money)} is committed to {np_} for {x.year + 1}.",
+                                         f"{N.money(money)} for {np_} already under contract for "
                                          f"{x.year + 1}.",
-                                         f"They have {N._num(n)} players signed for {x.year + 1}, at {N.money(money)}.",
-                                         (f"{cap(N._num(n))} players are already under contract for {x.year + 1}, "
+                                         f"They have {np_} signed for {x.year + 1}, at {N.money(money)}.",
+                                         (f"{cap(np_)} {be_} already under contract for {x.year + 1}, "
                                           f"totaling {N.money(money)}." if n < len(N.NUMBERS) else
                                           f"They already have {n} players under contract for {x.year + 1}, totaling "
                                           f"{N.money(money)}."),
-                                         f"For {x.year + 1}, {N._num(n)} players are signed, for {N.money(money)}.",
-                                         f"The {x.year + 1} payroll already has {N.money(money)} for {N._num(n)} players.") + where_))
+                                         f"For {x.year + 1}, {np_} {be_} signed, for {N.money(money)}.",
+                                         f"The {x.year + 1} payroll already has {N.money(money)} for {np_}.") + where_))
             need = winter["needs"](t)
             if need:
                 lg_ = int(x.db.teams.get(x.org(t), {}).get(4, 0))
@@ -8587,6 +8626,7 @@ def winter(x, start):
         now = {k: db.franchises[i] for i, ks in x.save["rosters"].items() if i < big for k in ks}
     lo = (datetime.date(prev, 9, 15) - N.DAY0).days + 1
     trades = [tr for tr in x.save["trades"] if lo <= tr["day"] < start]
+    now = {k: t if x.org(t) in x.db.franchises else None for k, t in now.items()}  # (EA's bonus teams: unsigned)
     return dict(year=year, prev=prev, bat=bat, pit=pit, was=was, now=now, records={t: (w[t], l[t]) for t in w},
                 runs={t: (scored[t], er[t], outs[t]) for t in db.franchises}, trades=trades)
 
@@ -8650,9 +8690,9 @@ def offseason_review(x, c):
     norms = c.get("norms") or {}
     clubs_info = {}
     for t in clubs:
-        arrivals = [k for k, t2 in wt["now"].items() if t2 == t and wt["was"].get(k) not in (None, t)
+        arrivals = [k for k, t2 in wt["now"].items() if t2 == t and x.name(k) != "an unnamed player" and wt["was"].get(k) not in (None, t)
                     and (playing_time(x, wt, k) >= 0.12 or prev_value(x, wt, k) >= 0.5)]
-        departures = [k for k, t2 in wt["was"].items() if t2 == t and wt["now"].get(k) != t
+        departures = [k for k, t2 in wt["was"].items() if t2 == t and x.name(k) != "an unnamed player" and wt["now"].get(k) != t
                       and (playing_time(x, wt, k) >= 0.25 or prev_value(x, wt, k) >= 0.6)]
         arrivals.sort(key=lambda k: -prev_value(x, wt, k) * (0.5 + 0.5 * playing_time(x, wt, k)))
         departures.sort(key=lambda k: -prev_value(x, wt, k) * (0.5 + 0.5 * playing_time(x, wt, k)))
@@ -10374,6 +10414,7 @@ def form_articles(x, c):
             return item[:-1] + (item[-1] + tail,)
         return item + tail
     if top_up:
+        top_up.sort(key=lambda z: z[1] != up[0][1])  # (the headline's first)
         blocks.append(("h", "Excelling"))
         blocks.append(("ol", [with_recent(form_item(x, k, kind, used, f"{k}{x.year}u"), k, True)
                               for _, k, kind in top_up]))
@@ -11043,7 +11084,7 @@ def power_rankings(x, c):
                             f"Don't blame {nm_} ({ln_}).",
                             f"{nm_} ({ln_}) deserves better than this.",
                             f"The one constant: {star}.",
-                            f"It isn't {nm_}'s fault ({ln_}).",
+                            f"It isn't {nm_}{chr(39) if nm_.endswith('s') else chr(39) + 's'} fault ({ln_}).",
                             f"{nm_} ({ln_}) has kept them afloat.",
                             f"At least {nm_} is producing ({ln_}).",
                             f"{nm_} ({ln_}) is doing all he can."))
@@ -11082,7 +11123,7 @@ def power_rankings(x, c):
                                 f"They need bullpen help ({u['pen_era']:.2f} ERA, {rk(u['pen_rank'])}).",
                                 f"Too many games have slipped away late; the pen's ERA is {u['pen_era']:.2f}.",
                                 f"The relievers rank {rk(u['pen_rank'])} in ERA, and it shows."))
-        elif u["hole"] and not (u["hole"][1] is not None and (lambda pn: pn and int(pn.split()[0]) >= 105)(
+        elif u["hole"] and not (u["hole"][1] is not None and (lambda pn: pn and int(pn.split()[0]) >= 100)(
                 x.plus_now(u["hole"][1]))):  # (a hitter doing well by OPS+ or ERA+ isn't the weak spot, whatever
             # his ratings say)
             role_, k_ = u["hole"]
@@ -11271,7 +11312,9 @@ def power_rankings(x, c):
                              f"Down {N._num(dn)} spots, the {x.club(fall)} had the week's biggest drop.",
                              f"The {x.club(fall)} tumbled {N._num(dn)} spots, the most of anyone."))
     user = c.get("user")
-    if user in now and user != top:
+    if user in now and user != top and week_ago and user == fall and dn >= 3:
+        lead.append(f"They're No. {now[user]['rank']}.")
+    elif user in now and user != top:
         ur = now[user]["rank"]
         lead.append(pick(seedw + "u", f"The {x.club(user)} are No. {ur}.",
                          f"The {x.club(user)} come in at No. {ur}.",
