@@ -58,6 +58,7 @@
 - **League News award races in the postseason** counted the clubs' playoff records instead of their regular-season records.
 - **Injury length** also changed suspensions; now only injuries. A trainer's extra days are no longer scaled a second time.
 - **Settings file:** one line the game couldn't read in mvp05-settings.toml used to lose every setting. The game now skips that line and keeps the rest.
+- **Add to Steam:** adding or removing MVP05-Plus could take your other non-Steam games off Steam's list, if the list couldn't be read or another program had written it. Now only MVP05-Plus's own entry is ever touched, a list that can't be read is left alone, and a copy is kept beside it first.
 - **Installing from a compressed disc image** (.rvz, .chd): when DolphinTool or chdman wasn't found, the install stopped without a word. It asks where it is again.
 - **Standings Projector** (Launcher and in the game) could pick the wrong table, a club off or the minors'. It now reads the majors' standings where the game keeps them, and doesn't project a save from the playoffs.
 - **Free agents missing from the Save Editor:** players EA also put on its hidden bonus teams never showed under *Sign Free Agents*, and disappeared from it once let go. In a roster save that includes Carlos Delgado and Magglio Ordonez.

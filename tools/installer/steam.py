@@ -125,13 +125,13 @@ def vdf_load(data):
             if t == 0x08:
                 return out, p
             e = data.index(b"\0", p)
-            key = data[p:e].decode("utf-8", "replace")
+            key = data[p:e].decode("utf-8", "surrogateescape")
             p = e + 1
             if t == 0x00:
                 out[key], p = read_map(p)
             elif t == 0x01:
                 e = data.index(b"\0", p)
-                out[key] = data[p:e].decode("utf-8", "replace")
+                out[key] = data[p:e].decode("utf-8", "surrogateescape")
                 p = e + 1
             elif t == 0x02:
                 out[key] = struct.unpack_from("<i", data, p)[0]
@@ -151,7 +151,7 @@ def vdf_dump(obj):
     def write_map(m):
         b = bytearray()
         for k, v in m.items():
-            kb = k.encode("utf-8") + b"\0"
+            kb = k.encode("utf-8", "surrogateescape") + b"\0"
             if isinstance(v, dict):
                 b += b"\x00" + kb + write_map(v)
             elif isinstance(v, tuple) and v[0] == "u64":
@@ -159,9 +159,39 @@ def vdf_dump(obj):
             elif isinstance(v, int):
                 b += b"\x02" + kb + struct.pack("<i", v)
             else:
-                b += b"\x01" + kb + str(v).encode("utf-8") + b"\0"
+                b += b"\x01" + kb + str(v).encode("utf-8", "surrogateescape") + b"\0"
         return bytes(b) + b"\x08"
-    return write_map(obj) + b"\x08"
+    return write_map(obj)  # (as Steam ends it: one 0x08 for the list, one for the file)
+
+
+def read_list(path):
+    """shortcuts.vdf: (its bytes, its dicts). A missing file is an empty list; one that's there but can't be read, or that
+    wouldn't be written back exactly as it was, raises OSError, so it's never replaced."""
+    try:
+        with open(path, "rb") as f:
+            data = f.read()
+    except FileNotFoundError:
+        return b"", {"shortcuts": {}}
+    try:
+        d = vdf_load(data)
+        if data and data not in (vdf_dump(d), vdf_dump(d) + b"\x08"):  # (MVP05-Plus once wrote an 0x08 too many)
+            raise ValueError("it doesn't read back the same")
+        if not isinstance(d.get("shortcuts"), dict):
+            raise ValueError("it has no list of shortcuts")
+    except (ValueError, IndexError, struct.error) as ex:
+        raise OSError(f"Steam's list of games ({path}) can't be changed safely, so it was left alone: {ex}") from None
+    return data, d
+
+
+def write_list(path, before, d):
+    """the new list, with the one it replaces kept beside it (.before-mvp05). No copy, no change."""
+    if before:
+        with open(path + ".before-mvp05", "wb") as f:
+            f.write(before)
+    tmp = path + ".mvp05"
+    with open(tmp, "wb") as f:
+        f.write(vdf_dump(d))
+    os.replace(tmp, path)
 
 
 def app_id(exe, name=NAME):
@@ -254,7 +284,8 @@ def _entry(exe, start_dir, icon, options, appid):
 
 
 def _ours(sc, exe):
-    return sc.get("AppName") == NAME or sc.get("Exe", "").strip('"') == exe
+    f = {k.lower(): v for k, v in sc.items()}  # (Steam has written these names in different cases)
+    return f.get("appname") == NAME or bool(exe) and str(f.get("exe", "")).strip('"') == exe
 
 
 def status(root):
@@ -264,9 +295,8 @@ def status(root):
         for acc in accounts(steam):
             total += 1
             try:
-                with open(os.path.join(acc, "config", "shortcuts.vdf"), "rb") as f:
-                    d = vdf_load(f.read())
-            except (OSError, ValueError):
+                _, d = read_list(os.path.join(acc, "config", "shortcuts.vdf"))
+            except OSError:
                 continue
             if any(_ours(s, "") for s in d.get("shortcuts", {}).values() if isinstance(s, dict)):
                 have += 1
@@ -276,27 +306,32 @@ def status(root):
 def _set_compat(steam, appid, tool="proton_experimental"):
     """config/config.vdf (text): the game runs with Proton (CompatToolMapping), as Steam's Properties > Compatibility"""
     path = os.path.join(steam, "config", "config.vdf")
-    try:
-        with open(path, encoding="utf-8") as f:
+    try:  # (newline="": its line ends stay as they are, though this is Windows' Python under Proton)
+        with open(path, encoding="utf-8", errors="surrogateescape", newline="") as f:
             text = f.read()
     except OSError:
         return False
+    before = text
     entry = f'\t\t\t\t\t"{appid}"\n\t\t\t\t\t{{\n\t\t\t\t\t\t"name"\t\t"{tool}"\n\t\t\t\t\t\t"config"\t\t""\n' \
             f'\t\t\t\t\t\t"priority"\t\t"250"\n\t\t\t\t\t}}\n'
     if f'"{appid}"' in text:
         return True
-    m = re.search(r'"CompatToolMapping"\s*\{\n', text)
+    m = re.search(r'"CompatToolMapping"\s*\{\r?\n', text)
     if not m:
-        m2 = re.search(r'"Steam"\s*\{\n', text)
+        m2 = re.search(r'"Steam"\s*\{\r?\n', text)
         if not m2:
             return False
         text = text[:m2.end()] + '\t\t\t\t"CompatToolMapping"\n\t\t\t\t{\n' + entry + "\t\t\t\t}\n" + text[m2.end():]
     else:
         text = text[:m.end()] + entry + text[m.end():]
     tmp = path + ".mvp05"
-    with open(tmp, "w", encoding="utf-8") as f:
-        f.write(text)
-    os.replace(tmp, path)
+    try:
+        for name, t in ((path + ".before-mvp05", before), (tmp, text)):  # (no copy, no change)
+            with open(name, "w", encoding="utf-8", errors="surrogateescape", newline="") as f:
+                f.write(t)
+        os.replace(tmp, path)
+    except OSError:  # (the game's in the list all the same; Proton can be picked in its Properties)
+        return False
     return True
 
 
@@ -322,29 +357,18 @@ def add(root):
             art = artwork(xbe)
         except Exception:  # (no artwork: the entry still works)
             art = {}
+    # every list is read before any is changed: one that can't be read stops it here
+    lists = {acc: read_list(os.path.join(acc, "config", "shortcuts.vdf")) for steam in steams for acc in accounts(steam)}
     n = 0
     for steam in steams:
         for acc in accounts(steam):
             path = os.path.join(acc, "config", "shortcuts.vdf")
-            try:
-                with open(path, "rb") as f:
-                    d = vdf_load(f.read())
-            except OSError:
-                d = {"shortcuts": {}}
-            sc = d.setdefault("shortcuts", {})
+            before, d = lists[acc]
+            sc = d["shortcuts"]
             keep = [v for v in sc.values() if isinstance(v, dict) and not _ours(v, exe)]
             keep.append(_entry(exe, start, icon, options, appid))
             d["shortcuts"] = {str(i): v for i, v in enumerate(keep)}
-            if os.path.isfile(path):
-                try:
-                    with open(path, "rb") as f, open(path + ".before-mvp05", "wb") as g:
-                        g.write(f.read())
-                except OSError:
-                    pass
-            tmp = path + ".mvp05"
-            with open(tmp, "wb") as f:
-                f.write(vdf_dump(d))
-            os.replace(tmp, path)
+            write_list(path, before, d)
             grid = os.path.join(acc, "config", "grid")
             os.makedirs(grid, exist_ok=True)
             for suffix, im in art.items():
@@ -364,32 +388,34 @@ def add(root):
 
 
 def remove(root):
-    """the game out of every Steam account here, its artwork with it: -> how many accounts had it"""
-    n = 0
+    """the game out of every Steam account here, its artwork with it: -> how many accounts had it. An account whose list
+    can't be read or saved is left alone; when that leaves nothing done, its error says so"""
+    n, wrong = 0, None
     for steam in steam_dirs():
         for acc in accounts(steam):
             path = os.path.join(acc, "config", "shortcuts.vdf")
             try:
-                with open(path, "rb") as f:
-                    d = vdf_load(f.read())
-            except (OSError, ValueError):
+                before, d = read_list(path)
+                sc = d["shortcuts"]
+                ours = [v for v in sc.values() if isinstance(v, dict) and _ours(v, "")]
+                if not ours:
+                    continue
+                keep = [v for v in sc.values() if not (isinstance(v, dict) and _ours(v, ""))]
+                d["shortcuts"] = {str(i): v for i, v in enumerate(keep)}
+                write_list(path, before, d)
+            except OSError as ex:
+                wrong = wrong or ex
                 continue
-            sc = d.get("shortcuts", {})
-            ours = [v for v in sc.values() if isinstance(v, dict) and _ours(v, "")]
-            if not ours:
-                continue
-            keep = [v for v in sc.values() if isinstance(v, dict) and not _ours(v, "")]
-            d["shortcuts"] = {str(i): v for i, v in enumerate(keep)}
-            tmp = path + ".mvp05"
-            with open(tmp, "wb") as f:
-                f.write(vdf_dump(d))
-            os.replace(tmp, path)
             for v in ours:
-                appid = v.get("appid", 0) & 0xFFFFFFFF
-                for f_ in glob.glob(os.path.join(acc, "config", "grid", f"{appid}*.png")):
+                appid = next((q for k, q in v.items() if k.lower() == "appid" and isinstance(q, int)), 0) & 0xFFFFFFFF
+                if not appid:
+                    continue
+                for f_ in glob.glob(os.path.join(glob.escape(os.path.join(acc, "config", "grid")), f"{appid}*.png")):
                     try:
                         os.remove(f_)
                     except OSError:
                         pass
             n += 1
+    if wrong and not n:
+        raise wrong
     return n
