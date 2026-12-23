@@ -65,6 +65,7 @@
 - **League News:** after going back to an earlier save, trades and moves from a backup made at the start of the playoffs could show up in it.
 - **League News, trades in the All-Star break:** in a short season, trades and moves made during a long break were dated a year early, so they had no story and showed up among last season's trades. Editions already published are put right the next time you publish.
 - **League News wording:** a look through every kind of story. Milestones only give a rank when the player is on the all-time list, opening-day stories no longer say every club is in first or call last season's numbers this season's, the deadline story knows when it's deadline day, and season previews only call a player new if he came over the winter.
+- **League News names:** the injured list is now the Disabled List, as the game calls it, and an outfielder's page gives his own spot (Gary Sheffield: RF, secondary OF, where it said OF twice).
 - **Player development's line** showed too high a chance above 120%: the game keeps a player's chances from adding up past 100%.
 
 # MVP05-Plus Beta 4.1

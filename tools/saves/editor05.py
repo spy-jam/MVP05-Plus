@@ -27,7 +27,7 @@
                                         inches, weight in pounds and birth date (a datetime.date)
   Editor.injury(key) / set_injury_days(key, days)
                                         his injury, (kind, days left) or None, and the days left changed; heal(key)
-                                        clears it (he stays on his club's injured list until it activates him, as
+                                        clears it (he stays on his club's disabled list until it activates him, as
                                         after any injury)
   Editor.roster(club) / trade(club_a, keys_a, club_b, keys_b)
                                         a big-league club's 25 (club: 0-29, the franchises' order), and a trade between
@@ -802,7 +802,7 @@ class Editor:
     # ---- trades: the roster blocks (FORMAT_NOTES 3.1) and the game's trade log (3.5) ------------------------------
     # A block: 4 lineups (the batting order and positions as roster-slot numbers), the 25 player keys at +192, a
     # second list (u32 n, u32, n keys: the same 25), the five pitching rings (slot numbers again) and a 45-byte tail
-    # (u8, the club's trading block: 3 keys, 0 for none; then the injured list). Lineups and rings name slots, so a
+    # (u8, the club's trading block: 3 keys, 0 for none; then the disabled list). Lineups and rings name slots, so a
     # player traded in takes the slot, and so the lineup spot and rotation place, of the one traded away: hitters go
     # for hitters and pitchers for pitchers. Each trade goes into the game's log of its last 30 (each side: up to 3
     # keys, u8 count + 3 pad, the club's franchise key; u16 the day), as the game's trades are.
@@ -1196,7 +1196,7 @@ class Editor:
         return tuple(bytes(r[a:b]).split(b"\0")[0].decode("latin-1") for a, b in ((8, 20), (20, 36)))
 
     # ---- free agents ----------------------------------------------------------------------------------------------
-    # A free agent: a named player on no team and no injured list (the nameless ones are the game's spares). Signing
+    # A free agent: a named player on no team and no disabled list (the nameless ones are the game's spares). Signing
     # one puts him in the roster slot of a player the club lets go, as a trade does (the lineups and pitching rings
     # name slots, and a club's lists stay their length): a hitter for a hitter, a pitcher for a pitcher. In a dynasty
     # he gets a contract, the one let go has none, and the signing goes into the game's log of roster moves (60 x 10

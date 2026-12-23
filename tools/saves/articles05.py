@@ -8563,7 +8563,7 @@ def winter(x, start):
                 er[t] += r["stats"].get("er", 0)
                 outs[t] += r["stats"].get("outs", 0)
     now = {}
-    for k, i in (x.save.get("placed") or {}).items():  # (the rosters, the second lists and the injured lists)
+    for k, i in (x.save.get("placed") or {}).items():  # (the rosters, the second lists and the disabled lists)
         t = db.team_at(i)
         now[k] = x.org(t) if t else None
     if not now:  # (an older reader: the big-league rosters)

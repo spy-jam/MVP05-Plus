@@ -6301,7 +6301,7 @@ def save_editor_tool(frm, root, tk, ttk):
         load_saves()
         nshow()
         say((f"{e.name(k)}'s suspension is lifted." if sus else
-             f"{e.name(k)} is healed. He stays on the injured list until he's activated in the game.") +
+             f"{e.name(k)} is healed. He stays on the disabled list until he's activated in the game.") +
             " The old save is in Saves > Backups.", "#1a7f37")
 
     heal_b.configure(command=heal_go)

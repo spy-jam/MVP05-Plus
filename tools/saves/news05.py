@@ -1345,7 +1345,7 @@ def _players(x):
             continue
         # a record's 60 bytes are 60 * row on: its words 0-5 first (24 bytes), then words 6-7 and the names, which is
         # the layout's record turned by 24 (checked: contracts and injuries against the game's screens and the
-        # injured lists; the converters' frame, 24 bytes on, puts words 0-5 with the record before)
+        # disabled lists; the converters' frame, 24 bytes on, puts words 0-5 with the record before)
         o = 60 * row
         r = t8[o + 24:o + 60] + t8[o:o + 24]
         first = r[8:20].split(b"\0")[0].decode("latin-1").strip()
@@ -2204,10 +2204,10 @@ LEGENDS = {0x56a77db, 0xa7252af, 0x4e06d0b2, 0x52828382, 0x968f15c9, 0xa2b1b638,
 def _placed(x):
     """{player key: roster block (team) index}: every player on a team's roster block, the 30 big-league clubs and
     the farm teams (the All-Star teams, 30 and 31, left out): its 25, its second list (u32 n, u32, n keys) and the
-    injured list in the block's 45-byte tail (u8, 3 u32, 4 x (key, return day)), FORMAT_NOTES 3.1. The injured list is
+    disabled list in the block's 45-byte tail (u8, 3 u32, 4 x (key, return day)), FORMAT_NOTES 3.1. The disabled list is
     where a hurt player's club is: he's off the 25, and his last trade or move may be seasons old (or no longer in
     the save's last 30 and 60), which put a player the Astros had signed with the club whose farm he'd once been in.
-    And {player key: (roster block, the day he went on the list, 15 or 60)}: the injured lists, which keep a healed
+    And {player key: (roster block, the day he went on the list, 15 or 60)}: the disabled lists, which keep a healed
     player until his club activates him (his record's days left are 0 by then: Berroa, healed, still on Kansas City's
     list). The four places are the 15-day list's (the 1st and 3rd) and the 60-day list's (the 2nd and 4th); the day is
     when he went on (Kinney, hurt on April 30 for 90 days, on the 60-day list from May 1). The game's Disabled List
@@ -2750,7 +2750,7 @@ def recycled_keys(led, save):
 
 
 def record_il(led, save):
-    """Each player's trips to an injured list, as League News sees them from one save to the next (the save keeps
+    """Each player's trips to a disabled list, as League News sees them from one save to the next (the save keeps
     only who's on one now, the game's log neither the placing nor the return): led["il"] {key: [dict(club (the
     roster block, 0-29 a big-league club), placed (day), length (15/60), kind (the injury, if he's still hurt), seen
     (the last day he was seen on it), off (the first day he was seen off it, else None))]}, a trip a season's
@@ -3739,7 +3739,7 @@ def build(save, db):
         return w[0] if len(w) == 1 else ", ".join(w[:-1]) + " and " + w[-1] if w else "nobody"
 
     # where each player is now: a big-league roster in the save, else a team's roster block (a farm team's, or the
-    # injured list's), else the last trade or move, else 2005's team
+    # disabled list's), else the last trade or move, else 2005's team
     team_of = _teams_of_players(save, db)
     for k, i in save.get("placed", {}).items():
         t = teams[i] if i < len(teams) else db.team_at(i)
@@ -3985,7 +3985,7 @@ def build(save, db):
 
     NEW = object()
 
-    trips = []  # (each trip to an injured list: the ledger's, and the ones in the save now)
+    trips = []  # (each trip to a disabled list: the ledger's, and the ones in the save now)
     for ks, tl in ((save.get("ledger") or {}).get("il") or {}).items():
         trips += [dict(t_, player=int(ks)) for t_ in tl]
     known_ = {(t_["player"], t_["placed"]) for t_ in trips}
@@ -3999,7 +3999,7 @@ def build(save, db):
         return lambda tag, *o: _pick(f"{k}{today}{tag}ih", *o)
 
     def il_cause(k, club_i, d, up_):
-        """the teammate whose trip to (up_) or from the injured list the move on day d was for: (key, trip), or None.
+        """the teammate whose trip to (up_) or from the disabled list the move on day d was for: (key, trip), or None.
         A call-up: one of club club_i's who went on it from 3 days before to the day after (a hitter for a hitter
         first, then the nearest day). A send-down: one seen on it up to that day and off it after, his time up
         within a few days of it (League News sees the lists only when it's run: a return between runs is placed
@@ -4040,7 +4040,7 @@ def build(save, db):
                     if o is not None:
                         role_ = next((r for r, ks in ent[-1]["roles"].items() if o in ks), None)
                         where = {"SU": "setup", "MR": "middle relief", "LR": "long relief", "SP": "the rotation"}.get(role_) \
-                            or ("the injured list" if o in listed_ else "gone" if o not in save["rosters"].get(i, []) else "")
+                            or ("the disabled list" if o in listed_ else "gone" if o not in save["rosters"].get(i, []) else "")
                     line, _ = form_text(stats["pit"].get(k), True)
                     oline, ohow = form_text(stats["pit"].get(o), True) if o else ("", "")
                     Pc = lambda tag, *opts, _k=k, _d=ent[j]["day"]: _pick(f"{_k}{_d}{tag}cl", *opts)
@@ -4445,7 +4445,7 @@ def build(save, db):
         stories[-1].update(days=days, big_club=big_club,
                            injury=dict(player=k, team=t, kind=kind, days=days, season=bool(rest_of_year)))
 
-    # healed but still on an injured list (his club hasn't activated him yet): in the report, not a headline; the
+    # healed but still on a disabled list (his club hasn't activated him yet): in the report, not a headline; the
     # days left on the list as the game's Disabled List screen counts them, from the next game day
     still_hurt = {h["player"] for h in save["hurt"]}
     now = next_day or today
@@ -4457,21 +4457,21 @@ def build(save, db):
         left = max(0, back + length - now) if back and now else 0
         sh_ = f"{k}{back}hl"
         days_ = f"in {left} day{'s' if left != 1 else ''}"
-        body = (_pick(sh_, f"{who(k)}{where} is healthy, eligible to come off the {length}-day injured list {days_}.",
-                      f"{who(k)}{where} is healthy again; he can come off the {length}-day injured list {days_}.",
-                      f"{who(k)}{where} has recovered and can be activated from the {length}-day injured list "
+        body = (_pick(sh_, f"{who(k)}{where} is healthy, eligible to come off the {length}-day disabled list {days_}.",
+                      f"{who(k)}{where} is healthy again; he can come off the {length}-day disabled list {days_}.",
+                      f"{who(k)}{where} has recovered and can be activated from the {length}-day disabled list "
                       f"{days_}.",
-                      f"{who(k)}{where} is ready; he's eligible to return from the {length}-day injured list {days_}.",
-                      f"Good news for {who(k)}{where}: he's healthy and can come off the {length}-day injured list {days_}.",
-                      f"{who(k)}{where} is cleared and can come off the {length}-day injured list {days_}.") if left else
-                _pick(sh_, f"{who(k)}{where} is healthy, eligible to come off the {length}-day injured list now.",
-                      f"{who(k)}{where} is healthy and can come off the {length}-day injured list whenever his club "
+                      f"{who(k)}{where} is ready; he's eligible to return from the {length}-day disabled list {days_}.",
+                      f"Good news for {who(k)}{where}: he's healthy and can come off the {length}-day disabled list {days_}.",
+                      f"{who(k)}{where} is cleared and can come off the {length}-day disabled list {days_}.") if left else
+                _pick(sh_, f"{who(k)}{where} is healthy, eligible to come off the {length}-day disabled list now.",
+                      f"{who(k)}{where} is healthy and can come off the {length}-day disabled list whenever his club "
                       "is ready.",
-                      f"{who(k)}{where} has recovered; he's eligible to be activated from the {length}-day injured "
+                      f"{who(k)}{where} has recovered; he's eligible to be activated from the {length}-day disabled "
                       "list.",
-                      f"{who(k)}{where} is ready to go, eligible to come off the {length}-day injured list.",
-                      f"Whenever his club wants him, {who(k)}{where} is healthy and off the {length}-day injured list.",
-                      f"{who(k)}{where} has been cleared; he can be activated from the {length}-day injured list."))
+                      f"{who(k)}{where} is ready to go, eligible to come off the {length}-day disabled list.",
+                      f"Whenever his club wants him, {who(k)}{where} is healthy and off the {length}-day disabled list.",
+                      f"{who(k)}{where} has been cleared; he can be activated from the {length}-day disabled list."))
         add(0.02 * db.importance(k), "Injury", _pick(sh_ + "h", f"{last(k)} ready to return", f"{last(k)} nearly back",
                                                     f"{last(k)} healthy again", f"{last(k)} cleared to return", f"{last(k)} ready to go",
                                                     f"{last(k)} back to health"), body, today, [t] if t else [], [k])
@@ -4528,7 +4528,7 @@ def build(save, db):
             add(WEIGHTS["week"] * (1.6 - m_ / 10) * contention(t), "Race", head, body, today,
                 [t, rival["team"]], [])
 
-    # back from the injured list: hurt at the previous edition (save["prev"]: the backup before the newest game),
+    # back from the disabled list: hurt at the previous edition (save["prev"]: the backup before the newest game),
     # healthy and off the list now, on a big-league roster; how long he was out from the earliest backup that has him
     # hurt (the game's count, when the backups don't go back that far)
     prev_s = save.get("prev")
@@ -4546,11 +4546,11 @@ def build(save, db):
             out_days = h.get("out") or None
             body = _pick(f"{k}{today}ret",
                          f"{who(k)} ({db.tag(t)}) is back" + (f" from {kind}" if kind else "") + ".",
-                         f"{who(k)} ({db.tag(t)}) has come off the injured list" +
+                         f"{who(k)} ({db.tag(t)}) has come off the disabled list" +
                          (f", healed from {kind}" if kind else "") + ".",
                          f"The {db.club(t)} have {who(k)} back" + (f" after {kind}" if kind else "") + ".",
                          f"{who(k)} ({db.tag(t)}) returned to action" + (f" after {kind}" if kind else "") + ".",
-                         f"{who(k)} ({db.tag(t)}) is off the injured list" + (f", over {kind}" if kind else "") + ".",
+                         f"{who(k)} ({db.tag(t)}) is off the disabled list" + (f", over {kind}" if kind else "") + ".",
                          f"The {db.club(t)} activated {who(k)}" + (f", back from {kind}" if kind else "") + ".")
             line_ = None
             st_ = (stats or {}).get("pit" if db.pos(k) in ("RHP", "LHP") else "bat", {}).get(k)
@@ -4566,7 +4566,7 @@ def build(save, db):
                               f" His line before going down: {line_}.", f" He left {'hitting ' if line_.startswith('.') else 'at '}{line_}.")
             add(WEIGHTS["injury"] * imp * 0.5 * contention(t), "Return",
                 _pick(f"{k}{today}rh", f"{last(k)} back for {db.club(t)}", f"{last(k)} returns", f"{db.club(t)} get "
-                      f"{last(k)} back", f"{last(k)} off the injured list", f"{last(k)} activated by {db.club(t)}",
+                      f"{last(k)} back", f"{last(k)} off the disabled list", f"{last(k)} activated by {db.club(t)}",
                       f"{last(k)} back in action"), body, today, [t], [k])
 
     for g in played:
@@ -5486,7 +5486,7 @@ def _md(d):
 
 def closer_story(P, f):
     """(head, body) for a new closer: f has club, full, who/last (the new one), old_who/old_last (or None), where
-    (what became of the old one: "setup", "middle relief", "the rotation", "long relief", "the injured list",
+    (what became of the old one: "setup", "middle relief", "the rotation", "long relief", "the disabled list",
     "gone", "" for a role no longer his), line (the new one's season, words after "He's"), old_line (the old one's),
     old_how ("poor" when he'd been struggling)"""
     c, L, w = f["club"], f["last"], f["who"]
@@ -5503,7 +5503,7 @@ def closer_story(P, f):
         where = f.get("where") or ""
         gone = {"setup": f" {ow} moves to a setup role.", "middle relief": f" {ow} moves to middle relief.",
                 "long relief": f" {ow} moves to long relief.", "the rotation": f" {ow} moves into the rotation.",
-                "the injured list": f" He takes over for {ow}, who's on the injured list.",
+                "the disabled list": f" He takes over for {ow}, who's on the disabled list.",
                 "gone": f" {ow}, the old closer, is no longer with the club."}.get(where, f" He takes over from {ow}.")
         body += gone
         if f.get("old_line") and f.get("old_how") == "poor":
@@ -5562,14 +5562,14 @@ def il_history_line(P, f):
     out = ""
     if f.get("on_list") is False and f.get("n", 0) >= 1:
         times = {1: "once", 2: "twice"}.get(f["n"], f"{_num(f['n'])} times")
-        out += P("id", f" He's already been on the injured list {times} this season.",
+        out += P("id", f" He's already been on the disabled list {times} this season.",
                  f" It comes after {_num(f['n']) if f['n'] > 1 else 'a'} trip{'s' if f['n'] > 1 else ''} to the "
-                 f"injured list earlier this season.")
+                 f"disabled list earlier this season.")
     elif f.get("n", 0) >= 2:
         nth = {2: "second", 3: "third", 4: "fourth", 5: "fifth"}.get(f["n"], _ord(f["n"]))
-        out += P("ih", f" It's his {nth} trip to the injured list this season.",
-                 f" It's the {nth} time this season he's gone on the injured list.",
-                 f" He's been on the injured list {_num(f['n'] - 1)} other time{'s' if f['n'] > 2 else ''} this season.")
+        out += P("ih", f" It's his {nth} trip to the disabled list this season.",
+                 f" It's the {nth} time this season he's gone on the disabled list.",
+                 f" He's been on the disabled list {_num(f['n'] - 1)} other time{'s' if f['n'] > 2 else ''} this season.")
     if f.get("same") and f.get("injury"):
         when = _md(f["same"]) + (" last season" if f.get("last_year") else "")
         out += P("is", f" He went on the list with {f['injury']} back on {when}, too.",
@@ -5579,7 +5579,7 @@ def il_history_line(P, f):
 
 
 def il_link(P, f):
-    """the sentence tying a move to a teammate's trip to the injured list: f has up (a call-up: he went on it; else a
+    """the sentence tying a move to a teammate's trip to the disabled list: f has up (a call-up: he went on it; else a
     send-down: he came off it), who ("2B Mark Grudzielanek"), gap (days from his going on it to the call-up), length
     (15/60), injury ("a pulled hamstring", or ""), pitcher (the one moved is a pitcher), same (a hitter for a hitter,
     an arm for an arm)"""
@@ -5588,7 +5588,7 @@ def il_link(P, f):
         g = f.get("gap", 0)
         when = " the same day" if g == 0 else " a day earlier" if g == 1 else f" {_num(g)} days earlier" if g > 1 else ""
         why = f" with {inj}" if inj else ""
-        il = f"the {n}-day injured list" if n else "the injured list"
+        il = f"the {n}-day disabled list" if n else "the disabled list"
         opts = [f" He takes the roster spot of {w}, who went on {il}{when}{why}.",
                 f" The call came with {w} headed to {il}{why}.",
                 f" {w} went on {il}{when}{why}, opening the spot.",
@@ -5599,11 +5599,11 @@ def il_link(P, f):
                       f" With {w} on {il}, the club needed {need}."),
                      f" He's there to fill in for {w}, who's on {il}{why}."]
         return P("il", *opts)
-    opts = [f" The move makes room for {w}, back from the injured list.",
-            f" {w} came off the injured list, and someone had to go.",
-            f" It clears a roster spot for {w}, who's back from the injured list.",
-            f" With {w} back from the injured list, the club needed the spot.",
-            f" {w} is back from the injured list, and the spot goes to him."]
+    opts = [f" The move makes room for {w}, back from the disabled list.",
+            f" {w} came off the disabled list, and someone had to go.",
+            f" It clears a roster spot for {w}, who's back from the disabled list.",
+            f" With {w} back from the disabled list, the club needed the spot.",
+            f" {w} is back from the disabled list, and the spot goes to him."]
     if inj:
         opts += [f" {w} is over {inj} and back on the roster.",
                  f" It makes room for {w}, back from {inj}."]
@@ -7944,8 +7944,10 @@ def player_data(news, keys):
         if moves:
             last = max(moves, key=lambda st: st["day"])
             status.append([f"Latest move ({day(last['day']).month}/{day(last['day']).day})", last["body"]])
-        out[f"{k:x}"] = dict(n=news["names"].get(k) or db.name(k) or "?", pos=(db.pos(k) or ("Pitcher" if not hitter else "")) + (
-                                 f" (secondary: {second_label(db, k)})" if second_label(db, k) else ""),
+        # (his own outfield spot, as the game lists him: "RF (secondary: OF)")
+        place = (FIELD.get(listed_code(db, k)) if hitter else None) or db.pos(k) or ("" if hitter else "Pitcher")
+        also = second_label(db, k)
+        out[f"{k:x}"] = dict(n=news["names"].get(k) or db.name(k) or "?", pos=place + (f" (secondary: {also})" if also and also != place else ""),
                              t=db.franchises.index(team) if team in db.franchises else -1, b=int(hitter),
                              bio=" &middot; ".join(bio), rows=cells, news=about.get(k, []), status=status,
                              gl=logs.get((k, "bat" if hitter else "pit"), []), hn=honors_of.get(k, []), ct=deals_,

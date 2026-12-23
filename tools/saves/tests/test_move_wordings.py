@@ -82,7 +82,7 @@ for _ in range(60):
                 problems.append(f"injured-list link reads wrong: {line!r}")
         # a new closer; a player on the trading block; a trade of one who'd been on it; an injury's history
         for where, old, how in itertools.product(("setup", "middle relief", "long relief", "the rotation",
-                                                  "the injured list", "gone", ""), (True, False), ("poor", "")):
+                                                  "the disabled list", "gone", ""), (True, False), ("poor", "")):
             line = N.form_text(rng.choice(pit_lines), True)[0]
             f = dict(club=club, full=full, city="Boston" if "Sox" in club else "Kansas City", who="LHP Jeremy Affeldt",
                      last="Affeldt", old_who="RHP Scott Sullivan" if old else None, old_last="Sullivan" if old else None,
