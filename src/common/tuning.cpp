@@ -173,11 +173,11 @@ int SetRecord(std::string& text, const std::string& rec, const Fields& from) {
 // tighter rims, lighter shadows in a few. Each program looks its own record up by its hash (Xbox 0xE965431C at
 // 0x27D866, GameCube 0x18556765, PS2 0x0B4DC8D0). The Xbox and the GameCube then use them the same way (RGB / 255,
 // the sky, stadium and ground light at half: 0x272AC0, GameCube 0x80310BCC).
-// Not matched:
-//  - the PS2 changes the summed light before it's used (0x474640): in YIQ, brightness x 0.925 (+ 0.075 on the first of
-//    the 10 rows), colour x 0.897, then all of it x 2.2, some of which may only be for its hardware;
-//  - haze: the fog fields in these records aren't read. It's in each park's own "xbox_render" record, on at 10 day
-//    parks; the GameCube and PS2 discs have no such records for their parks, only a default with it off.
+// Haze: the fog fields in these records aren't read. It's in each park's own "xbox_render" record (0xDDE56CA5, read
+// at 0x272D50 and used at 0x284967), on at 10 day parks. The GameCube and PS2 discs have no such records for their
+// parks, only a default with it off, so with their lighting it's switched off here too.
+// Not matched: the PS2 changes the summed light before it's used (0x474640): in YIQ, brightness x 0.925 (+ 0.075 on
+// the first of the 10 rows), colour x 0.897, then all of it x 2.2, some of which may only be for its hardware.
 int ConsoleLighting(bigfile::Archive& big, uint32_t which) {
     const char* folder = which == 1 ? "gamecube" : "ps2";
     const char* console = which == 1 ? "GameCube" : "PS2";
@@ -207,8 +207,19 @@ int ConsoleLighting(bigfile::Archive& big, uint32_t which) {
         changed += n;
         sets++;
     }
-    LOGR("graphics: the %s lighting in %d light set%s (%d value%s)", console, sets, sets == 1 ? "" : "s", changed,
-         changed == 1 ? "" : "s");
+    int hazy = 0;
+    if (sets) {  // (a disc file without the lighting changes nothing)
+        for (auto& en : big.entries) {
+            std::string text;
+            if (!bigfile::Text(en, text) || text.find("<xbox_render>") == std::string::npos) continue;
+            if (!SetRecord(text, "xbox_render", {{"Enable_Fog", "0"}})) continue;
+            bigfile::SetText(en, text);
+            hazy++;
+        }
+    }
+    LOGR("graphics: the %s lighting in %d light set%s (%d value%s), haze off at %d park%s", console, sets,
+         sets == 1 ? "" : "s", changed, changed == 1 ? "" : "s", hazy, hazy == 1 ? "" : "s");
+    changed += hazy;
     return changed;
 }
 }  // namespace

@@ -91,6 +91,7 @@
 - **Restoring a backup** that can't be finished puts your save back as it was, and an interrupted one no longer leaves an extra save in the list.
 - **Import a save** works when your only saves of that type are unticked, and closing its window early no longer shows an error.
 - **Rain** fell in the four domes (the Astrodome, the Metrodome, Olympic Stadium and Tropicana Field) and never at six outdoor parks, Veterans Stadium among them. The domes stay dry now.
+- **Stadium lighting:** *GameCube* and *PS2* turn off the haze the Xbox has at 10 day parks (Wrigley Field, Yankee Stadium, SBC Park and Shibe Park among them), as those versions have none.
 - **GameCube view** leaves the Create a Player screen as it was, as the GameCube does.
 - **Player development's line** showed too high a chance above 120%: the game keeps a player's chances from adding up past 100%.
 

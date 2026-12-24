@@ -2314,8 +2314,9 @@ TWEAKS = {
         ("sharp_pixels", None, "Low res pixels: blocky, at 480p (720p in 720p mode); the render scale isn't used", None),
         ("console_lighting", "Stadium lighting",
          "Each console version has its own stadium lighting. The GameCube's drops the Xbox's second key light at some "
-         "parks; the PS2's is dimmer, with fewer dugout lights and, at some, lighter shadows. The GameCube's and the PS2's need "
-         "that disc added in Install.",
+         "parks; the PS2's is dimmer, with fewer dugout lights and, at some, lighter shadows. "
+         "Neither has the Xbox's haze, on at 10 day parks such as Wrigley Field and Yankee Stadium. Both need that disc "
+         "added in Install.",
          {"MVP 05 Default: Xbox": 0, "GameCube": 1, "PS2": 2}),
         ("rain", "Rain",
          "The game has rain, but only at SBC Park (day and night) and at Safeco Field at night, as a shower in about "
