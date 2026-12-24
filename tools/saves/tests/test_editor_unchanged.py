@@ -4,6 +4,7 @@ stays right: the way a pitch breaks (and pitchers it was wiped from put back), l
 python tests/test_editor_unchanged.py <save folder> [<save folder> ...]   (dynasties, owner modes and roster saves)"""
 import datetime
 import os
+import shutil
 import sys
 import tempfile
 
@@ -65,6 +66,23 @@ for src in sys.argv[1:]:
     e.set_info(g, **dict(i, throws=1 - i["throws"]))
     assert way(e, g, 0) == (7 if left else 1)
     e.set_pitching(g, 80, 80, 101)
+    # with the game's folder: exactly as a backup of the save had them, the newest that still does
+    root = tempfile.mkdtemp()
+    sid = os.path.basename(src.rstrip("/"))
+    for n_, wipe in (("2026-01-01 10-00-00", False), ("2026-01-02 10-00-00", True)):
+        f_ = os.path.join(root, "save backups", n_, "E", "UDATA", E.S.TITLE, sid)
+        shutil.copytree(src, f_)
+        if wipe:
+            w = E.Editor(f_)
+            at, v = w._bits(g)
+            for p, _ in E.SLOTS:
+                v &= ~(7 << (p + 4))
+            w.x[at:at + 24] = v.to_bytes(24, "little")
+            w.settle_breaks = lambda root=None: []
+            open(os.path.join(f_, "data.dat"), "wb").write(w.built())
+    e, was = E.Editor(f_), E.Editor(src)
+    assert way(e, g, 0) == 0 and way(was, g, 0)
+    assert e.settle_breaks(root) == [e.name(g)] and e.x == was.x, "not as the backup had them"
     # spreadsheets: Excel's own encoding, semicolons, a cell past the last column
     e = E.Editor(src)
     d = tempfile.mkdtemp()

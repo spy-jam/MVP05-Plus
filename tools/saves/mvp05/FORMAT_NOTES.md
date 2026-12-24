@@ -603,8 +603,16 @@ down, and mirrored by hand for every type, d for a right-hander 8 - d for a left
 save's 3,790 pitches): changeup, curveball, splitter, sinker, knuckleball 4; slider, slurve, circle change 6; cutter 7;
 two-seamer and screwball 3. Never 0 for a curveball, knuckleball, screwball, sinker, slider, splitter, two-seamer or
 cutter; the game's made-up rookies have 0 for the rarer types. No screen shows it. The Save Editor wrote it 0 until Beta
-4.2; it now keeps it, and puts back (`Editor.settle_breaks`) the pitchers it was wiped from. How the ball's flight
-uses it wasn't followed in the code.
+4.2; it now keeps it, and puts back (`Editor.settle_breaks`) the pitchers it was wiped from.
+- In the game (Xbox): 0x7BCB0 makes a pitcher's list of pitches for the game, reading each one's five fields by the
+  table in 0x8FB50 (type, control, movement, velocity, way). The way becomes an angle: 0 stays 0, else 300 + (60 - 300)
+  x (way - 1) / 6 degrees (floats at 0x62CFC4). 0x78280 then gives the break: (up x cos + side x sin) x (least + (most -
+  least) x movement), least and most the pitch type's (0xA7C10's record, +0xC and +8), x 0.00056 (0x591A14); none for a
+  knuckleball (type 3). So 0 is a full break straight up, not "none": it's right for the fastball alone.
+- Rookies' ways are 0x449700 (type, hand): changeup, knuckleball, sinker, splitter 4; curveball 4-6 (left 2-4);
+  screwball 2-4 (left 4-6); slider 6 (2); cutter 7 (1); two-seamer 5 (3); any other type 0. Two slips of EA's: a made-up
+  pitcher's circle change, forkball, knuckle curve, palmball and slurve break straight up, and his two-seamer runs to
+  his glove side (real right-handers' are 2-3, to the arm side).
 
 ## Retirement: player keys recycled (MVP05-Plus)
 A retired player isn't flagged anywhere: over the winter the game gives his key, and his 60-byte record, to a player

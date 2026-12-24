@@ -67,12 +67,15 @@ PITCHES = {1: "changeup", 2: "curveball", 3: "knuckleball", 4: "screwball", 5: "
            8: "two-seam fastball", 9: "cutter", 10: "circle change", 11: "forkball", 12: "knuckle curve",
            13: "palmball", 14: "slurve"}
 SLOTS = ((64, 59), (89, 85), (114, 110), (139, 135))  # (each pitch's first bit, its type's)
-# the way a pitch breaks (the database's "description", 3 bits over its movement): 4 straight down, more toward a right-
-# hander's glove side, a left-hander's the other way round (a slider 6 or 2, a cutter 7 or 1, a two-seamer 3 or 5; every
-# type's are mirrored so). It goes with the type and isn't on any screen. What most right-handers' are, by type:
+# the way a pitch breaks (the database's "description", 3 bits over its movement; no screen shows it). The game makes it
+# an angle (0x7BD99): 1-7 are 300 down to 60 degrees by 40s, and its flight (0x78280) goes up by the angle's cosine and
+# to the side by its sine, times the movement: 4 is straight down, 5-7 more toward a right-hander's glove side, 3-1
+# toward his arm side (a left-hander's the other way round), and 0 straight up, which no real pitch but a fastball has
+# (a knuckleball's isn't used). It goes with the type. What most right-handers' are, by type:
 BREAKS = {1: 4, 2: 4, 3: 4, 4: 3, 5: 4, 6: 6, 7: 4, 8: 3, 9: 7, 10: 6, 11: 4, 12: 4, 13: 4, 14: 6}
-# the types no pitcher of the game's has with 0 (its made-up rookies have it for the rarer ones). set_pitch left 0 on
-# every pitch it saved before Beta 4.2: that's how built() knows whose to put back
+# the types no pitcher of the game's has with 0 (its made-up rookies have it for 10 and up: 0x449700 only knows 1-9, a
+# slip of EA's). set_pitch left 0 on every pitch it saved before Beta 4.2: that's how settle_breaks knows whose to put
+# back
 BREAK_NEVER_0 = (2, 3, 4, 5, 6, 7, 8, 9)
 TOP_FASTBALL = 101  # (Nolan Ryan's)
 PITCH_BITS = (59, 160)  # (pitches 2-5, their types to the last velocity: what restore_pitches copies)
@@ -449,22 +452,78 @@ class Editor:
         d = BREAKS.get(kind, 4)
         return 8 - d if self.info(k)["throws"] == 1 else d
 
-    def settle_breaks(self):
-        """the pitchers whose pitches an earlier Save Editor left with no direction to their break (BREAK_NEVER_0) given
-        their types' usual ones: [names]"""
-        out = []
+    def settle_breaks(self, root=None):
+        """the pitchers whose pitches an earlier Save Editor left breaking straight up (BREAK_NEVER_0; with root, any
+        League News' ledger says were changed here too) put right: as the newest backup of this save that still has
+        them, else the game's database, had each pitch, else its type's usual way: [names]"""
+        edited, bad = set(), {}
+        if root:
+            try:
+                edited = {int(k) for k, e in (N.read_ledger(root, self.save).get("edits") or {}).items()
+                          if e.get("ratings")}
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                pass
         for k in self._prows():
             if k not in self.save["names"] or self.pitches(k) is None:
                 continue
+            _, v = self._bits(k)
+            has = [(j, (v >> t) & 15) for j, (p, t) in enumerate(SLOTS) if (v >> t) & 15 and not (v >> (p + 4)) & 7]
+            if has and (k in edited or any(kind in BREAK_NEVER_0 for _, kind in has)):
+                bad[k] = dict(has)
+        if not bad:
+            return []
+        for k, ways in self._old_breaks(root, bad).items():
             at, v = self._bits(k)
-            has = [(p, (v >> t) & 15) for p, t in SLOTS if (v >> t) & 15]
-            if not any(kind in BREAK_NEVER_0 and not (v >> (p + 4)) & 7 for p, kind in has):
-                continue
-            for p, kind in has:
-                if not (v >> (p + 4)) & 7:
-                    v |= self._break(k, kind) << (p + 4)
+            for j, way in ways.items():
+                v |= way << (SLOTS[j][0] + 4)
             self.x[at:at + 24] = v.to_bytes(24, "little")
-            out.append(self.name(k))
+        return [self.name(k) for k in bad]
+
+    def _old_breaks(self, root, bad):
+        """{key: {slot: way}} for bad {key: {slot: pitch type}}: from the save's backups, newest first, the database,
+        or the type (settle_breaks)"""
+        out = {k: {} for k in bad}
+        left = lambda: any(len(out[k]) < len(bad[k]) for k in bad)
+        C, _ = S._lib()
+        for _, folder in reversed(earlier_copies(root, self.folder)) if root else ():
+            if not left():
+                break
+            try:
+                with open(os.path.join(folder, "data.dat"), "rb") as f:
+                    x = C.parse_xbox(f.read())["payload"]
+                if self.owner:
+                    import owner05 as OW
+                    import dynasty05 as DY
+                    x = OW.split(x, DY.XB_LEN)[0]
+                rows, pits = _key_rows(x), _pitch_rows(x)
+                for k, want in bad.items():
+                    if k not in pits or rows.get(k, 3250) >= 3250 or \
+                            _record(x, rows[k])[1][20:36] != _record(self.x, self._row(k))[1][20:36]:
+                        continue  # (another player: the game gives a retired one's key to a rookie)
+                    v = int.from_bytes(x[pits[k]:pits[k] + 24], "little")
+                    for j, kind in want.items():
+                        p, t = SLOTS[j]
+                        if j not in out[k] and (v >> t) & 15 == kind and (v >> (p + 4)) & 7:
+                            out[k][j] = (v >> (p + 4)) & 7
+            except Exception:  # (one that can't be read: the next)
+                continue
+        base = {}
+        if root and left():
+            try:
+                base = N.Database(root).pitchers
+            except Exception:
+                pass
+        for k, want in bad.items():
+            row = base.get(k) or {}
+            same = str(row.get(1, "")).strip().lower() == self.first_last(k)[1].strip().lower()
+            for j, kind in want.items():
+                if j in out[k]:
+                    continue
+                try:  # (type, movement, way, control, velocity from column 8 on, five a pitch)
+                    way = int(row[10 + 5 * j]) if same and int(row[8 + 5 * j]) == kind else 0
+                except (KeyError, ValueError):
+                    way = 0
+                out[k][j] = way if 1 <= way <= 7 else self._break(k, kind)
         return out
 
     def restore_pitches(self, k, other):
@@ -1942,9 +2001,9 @@ class Editor:
                 out.append(self.name(k))
         return out
 
-    def built(self):
+    def built(self, root=None):
         fixed = self.settle_stamina()
-        ways = self.settle_breaks()
+        ways = self.settle_breaks(root)
         if ways:  # (first in the list: the last is what the window says was done)
             self.changed.insert(0, "the way their pitches break put back: " + ", ".join(ways))
         if fixed:
@@ -1975,7 +2034,7 @@ class Editor:
 
     def write(self, root, why="Dynasty Save Editor changes"):
         S._check_not_running()
-        out = self.built()
+        out = self.built(root)
         b = S.backup_folder(root, self.folder, why)
         dat = os.path.join(self.folder, "data.dat")
         with open(dat + ".part", "wb") as f:
