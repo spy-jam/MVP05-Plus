@@ -5,6 +5,7 @@ projected to 162 games in the save file, for the Launcher's Tools tab. The save 
                                           saveimage.xbx
 """
 import datetime
+import json
 import struct
 import os
 import re
@@ -19,6 +20,10 @@ TITLE = "45410056"
 GC_PAYLOAD_OFF, GC_PAYLOAD_LEN = 0x2138, 0x186C00
 XB_PAYLOAD_OFF, XB_PAYLOAD_LEN = 0x108, 0x222C00
 _lock = threading.Lock()
+
+
+# a save folder with one of these after its name is a copy, move or restore that was cut short: not a save
+CUT_SHORT = (".part", ".restoring", ".old")
 
 
 class SaveError(Exception):
@@ -74,7 +79,7 @@ def _list(base):
     for d in os.listdir(base):
         folder = os.path.join(base, d)
         dat = os.path.join(folder, "data.dat")
-        if d.endswith(".part") or not os.path.isfile(dat):  # (.part: a copy or move cut short)
+        if d.endswith(CUT_SHORT) or not os.path.isfile(dat):
             continue
         name, typ = savemeta_name(folder), ""
         try:
@@ -158,15 +163,17 @@ def renamed(data, name):
     return bytes(b), typ
 
 
-def new_save(root, base_folder, data, name):
-    """data (an Xbox save) as a new save called name, beside base_folder (one of yours, whose picture it takes):
-    its folder, or SaveError if there's a save of that name already."""
+def new_save(root, base_folder, data, name, active=True):
+    """data (an Xbox save) as a new save called name, with base_folder's picture (one of yours): its folder, or
+    SaveError if there's a save of that name already. active False: in the library, not the game."""
     C, _ = _lib()
     name = check_name(name)
     out, typ = renamed(data, name)
     folder = os.path.join(udata(root), folder_id(name, typ))
     if os.path.exists(folder):
         raise SaveError(f"there's a save called \"{name}\" already: pick another name")
+    if not active:
+        folder = _library_place(root, os.path.basename(folder))
     shutil.rmtree(folder + ".part", ignore_errors=True)  # (left by a copy that was cut short)
     os.makedirs(folder + ".part")
     try:
@@ -185,22 +192,102 @@ def new_save(root, base_folder, data, name):
 
 
 def copy_save(root, folder, name):
-    """A copy of one of your saves under a new name (a dynasty to branch off, say): its folder."""
+    """A copy of one of your saves under a new name (a dynasty to branch off, say): its folder. In the library when
+    the game has SLOTS of the kind already, as it wouldn't show a fifth. Its League News goes on from the original's."""
     _check_not_running()
     with open(os.path.join(folder, "data.dat"), "rb") as f:
         data = f.read()
-    return new_save(root, folder, data, name)
+    new = new_save(root, folder, data, name, room(root, kind_of(folder)))
+    carry_history(root, folder, new)
+    return new
 
 
 def rename_save(root, folder, name):
-    """One of your saves under a new name, in the folder the game uses for it (backed up first): its folder."""
+    """One of your saves under a new name, in the folder the game uses for it (backed up first): its folder. Its
+    League News and its earlier backups go with it."""
     _check_not_running()
     with open(os.path.join(folder, "data.dat"), "rb") as f:
         data = f.read()
-    new = new_save(root, folder, data, name)
+    name = check_name(name)
+    if os.path.exists(os.path.join(udata(root), folder_id(name, kind_of(folder)))):
+        raise SaveError(f"there's a save called \"{name}\" already: pick another name")
     backup_folder(root, folder, "renaming")
+    new = new_save(root, folder, data, name)
+    carry_history(root, folder, new)
     shutil.rmtree(folder)
     return new
+
+
+# ---- what's kept by a save's name ---------------------------------------------------------------------------------
+# League News keeps each save's record by its id (folder_id: its name and kind) in "league news" and its editions by
+# its name, and the backups are looked up by the id: a save under a new name takes a copy of the first two, and a list
+# (save backups/names.json: {id: [[an id it had before, until when]]}) finds the last
+NAMES = "names.json"
+
+
+def _names(root):
+    try:
+        with open(os.path.join(root, "save backups", NAMES), encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def backup_files(root, sid):
+    """[(a backup's folder name, the save's data.dat in it)] of every backup of the save with this id, oldest first;
+    the ones from before it had this name (renamed, or copied from another) too"""
+    names, ids, todo = _names(root), [], [(sid, "~")]
+    while todo:
+        i, until = todo.pop()
+        if any(i == j for j, _ in ids):
+            continue
+        ids.append((i, until))
+        todo += [(o, min(until, t)) for o, t in names.get(i, [])]
+    base, out = os.path.join(root, "save backups"), []
+    try:
+        stamps = sorted(os.listdir(base))
+    except OSError:
+        return out
+    for st in stamps:
+        for i, until in ids:
+            f = os.path.join(base, st, "E", "UDATA", TITLE, i, "data.dat")
+            if st[:19] <= until and os.path.isfile(f):
+                out.append((st, f))
+                break
+    return out
+
+
+def carry_history(root, old_folder, new_folder):
+    """The old save's League News (its record, box scores and editions) and earlier backups for the new one, made from
+    it; whatever an older save of the new name left there is replaced. Never a reason for the save itself to fail."""
+    kind = kind_of(new_folder)
+    was, now = name_of(old_folder), name_of(new_folder)
+    a, b = folder_id(was, kind), folder_id(now, kind)
+    if a == b:
+        return
+    try:
+        news = os.path.join(root, "league news")
+        for sub, tails in (("box scores", (".json", "-last.json", "-ledger.json")), ("trade snapshots", (".json",))):
+            for t in tails:
+                src, dst = (os.path.join(news, sub, i + t) for i in (a, b))
+                if os.path.isfile(src):
+                    shutil.copy2(src, dst)
+                elif os.path.isfile(dst):
+                    os.remove(dst)
+        safe = lambda n: "".join(c if c.isalnum() or c in " -_" else "_" for c in n).strip() or "save"
+        src, dst = os.path.join(news, safe(was)), os.path.join(news, safe(now))
+        if os.path.isdir(src) and not os.path.exists(dst):
+            shutil.copytree(src, dst)
+        names = _names(root)
+        names[b] = [[a, datetime.datetime.now().strftime("%Y-%m-%d %H-%M-%S")]]
+        os.makedirs(os.path.join(root, "save backups"), exist_ok=True)
+        path = os.path.join(root, "save backups", NAMES)
+        with open(path + ".part", "w", encoding="utf-8") as f:
+            json.dump(names, f)
+        os.replace(path + ".part", path)
+    except OSError:
+        pass
 
 
 def delete_save(root, folder):
@@ -266,16 +353,25 @@ def _move(src, dest):
     shutil.rmtree(src)
 
 
+def room(root, kind):
+    """Whether the game has room for one more save of this kind."""
+    return len(in_game(root, kind)) < SLOTS
+
+
+def _library_place(root, base):
+    """A free folder in the library for a save of this id ("<id> 2" ... beside one there already)."""
+    dest, n = os.path.join(library(root), base), 2
+    while os.path.exists(dest):
+        dest = os.path.join(library(root), f"{base} {n}")
+        n += 1
+    return dest
+
+
 def put_away(root, folder):
     """One of the game's saves moved into the library: its folder there. A save of the same name put away before
     stays; this one goes beside it ("<id> 2" ...)."""
     _check_not_running()
-    base = os.path.basename(folder)
-    dest = os.path.join(library(root), base)
-    n = 2
-    while os.path.exists(dest):
-        dest = os.path.join(library(root), f"{base} {n}")
-        n += 1
+    dest = _library_place(root, os.path.basename(folder))
     _move(folder, dest)
     return dest
 
@@ -304,6 +400,7 @@ def bring_back(root, lib_folder, name=None):
         with open(os.path.join(lib_folder, "data.dat"), "rb") as f:
             data = f.read()
         new = new_save(root, lib_folder, data, name)
+        carry_history(root, lib_folder, new)
         shutil.rmtree(lib_folder)
         return new
     dest = os.path.join(udata(root), folder_id(name_of(lib_folder), kind))

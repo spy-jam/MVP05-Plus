@@ -400,8 +400,7 @@ def with_backups(root, save):
     transactions go back further than the save's own 30 and 60. A backup counts when it's the same dynasty: the
     same folder (name and kind), the same club and no further on. save["from_backups"]: how many were read."""
     import saves05 as S5
-    base = os.path.join(root, "save backups")
-    sid = S5.folder_id(save["name"], save["kind"])
+    files_ = S5.backup_files(root, S5.folder_id(save["name"], save["kind"]))  # (from before a rename too)
     newest = max((g["day"] for g in save["games"] if g["played"]), default=None)
     # each trade once (its day and everyone in it, whichever side a copy lists first), each move once (who, where,
     # when): the save's own first, then what only the backups have
@@ -427,12 +426,7 @@ def with_backups(root, save):
     in_season = start is not None and not in_postseason(save)  # (the spring too: the winter's contracts)
     before = None
     week = None  # the backup nearest a week before the newest game (players of the week)
-    try:
-        stamps = sorted(os.listdir(base))
-    except OSError:
-        stamps = []
-    for stamp in stamps:
-        f = os.path.join(base, stamp, "E", "UDATA", "45410056", sid, "data.dat")
+    for _, f in files_:
         try:
             with open(f, "rb") as fh:
                 b = read_wire(fh.read())
@@ -485,8 +479,7 @@ def with_backups(root, save):
         except (OSError, NewsError, struct.error):
             pass
     if in_postseason(save):  # the newest backup from the regular season: its standings, schedule and races
-        for stamp in reversed(stamps):
-            f = os.path.join(base, stamp, "E", "UDATA", "45410056", sid, "data.dat")
+        for _, f in reversed(files_):
             try:
                 with open(f, "rb") as fh:
                     b = read_save(fh.read())

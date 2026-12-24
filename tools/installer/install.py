@@ -1360,15 +1360,17 @@ def import_tool(frm, root, tk, ttk, start=None):
     def refresh(*_):
         old, kind = box.get(), picked.get("kind")
         targets.clear()
-        for s in S.list_saves(root):
+
+        def fits(s):
             size = os.path.getsize(os.path.join(s["folder"], "data.dat"))
-            if (kind == "roster" and size == RO.XBOX_SAVE_SIZE) or \
-                    (kind == "dynasty" and size == DY.XB_DYNASTY_SIZE and s["type"] == "Dynasty") or \
-                    (kind == "owner" and size == DY.XB_OFF + OW.XB_LEN and s["type"] == OW.TYP):
-                targets.append(s)
+            return (kind == "roster" and size == RO.XBOX_SAVE_SIZE) or \
+                (kind == "dynasty" and size == DY.XB_DYNASTY_SIZE and s["type"] == "Dynasty") or \
+                (kind == "owner" and size == DY.XB_OFF + OW.XB_LEN and s["type"] == OW.TYP)
+        targets.extend(s for s in S.list_saves(root) if fits(s))
+        base = targets[0] if targets else next((s for s in S.list_library(root) if fits(s)), None)
         labels = [f"{s['name']} ({when_text(s['when'])})" for s in targets]
-        if targets:  # or a save of its own, made from one of yours of that kind
-            targets.append(dict(new=True, base=targets[0], name=""))
+        if base:  # or a save of its own, made from one of yours of that kind (one that isn't active will do)
+            targets.append(dict(new=True, base=base, name=""))
             labels.append("As a new save\u2026")
         box.configure(values=labels, state="readonly" if labels else "disabled")
         if old in labels:
@@ -1573,8 +1575,11 @@ def import_tool(frm, root, tk, ttk, start=None):
                 else:
                     out = RO.to_xbox(job["save"], mine)
                 if new_name:
-                    S.new_save(root, s["folder"], out, new_name)
-                    msg = (f"Done. Load \"{new_name}\" in the game.", "#1a7f37")
+                    room = S.room(root, S.kind_of(s["folder"]))
+                    S.new_save(root, s["folder"], out, new_name, room)
+                    msg = (f"Done. Load \"{new_name}\" in the game." if room else
+                           f"Done. The game already has {S.SLOTS} active saves of this type, so \"{new_name}\" isn't "
+                           "active: tick it in your saves when you want it in the game.", "#1a7f37")
                 else:
                     S.backup_folder(root, s["folder"], f"importing {kinds[kind][1]}")
                     with open(dat + ".new", "wb") as f:
@@ -1587,7 +1592,10 @@ def import_tool(frm, root, tk, ttk, start=None):
                                   f"\"{s['name']}\"", e)
                 msg = (f"Nothing was changed: {e}. (Written to MVP05-Plus-Launcher.log beside MVP05.exe too.)",
                        "#a33")
-            frm.after(0, lambda: (say(*msg), refresh()))
+            try:
+                frm.after(0, lambda: frm.winfo_exists() and (say(*msg), refresh()))
+            except Exception:  # (the window was closed meanwhile: the import is done all the same)
+                pass
         threading.Thread(target=work, daemon=True).start()
 
     pick_b.configure(command=pick)
@@ -1646,7 +1654,7 @@ def log_failure(root, what, err):
         pass
 
 
-def export_dynasty(frm, folder, name, to, tk, ttk):
+def export_dynasty(frm, folder, name, to, tk, ttk, root=None):
     """Rosters, a dynasty or an owner mode of yours as a GameCube .gci or Dolphin card (spy_jam's converter), a PS2
     save or PCSX2 card, or a PC .sav (to: "GameCube", "PS2" or "PC"), built on one of your own saves of that kind from
     there: it gives the new file its name and its place."""
@@ -1702,7 +1710,8 @@ def export_dynasty(frm, folder, name, to, tk, ttk):
                f"\n\nThe {to} keeps each player's last 6 seasons of history, so older seasons are left out.")),
             parent=frm):
         return
-    game = os.path.abspath(os.path.join(folder, *[os.pardir] * 5))  # (hdd/E/UDATA/<title>/<save>)
+    # (root: MVP05.exe's folder; without it, the save's own place in it: hdd/E/UDATA/<title>/<save>)
+    game = root or os.path.abspath(os.path.join(folder, *[os.pardir] * 5))
     p = None
     in_folder = None  # (a save from Dolphin's GCI folder: the new one goes in that folder)
     card_pick = None  # (the save picked on a Dolphin .raw card)
@@ -1905,7 +1914,7 @@ def copy_or_rename(frm, root, folder, rename, done):
         if name is None or (rename and " ".join(name.split()) == old):
             return
         try:
-            (S.rename_save if rename else S.copy_save)(root, folder, name)
+            new = (S.rename_save if rename else S.copy_save)(root, folder, name)
             break
         except S.SaveError as e:
             messagebox.showinfo(title, f"{e}.", parent=frm)
@@ -1914,6 +1923,9 @@ def copy_or_rename(frm, root, folder, rename, done):
             messagebox.showerror(title, f"Nothing was changed: {e}.", parent=frm)
             return
     done()
+    if os.path.basename(os.path.dirname(new)) == S.LIBRARY:
+        messagebox.showinfo(title, f"The game already has {S.SLOTS} active saves of this type, so the copy isn't active. "
+                                   "Tick it when you want it in the game.", parent=frm)
 
 
 def delete_save(frm, root, folder, name, done):
@@ -2031,6 +2043,10 @@ def bring_back(frm, root, lib_folder, tk, ttk, done, swap_for=None):
                 S.bring_back(root, lib_folder, name)
             break
         except S.SlotsFull as e:
+            if len(e.saves) > S.SLOTS:  # (swapping one out wouldn't make room)
+                messagebox.showinfo(title, f"{len(e.saves)} {e.kind} saves are active, and the game holds {S.SLOTS}. "
+                                           f"Untick {len(e.saves) - S.SLOTS + 1} of them first.", parent=frm)
+                return
             opts = [f"{s['name']} (last saved {when_text(s['when'])})" for s in e.saves]
             i = choose_one(frm, tk, ttk, title, f"The game holds 4 {e.kind} saves and 4 are ticked. Which one "
                                                 f"should be deactivated to make room?", opts)
@@ -2102,8 +2118,17 @@ def current_saves_tab(frm, root, tk, ttk):
                 when_text(datetime.datetime.fromtimestamp(when)),
                 f"{size / 2**20:.1f} MB" if size >= 2**20 else f"{max(1, size // 1024)} KB"))
             folders[iid], names[iid], live[iid] = p, name, on
-        note.configure(text="" if saves else "No saves yet: they appear here once you save in the game.",
-                       foreground="#666")
+        over = []  # (a restored backup, or a save put in the folder by hand, can make more than the game shows)
+        try:
+            for kind in {s["type"] for s in S.list_saves(root)} - {"?"}:
+                n = len(S.in_game(root, kind))
+                if n > S.SLOTS:
+                    over.append(f"{n} {kind} saves are active, but the game only shows {S.SLOTS}: untick {n - S.SLOTS}.")
+        except Exception:
+            pass
+        note.configure(text=" ".join(over) if over else "" if saves else
+                       "No saves yet: they appear here once you save in the game.",
+                       foreground="#a33" if over else "#666")
 
     def toggle(iid):
         if iid:
@@ -2138,9 +2163,9 @@ def current_saves_tab(frm, root, tk, ttk):
         items = [("Deactivate" if live[iid] else "Activate", lambda: toggle(iid)),
                  ("Open folder", lambda: open_in_explorer(f)),
                  ("League News", lambda: league_news(frm, root, f)),
-                 ("Export to GameCube\u2026", lambda: export_dynasty(frm, f, n, "GameCube", tk, ttk)),
-                 ("Export to PS2\u2026", lambda: export_dynasty(frm, f, n, "PS2", tk, ttk)),
-                 ("Export to PC\u2026", lambda: export_dynasty(frm, f, n, "PC", tk, ttk)),
+                 ("Export to GameCube\u2026", lambda: export_dynasty(frm, f, n, "GameCube", tk, ttk, root)),
+                 ("Export to PS2\u2026", lambda: export_dynasty(frm, f, n, "PS2", tk, ttk, root)),
+                 ("Export to PC\u2026", lambda: export_dynasty(frm, f, n, "PC", tk, ttk, root)),
                  ("Share as a zip\u2026", lambda: share_save(frm, f, n))]
         if live[iid]:  # (a copy or a new name goes into the game, beside the save it's made from)
             items += [("Copy\u2026", lambda: copy_or_rename(frm, root, f, False, refresh)),
@@ -2165,7 +2190,7 @@ def current_saves_tab(frm, root, tk, ttk):
         m = tk.Menu(frm, tearoff=0)
         for to in ("GameCube", "PS2", "PC"):
             m.add_command(label=f"To {to}\u2026", command=lambda to=to: export_dynasty(
-                frm, folders[iid], names[iid], to, tk, ttk))
+                frm, folders[iid], names[iid], to, tk, ttk, root))
         m.add_separator()
         m.add_command(label="As a zip, to share\u2026", command=lambda: share_save(frm, folders[iid], names[iid]))
         m.tk_popup(export_btn.winfo_rootx(), export_btn.winfo_rooty() + export_btn.winfo_height())

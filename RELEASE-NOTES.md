@@ -83,6 +83,12 @@
 - **Save Editor, long contracts:** saving a player with 6 or 7 years left cut him to 5.
 - **Save Editor, two saves with the same name and time:** after a change, the editor could move to the other one.
 - **Save Editor, smaller fixes:** a 101 mph fastball is allowed (Nolan Ryan's), a left-hander made a right-hander has his pitches turned around too, ratings spreadsheets saved by Excel with accented names or semicolons import, and the copy you're restoring retired players from stays picked.
+- **Saves, a fifth save:** the game shows four of each type, but Copy, Import as a new save and Restore could make a fifth it never showed. A copy or an import now waits unticked in your list, and the list says so when too many are active.
+- **Saves, Rename and Copy** left a save's League News history and its earlier backups behind under the old name.
+- **Saves, exporting an unticked save** looked for the game's folder in the wrong place, for the copy it keeps of your memory card too.
+- **Backups:** the copies made before each Launcher change counted with the game's own, so a long evening in the Save Editor could push out all of the game's. Each kind now keeps its own number.
+- **Restoring a backup** that can't be finished puts your save back as it was, and an interrupted one no longer leaves an extra save in the list.
+- **Import a save** works when your only saves of that type are unticked, and closing its window early no longer shows an error.
 - **Player development's line** showed too high a chance above 120%: the game keeps a player's chances from adding up past 100%.
 
 # MVP05-Plus Beta 4.1

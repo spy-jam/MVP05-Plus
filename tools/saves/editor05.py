@@ -2123,19 +2123,10 @@ def compare(old, new, club=None):
 def earlier_copies(root, folder):
     """[(label, folder)]: the backups of this save, oldest first (save backups/<time>/E/UDATA/45410056/<its folder>:
     the game's, made each time it starts, and the Launcher's), to bring a retired player back from"""
-    import datetime
-    sid = os.path.basename(folder.rstrip("/\\"))
-    base = os.path.join(root, "save backups")
     out = []
-    try:
-        stamps = sorted(os.listdir(base))
-    except OSError:
-        return out
-    for st in stamps:
-        f = os.path.join(base, st, "E", "UDATA", S.TITLE, sid)
-        if os.path.isfile(os.path.join(f, "data.dat")):
-            when = datetime.datetime.fromtimestamp(os.path.getmtime(os.path.join(f, "data.dat")))
-            out.append((f"{when:%m-%d-%Y %I:%M %p} (backup: {st})", f))
+    for st, f in S.backup_files(root, os.path.basename(folder.rstrip("/\\"))):  # (from before a rename too)
+        when = datetime.datetime.fromtimestamp(os.path.getmtime(f))
+        out.append((f"{when:%m-%d-%Y %I:%M %p} (backup: {st})", os.path.dirname(f)))
     return out
 
 

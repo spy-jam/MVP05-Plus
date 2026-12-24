@@ -120,11 +120,20 @@ void Backup() {
             LOGR("save backups: saves copied to %s", Text(dst).c_str());
             backups.push_back(dst);
         }
-        while (backups.size() > g_keep) {
-            fs::remove_all(backups.front(), ec);
-            LOGI("save backups: removed the oldest, %s", Text(backups.front().filename()).c_str());
-            backups.erase(backups.begin());
+        // the newest g_keep of each: the game's copies of every save, and the Launcher's of one save before it changed
+        // it ("one save, backed up by ..." starts their list), which an evening in the Save Editor makes dozens of
+        std::vector<fs::path> all, single;
+        for (auto& b : backups) {
+            std::ifstream f(b / kList, std::ios::binary);
+            std::string first;
+            std::getline(f, first);
+            (first.rfind("one save, backed up by", 0) == 0 ? single : all).push_back(b);
         }
+        for (auto* kind : {&all, &single})
+            for (size_t i = 0; i + g_keep < kind->size(); i++) {
+                fs::remove_all((*kind)[i], ec);
+                LOGI("save backups: removed the oldest, %s", Text((*kind)[i].filename()).c_str());
+            }
     } catch (const std::exception& e) {
         LOGE("save backups: %s", e.what());
     }

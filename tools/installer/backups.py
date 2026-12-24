@@ -50,7 +50,8 @@ def save_folders(drive_parent):
     if not os.path.isdir(base):
         return {}
     return {d: os.path.join(base, d) for d in os.listdir(base)
-            if os.path.isdir(os.path.join(base, d)) and not d.endswith(".part")}  # (.part: a copy cut short)
+            if os.path.isdir(os.path.join(base, d)) and
+            not d.endswith((".part", ".restoring", ".old"))}  # (a copy or a restore cut short)
 
 
 def saves_in(drive_parent):
@@ -113,6 +114,20 @@ def only_some(backup):
         return False
 
 
+def _swap_in(new, dest, old):
+    """new in dest's place (dest kept as old); dest put back if it can't be"""
+    had = os.path.isdir(dest)
+    if had:
+        os.replace(dest, old)
+    try:
+        os.replace(new, dest)
+    except OSError:
+        if had:
+            os.replace(old, dest)
+        shutil.rmtree(new, ignore_errors=True)
+        raise
+
+
 def restore(root, backup, say=print, ids=None):
     """backup's saves in place of the game's (all of them, or only the save folders in ids), after making a
     backup of the game's. A backup of only some saves (the Launcher's, before it changed one) puts back just
@@ -128,7 +143,10 @@ def restore(root, backup, say=print, ids=None):
     drive = os.path.join(hdd, "E")
     stamp = datetime.datetime.now().strftime("%Y-%m-%d %H-%M-%S")
     if os.path.isdir(drive) and os.listdir(drive):
-        keep = os.path.join(root, "save backups", f"{stamp} before restore")
+        keep, n = os.path.join(root, "save backups", f"{stamp} before restore"), 2
+        while os.path.exists(keep):
+            keep = os.path.join(root, "save backups", f"{stamp} before restore ({n})")
+            n += 1
         shutil.copytree(drive, os.path.join(keep, "E"))
         with open(os.path.join(keep, LIST), "w") as f:
             f.write("the saves before a restore with MVP05-Plus Launcher\n")
@@ -146,9 +164,7 @@ def restore(root, backup, say=print, ids=None):
             for p in (new, old):
                 shutil.rmtree(p, ignore_errors=True)
             shutil.copytree(have[i], new)
-            if os.path.isdir(dest):
-                os.replace(dest, old)
-            os.replace(new, dest)
+            _swap_in(new, dest, old)
             shutil.rmtree(old, ignore_errors=True)
             say(f"Restored \"{save_name(dest)}\" from {os.path.basename(backup)}.")
         return
@@ -156,9 +172,7 @@ def restore(root, backup, say=print, ids=None):
     for p in (new, old):
         shutil.rmtree(p, ignore_errors=True)
     shutil.copytree(src, new)
-    if os.path.isdir(drive):
-        os.replace(drive, old)
     os.makedirs(hdd, exist_ok=True)
-    os.replace(new, drive)
+    _swap_in(new, drive, old)
     shutil.rmtree(old, ignore_errors=True)
     say(f"Restored the saves from {os.path.basename(backup)}.")
