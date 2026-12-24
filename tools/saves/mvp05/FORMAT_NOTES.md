@@ -598,6 +598,13 @@ slurve: 5, 6, 14), Chad Bradford (changeup, sinker, slurve) and Brian Fuentes (c
 save; in the list order the save keeps. Movement is the low 4 bits at the pitch's own offset (64, 89, 114, 139), 0-15 on the
 same scale as the fielding ratings (8 is 65). The card's overall for a pitch is about 36.8 + 0.311 movement + 0.274
 control + 0.021 velocity (within 3 points for all 24 pitches).
+The 3 bits over it (+4) are the way the pitch breaks (the database's pitch "description"; fields 5p + 3): 4 straight
+down, and mirrored by hand for every type, d for a right-hander 8 - d for a left-hander. Most right-handers' (a roster
+save's 3,790 pitches): changeup, curveball, splitter, sinker, knuckleball 4; slider, slurve, circle change 6; cutter 7;
+two-seamer and screwball 3. Never 0 for a curveball, knuckleball, screwball, sinker, slider, splitter, two-seamer or
+cutter; the game's made-up rookies have 0 for the rarer types. No screen shows it. The Save Editor wrote it 0 until Beta
+4.2; it now keeps it, and puts back (`Editor.settle_breaks`) the pitchers it was wiped from. How the ball's flight
+uses it wasn't followed in the code.
 
 ## Retirement: player keys recycled (MVP05-Plus)
 A retired player isn't flagged anywhere: over the winter the game gives his key, and his 60-byte record, to a player

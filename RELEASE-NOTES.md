@@ -78,6 +78,11 @@
 - **Rookies** (*Dynasty Adjustments*) did almost nothing: each winter's rookies took the star level of the players they replaced, whatever it was set to. Now it decides their star levels, with new choices that keep a long dynasty in line. Also in the Console Patcher.
 - **Goals in a short season:** "X home runs by Y players", "X wins by Y pitchers" and 40/40 could need one more than the goals screen showed. They're now met at the number shown.
 - **Re-signing and Retirement** (*Dynasty Adjustments*) are described as they work: Re-signing is for the CPU clubs, and for yours when you leave it to the game; good players retire less than their age says.
+- **Save Editor, pitchers' pitches:** Save pitching and Create player wiped the direction every pitch breaks, which no screen shows. It's now kept, and pitchers changed before get their pitch types' usual directions back the next time you save any change to that save.
+- **Save Editor, roster saves:** Player Info (and names) wouldn't save for players born before 1971, and everyone's age showed as 27.
+- **Save Editor, long contracts:** saving a player with 6 or 7 years left cut him to 5.
+- **Save Editor, two saves with the same name and time:** after a change, the editor could move to the other one.
+- **Save Editor, smaller fixes:** a 101 mph fastball is allowed (Nolan Ryan's), a left-hander made a right-hander has his pitches turned around too, ratings spreadsheets saved by Excel with accented names or semicolons import, and the copy you're restoring retired players from stays picked.
 - **Player development's line** showed too high a chance above 120%: the game keeps a player's chances from adding up past 100%.
 
 # MVP05-Plus Beta 4.1

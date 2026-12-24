@@ -51,10 +51,11 @@
                                         edits noted in League News' ledger, so it doesn't report them as the game's
 
 Where it is (FORMAT_NOTES.md, "Pitch types and movement"): the 20-byte pitching records after the 1800-entry stats
-key list in tagged region 16-17, by that list's row. Pitches 2-5 are 25 bits each from bit 64 (movement 7 bits,
-control at +7, velocity at +14), each pitch's type in the four bits at 59, 85, 110 and 135.
+key list in tagged region 16-17, by that list's row. Pitches 2-5 are 25 bits each from bit 64 (movement 4 bits,
+its break's direction 3 at +4, control at +7, velocity at +14), each pitch's type in the four bits at 59, 85, 110 and 135.
 """
 import datetime
+import io
 import os
 import collections
 import struct
@@ -66,6 +67,14 @@ PITCHES = {1: "changeup", 2: "curveball", 3: "knuckleball", 4: "screwball", 5: "
            8: "two-seam fastball", 9: "cutter", 10: "circle change", 11: "forkball", 12: "knuckle curve",
            13: "palmball", 14: "slurve"}
 SLOTS = ((64, 59), (89, 85), (114, 110), (139, 135))  # (each pitch's first bit, its type's)
+# the way a pitch breaks (the database's "description", 3 bits over its movement): 4 straight down, more toward a right-
+# hander's glove side, a left-hander's the other way round (a slider 6 or 2, a cutter 7 or 1, a two-seamer 3 or 5; every
+# type's are mirrored so). It goes with the type and isn't on any screen. What most right-handers' are, by type:
+BREAKS = {1: 4, 2: 4, 3: 4, 4: 3, 5: 4, 6: 6, 7: 4, 8: 3, 9: 7, 10: 6, 11: 4, 12: 4, 13: 4, 14: 6}
+# the types no pitcher of the game's has with 0 (its made-up rookies have it for the rarer ones). set_pitch left 0 on
+# every pitch it saved before Beta 4.2: that's how built() knows whose to put back
+BREAK_NEVER_0 = (2, 3, 4, 5, 6, 7, 8, 9)
+TOP_FASTBALL = 101  # (Nolan Ryan's)
 PITCH_BITS = (59, 160)  # (pitches 2-5, their types to the last velocity: what restore_pitches copies)
 # the pitching table is a 4-byte head and then 1800 records of 20 bytes, five words each (the decomp's
 # Unk80089894_PackD): its row's 20 bytes from the head on are the record before's last word, then the pitcher's words
@@ -165,7 +174,7 @@ BATS, THROWS = ("R", "L", "S"), ("R", "L")
 SUSPENSION = 49  # (the injury kind a suspension is: the game's text for it, and Baldelli's 6 days in 2009)
 BORN_1 = datetime.date(1948, 1, 1)
 MAX_PAY = 256 * 100_000  # (f18 is 8 bits: $100,000 to $25.6M)
-MAX_YEARS = 5  # (f19 has room for 7; the game's deals run 1-5 years, and no save has shown more than 4 left)
+MAX_YEARS = 5  # (f19 has room for 7, and a new dynasty's longest real deals use it: Beltran 7, Pujols 6)
 
 
 class EditError(Exception):
@@ -418,6 +427,11 @@ class Editor:
             raise EditError(f"no pitch type {kind}")
         at, v = self._bits(k)
         p, t = SLOTS[slot]
+        way, was = (v >> (p + 4)) & 7, (v >> t) & 15
+        if not kind and not was:
+            return  # (an empty one stays as it is: the game keeps numbers in some)
+        if kind != was:  # (another pitch: it breaks as that type does)
+            way = self._break(k, kind) if kind else 0
         v &= ~(15 << t)
         v |= (kind & 15) << t
         for off, val, top in ((0, movement, 15), (7, control, 100), (14, velocity, 100)):
@@ -425,9 +439,33 @@ class Editor:
                 raise EditError(f"{val} is out of range (0-{top})")
             v &= ~(127 << (p + off))
             v |= (val & 127) << (p + off)
+        v |= way << (p + 4)
         self.x[at:at + 24] = v.to_bytes(24, "little")
         self._note(k, ratings=True)
         self.changed.append(f"{self.name(k)}: pitch {slot + 2} set to {PITCHES.get(kind, 'none')}")
+
+    def _break(self, k, kind):
+        """the way a pitch of this type breaks for him (BREAKS; mirrored for a left-hander)"""
+        d = BREAKS.get(kind, 4)
+        return 8 - d if self.info(k)["throws"] == 1 else d
+
+    def settle_breaks(self):
+        """the pitchers whose pitches an earlier Save Editor left with no direction to their break (BREAK_NEVER_0) given
+        their types' usual ones: [names]"""
+        out = []
+        for k in self._prows():
+            if k not in self.save["names"] or self.pitches(k) is None:
+                continue
+            at, v = self._bits(k)
+            has = [(p, (v >> t) & 15) for p, t in SLOTS if (v >> t) & 15]
+            if not any(kind in BREAK_NEVER_0 and not (v >> (p + 4)) & 7 for p, kind in has):
+                continue
+            for p, kind in has:
+                if not (v >> (p + 4)) & 7:
+                    v |= self._break(k, kind) << (p + 4)
+            self.x[at:at + 24] = v.to_bytes(24, "little")
+            out.append(self.name(k))
+        return out
 
     def restore_pitches(self, k, other):
         """his pitches 2-5 copied from another Editor (an earlier save of the same dynasty)"""
@@ -619,9 +657,9 @@ class Editor:
             raise EditError(f"{self.name(k)} isn't on any roster: a free agent signs in the game")
         if not 100_000 <= pay <= MAX_PAY:
             raise EditError(f"the pay goes from $100K to ${MAX_PAY / 1e6:.1f}M a year")
-        if not 1 <= years <= MAX_YEARS:
-            raise EditError(f"a contract runs 1 to {MAX_YEARS} years")
         o, r = _record(self.x, self._row(k))
+        if not 1 <= years <= max(MAX_YEARS, _fields(r)["f19"]):  # (a longer one he has already can stay)
+            raise EditError(f"a contract runs 1 to {MAX_YEARS} years")
         _set_fields(r, f18=round(pay / 100_000) - 1, f19=years)
         self.x[o:o + 60] = bytes(r[36:] + r[:36])
         pay = (round(pay / 100_000)) * 100_000
@@ -789,8 +827,15 @@ class Editor:
         if not 120 <= weight <= 350:
             raise EditError("the weight is 120 to 350 pounds")
         days = (born - BORN_1).days + 1
-        if not 1 <= days < 0x8000 or not 15 <= self._year() - born.year <= 55:
+        had = self.info(k)
+        if born != had["born"] and (not 1 <= days < 0x8000 or not 15 <= self._year() - born.year <= 55):
             raise EditError("the birth date makes him younger than 15 or older than 55")
+        if throws != had["throws"] and self.pitches(k):  # (his pitches break the other way from the other hand)
+            at, v = self._bits(k)
+            for p, _ in SLOTS:
+                way = (v >> (p + 4)) & 7
+                v = (v & ~(7 << (p + 4))) | ((8 - way if way else 0) << (p + 4))
+            self.x[at:at + 24] = v.to_bytes(24, "little")
         o, r = _record(self.x, self._row(k))
         _set_fields(r, f04=number, f08=bats, f09=throws, f02=height - 48, f03=weight - 100)
         bits = int.from_bytes(r, "little") & ~(0x7FFF << 304) | (days << 304)
@@ -1126,9 +1171,19 @@ class Editor:
         for k, n in self.save["names"].items():
             by_name.setdefault(n.lower(), []).append(k)
         changed, notes = 0, []
-        with open(path, newline="", encoding="utf-8-sig") as f:
-            for line, row in enumerate(csv.DictReader(f), start=2):
-                row = {(c or "").strip(): (v or "").strip() for c, v in row.items()}
+        with open(path, "rb") as f:
+            raw = f.read()
+        try:
+            text = raw.decode("utf-8-sig")
+        except UnicodeDecodeError:  # (Excel's plain "CSV", with an accented name in it)
+            text = raw.decode("cp1252", "replace")
+        head = text.split("\n", 1)[0]
+        with io.StringIO(text, newline="") as f:  # (Excel writes ; between the cells where , is the decimal point)
+            rd = csv.DictReader(f, delimiter=max(",;\t", key=head.count))
+            if not {c.strip() for c in rd.fieldnames or [] if c} & {"Key", "Name"}:
+                raise EditError("that file isn't an exported ratings list (it has no Key or Name column)")
+            for line, row in enumerate(rd, start=2):
+                row = {c.strip(): (v or "").strip() for c, v in row.items() if c}
                 k = None
                 try:
                     k = int(row.get("Key", ""), 16) if row.get("Key") else None
@@ -1148,11 +1203,12 @@ class Editor:
                         continue
                     try:
                         v = int(float(v))
-                    except ValueError:
+                    except (ValueError, OverflowError):
                         notes.append(f"row {line}: {c} isn't a number")
                         break
-                    if not 0 <= v <= 100:
-                        notes.append(f"row {line}: {c} is 0 to 100")
+                    top = TOP_FASTBALL if c == "Fastball velocity" else 100
+                    if not 0 <= v <= top:
+                        notes.append(f"row {line}: {c} is 0 to {top}")
                         break
                     if c in have[k]:
                         new[c] = v
@@ -1519,7 +1575,14 @@ class Editor:
             self._splice(p0, q - p0, area)
 
     def _year(self):
-        """the save's season (its first game's year; this year if it can't tell)"""
+        """the save's season (its first game's year; this year if it can't tell). A roster save has no date: the year
+        its big-leaguers' birth dates fit, half of them born 30 years before it or earlier (2005 for the game's own)"""
+        if self.rosters:
+            if "_ry_" not in self.__dict__:
+                ys = sorted(b.year for ks in self.save["rosters"].values() for k in ks
+                            for b in (self.info(k)["born"],) if b)
+                self._ry_ = ys[len(ys) // 2] + 30 if ys else datetime.date.today().year
+            return self._ry_
         try:
             import news05 as N
             games = self.save.get("games") or []
@@ -1613,6 +1676,8 @@ class Editor:
                             f"{self.name(k)}: how he feels about his deal set")
 
     def _today(self):
+        if self.rosters:
+            return (datetime.date(self._year(), 4, 1) - BORN_1).days + 1
         games = self.save.get("games") or []
         played = [g["day"] for g in games if g["played"]]
         return max(played) if played else (min(g["day"] for g in games) - 1 if games else 0)
@@ -1824,8 +1889,9 @@ class Editor:
         v = (v & ~(127 << CURRENT)) | (cur << CURRENT)
         for p, val, what in ((32, stamina, "Stamina"), (45, control, "Fastball control"),
                              (52, velocity, "Fastball velocity")):
-            if not 0 <= val <= 100:
-                raise EditError(f"{what}: {val} is out of range (0-100)")
+            top = TOP_FASTBALL if p == 52 else 100
+            if not 0 <= val <= top:
+                raise EditError(f"{what}: {val} is out of range (0-{top})")
             v = (v & ~(127 << p)) | (val << p)
         self.x[at:at + 24] = v.to_bytes(24, "little")
         self._note(k, ratings=True)
@@ -1878,8 +1944,11 @@ class Editor:
 
     def built(self):
         fixed = self.settle_stamina()
+        ways = self.settle_breaks()
+        if ways:  # (first in the list: the last is what the window says was done)
+            self.changed.insert(0, "the way their pitches break put back: " + ", ".join(ways))
         if fixed:
-            self.changed.append("current stamina brought down to the rating: " + ", ".join(fixed))
+            self.changed.insert(0, "current stamina brought down to the rating: " + ", ".join(fixed))
         if self.rosters:  # (signed as rosters05 signs the roster saves it writes, and read back)
             import rosters05 as R
             out = bytearray(self.file[:R.XBOX_HEAD]) + self.x

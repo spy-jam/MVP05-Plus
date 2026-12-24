@@ -5991,7 +5991,8 @@ def save_editor_tool(frm, root, tk, ttk):
     sv_, fc_, fv_ = tk.StringVar(), tk.StringVar(), tk.StringVar()
     for c, (t, v) in enumerate((("Stamina", sv_), ("Fastball control", fc_), ("Fastball velocity", fv_))):
         ttk.Label(top, text=t).grid(row=0, column=2 * c, sticky="w", padx=(4 if c == 0 else 14, 4))
-        ttk.Spinbox(top, textvariable=v, from_=0, to=100, increment=1, width=6).grid(row=0, column=2 * c + 1)
+        ttk.Spinbox(top, textvariable=v, from_=0, to=E.TOP_FASTBALL if v is fv_ else 100, increment=1, width=6).grid(
+            row=0, column=2 * c + 1)
     role = tk.StringVar()  # (his position: SP or RP, the Edit Player screen's)
     ttk.Label(top, text="Position").grid(row=0, column=6, sticky="w", padx=(14, 4))
     ttk.Combobox(top, textvariable=role, values=[E.PRIMARY[c] for c in E.PITCHER], state="readonly",
@@ -6040,7 +6041,7 @@ def save_editor_tool(frm, root, tk, ttk):
             e = editor()
             k = st["pk"]
             e.set_pitching(k, number(sv_, "Stamina"), number(fc_, "Fastball control"),
-                           number(fv_, "Fastball velocity"))
+                           number(fv_, "Fastball velocity", E.TOP_FASTBALL))
             for i, (kv, mv, cv, vv) in enumerate(rows):
                 name = kv.get()
                 kind = next((n for n, t in E.PITCHES.items() if t == name), 0)
@@ -6442,7 +6443,7 @@ def save_editor_tool(frm, root, tk, ttk):
             return say(f"Can't read that save: {ex}", "#a33")
         st["ck"], st["ce"] = k, e
         if c:
-            cpay.set(f"{c[0] / 1e6:.1f}"), cyears.set(min(c[1], E.MAX_YEARS))
+            cpay.set(f"{c[0] / 1e6:.1f}"), cyears.set(c[1])
             cinfo.configure(text=f"Now ${c[0] / 1e6:.1f}M a year, {c[1]} year{'s' if c[1] != 1 else ''} left.")
         else:
             cpay.set("0.3"), cyears.set(1)
@@ -7932,7 +7933,7 @@ def save_editor_tool(frm, root, tk, ttk):
             fst["fas"] = [k for k, _ in rows]
             pset(fpt, e, fst["fas"], levels=dict(rows))
             return say("" if rows else "No farm players by that name for this club.")
-        fst["fas"] = [k for k in e.free_agents() if t in e.name(k).lower()][:400]
+        fst["fas"] = [k for k in e.free_agents() if t in e.name(k).lower()]
         pset(fpt, e, fst["fas"], levels={k: "FA" for k in fst["fas"]})
         say("" if fst["fas"] else "No free agents by that name in this save.")
 
@@ -8021,9 +8022,17 @@ def save_editor_tool(frm, root, tk, ttk):
     rgo.pack(side="left")
     sources = []
 
-    def load_sources():
+    def load_sources(keep=False):
+        """the copies to restore from; keep: the same save again (one more backup of it now), the copy picked kept"""
+        was = sources[frombox.current()] if keep and sources and frombox.current() >= 0 else None
         sources[:] = E.earlier_copies(root, saves[box.current()]["folder"]) if saves and box.current() >= 0 else []
         frombox.configure(values=[lb for lb, _ in sources])
+        if was and was[1] not in [f_ for _, f_ in sources]:  # (one from Browse...)
+            sources.append(was)
+            frombox.configure(values=[lb for lb, _ in sources])
+        if was:
+            frombox.current([f_ for _, f_ in sources].index(was[1]))
+            return
         if sources:
             frombox.current(0)
         else:
@@ -8161,19 +8170,26 @@ def save_editor_tool(frm, root, tk, ttk):
 
     def load_saves():
         st["shown"] = {pbook.select()}  # (after a save: the other player tabs read again when opened)
-        old = box.get()
+        # (the save picked is kept by its folder: its label has its time, which each change moves on, and two saves can
+        # have the same one)
+        old = saves[box.current()]["folder"] if saves and box.current() >= 0 else None
         saves[:] = [s for s in S.list_saves(root) if s["type"] in ("Dynasty", "Owner Mode", "Rosters")]
         kind_ = {"Rosters": "Rosters, ", "Owner Mode": "Owner mode, "}
         labels = [f"{s['name']} ({kind_.get(s['type'], '')}{when_text(s['when'])})" for s in saves]
         box.configure(values=labels)
-        if old in labels:
-            box.set(old)
+        folders = [s["folder"] for s in saves]
+        if old in folders:
+            box.current(folders.index(old))
         elif labels:
             box.current(0)
         else:
             box.set("(no dynasty, owner mode or roster saves yet: start one and save it)")
-        if old != box.get():
-            load_sources()
+        load_sources(keep=old in folders)
+        if old and old not in folders:  # (the save is gone: nothing found in it stays picked)
+            for lst_g, b_ in ((slist, psave), (clist, csave)):
+                lst_g.delete(0, "end")
+                b_.configure(state="disabled")
+            scleared()
         kind_tabs()
         team_refresh()
 
