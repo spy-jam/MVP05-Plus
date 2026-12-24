@@ -4,6 +4,11 @@ assets/*
 !assets/PUT-GAME-FILES-HERE.txt
 /gc_icons/
 /ps2_icons/
+/gamecube/
+/ps2/
+/mods/
+/music/
+/tweaks/
 *.iso
 *.xiso
 *.gcm
@@ -21,6 +26,12 @@ assets/*
 /hdd/
 /save backups/
 /console patcher/
+/save library/
+/league news/
+/logs/
+/memory dumps/
+/schedules/
+/happiness-log.csv
 /*.log
 /gcbridge.out
 /mvp05.ico

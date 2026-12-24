@@ -91,6 +91,9 @@
 - **Backups:** the copies made before each Launcher change counted with the game's own, so a long evening in the Save Editor could push out all of the game's. Each kind now keeps its own number.
 - **Restoring a backup** that can't be finished puts your save back as it was, and an interrupted one no longer leaves an extra save in the list.
 - **Import a save** works when your only saves of that type are unticked, and closing its window early no longer shows an error.
+- **Bring it over** (an older MVP05-Plus into a new folder) left your mods, songs, League News, screenshots, unticked saves and the GameCube and PS2 stadium lighting behind. They come along now, and the Launcher restarts so every tab shows them.
+- **Settings, Defaults** also switched Unlock everything off. It's left as it is now.
+- **Music** follows a mod you've just turned on or off when you launch the game, without closing the Launcher first.
 - **Rain** fell in the four domes (the Astrodome, the Metrodome, Olympic Stadium and Tropicana Field) and never at six outdoor parks, Veterans Stadium among them. The domes stay dry now.
 - **Stadium lighting:** *GameCube* and *PS2* turn off the haze the Xbox has at 10 day parks (Wrigley Field, Yankee Stadium, SBC Park and Shibe Park among them), as those versions have none.
 - **GameCube view** leaves the Create a Player screen as it was, as the GameCube does.

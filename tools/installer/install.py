@@ -370,6 +370,16 @@ def reshuffle(root):
         print(f"schedule: not reshuffled ({e})")
 
 
+def republish_music(root):
+    """The Music tab's list written out again before the game starts: it names the game's songs by where they are, and
+    that changes with the mods that are on (or if the folder's been moved)."""
+    try:
+        import music05 as MU
+        MU.publish(root, MU.read(root))
+    except Exception as e:  # never in the way of starting the game
+        print(f"music: not written again ({e})")
+
+
 def check_install(root):
     """What's installed, for the window: {exe, xbox, xbox_ok, gamecube, ps2} (texts; xbox_ok True when playable)."""
     assets = os.path.join(root, "assets")
@@ -955,7 +965,7 @@ def gui(root):
         set_launcher_option(root, "offered_bring_over", True)
         if not messagebox.askyesno("Already have MVP05-Plus?", (
                 "Coming from MVP05-Plus Beta 1 or Mad Dog's MVP05?\n\n"
-                "Bring over its game, saves and settings, instead of installing from your discs.\n\n"
+                "Bring over its game, saves, mods, songs and settings, instead of installing from your discs.\n\n"
                 "(Ctrl+Shift+B asks again later.)"), parent=w):
             return
         bring_over()
@@ -981,7 +991,7 @@ def gui(root):
         f.grid()
         gb = f"{size / 2**30:.1f} GB"
         ttk.Label(f, wraplength=420, justify="left", text=(
-            f"Bring over your game, saves and settings from:\n{old} ({gb})")).grid(
+            f"Bring over your game, saves, mods, songs and settings from:\n{old} ({gb})")).grid(
             row=0, column=0, columnspan=3, sticky="w", pady=(0, 10))
         ttk.Label(f, wraplength=420, justify="left", text=(
             f"Copy: keeps the old folder. Needs {gb} free.\n"
@@ -1010,8 +1020,11 @@ def gui(root):
                 r = check_install(root)
                 status("")
                 if r["xbox_ok"] and r["exe"]:
-                    say("Done: everything's here. The old folder can be deleted once you've checked it all.")
-                    w.after(1500, lambda: show(r))
+                    say("Done: everything's here. The old folder can be deleted once you've checked it all. The "
+                        "Launcher restarts now.")
+                    # (every tab read this folder when it was empty, and would save that over what's just come in)
+                    import updater
+                    w.after(2500, lambda: (updater.restart(), w.destroy()))
                 else:
                     say(f"Brought over, but the game isn't ready: {r['xbox']}")
             except (OSError, carryover.CarryError) as e:
@@ -1030,6 +1043,7 @@ def gui(root):
         import gamepad_nav
         gamepad_nav.release()  # the GameCube adapter, if the Launcher was reading it: the game needs it
         reshuffle(root)  # the shuffled schedule, if chosen: a new deal for the seasons to come
+        republish_music(root)
         try:
             game = subprocess.Popen([exe], cwd=root, close_fds=True)
         except OSError as e:
@@ -3144,7 +3158,8 @@ def settings_tab(tabs, root, tk, ttk):
             note.configure(foreground="#8a5a00")
 
     def defaults():
-        if write_settings(root, dict(ST.DEFAULTS), note, "Back to the defaults (fullscreen at your desktop's "
+        ours = {k: v for k, v in ST.DEFAULTS.items() if k != "unlock_all"}  # (not on this tab: left as it is)
+        if write_settings(root, ours, note, "Back to the defaults (fullscreen at your desktop's "
                                                          "resolution). Restart the game if it's running."):
             load()
 

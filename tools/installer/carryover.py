@@ -9,10 +9,13 @@ import shutil
 import discs
 import settings as ST
 
-# what's the player's: the game installed from the disc, saves, backups, button art, the shader cache, the
-# Schedule tab's original and imported schedules, the icon from the disc, the Launcher's own choices
-CARRY = ("assets", "hdd", "save backups", "console patcher", "gc_icons", "ps2_icons", "shader_cache", "schedules/original",
-         "schedules/imported", "schedules/current.json", "mvp05.ico", "mvp05-plus-launcher.json")
+# what's the player's: the game installed from the disc, saves (the unticked ones too), backups, League News, mods,
+# songs, button art and each console's stadium lighting, the shader cache, the Schedule tab's original and imported
+# schedules, screenshots, the icon from the disc, the Launcher's own choices
+CARRY = ("assets", "hdd", "save backups", "save library", "league news", "mods", "music", "console patcher", "gc_icons",
+         "ps2_icons", "gamecube", "ps2", "shader_cache", "schedules/original", "schedules/imported",
+         "schedules/current.json", "screenshots", "happiness-log.csv", "gamecontrollerdb.txt", "mvp05.ico",
+         "mvp05-plus-launcher.json")
 
 
 class CarryError(Exception):
