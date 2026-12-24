@@ -772,7 +772,7 @@ X86_FUNC(sub_0012D820) {
 // pattern 3 (rain for the whole game) from the start: 0x27CA60 only keeps a 3 when the object's +0x3C is set, and
 // only starts at once when "start now" is. The object is made from the call just before the game's check
 // (0x270950, returning to 0x128A23, where edi is the scene, esi the stadium's entry and ebp the set-up's frame), and
-// not in the four domes (astrdome, metrdome, olymdome, tropdome: 73 to 76).
+// not in the four domes (astrdome, metrdome, olymdome, tropdome: 69 to 72 in the table). The stadiums end at 86.
 X86_EXTERN_FUNC(__imp__sub_00286A70);
 X86_FUNC(sub_00286A70) {
     __imp__sub_00286A70(ctx, base);
@@ -800,8 +800,8 @@ X86_FUNC(sub_00270950) {
     if (!scene || !entry || kernel::R32(scene + 0x6F0) != 0 || kernel::R32(0x660384)) return;
     uint32_t stadium = kernel::R32(entry);
     bool own = stadium == 0x13 || stadium == 0x39 || stadium == 0x3E || stadium == 0x23;  // the game makes these
-    bool dome = stadium >= 73 && stadium <= 76;
-    if (own || dome || stadium > 84) return;
+    bool dome = stadium >= 69 && stadium <= 72;
+    if (own || dome || stadium > 86) return;
     LOGR("weather: stadium %u given the game's rain", stadium);
     kernel::CallGuest(ctx, 0x286A70, {scene, kernel::R32(ctx.ebp + 8), stadium});
 }
@@ -1016,13 +1016,19 @@ X86_FUNC(sub_002E793D) {
 // The GameCube view (gamecube_camera). The game camera's projection is set by 0x2858C0 (thiscall on the camera):
 // the field of view (45, or the camera's own from 0x183050, times 0x188B20's widescreen factor), the vertical scale
 // (0x285850), near and far, passed to the engine's projection (0x2F7B90). The GameCube version's same function
-// (0x8031E878 in its mvp.elf) multiplies that field of view by 0.9 (0x805EA7B8; 1.0 in one camera mode, the flag at
-// +0x6F4 of the camera's +0x1C, not yet matched here): the field 10% closer, the overlays the same size. The call
+// (0x8031E878 in its mvp.elf) multiplies that field of view by 0.9 (0x805EA7B8), or 1.0 when the camera's scene
+// (+0x1C) is of kind 1, the Create a Player screen's (scene+0x6F4 there, +0x6F0 here; only that screen makes one,
+// 0x804ED290): the field 10% closer, the overlays the same size. The call
 // from the game camera (returning to 0x285918) gets the same 0.9; the engine's re-apply of a view's stored
 // projection (0x2C20E2, 0x2F839C) and the picture-in-picture views keep what they're given.
+static bool CreateAPlayerCamera(uint32_t camera) {  // (esi in 0x2858C0)
+    uint32_t scene = camera ? kernel::R32(camera + 0x1C) : 0;
+    return scene && kernel::R32(scene + 0x6F0) == 1;
+}
+
 X86_EXTERN_FUNC(__imp__sub_002F7B90);
 X86_FUNC(sub_002F7B90) {
-    if (tools::g_gamecube_camera && kernel::R32(ctx.esp) == 0x285918) {
+    if (tools::g_gamecube_camera && kernel::R32(ctx.esp) == 0x285918 && !CreateAPlayerCamera(ctx.esi)) {
         float fov;
         uint32_t bits = kernel::R32(ctx.esp + 4);
         std::memcpy(&fov, &bits, 4);

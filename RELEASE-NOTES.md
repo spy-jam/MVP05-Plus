@@ -90,6 +90,8 @@
 - **Backups:** the copies made before each Launcher change counted with the game's own, so a long evening in the Save Editor could push out all of the game's. Each kind now keeps its own number.
 - **Restoring a backup** that can't be finished puts your save back as it was, and an interrupted one no longer leaves an extra save in the list.
 - **Import a save** works when your only saves of that type are unticked, and closing its window early no longer shows an error.
+- **Rain** fell in the four domes (the Astrodome, the Metrodome, Olympic Stadium and Tropicana Field) and never at six outdoor parks, Veterans Stadium among them. The domes stay dry now.
+- **GameCube view** leaves the Create a Player screen as it was, as the GameCube does.
 - **Player development's line** showed too high a chance above 120%: the game keeps a player's chances from adding up past 100%.
 
 # MVP05-Plus Beta 4.1
