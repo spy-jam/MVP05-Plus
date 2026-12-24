@@ -47,7 +47,7 @@ ALREADY = ("this disc was patched before: patch a copy of your original disc ins
 # ---------------------------------------------------------------- what each platform takes
 
 DATA_OPTIONS = ("dev_speed", "aging", "dev_balance", "retirement", "rookie_quality", "resign_chance")  # data files: every disc
-CODE_OPTIONS = ("five_man", "rest_max", "cpu_rest_fix", "trainer", "budget_growth", "energy_recovery", "energy_use",
+CODE_OPTIONS = ("rookie_pitches", "five_man", "rest_max", "cpu_rest_fix", "trainer", "budget_growth", "energy_recovery", "energy_use",
                 "energy_tired", "injury_length", "injury_season", "pt_hitters", "pt_pitchers", "chemistry", "closers")
 OPTIONS = {p: ("schedule", "games", "goals", "mods", "tuning", "tuning_what") + CODE_OPTIONS + DATA_OPTIONS
            for p in ("xbox", "gamecube", "ps2")}
@@ -92,6 +92,7 @@ def open_target(path):
 XBOX_CAVE = (0x443464, 0x443468, 0x44346C)  # int3 padding at the end of .text: room for three constants
 
 
+PITCHES_WHAT = "rookies' pitches: rare ones break down, not up; two-seamers to the arm side"
 ROOKIE_WHAT = "rookies: their star levels drawn, not the retired players'"
 
 
@@ -132,6 +133,11 @@ def xbox_patches(o):
     if o.get("rookie_quality") in ROOKIE_SHARES:
         # the winter's call of 0x4842F0: its second argument 1, the star level drawn from star.csv, not the retired player's
         out.append((0x49CA02, b"\x6a\x00\x6a\x01", b"\x6a\x01\x6a\x01", ROOKIE_WHAT))
+    if o.get("rookie_pitches"):
+        # 0x449700, the way a rookie's pitch breaks by type: past 9, 4 (push 4; pop eax; pop esi; ret), not 0; a two-seamer's
+        # sete made setne, so the hands' 5 and 3 change places
+        out += [(0x449786, bytes.fromhex("33d28bc25ec3"), bytes.fromhex("6a04585ec3cc"), PITCHES_WHAT),
+                (0x44976B, b"\x0f\x94\xc2", b"\x0f\x95\xc2", PITCHES_WHAT)]
     if o.get("cpu_rest_fix"):
         # 0x1A72D0's column (level - 1) / 2 (always 0) made the level itself: dec eax and sar eax,1 taken out
         out += [(0x1A72D6, b"\x48", b"\x90", "CPU resting: less late in the season (1 of 2)"),
@@ -287,6 +293,9 @@ def gc_patches(o):
         out.append((0x8009CC94, 0x28000001, 0x28000000 | (n - 1), f"CPU clubs rest up to {n} tired regulars a game"))
     if o.get("rookie_quality") in ROOKIE_SHARES:
         out.append((0x80553F50, 0x38A00000, 0x38A00001, ROOKIE_WHAT))  # (li r5,1 before the winter's bl 0x80547610)
+    if o.get("rookie_pitches"):  # 0x805495DC: types past 9 to its "4" (type 0, the fastball, stays 0); bne made beq
+        out += [(0x80549640, 0x48000098, 0x48000068, PITCHES_WHAT),
+                (0x805496B8, 0x40820024, 0x41820024, PITCHES_WHAT)]
     if o.get("cpu_rest_fix"):
         out += [(0x8009CCC0, 0x38A5FFFF, 0x60000000, "CPU resting: less late in the season (1 of 2)"),
                 (0x8009CCD4, 0x7CA50E70, 0x60000000, "CPU resting: least in the playoffs (2 of 2)")]
@@ -405,6 +414,11 @@ def ps2_patches(o):
         word(0x1AF148, 0x2C420002, 0x2C420000 | n, f"CPU clubs rest up to {n} tired regulars a game")
     if o.get("rookie_quality") in ROOKIE_SHARES:
         word(0x6FA980, 0x0000302D, 0x24060001, ROOKIE_WHAT)  # (li a2,1 in the delay slot of the winter's jal 0x6edc28)
+    if o.get("rookie_pitches"):  # (written out in the rookie maker once a pitch: s2 starts as 4, not 0; 3 and 5 change places)
+        for none, arm in ((0x6F2660, 0x6F2710), (0x6F2810, 0x6F28C0), (0x6F29A4, 0x6F2A54), (0x6F2B38, 0x6F2BE8)):
+            word(none, 0x0000902D, 0x24120004, PITCHES_WHAT)
+            word(arm, 0x24120003, 0x24120005, PITCHES_WHAT)
+            word(arm + 4, 0x24020005, 0x24020003, PITCHES_WHAT)
     if o.get("cpu_rest_fix"):
         word(0x1AF178, 0x24C6FFFF, 0, "CPU resting: less late in the season (1 of 2)")
         word(0x1AF190, 0x00063043, 0, "CPU resting: least in the playoffs (2 of 2)")

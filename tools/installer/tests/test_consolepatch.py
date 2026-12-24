@@ -19,7 +19,7 @@ s162 = G.seasons(G.default_options(), 7)
 A = "/tmp/rtk/MVP-Roster-Toolkit-Native/source/assets/"
 PROG, ROOK, RES = (open(A + n, "rb").read() for n in ("progress.big", "rookie.big", "resign.csv"))
 opts = dict(chemistry=150, closers=30, energy_use=150, energy_tired=45, injury_length=80, injury_season=True, pt_hitters=(4.0, 3.0, 2.0, 1.0),
-            pt_pitchers=[2] * 36, dev_speed=150, aging=50, retirement=80, rookie_quality=2, resign_chance=110,
+            pt_pitchers=[2] * 36, dev_speed=150, aging=50, retirement=80, rookie_quality=2, rookie_pitches=True, resign_chance=110,
             schedule=s64, goals=True, tuning=[("batterai", "PitchLoc", "60.0"), ("stealtune", "nope", "1")], five_man=True, rest_max=4, cpu_rest_fix=True, trainer=85, budget_growth=30,
             energy_recovery=20)
 
@@ -51,6 +51,7 @@ def check_xbe(x):
     assert xbe_at(x, 0x19D1A3, 4) == struct.pack("<I", 64)
     assert xbe_at(x, 0x1D050F, 1) == b"\x04"
     assert xbe_at(x, 0x49CA02, 9)[:5] == b"\x6a\x01\x6a\x01\xe8"  # rookies: star.csv drawn
+    assert xbe_at(x, 0x449786, 5) == b"\x6a\x04\x58\x5e\xc3" and xbe_at(x, 0x44976B, 3) == b"\x0f\x95\xc2"
     assert xbe_at(x, 0x1A72D6, 1) == b"\x90" and xbe_at(x, 0x1A72DC, 2) == b"\x90\x90"
     assert xbe_at(x, 0x1C6EA2, 3) == bytes([0x6A, 15, 0x58]) and xbe_at(x, 0x1C6E8F, 1) == b"\xeb"
     assert xbe_at(x, 0x636004, 4) == struct.pack("<I", 30)

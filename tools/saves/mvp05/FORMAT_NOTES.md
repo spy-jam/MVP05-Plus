@@ -612,7 +612,10 @@ cutter; the game's made-up rookies have 0 for the rarer types. No screen shows i
 - Rookies' ways are 0x449700 (type, hand): changeup, knuckleball, sinker, splitter 4; curveball 4-6 (left 2-4);
   screwball 2-4 (left 4-6); slider 6 (2); cutter 7 (1); two-seamer 5 (3); any other type 0. Two slips of EA's: a made-up
   pitcher's circle change, forkball, knuckle curve, palmball and slurve break straight up, and his two-seamer runs to
-  his glove side (real right-handers' are 2-3, to the arm side).
+  his glove side (real right-handers' are 2-3, to the arm side). rookie_pitches (Dynasty Adjustments, off by default)
+  puts both right for new ones (hooks.cpp: circle change and slurve 6 or 2, forkball, knuckle curve and palmball 4). On
+  a console (consolepatch.py) all five are 4: GameCube 0x805495DC (also called for the fastball, type 0, which keeps its
+  0), PS2 written out four times in the maker (0x6F2660, 0x6F2810, 0x6F29A4, 0x6F2B38).
 
 ## Retirement: player keys recycled (MVP05-Plus)
 A retired player isn't flagged anywhere: over the winter the game gives his key, and his 60-byte record, to a player

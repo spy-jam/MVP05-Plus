@@ -1448,6 +1448,26 @@ X86_FUNC(sub_004842F0) {
     __imp__sub_004842F0(ctx, base);
 }
 
+// Rookies' pitches (rookie_pitches; FORMAT_NOTES "Pitch types and movement"). The way each pitch of a made-up pitcher
+// breaks is picked by its type in 0x449700 (the type in eax, his throwing hand in ecx, 0 right; called four times, all
+// by the rookie maker). It only knows types 1-9: any other (circle change, forkball, knuckle curve, palmball, slurve)
+// is given 0, a break straight up. And its two-seam fastballs (8) are the wrong hand's: 5 for a right-hander, 3 for a
+// left-hander, where the real pitchers' are 3 and 5. With the setting on, the first are given what most real ones have
+// and the second swapped. Pitchers already in a dynasty aren't changed.
+X86_EXTERN_FUNC(__imp__sub_00449700);
+X86_FUNC(sub_00449700) {
+    uint32_t type = ctx.eax;
+    bool left = ctx.ecx != 0;
+    __imp__sub_00449700(ctx, base);
+    if (!tools::g_rookie_pitches) return;
+    uint32_t was = ctx.eax;
+    if (type == 8) ctx.eax = left ? 5 : 3;
+    else if (type == 10 || type == 14) ctx.eax = left ? 2 : 6;
+    else if (type >= 11 && type <= 13) ctx.eax = 4;
+    if (ctx.eax != was)
+        LOG_FIRST(3, "rookies: a %s-hander's pitch of type %u breaks %u, not %u", left ? "left" : "right", type, ctx.eax, was);
+}
+
 // How many tired regulars a CPU club rests before a game (cpu_rest_max, the game's 2). 0x1D04A0 (thiscall on the
 // in-game team, the level as its one argument) fills a chances[10] array (0x1A72D0), then, until its list of
 // substitutions (a small vector at [ebp-0x20]: vtable 0x5AE598, data, count, capacity 10, its 10-byte buffer after it)

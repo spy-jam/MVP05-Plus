@@ -56,6 +56,7 @@ const app::GameInfo app::kGame = {
                 {"award_full_season", &tools::g_award_full_season, nullptr},  // short seasons: awards as if over 162 games
                 {"prog_fix_slips", &tools::g_prog_fix_slips, nullptr},  // progression: no lost points to rounding
                 {"prog_equal", &tools::g_prog_equal, nullptr},  // progression: your organization by the CPU clubs' rules (dynasty)
+                {"rookie_pitches", &tools::g_rookie_pitches, nullptr},  // made-up rookies' pitches break as real pitchers' do
                 {"prog_playing_time", &tools::g_prog_playing_time, nullptr},  // progression: last season's playing time, every club
                 {"happiness_debug", &tools::g_happiness_debug, nullptr},  // the game's happiness numbers and chemistry log
                 {"playing_time_closers", nullptr, &tools::g_playing_time_closers},  // save chances a game, hundredths (experimental)

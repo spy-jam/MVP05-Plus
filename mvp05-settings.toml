@@ -118,6 +118,9 @@ retirement = 100
 contract_prices = 100
 resign_chance = 100
 rookie_quality = 0
+# rookie_pitches: true and made-up rookies' pitches break as real pitchers' do (circle changes and other rare pitches
+# don't rise, two-seamers run to the arm side).
+rookie_pitches = false
 # Player development each spring (Dynasty Adjustments, Development; all off as the game): prog_fix_slips keeps
 # ratings that should hold from losing a point to rounding; prog_equal develops your organization by the CPU clubs'
 # rules in a dynasty (no coaches it doesn't have, no penalty for this season's empty playing time); prog_playing_time

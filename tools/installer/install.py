@@ -2449,6 +2449,11 @@ TWEAKS = {
           "MVP 05 Default: about 60% 1-stars, 4% 4- or 5-stars": 0,
           "Better: 51% 1-stars, 7% 4- or 5-stars": 1,
           "Much better: 44% 1-stars, 10% 4- or 5-stars": 2}),
+        ("rookie_pitches", "Rookies' pitches",
+         "The circle changes, forkballs, knuckle curves, palmballs and slurves of the pitchers the game makes up break "
+         "straight up, and their two-seamers run the wrong way. Only new rookies are changed.",
+         {"MVP 05 Default: they break wrong": False,
+          "Fixed: they break like real pitchers'": True}),
         ("energy_use", "Energy use",
          "How much energy players lose from playing. By default an everyday player loses only 1-3 a game and a "
          "catcher about 10, so few regulars ever tire enough to be rested. Needs the game's Energy Level Effect "
@@ -2570,7 +2575,7 @@ DYNASTY_SECTIONS = (
     ("Rest", ("pitcher_recovery", "energy_use", "energy_recovery", "energy_tired", "cpu_rest", "cpu_rest_max")),
     ("Playing time", ("playing_time_hitters", "playing_time_pitchers", "playing_time_closers", "happiness_debug")),
     ("Development", ("dev_speed", "aging", "dev_balance", "top_ratings", "prog_fix_slips", "prog_equal", "prog_playing_time", "rookie_quality",
-                     "retirement")),
+                     "rookie_pitches",                     "retirement")),
     ("Money", ("contract_prices", "resign_chance", "cpu_budget_growth")),
     ("Sim games", ("sim_hitting", "sim_cpu_bonus_off")),
 )
@@ -5130,6 +5135,8 @@ def console_patcher_tool(frm, root, tk, ttk):
         rq = num("rookie_quality", 0)
         if rq in (1, 2, 3):
             offer("rookie_quality", rq, "Rookies")
+        if on("rookie_pitches"):
+            offer("rookie_pitches", True, "Rookies' pitches")
         title = {it[0]: it[1] for g in TWEAKS.values() for it in g}
         ch = num("chemistry_effect", 100)
         if ch != 100:
