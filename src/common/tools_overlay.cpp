@@ -85,10 +85,12 @@ void ApplyDisplaySound() {
     // sharp pixels: a GameCube in 480p on a TV shows its 640x480 with hard pixel edges (the text and menus
     // crisp, the field's edges stepped); drawn at the console's own 480 and enlarged in solid blocks to match
     gpu::g_sharp_pixels = g_sharp_pixels;
-    // the GameCube sound: the Xbox's DirectSound plays each ordinary sound 6 dB down (its default headroom), the
-    // GameCube's mixer doesn't; recorded side by side at all-5 volumes the GameCube is 5-6 dB louder, with the
-    // same frequency balance (both stop at 16 kHz), and a little narrower: the sides 1.4 dB further below the
-    // middle in the same music, about 3 dB in play
+    // the GameCube sound. Loudness, from the code: both run the same EA sound library with the same volume steps, but
+    // the Xbox's DirectSound takes 600 mB (6 dB, x 0.501) off every buffer (0x54B083; the game never changes it) and
+    // the GameCube hands its mixer the full volume (x 32767 at 0x803AE858), with no compressor (0x803AF7F0): x 2.
+    // Width, by ear and recording only: the sides 1.4 dB further below the middle in the same music, about 3 dB in
+    // play. The code doesn't give a reason: the GameCube always mixes for Dolby Pro Logic II (mode 8, 0x8001CCC0),
+    // whose front left and right (+-45 degrees) are full left and right, as the Xbox's five speakers have them
     audio::g_output_gain = g_gamecube_loudness ? 2.0f : 1.0f;
     audio::g_output_width = g_gamecube_stereo ? 0.8f : 1.0f;
 }

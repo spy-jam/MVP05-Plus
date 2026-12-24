@@ -167,10 +167,17 @@ int SetRecord(std::string& text, const std::string& rec, const Fields& from) {
 
 // The console lighting (console_lighting): the GameCube's or the PS2's light sets (their datafile.big's "gclighting" or
 // "ps2lighting" records, kept by the Launcher in gamecube/ or ps2/datafile.big from that disc) in place of the Xbox's
-// ("xboxlighting"), field by field by name (the files number their fields differently). The GameCube's differ in 7
-// of the 22 sets: no second key light (Light2, and the dugouts') at 02dusk and 04day parks, a few angles, and a grey
-// haze where the Xbox's default sets are blue and purple. The PS2's differ in most: dimmer key and dugout lights,
-// fewer dugout lights, other angles, bounce light and lighter shadows. The fields only the Xbox has stay as they are.
+// ("xboxlighting"), field by field by name (the files number their fields differently; all three discs have the same
+// fields). The GameCube's differ in 7 of the 20 sets (46 values), most in 02dusk and 04day: no second light in 04day
+// or its dugouts, nor in 02dusk's right dugout. The PS2's differ in 18 (310 values): mostly dimmer lights, fewer dugout lights,
+// tighter rims, lighter shadows in a few. Each program looks its own record up by its hash (Xbox 0xE965431C at
+// 0x27D866, GameCube 0x18556765, PS2 0x0B4DC8D0). The Xbox and the GameCube then use them the same way (RGB / 255,
+// the sky, stadium and ground light at half: 0x272AC0, GameCube 0x80310BCC).
+// Not matched:
+//  - the PS2 changes the summed light before it's used (0x474640): in YIQ, brightness x 0.925 (+ 0.075 on the first of
+//    the 10 rows), colour x 0.897, then all of it x 2.2, some of which may only be for its hardware;
+//  - haze: the fog fields in these records aren't read. It's in each park's own "xbox_render" record, on at 10 day
+//    parks; the GameCube and PS2 discs have no such records for their parks, only a default with it off.
 int ConsoleLighting(bigfile::Archive& big, uint32_t which) {
     const char* folder = which == 1 ? "gamecube" : "ps2";
     const char* console = which == 1 ? "GameCube" : "PS2";

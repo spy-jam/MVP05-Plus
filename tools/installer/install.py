@@ -2314,7 +2314,7 @@ TWEAKS = {
         ("sharp_pixels", None, "Low res pixels: blocky, at 480p (720p in 720p mode); the render scale isn't used", None),
         ("console_lighting", "Stadium lighting",
          "Each console version has its own stadium lighting. The GameCube's drops the Xbox's second key light at some "
-         "parks; the PS2's is dimmer, with fewer dugout lights and lighter shadows. The GameCube's and the PS2's need "
+         "parks; the PS2's is dimmer, with fewer dugout lights and, at some, lighter shadows. The GameCube's and the PS2's need "
          "that disc added in Install.",
          {"MVP 05 Default: Xbox": 0, "GameCube": 1, "PS2": 2}),
         ("rain", "Rain",
