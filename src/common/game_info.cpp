@@ -67,6 +67,7 @@ const app::GameInfo app::kGame = {
                 {"console_lighting", nullptr, &tools::g_console_lighting},  // 0 Xbox, 1 GameCube, 2 PS2 lighting
                 {"gamecube_bars", &tools::g_gamecube_bars, nullptr},  // the GameCube's black bars above and below
                 {"sharp_pixels", &tools::g_sharp_pixels, nullptr},  // drawn at 480, its pixels shown crisp
+                {"audio_output", nullptr, &tools::g_audio_output},  // 0 stereo (current), 1 stereo (improved), 2 surround 5.1
                 {"gamecube_loudness", &tools::g_gamecube_loudness, nullptr},  // the GameCube version's loudness
                 {"gamecube_stereo", &tools::g_gamecube_stereo, nullptr},  // and its narrower stereo
                 {"rain", nullptr, &tools::g_rain},  // 1: the game's rain at every outdoor park, 2: in every game  // EA's depth of field, off on the Xbox

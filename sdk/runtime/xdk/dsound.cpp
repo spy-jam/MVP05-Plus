@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "audio/audio.h"
+#include "audio/speakers.h"
 #include "xbe/xbe.h"
 #include "xdk/hle.h"
 #include "xdk/layout.h"
@@ -208,9 +209,9 @@ void Complete(Voice& v, Packet& pk, uint32_t status) {
     }
 }
 
-// gain of voice channel c on host left and right. A hardware voice holds two channels and owns a run of slots,
-// which alternate left and right.
-void Levels(Voice& v, float g[8][2]) {
+// gain of voice channel c on the host's channels: left and right, or with surround the six speakers (audio/speakers.h).
+// A hardware voice holds two channels and owns a run of slots, which alternate left and right.
+void Levels(Voice& v, uint32_t output, float g[8][6]) {
     static const uint8_t kFront[2] = {0, 1};
     static const uint8_t kQuad[4] = {0, 1, 4, 5};
     static const uint8_t kSurround[6] = {0, 1, 2, 3, 4, 5};
@@ -219,18 +220,29 @@ void Levels(Voice& v, float g[8][2]) {
     uint32_t voices = (std::max<uint32_t>(v.channels, 1) - 1) / 2 + 1;
     uint32_t per = std::max<uint32_t>(n / voices, 2), step = v.channels == 1 ? 1 : 2;
     bool speakers = false;
-    for (uint32_t s = 0; s < n; s++) speakers |= bin[s] < 10 && bin[s] != 3;
+    bool main_bins = false;
+    for (uint32_t s = 0; s < n; s++) speakers |= bin[s] < 10 && bin[s] != 3, main_bins |= bin[s] < 6 && bin[s] != 3;
     for (uint32_t c = 0; c < 8; c++) {
-        g[c][0] = g[c][1] = 0;
+        std::fill(g[c], g[c] + 6, 0.0f);
+        float six[6] = {};
         uint32_t first = (c / 2) * per;
         for (uint32_t s = first + c % 2; c < v.channels && s < first + per && s < n; s += step) {
             uint32_t b = bin[s];
+            if (output != audio::kStereoLoudest) {
+                float x = Db(v.bin_mb[b]) * v.volume * v.headroom;
+                int to = speakers ? audio::SpeakerOfBin(b, main_bins) : -1;
+                if (to >= 0) six[to] = std::max(six[to], x);
+                else if (!speakers) six[0] = std::max(six[0], x), six[1] = six[0];  // (sub or effects only: both sides)
+                continue;
+            }
             if (speakers && (b == 3 || b > 9)) continue;  // sub and effect sends
             float x = Db(v.bin_mb[b]) * v.volume * v.headroom * (b == 2 ? 0.707f : 1.0f);
             // even bins are left, odd right, 2 is the centre
             if (!speakers || b == 2 || !(b & 1)) g[c][0] = std::max(g[c][0], x);
             if (!speakers || b == 2 || (b & 1)) g[c][1] = std::max(g[c][1], x);
         }
+        if (output == audio::kSurround) std::copy(six, six + 6, g[c]);
+        else if (output == audio::kStereoSum) audio::FoldToStereo(six, g[c][0], g[c][1]);
     }
     if (!v.is3d || v.mode == 2) return;
     bool rel = v.mode == 1;  // the position is already in listener space
@@ -252,8 +264,8 @@ void Levels(Voice& v, float g[8][2]) {
     float side = rel ? d[0] : d[0] * right[0] + d[1] * right[1] + d[2] * right[2];
     float pan = dist > 1e-3f ? side / dist : 0.0f;
     for (int c = 0; c < 8; c++) {
-        g[c][0] *= att * std::min(1.0f, 1.0f - pan);
-        g[c][1] *= att * std::min(1.0f, 1.0f + pan);
+        float l = att * std::min(1.0f, 1.0f - pan), r = att * std::min(1.0f, 1.0f + pan);
+        g[c][0] *= l, g[c][1] *= r, g[c][2] *= att, g[c][3] *= att, g[c][4] *= l, g[c][5] *= r;
     }
 }
 
@@ -264,27 +276,31 @@ void Deactivate(Voice& v) {
 }
 
 void Render(float* out, uint32_t frames) {
-    std::memset(out, 0, frames * 2 * sizeof(float));
+    // the frame's channels were settled as the output started; stereo in a surround one plays from its front pair
+    const uint32_t channels = audio::g_channels.load(std::memory_order_relaxed);
+    uint32_t output = audio::g_output.load(std::memory_order_relaxed);
+    if (output == audio::kSurround && channels != 6) output = audio::kStereoSum;
+    const uint32_t used = output == audio::kSurround ? 6 : 2;
+    std::memset(out, 0, frames * channels * sizeof(float));
     std::lock_guard<std::recursive_mutex> lock(g_lock);
     for (auto& [obj, v] : g_voices) {
         if (v.paused || v.sync || (!v.stream && !v.playing)) continue;
-        float g[8][2];
-        Levels(v, g);
+        float g[8][6];
+        Levels(v, output, g);
         // Xbox PCM voices can contain six interleaved speaker channels.
         // Downmix every source channel, including center speech, before interpolation.
-        auto sample_stereo = [&](uint32_t data, uint32_t frame, float& left, float& right) {
-            left = right = 0;
+        auto sample = [&](uint32_t data, uint32_t frame, float* to) {
+            for (uint32_t k = 0; k < used; k++) to[k] = 0;
             for (uint32_t c = 0; c < std::min<uint32_t>(v.channels, 8); ++c) {
-                float sample = Sample(v, data, frame, c);
-                left += sample * g[c][0];
-                right += sample * g[c][1];
+                float x = Sample(v, data, frame, c);
+                for (uint32_t k = 0; k < used; k++) to[k] += x * g[c][k];
             }
         };
         uint32_t base = v.data + v.play_start;
         double step = double(v.freq ? v.freq : v.rate) / audio::kRate;
         for (uint32_t i = 0; i < frames; i++) {
             uint32_t f = uint32_t(v.pos);
-            float a, b, a1, b1;  // this frame and the next, interpolated between
+            float a[6], a1[6];  // this frame and the next, interpolated between
             if (v.stream) {
                 while (!v.packets.empty() && f >= FramesOf(v, v.packets.front().size)) {
                     Packet pk = v.packets.front();
@@ -300,14 +316,13 @@ void Render(float* out, uint32_t frames) {
                     break;
                 }
                 Packet& pk = v.packets.front();
-                sample_stereo(pk.data, f, a, b);
+                sample(pk.data, f, a);
                 if (f + 1 < FramesOf(v, pk.size)) {
-                    sample_stereo(pk.data, f + 1, a1, b1);
+                    sample(pk.data, f + 1, a1);
                 } else if (v.packets.size() > 1) {
-                    sample_stereo(v.packets[1].data, 0, a1, b1);
+                    sample(v.packets[1].data, 0, a1);
                 } else {
-                    a1 = a;
-                    b1 = b;
+                    std::copy(a, a + used, a1);
                 }
             } else {
                 uint32_t start = v.looping ? FramesOf(v, v.loop_start) : 0;
@@ -322,36 +337,34 @@ void Render(float* out, uint32_t frames) {
                     f = uint32_t(v.pos);
                 }
                 if (!v.data) break;
-                sample_stereo(base, f, a, b);
+                sample(base, f, a);
                 uint32_t next = f + 1 < end ? f + 1 : v.looping ? start : f;
-                sample_stereo(base, next, a1, b1);
+                sample(base, next, a1);
             }
             float t = float(v.pos - f);
-            a += (a1 - a) * t;
-            b += (b1 - b) * t;
-            out[i * 2] += a;
-            out[i * 2 + 1] += b;
+            for (uint32_t k = 0; k < used; k++) out[i * channels + k] += a[k] + (a1[k] - a[k]) * t;
             v.pos += step;
         }
     }
     float width = audio::g_output_width.load(std::memory_order_relaxed);
-    if (width != 1.0f) {
+    if (width != 1.0f && used == 2) {
         for (uint32_t i = 0; i < frames; i++) {
-            float mid = (out[i * 2] + out[i * 2 + 1]) * 0.5f, side = (out[i * 2] - out[i * 2 + 1]) * 0.5f * width;
-            out[i * 2] = mid + side;
-            out[i * 2 + 1] = mid - side;
+            float* o = out + i * channels;
+            float mid = (o[0] + o[1]) * 0.5f, side = (o[0] - o[1]) * 0.5f * width;
+            o[0] = mid + side;
+            o[1] = mid - side;
         }
     }
     float gain = audio::g_output_gain.load(std::memory_order_relaxed);
-    if (gain != 1.0f) {
-        // (the GameCube sound: louder; past 0.8 of full scale a soft knee takes the peaks to at most 1)
-        for (uint32_t i = 0; i < frames * 2; i++) {
+    if (gain != 1.0f || output == audio::kStereoSum) {
+        // (the GameCube sound, or speakers added up: louder; past 0.8 of full scale a soft knee takes the peaks to at most 1)
+        for (uint32_t i = 0; i < frames * channels; i++) {
             float x = out[i] * gain, m = std::fabs(x);
             if (m > 0.8f) x = std::copysign(0.8f + 0.2f * std::tanh((m - 0.8f) / 0.2f), x);
             out[i] = x;
         }
     }
-    for (uint32_t i = 0; i < frames * 2; i++) out[i] = std::clamp(out[i], -1.0f, 1.0f);
+    for (uint32_t i = 0; i < frames * channels; i++) out[i] = std::clamp(out[i], -1.0f, 1.0f);
 }
 
 int64_t NowMs() {

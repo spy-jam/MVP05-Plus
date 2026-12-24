@@ -6,14 +6,17 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <mmreg.h>
 #include <xaudio2.h>
 
+#include <algorithm>
 #include <thread>
 #include <chrono>
 #include <vector>
 #include <atomic>
 
 #include "audio/audio.h"
+#include "audio/speakers.h"
 #include "core/log.h"
 
 namespace audio {
@@ -49,17 +52,49 @@ void StartOutput(std::function<void(float*, uint32_t)> render) {
             LOGR("audio: output thread stopped, voices and engine released");
             if (finished) SetEvent(finished);
         };
-        WAVEFORMATEX wf{};
-        wf.wFormatTag = WAVE_FORMAT_IEEE_FLOAT;
-        wf.nChannels = 2;
-        wf.nSamplesPerSec = kRate;
-        wf.wBitsPerSample = 32;
-        wf.nBlockAlign = 8;
-        wf.nAvgBytesPerSec = kRate * 8;
         HRESULT hr = XAudio2Create(&xa, 0, XAUDIO2_DEFAULT_PROCESSOR);
         const char* stage = "XAudio2Create";
         if (SUCCEEDED(hr)) { stage = "CreateMasteringVoice"; hr = xa->CreateMasteringVoice(&master); }
+        // surround if it's asked for and Windows' sound output has the speakers (4, 5.1, 7.1 or more), else stereo
+        uint32_t channels = 2;
+        std::vector<float> matrix;
+        if (SUCCEEDED(hr)) {
+            XAUDIO2_VOICE_DETAILS d{};
+            master->GetVoiceDetails(&d);
+            g_device_channels = d.InputChannels;
+            matrix.resize(6 * size_t(std::max<uint32_t>(d.InputChannels, 1)));
+            if (g_output == kSurround && SurroundMatrix(d.InputChannels, matrix.data())) channels = 6;
+        }
+        WAVEFORMATEXTENSIBLE wx{};
+        WAVEFORMATEX& wf = wx.Format;
+    open:
+        wx = {};
+        wf.wFormatTag = WAVE_FORMAT_IEEE_FLOAT;
+        wf.nChannels = WORD(channels);
+        wf.nSamplesPerSec = kRate;
+        wf.wBitsPerSample = 32;
+        wf.nBlockAlign = WORD(channels * sizeof(float));
+        wf.nAvgBytesPerSec = kRate * wf.nBlockAlign;
+        if (channels == 6) {
+            constexpr GUID kFloat = {0x00000003, 0x0000, 0x0010, {0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71}};
+            wf.wFormatTag = WAVE_FORMAT_EXTENSIBLE;
+            wf.cbSize = sizeof(WAVEFORMATEXTENSIBLE) - sizeof(WAVEFORMATEX);
+            wx.Samples.wValidBitsPerSample = 32;
+            wx.dwChannelMask = 0x3F;  // 5.1: front left and right, centre, sub, back left and right
+            wx.SubFormat = kFloat;
+        }
         if (SUCCEEDED(hr)) { stage = "CreateSourceVoice"; hr = xa->CreateSourceVoice(&voice, &wf); }
+        if (SUCCEEDED(hr) && channels == 6) {
+            stage = "SetOutputMatrix";
+            hr = voice->SetOutputMatrix(nullptr, 6, g_device_channels, matrix.data());
+        }
+        if (FAILED(hr) && channels == 6) {  // stereo, rather than no sound
+            LOGR("audio: surround refused at %s HRESULT=%08lX, stereo instead", stage, static_cast<unsigned long>(hr));
+            if (voice) voice->DestroyVoice(), voice = nullptr;
+            channels = 2;
+            hr = S_OK;
+            goto open;
+        }
         if (SUCCEEDED(hr)) { stage = "SourceVoice::Start"; hr = voice->Start(); }
         if (FAILED(hr)) {
             LOGE("audio: %s failed HRESULT=%08lX; no sound", stage, static_cast<unsigned long>(hr));
@@ -82,9 +117,11 @@ void StartOutput(std::function<void(float*, uint32_t)> render) {
             finish();
             return;
         }
-        LOGR("audio: stereo output started successfully");
+        g_channels = channels;  // before the first render
+        LOGR("audio: %s output started successfully (the device has %u channels)%s", channels == 6 ? "surround" : "stereo",
+             g_device_channels.load(), g_output == kSurround && channels != 6 ? ", so not in surround" : "");
         constexpr uint32_t kFrames = kRate / 100, kSlots = 4;
-        std::vector<float> bufs(kSlots * kFrames * 2);
+        std::vector<float> bufs(kSlots * kFrames * channels);
         for (uint32_t n = 0; !stopping;) {
             XAUDIO2_VOICE_STATE st;
             voice->GetState(&st, XAUDIO2_VOICE_NOSAMPLESPLAYED);
@@ -92,11 +129,11 @@ void StartOutput(std::function<void(float*, uint32_t)> render) {
                 Sleep(2);
                 continue;
             }
-            float* b = &bufs[(n % kSlots) * kFrames * 2];
+            float* b = &bufs[(n % kSlots) * kFrames * channels];
             render(b, kFrames);
             if (stopping) break;
             XAUDIO2_BUFFER xb{};
-            xb.AudioBytes = kFrames * 8;
+            xb.AudioBytes = kFrames * wf.nBlockAlign;
             xb.pAudioData = reinterpret_cast<const BYTE*>(b);
             hr = voice->SubmitSourceBuffer(&xb);
             if (FAILED(hr)) {

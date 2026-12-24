@@ -23,6 +23,7 @@
 
 ## In the game
 - **Front office grade** (Tools menu, F10, *Dynasty*): your grade so far this season, F to A+, and what it would do to next spring's budget. C- or lower brings the front office's warning, and F gets you fired.
+- **Audio output** (*Settings*, *Audio…*, and F10, *Display & Sound*): the game places its sounds among five speakers, and until now only the loudest on each side was heard. *Stereo (improved)* plays them all, so sounds a little off centre are heard there; *Surround 5.1 (test)* sends each to its own speaker, with Windows set to 5.1. *Stereo (current)* stays the default.
 - **All-Star votes:** the Votes column on the game's League News screen, always blank before, now shows each player's votes, the same as League News.
 
 ## Gameplay Adjustments (new tool, test)

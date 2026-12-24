@@ -2327,9 +2327,14 @@ TWEAKS = {
     ],
     # each list from the least to the most, MVP 05 Default where it falls
     "Audio": [
+        ("audio_output", "Audio output",
+         "The game places its sounds among five speakers. Stereo (current) plays only the loudest of them on each side; "
+         "Stereo (improved) plays them all, so sounds a little off centre are heard there. Surround 5.1 sends each to "
+         "its own speaker: set Windows to 5.1 first, or it plays as Stereo (improved).",
+         {"Stereo (current)": 0, "Stereo (improved)": 1, "Surround 5.1 (test)": 2}),
         ("gamecube_loudness", None, "GameCube loudness: as loud as the GameCube version (the Xbox plays its sounds "
                                     "6 dB quieter)", None),
-        ("gamecube_stereo", None, "GameCube stereo: the GameCube version's slightly narrower stereo", None),
+        ("gamecube_stereo", None, "GameCube stereo: the GameCube version's slightly narrower stereo (not with Surround 5.1)", None),
     ],
     "Dynasty": [
         ("pitcher_recovery", "Pitchers' rest",

@@ -90,6 +90,10 @@ gamecube_bars = false
 # enlarged as a blocky square, the look of a console on a TV, in place of drawing at your screen's size. Not sharper:
 # render_percent isn't used while it's on.
 sharp_pixels = false
+# Audio output. The game places its sounds among five speakers: 0 stereo, each side playing only the loudest of its
+# speakers; 1 stereo, each side playing all of them; 2 surround 5.1, each to its own speaker (Windows' sound output set
+# to 5.1; without it, as 1).
+audio_output = 0
 # The GameCube version's loudness: the Xbox plays its sounds 6 dB down and the GameCube doesn't; this plays them as
 # loud as the GameCube (its loudest moments rounded off, not clipped).
 gamecube_loudness = false

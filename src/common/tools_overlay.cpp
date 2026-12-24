@@ -60,6 +60,7 @@ uint32_t g_rain = 0;
 bool g_daylight_parks = false;
 bool g_gamecube_camera = false;
 uint32_t g_console_lighting = 0;
+uint32_t g_audio_output = 0;
 bool g_gamecube_bars = false;
 bool g_sharp_pixels = false;
 bool g_gamecube_loudness = false, g_gamecube_stereo = false;
@@ -91,6 +92,7 @@ void ApplyDisplaySound() {
     // Width, by ear and recording only: the sides 1.4 dB further below the middle in the same music, about 3 dB in
     // play. The code doesn't give a reason: the GameCube always mixes for Dolby Pro Logic II (mode 8, 0x8001CCC0),
     // whose front left and right (+-45 degrees) are full left and right, as the Xbox's five speakers have them
+    audio::g_output = std::min<uint32_t>(g_audio_output, audio::kSurround);
     audio::g_output_gain = g_gamecube_loudness ? 2.0f : 1.0f;
     audio::g_output_width = g_gamecube_stereo ? 0.8f : 1.0f;
 }
@@ -527,8 +529,21 @@ void DisplaySound() {
     SettingBox("Low res pixels: the console's own low resolution, blocky (render scale not used)", "sharp_pixels",
                &g_sharp_pixels);
     ImGui::Separator();
+    static const char* kOutputs[] = {"Stereo (current)", "Stereo (improved)", "Surround 5.1 (test)"};
+    static const uint32_t output_at_start = g_audio_output;
+    int out = int(std::min<uint32_t>(g_audio_output, 2));
+    ImGui::SetNextItemWidth(260 * g_scale);
+    if (ImGui::Combo("Audio output", &out, kOutputs, 3)) {
+        g_audio_output = uint32_t(out);
+        ApplyDisplaySound();
+        SaveSetting("audio_output", std::to_string(out));
+    }
+    if (g_audio_output == 2 && audio::g_channels != 6)
+        Help(output_at_start == 2 ? "Windows' sound output isn't set to 5.1, so this plays as Stereo (improved)."
+                                  : "Saved: Surround 5.1 starts the next time the game starts. Until then this plays as "
+                                    "Stereo (improved).");
     SettingBox("GameCube loudness: as loud as the GameCube version", "gamecube_loudness", &g_gamecube_loudness);
-    SettingBox("GameCube stereo: its slightly narrower stereo", "gamecube_stereo", &g_gamecube_stereo);
+    SettingBox("GameCube stereo: its slightly narrower stereo (not with Surround 5.1)", "gamecube_stereo", &g_gamecube_stereo);
     ImGui::Separator();
     static const char* kLights[] = {"Xbox (MVP 05 Default)", "GameCube", "PS2"};
     static uint32_t started = g_console_lighting;  // what this session's stadiums are lit with
