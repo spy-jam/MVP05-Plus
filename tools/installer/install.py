@@ -2884,8 +2884,8 @@ def playing_time_window(parent, root, tk, ttk, key, saved_cb, cancel_cb):
         names = ("Ace: starts in the rotation", "Starter: starts out of it", "Spot Starter: starts",
                  "Relief: more innings than")
         now = [cfg.get(k, t[2]) for k, t in zip(keys, N_.PT_MARKS)]
-        about = ("What a pitcher needs by his club's 40th game (and as much again every 40 games). The game's "
-                 "own: 8, 7 and 3 starts, and more than 16 innings.")
+        about = ("What a pitcher needs by his club's 40th game (and as much again every 40 games). By default: "
+                 "8, 7 and 3 starts, and more than 16 innings.")
         rng, step, fmt = (1, 60), 1, "%.0f"
     ttk.Label(f, text=about, wraplength=360, justify="left", foreground="#555").grid(row=0, column=0, columnspan=2,
                                                                                     sticky="w", pady=(0, 8))
@@ -5082,33 +5082,34 @@ def console_patcher_tool(frm, root, tk, ttk):
                 yes.append(text)
             else:
                 no.append(text)
-        pr = int(st.get("pitcher_recovery", 100))
-        if pr != 100:
-            offer("five_man", True, "Pitchers' rest 50%", ok=pr == 50)
-            if pr != 50:
-                no[-1] = f"Pitchers' rest {pr}% (only 50% works on a console)"
-        rm = int(st.get("cpu_rest_max", 2))
-        if rm != 2:
-            offer("rest_max", rm, f"CPU rests a game: {rm}")
-        cr = int(st.get("cpu_rest", 0))
-        if cr == 1:
-            offer("cpu_rest_fix", True, "CPU resting: less late in the season")
-        elif cr:
-            no.append("CPU resting: " + ("more rest" if cr == 2 else "never"))
-        tr = int(st.get("dynasty_trainer", 35))
-        if 40 <= tr <= 100:
-            offer("trainer", tr, "Trainers: off" if tr == 70 else f"Trainers rated {tr}")
-        bg = int(st.get("cpu_budget_growth", 60))
-        if bg != 60:
-            offer("budget_growth", bg, f"CPU budgets ${bg / 10:g}M")
-        er = int(st.get("energy_recovery", 30))
-        if er != 30:
-            offer("energy_recovery", er, f"Energy recovery +{er}")
-        def num(key, default):
+
+        def num(key, default):  # (a value typed into the settings file that isn't a number: the default)
             try:
                 return int(st.get(key, default))
             except (TypeError, ValueError):
                 return default
+        pr = num("pitcher_recovery", 100)
+        if pr != 100:
+            offer("five_man", True, "Pitchers' rest 50%", ok=pr == 50)
+            if pr != 50:
+                no[-1] = f"Pitchers' rest {pr}% (only 50% works on a console)"
+        rm = num("cpu_rest_max", 2)
+        if rm != 2:
+            offer("rest_max", rm, f"CPU rests a game: {rm}")
+        cr = num("cpu_rest", 0)
+        if cr == 1:
+            offer("cpu_rest_fix", True, "CPU resting: less late in the season")
+        elif cr:
+            no.append("CPU resting: " + ("more rest" if cr == 2 else "never"))
+        tr = num("dynasty_trainer", 35)
+        if 40 <= tr <= 100:
+            offer("trainer", tr, "Trainers: off" if tr == 70 else f"Trainers rated {tr}")
+        bg = num("cpu_budget_growth", 60)
+        if bg != 60:
+            offer("budget_growth", bg, f"CPU budgets ${bg / 10:g}M")
+        er = num("energy_recovery", 30)
+        if er != 30:
+            offer("energy_recovery", er, f"Energy recovery +{er}")
 
         def on(key):
             return str(st.get(key, False)).lower() in ("true", "1", "yes")
@@ -5396,15 +5397,18 @@ def console_patcher_tool(frm, root, tk, ttk):
         state["busy"] = True
         go_b.configure(state="disabled")
         say("Copying the disc..." if dest else "Patching...")
+        share_it = share.get()
 
         def step(done, total):
             say(f"Copying the disc... {done * 100 // max(total, 1)}%")
 
         def work():
+            did = None
+            why = ""
             try:
                 did = CP.patch(p, dest, o, step)
                 extra = ""
-                if dest and share.get():
+                if dest and share_it:
                     say("Making the patch file...")
                     pf = os.path.splitext(dest)[0] + ".xdelta"
                     CP.make_patch(p, dest, pf, lambda a, b: say(f"Making the patch file... {a * 100 // max(b, 1)}%"))
@@ -5412,15 +5416,22 @@ def console_patcher_tool(frm, root, tk, ttk):
                 say("Done: " + "; ".join(did) + "." + (f"\nSaved as {os.path.basename(dest)}." if dest else "") +
                     extra, "#2a6")
             except (CP.PatchError, D.DiscError, S.ScheduleError, OSError) as e:
-                say(f"Nothing was changed: {e}", "#a33")
+                why = str(e)
             except Exception as e:  # (anything else: said, not lost in the thread)
-                say(f"Nothing was changed: something went wrong ({type(e).__name__}: {e})", "#a33")
+                why = f"something went wrong ({type(e).__name__}: {e})"
             finally:
+                if why and did is not None:  # (the copy is made: only the patch file wasn't)
+                    say("Done: " + "; ".join(did) + f".\nSaved as {os.path.basename(dest)}. The patch file wasn't made: "
+                        f"{why}", "#a60")
+                elif why:
+                    say(f"Nothing was changed: {why}", "#a33")
                 state["busy"] = False
                 frm.after(0, refresh)
         threading.Thread(target=work, daemon=True).start()
 
     def apply_file():
+        if state["busy"]:
+            return
         pf = filedialog.askopenfilename(title="A patch file", filetypes=[("Patch files", "*.xdelta *.vcdiff"),
                                                                          ("All files", "*.*")])
         if not pf:
@@ -5457,6 +5468,8 @@ def console_patcher_tool(frm, root, tk, ttk):
         threading.Thread(target=work, daemon=True).start()
 
     def restore():
+        if state["busy"]:
+            return
         try:
             back = CP.restore_folder(state["path"])
             say("Put back: " + ", ".join(back) + "." if back else "Nothing to put back: the folder is the game's.")
