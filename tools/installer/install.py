@@ -2400,10 +2400,10 @@ TWEAKS = {
          {"MVP 05 Default: doesn't count": False,
           "Last season's playing time counts": True}),
         ("retirement", "Retirement",
-         "The chance a player retires in the off-season, by his age and star level. By default, a 37-year-old "
-         "2-star has a 30% chance, 4- and 5-stars never retire before 40, and everyone has retired by 45.",
+         "The chance a player retires in the off-season, by his age and star level, and lower the better he is for his "
+         "age. By default, a 37-year-old 2-star has up to a 30% chance, and everyone has retired by 45.",
          Slider(25, 200, 25, 100, lambda v: f"{v}%",
-                lambda v: f"a 37-year-old 2-star retires {min(100, round(30 * v / 100))}% of the time",
+                lambda v: f"a 37-year-old 2-star has up to a {min(100, round(30 * v / 100))}% chance",
                 {25: 'Much later', 50: 'Later', 75: 'A little later', 125: 'A little earlier', 150: 'Earlier', 200: 'Much earlier'})),
         ("contract_prices", "Contract prices",
          "What players ask for in a new contract, free agents and your own players alike. By default, it comes from "
@@ -2412,8 +2412,8 @@ TWEAKS = {
                 lambda v: f"a $4M asking price becomes ${4 * v / 100:.1f}M".replace(".0M", "M"),
                 {50: 'Half', 75: 'Lower', 90: 'A little lower', 110: 'A little higher', 125: 'Higher', 150: 'Much higher', 200: 'Double'})),
         ("resign_chance", "Re-signing",
-         "How often your own players agree to a new contract when theirs runs out. By default, an ordinary veteran "
-         "agrees about half the time and a star almost every time.",
+         "How often players re-sign with the CPU clubs when their contracts run out, and with yours when you leave it to "
+         "the game. By default, an ordinary veteran agrees about half the time and a star almost every time.",
          Slider(70, 130, 5, 100, lambda v: f"{50 + v - 100}%",
                 lambda v: f"a player who agreed 50% of the time agrees {50 + v - 100}%",
                 {70: 'Much harder', 85: 'Harder', 115: 'Easier', 130: 'Much easier'})),

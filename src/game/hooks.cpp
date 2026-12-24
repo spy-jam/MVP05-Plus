@@ -237,12 +237,14 @@ uint32_t AwardScale(uint32_t v) {
 
 // The 40/40 goal (FortyForty) has no X: the goal tracker (db_sec, 0x499987/0x499996) reads a player's season
 // home runs and stolen bases (0x1C9A00, 0x1C98E0) and compares each with a fixed 40. For those two reads only, a
-// short season's totals are given as if over 162 games, so 40/40 means about 11/11 in a 46-game season.
+// short season's totals are given as if over 162 games, so 40/40 means 11/11 in a 46-game season. The total given is
+// the highest target that ScaledGoals rounds to it, so a goal is met at exactly the number the goals screen shows
+// (v x 162 / games, cut to a whole number, fell a point short of the target about half the time).
 namespace {
 uint32_t As162(uint32_t v) {
     uint32_t games = SeasonGames();
-    if (games < 12 || games >= 162 || v > 1000) return v;
-    return uint32_t(uint64_t(v) * 162 / games);
+    if (games < 12 || games >= 162 || v == 0 || v > 1000) return v;
+    return uint32_t((uint64_t(v) * 162 + 80) / games);
 }
 }  // namespace
 //

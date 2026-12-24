@@ -1277,6 +1277,12 @@ less often than the table says. The Dynasty Adjustments' Retirement setting scal
   unsigned players let go): under 33 with more than 100 days of injury left, 6 of 15 gone (40%); under 33 and healthy,
   9%; 33 and older and healthy, 16%.
 
+**Re-signing** (resign.csv: chance by age 18-45 and star level, as fractions at +0xA40 of the object 0x475180 makes):
+0x4751F0 tries each of a club's players whose contract is up, best stars first: over 0-1 at random, and with Budgets on
+only when his ask (0x462720) fits, he signs; otherwise he's released (0x1C5730). 0x49A7B0 runs it for organizations:
+called with 0 (offseason, 0x49CB0E) every one but the user's, with 1 (0x1C6795, leaving the re-signings to the game)
+only the user's. A contract talk of your own doesn't read the table.
+
 **The draft** (offseason step 3, 0x49CA3B): with a user-run rookie draft ([+0x107F4] 1) 0x4952F0, otherwise
 0x4840C0 makes the class into the retired players' places (above); then 0x483F20 signs each pick at his ask
 (0x462720) and places him by pick number (0x4721E0: under 25, under 50, under 75, the rest), the order from
