@@ -2418,12 +2418,12 @@ TWEAKS = {
                 lambda v: f"a player who agreed 50% of the time agrees {50 + v - 100}%",
                 {70: 'Much harder', 85: 'Harder', 115: 'Easier', 130: 'Much easier'})),
         ("rookie_quality", "Rookies",
-         "The star levels of the rookies the game makes up each year. By default, 52% are 1-stars and 4% are "
-         "5-stars.",
-         {"Weaker: 62% 1-stars, 2% 5-stars": 3,
-          "MVP 05 Default: 52% 1-stars, 4% 5-stars": 0,
-          "Better: 40% 1-stars, 7% 5-stars": 1,
-          "Much better: 30% 1-stars, 10% 5-stars": 2}),
+         "The star levels of the rookies the game makes up each year. By default, each takes the star level of the "
+         "player he replaces: about 60% are 1-stars and 1% are 5-stars.",
+         {"Weaker: 66% 1-stars, 3% 4- or 5-stars": 3,
+          "MVP 05 Default: about 60% 1-stars, 4% 4- or 5-stars": 0,
+          "Better: 51% 1-stars, 7% 4- or 5-stars": 1,
+          "Much better: 44% 1-stars, 10% 4- or 5-stars": 2}),
         ("energy_use", "Energy use",
          "How much energy players lose from playing. By default an everyday player loses only 1-3 a game and a "
          "catcher about 10, so few regulars ever tire enough to be rested. Needs the game's Energy Level Effect "

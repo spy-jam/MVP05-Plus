@@ -102,9 +102,11 @@ std::string Retire(const std::string& t, double x) {
 
 // star.csv: position,distro,1..5 (the share of rookies at each star level)
 std::string Rookies(const std::string& t, int level) {
-    // 1 better, 2 much better, 3 weaker (the game's: 52% 1-stars, 4% 5-stars)
-    static const double kBetter[3][5] = {{0.40, 0.26, 0.16, 0.11, 0.07}, {0.30, 0.25, 0.20, 0.15, 0.10},
-                                         {0.62, 0.20, 0.10, 0.06, 0.02}};
+    // 1 better, 2 much better, 3 weaker, around 58/27/10/3.5/1.5: what the players they replace average over 22 winters,
+    // which keeps the league's star levels as they are (the file's 52/24/12/8/4 would fill it with stars). The game
+    // draws from this file only when hooks.cpp's sub_004842F0 asks it to.
+    static const double kBetter[3][5] = {{0.51, 0.285, 0.13, 0.05, 0.025}, {0.44, 0.30, 0.155, 0.07, 0.035},
+                                         {0.66, 0.24, 0.07, 0.02, 0.01}};
     std::string out;
     bool header = true;
     std::istringstream in(t);

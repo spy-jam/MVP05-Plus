@@ -75,6 +75,7 @@
 - **League News All-Star starters:** the shortstop and the third baseman were listed at each other's positions.
 - **League News, month by month:** two clubs tied for first are called tied, unsigned players are no longer "signed" by EA's hidden clubs, and unhappy players don't all say the same thing.
 - **League News names:** the injured list is now the Disabled List, as the game calls it, and an outfielder's page gives his own spot (Gary Sheffield: RF, secondary OF, where it said OF twice).
+- **Rookies** (*Dynasty Adjustments*) did almost nothing: each winter's rookies took the star level of the players they replaced, whatever it was set to. Now it decides their star levels, with new choices that keep a long dynasty in line. Also in the Console Patcher.
 - **Player development's line** showed too high a chance above 120%: the game keeps a player's chances from adding up past 100%.
 
 # MVP05-Plus Beta 4.1

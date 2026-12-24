@@ -29,6 +29,11 @@ _f = CP.dynasty_files({"dev_balance": 120}, lambda q: PROG, lambda q: q == CP.PR
 _new = {n.lower(): SC.unpacked(d).decode("latin-1") for n, d in SC.read_big(_f[CP.PROGRESS][0])}
 _row = lambda n: [float(z) for z in next(l for l in _new[n].splitlines() if l.startswith("25,3,")).split(",")[2:5]]
 assert _row("progbadj.csv")[:2] == [0.48, 0.275] and _row("progpadj.csv")[:2] == [0.72, 0.225], (_row("progbadj.csv"),)
+for _s in CP.ROOKIE_SHARES.values():
+    assert abs(sum(_s) - 1) < 1e-9
+_f = CP.dynasty_files({"rookie_quality": 1}, lambda q: ROOK, lambda q: q == CP.ROOKIE)
+_star = SC.unpacked({n.lower(): d for n, d in SC.read_big(_f[CP.ROOKIE][0])}["star.csv"]).decode("latin-1")
+assert "SP,0.05,0.51,0.285,0.13,0.05,0.025" in _star, _star
 assert not CP.dynasty_files({"dev_balance": 100}, lambda q: PROG, lambda q: True)
 
 
@@ -45,6 +50,7 @@ def xbe_at(xbe, va, n):
 def check_xbe(x):
     assert xbe_at(x, 0x19D1A3, 4) == struct.pack("<I", 64)
     assert xbe_at(x, 0x1D050F, 1) == b"\x04"
+    assert xbe_at(x, 0x49CA02, 9)[:5] == b"\x6a\x01\x6a\x01\xe8"  # rookies: star.csv drawn
     assert xbe_at(x, 0x1A72D6, 1) == b"\x90" and xbe_at(x, 0x1A72DC, 2) == b"\x90\x90"
     assert xbe_at(x, 0x1C6EA2, 3) == bytes([0x6A, 15, 0x58]) and xbe_at(x, 0x1C6E8F, 1) == b"\xeb"
     assert xbe_at(x, 0x636004, 4) == struct.pack("<I", 30)

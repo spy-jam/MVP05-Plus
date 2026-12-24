@@ -1433,6 +1433,19 @@ X86_FUNC(sub_001A72D0) {
     LOG_FIRST(3, "resting: club's rest chances made by cpu_rest %u (level %u, column %u)", mode, level, column);
 }
 
+// The winter's rookies (0x4842F0, stdcall: 1 retired players' places only, 1 star levels drawn). Each takes a retired
+// player's place, and the winter's one call (0x49CA06) has him take that player's star level too; with rookie_quality
+// on, it's drawn from rookie.big's star.csv instead (dynasty_data.cpp writes the shares), as the game does itself for a
+// dynasty started with its retirements. His position stays the retired player's.
+X86_EXTERN_FUNC(__imp__sub_004842F0);
+X86_FUNC(sub_004842F0) {
+    if (tools::g_rookie_quality >= 1 && tools::g_rookie_quality <= 3 && kernel::R32(ctx.esp) == 0x49CA0B) {
+        kernel::W32(ctx.esp + 8, 1);
+        LOG_FIRST(3, "rookies: star levels drawn (rookie_quality %u)", tools::g_rookie_quality);
+    }
+    __imp__sub_004842F0(ctx, base);
+}
+
 // How many tired regulars a CPU club rests before a game (cpu_rest_max, the game's 2). 0x1D04A0 (thiscall on the
 // in-game team, the level as its one argument) fills a chances[10] array (0x1A72D0), then, until its list of
 // substitutions (a small vector at [ebp-0x20]: vtable 0x5AE598, data, count, capacity 10, its 10-byte buffer after it)

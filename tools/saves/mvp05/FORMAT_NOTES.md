@@ -840,8 +840,15 @@ The second loop (0x484486: key 0, mode 1) makes new players only while the leagu
 a running dynasty never does. Seen: the league's count of hitters and pitchers at each star level is exactly the same
 in all four saves (1,724 hitters: 616, 435, 352, 211, 110 at 1-5 stars; 1,440 pitchers: 524, 380, 327, 148, 61), and
 the 332 players new in the 2009 spring are 65% 1-stars, 26% 2-stars, 6%, 2%, 1% (the retired players' mix, not
-star.csv's 52/24/12/8/4). So the league's star mix never changes, and the Dynasty Adjustments' Rookies setting (which
-edits star.csv) has next to no effect.
+star.csv's 52/24/12/8/4; 2008's 367: 56, 31, 10, 2, 1). So the league's star mix never changes, and star.csv alone has
+next to no effect.
+- The mode is 0x4842F0's second argument (the first 1: retired players' places only, no filling up to 3,250). Its three
+  calls: the winter's (0x49CA06: 1, 0), a new dynasty's with its retirements (0x1B5876: 1, 1) and a new dynasty's always
+  (0x1CCA3E: 0, 0). GameCube 0x80547610 (winter's bl 0x80553F54, the argument's li r5 at 0x80553F50), PS2 0x6EDC28
+  (jal 0x6FA97C, the argument in its delay slot, 0x6FA980).
+- rookie_quality (1 better, 2 much better, 3 weaker) makes the winter's second argument 1 (hooks.cpp; consolepatch.py
+  the same instruction on a console) and star.csv 51/28.5/13/5/2.5, 44/30/15.5/7/3.5 or 66/24/7/2/1. Simulated over 22
+  winters, 58/27/10/3.5/1.5 leaves the league as the game does; the file's own 52/24/12/8/4 nearly doubles the 4- and 5-stars.
 - Their ratings: rookie.big's tables by star level and position (contact.csv, power.csv, fielding.csv, baserun.csv;
   stamina.csv, control.csv, movement.csv, 4sfbvel.csv for pitchers; discipli.csv, durable.csv, pickoff.csv, ...), in
   5-point bands. Ages 19-22 (2009: 87, 102, 107 and 36). retire.csv: the retirement chance by age and star level.
