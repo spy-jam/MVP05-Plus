@@ -110,6 +110,10 @@ player_full_detail = true
 # star rookies.
 dev_speed = 100
 aging = 100
+# league balance, for long dynasties. dev_balance: 100 as the game; over it pitchers develop more and hitters less, under
+# it the other way (70-130). top_ratings: the percent of a gain above 85 (a fastball above 95 mph) that counts (100: all).
+dev_balance = 100
+top_ratings = 100
 retirement = 100
 contract_prices = 100
 resign_chance = 100

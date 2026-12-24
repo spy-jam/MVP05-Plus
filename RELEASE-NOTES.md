@@ -39,6 +39,9 @@
   - **Rating slips:** rounding costs some ratings a point each spring even when they should hold, so 85 and 90 fielders slide to 80. Fixed, they hold.
   - **Your organization:** the game develops your players by stricter rules than the CPU clubs', counting coaches a dynasty doesn't have and this season's playing time before anyone has played. Set it to the same as the CPU clubs.
   - **Playing time's effect:** last season's big-league playing time counts, for every club. Players who barely played gain less and drop more, fading out at 200 plate appearances or 50 innings, scaled to the season.
+- **League balance** (off by default), for long dynasties. By default, hitters gain on pitchers every year and the top ratings fill up, so after 20 seasons it's a league of 90+ hitters and 98 mph fastballs.
+  - **League balance:** a bar from hitter friendly to pitcher friendly, for how often each side's ratings go up and down each spring. Also in the Console Patcher.
+  - **Top ratings:** how much of a gain above 85, or above 95 mph for a fastball, counts. Ratings already that high aren't lowered.
 - **Short-season injuries** (off by default): in a season shorter than 162 games, a new injury lasts the same share of the season as in a full one, so a 40-day injury is 16 days in a 64-game season. Even the longest injuries heal within the season. Suspensions aren't changed.
 - **Trainers** (dynasty): a club's trainer makes its new injuries up to 40% shorter (rated over 70) or longer (under 70), and clubs whose trainer the game can't find count as 36. Set every club's trainer from 40 to 100, or *Off* (70) so trainers don't change injury lengths. Owner mode keeps its trainers.
 - **Energy recovery:** the energy players get back on a day off, from +5 to +60 (the game's is +30). Needs the game's Energy Level Effect option on.

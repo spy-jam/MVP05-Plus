@@ -2369,6 +2369,21 @@ TWEAKS = {
          Slider(50, 150, 5, 100, lambda v: f"{v}%",
                 lambda v: f"a 34-year-old 3-star declines {min(100, round(50 * v / 100))}% of the time",
                 {50: 'Much gentler', 70: 'Gentler', 85: 'A little gentler', 115: 'A little harsher', 130: 'Harsher', 150: 'Much harsher'})),
+        ("dev_balance", "League balance",
+         "By default, hitters gain on pitchers a little every year, and a long dynasty ends up a hitters' league. This "
+         "changes how often each side's ratings go up and down each spring.",
+         Slider(70, 130, 5, 100, lambda v: "Even" if v == 100 else f"{'Pitchers' if v > 100 else 'Hitters'} +{abs(v - 100)}%",
+                lambda v: ("hitters and pitchers develop as the game has them" if v == 100 else
+                           f"{'pitchers' if v > 100 else 'hitters'} improve {abs(v - 100)}% more often, "
+                           f"{'hitters' if v > 100 else 'pitchers'} {abs(v - 100)}% less"),
+                {80: 'Hitter friendly', 110: 'A little pitcher friendly', 120: 'Pitcher friendly'})),
+        ("top_ratings", "Top ratings",
+         "Keeps the best ratings rare in a long dynasty: how much of a gain above 85, or above 95 mph for a fastball, "
+         "counts each spring. Ratings already that high aren't lowered.",
+         Slider(10, 100, 5, 100, lambda v: f"{v}%",
+                lambda v: ("every gain counts in full" if v == 100 else
+                           f"an 85 who would gain 10 gains about {max(1, round(v / 10))}"),
+                {50: 'A little rarer', 25: 'Rare', 10: 'Very rare'})),
         ("prog_fix_slips", "Rating slips",
          "Ratings are worked out again each spring, and rounding can take a point off one that should stay the same: "
          "85 and 90 fielders slide to 80 over a few seasons.",
@@ -2529,7 +2544,7 @@ DYNASTY_SECTIONS = (
     ("Season", ("injury_length", "injury_season", "dynasty_trainer", "chemistry_effect", "award_full_season")),
     ("Rest", ("pitcher_recovery", "energy_use", "energy_recovery", "energy_tired", "cpu_rest", "cpu_rest_max")),
     ("Playing time", ("playing_time_hitters", "playing_time_pitchers", "playing_time_closers", "happiness_debug")),
-    ("Development", ("dev_speed", "aging", "prog_fix_slips", "prog_equal", "prog_playing_time", "rookie_quality",
+    ("Development", ("dev_speed", "aging", "dev_balance", "top_ratings", "prog_fix_slips", "prog_equal", "prog_playing_time", "rookie_quality",
                      "retirement")),
     ("Money", ("contract_prices", "resign_chance", "cpu_budget_growth")),
     ("Sim games", ("sim_hitting", "sim_cpu_bonus_off")),
@@ -4738,7 +4753,7 @@ PT_CUSTOM_KEYS = ("playing_time_custom_1", "playing_time_custom_2", "playing_tim
                   "playing_time_custom_relief")
 # the Dynasty Adjustments a console can't take
 PLUS_ONLY = ("contract_prices", "award_full_season", "happiness_debug", "prog_fix_slips", "prog_equal",
-             "prog_playing_time", "sim_hitting", "sim_cpu_bonus_off")
+             "prog_playing_time", "top_ratings", "sim_hitting", "sim_cpu_bonus_off")
 
 
 def console_items(group):
@@ -5084,6 +5099,9 @@ def console_patcher_tool(frm, root, tk, ttk):
             v = num(key, default)
             if v != default:
                 offer(key, v, f"{text} {v}%" if key != "resign_chance" else f"{text} {v - 100:+d} points")
+        bal = num("dev_balance", 100)
+        if bal != 100 and 70 <= bal <= 130:
+            offer("dev_balance", bal, f"League balance, {'pitchers' if bal > 100 else 'hitters'} +{abs(bal - 100)}%")
         rq = num("rookie_quality", 0)
         if rq in (1, 2, 3):
             offer("rookie_quality", rq, "Rookies")
@@ -5094,7 +5112,7 @@ def console_patcher_tool(frm, root, tk, ttk):
         cl = num("playing_time_closers", 20)
         if cl and cl != 20:
             offer("closers", cl, f"{title.get('playing_time_closers', 'Closers')} {cl / 100:.2f}")
-        for key, default in (("contract_prices", 100), ("sim_hitting", 100)):
+        for key, default in (("contract_prices", 100), ("sim_hitting", 100), ("top_ratings", 100)):
             if num(key, default) not in (default, 0):
                 no.append(title.get(key, key))
         for key in ("award_full_season", "prog_fix_slips", "prog_equal", "prog_playing_time", "sim_cpu_bonus_off"):

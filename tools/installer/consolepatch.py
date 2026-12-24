@@ -46,7 +46,7 @@ ALREADY = ("this disc was patched before: patch a copy of your original disc ins
 
 # ---------------------------------------------------------------- what each platform takes
 
-DATA_OPTIONS = ("dev_speed", "aging", "retirement", "rookie_quality", "resign_chance")  # data files: every disc
+DATA_OPTIONS = ("dev_speed", "aging", "dev_balance", "retirement", "rookie_quality", "resign_chance")  # data files: every disc
 CODE_OPTIONS = ("five_man", "rest_max", "cpu_rest_fix", "trainer", "budget_growth", "energy_recovery", "energy_use",
                 "energy_tired", "injury_length", "injury_season", "pt_hitters", "pt_pitchers", "chemistry", "closers")
 OPTIONS = {p: ("schedule", "games", "goals", "mods", "tuning", "tuning_what") + CODE_OPTIONS + DATA_OPTIONS
@@ -867,11 +867,14 @@ def dynasty_files(o, read, has):
     """{disc path: (bytes, what)} for development, aging, retirement, rookies and re-signing"""
     files = {}
     up, down = (o.get("dev_speed") or 100) / 100, (o.get("aging") or 100) / 100
-    if (up != 1 or down != 1) and has(PROGRESS):
-        data, names = _edit_big(read(PROGRESS), {n: (lambda t: _development(t, up, down))
-                                                 for n in ("progbadj.csv", "progpadj.csv")})
+    tilt = (min(130, max(70, o.get("dev_balance") or 100)) - 100) / 100  # (over 100: pitchers develop more, hitters less)
+    if (up != 1 or down != 1 or tilt) and has(PROGRESS):
+        data, names = _edit_big(read(PROGRESS), {n: (lambda t, x=x: _development(t, up * (1 + x), down * (1 - x / 2)))
+                                                 for n, x in (("progbadj.csv", -tilt), ("progpadj.csv", tilt))})
         if names:
-            files[PROGRESS] = (data, f"development {round(up * 100)}%, aging {round(down * 100)}%")
+            files[PROGRESS] = (data, ", ".join(z for z in (
+                f"development {round(up * 100)}%, aging {round(down * 100)}%" if up != 1 or down != 1 else "",
+                f"league balance, {'pitchers' if tilt > 0 else 'hitters'} +{abs(round(tilt * 100))}%" if tilt else "") if z))
     retire, q = (o.get("retirement") or 100) / 100, o.get("rookie_quality") or 0
     ed, what = {}, []
     if retire != 1:

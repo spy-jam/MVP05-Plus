@@ -43,6 +43,9 @@ extern bool g_daylight_parks;  // day games in daylight at the parks EA lit as d
 extern bool g_player_full_detail;  // a request for detail level 2 or 3 becomes one for level 1 (hooks.cpp)
 // dynasty data tweaks (dynasty_data.cpp): percents of the game's (100: as the game), resign_chance 100 +/- points,
 // rookie_quality 1 better / 2 much better
+// league balance (off at 100): dev_balance, over 100 pitchers develop more and hitters less, under 100 the other way;
+// top_ratings, the percent of a gain above 85 (a fastball above 95 mph) that counts (hooks.cpp)
+extern uint32_t g_dev_balance, g_top_ratings;
 extern uint32_t g_dev_speed, g_aging, g_retirement, g_contract_prices, g_resign_chance, g_rookie_quality;
 // asked for from the Tools menu, done by the game's thread at the end of a frame (src/game/hooks.cpp)
 // the Gameplay Adjustments (gameplay_tuning.h: datafile.txt's numbers, tuning.cpp), each at the game's value

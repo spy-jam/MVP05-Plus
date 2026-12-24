@@ -63,6 +63,7 @@ uint32_t g_console_lighting = 0;
 bool g_gamecube_bars = false;
 bool g_sharp_pixels = false;
 bool g_gamecube_loudness = false, g_gamecube_stereo = false;
+uint32_t g_dev_balance = 100, g_top_ratings = 100;
 uint32_t g_dev_speed = 100, g_aging = 100, g_retirement = 100, g_contract_prices = 100, g_resign_chance = 100,
          g_rookie_quality = 0;
 uint32_t g_contact_effect = 100, g_power_effect = 100, g_zone_effect = 100, g_blown_calls = 3, g_arguments = 10,

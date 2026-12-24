@@ -24,6 +24,14 @@ opts = dict(chemistry=150, closers=30, energy_use=150, energy_tired=45, injury_l
             energy_recovery=20)
 
 
+# league balance: over 100 the pitchers' table goes up more and down less, the hitters' the other way; 100 changes nothing
+_f = CP.dynasty_files({"dev_balance": 120}, lambda q: PROG, lambda q: q == CP.PROGRESS)
+_new = {n.lower(): SC.unpacked(d).decode("latin-1") for n, d in SC.read_big(_f[CP.PROGRESS][0])}
+_row = lambda n: [float(z) for z in next(l for l in _new[n].splitlines() if l.startswith("25,3,")).split(",")[2:5]]
+assert _row("progbadj.csv")[:2] == [0.48, 0.275] and _row("progpadj.csv")[:2] == [0.72, 0.225], (_row("progbadj.csv"),)
+assert not CP.dynasty_files({"dev_balance": 100}, lambda q: PROG, lambda q: True)
+
+
 def games_on(big):
     have = dict(SC.read_big(big))
     return [set(SC.games_per_team(SC.unpacked(have[n])).values()) for n in SC.SEASON_FILES]

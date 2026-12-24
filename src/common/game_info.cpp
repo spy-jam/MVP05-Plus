@@ -71,6 +71,8 @@ const app::GameInfo app::kGame = {
                 {"rain", nullptr, &tools::g_rain},  // 1: the game's rain at every outdoor park, 2: in every game  // EA's depth of field, off on the Xbox
                 {"dev_speed", nullptr, &tools::g_dev_speed},  // dynasty data tweaks (dynasty_data.cpp)
                 {"aging", nullptr, &tools::g_aging},
+                {"dev_balance", nullptr, &tools::g_dev_balance},  // over 100: pitchers develop more, hitters less
+                {"top_ratings", nullptr, &tools::g_top_ratings},  // % of gains above 85 that count (hooks.cpp)
                 {"retirement", nullptr, &tools::g_retirement},
                 {"contract_prices", nullptr, &tools::g_contract_prices},
                 {"resign_chance", nullptr, &tools::g_resign_chance},

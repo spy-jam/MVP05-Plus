@@ -164,9 +164,12 @@ void Apply() {
     bool any = false;
     {
         std::vector<std::pair<std::string, std::function<std::string(const std::string&)>>> edits;
-        if (up != 1 || down != 1)
-            for (const char* n : {"progbadj.csv", "progpadj.csv"})
-                edits.push_back({n, [=](const std::string& t) { return Development(t, up, down); }});
+        // dev_balance: the side it favors goes up more and down half as much less, the other the opposite
+        const double tilt = (std::clamp<int>(int(tools::g_dev_balance), 70, 130) - 100) / 100.0;
+        for (auto& [n, x] : {std::pair<const char*, double>{"progbadj.csv", -tilt}, {"progpadj.csv", tilt}}) {
+            const double u = up * (1 + x), d = down * (1 - x / 2);
+            if (u != 1 || d != 1) edits.push_back({n, [=](const std::string& t) { return Development(t, u, d); }});
+        }
         if (!edits.empty()) any |= EditBig("progress.big", edits, done);
     }
     {

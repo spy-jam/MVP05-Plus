@@ -1275,16 +1275,57 @@ X86_FUNC(sub_00486200) {
     kernel::W32(ctx.esp + 12, uint32_t(pt));
     __imp__sub_00486200(ctx, base);
 }
-#define PROGRESSION_ROUNDING(addr)                                         \
+// - top_ratings: only that percent of a gain above 85 percent of a rating's range counts (above the rating he had, when
+//   it was higher already), the rest of a point settled by chance; a fastball's velocity (pitching field 5) above 95
+//   mph, the other pitches' velocities (10, 15, 20, 25) not at all: the game keeps those within their types' speeds.
+//   Ratings already there aren't lowered, and losses are the game's. The three functions are thiscall (stack: the
+//   attribute table, the field, the rating as a percent of its range as a float, ...) and leave the new rating in st0;
+//   each table has its own max and min, asked of the attribute table by the field.
+namespace {
+struct Rating {
+    double old = 0, top = 0;  // the rating he had, and where a gain starts to count less (0: it always counts)
+};
+Rating RatingBefore(X86Context& ctx, uint32_t max_fn, uint32_t min_fn, bool pitching) {
+    Rating r;
+    if (tools::g_top_ratings >= 100) return r;
+    uint32_t table = kernel::R32(ctx.esp + 4), field = kernel::R32(ctx.esp + 8), bits = kernel::R32(ctx.esp + 12);
+    bool velocity = pitching && field >= 5 && field % 5 == 0;
+    if (velocity && field != 5) return r;
+    float pct;
+    std::memcpy(&pct, &bits, 4);
+    uint32_t eax = ctx.eax, ecx = ctx.ecx, edx = ctx.edx;
+    ctx.ecx = table;
+    double hi = std::min<double>(int32_t(kernel::CallGuest(ctx, max_fn, {field})), 100);
+    ctx.ecx = table;
+    double lo = int32_t(kernel::CallGuest(ctx, min_fn, {field}));
+    ctx.eax = eax, ctx.ecx = ecx, ctx.edx = edx;
+    if (hi <= lo) return r;
+    r.old = std::round(lo + (hi - lo) * pct / 100);
+    r.top = velocity ? 95 : lo + (hi - lo) * 0.85;
+    return r;
+}
+double RatingAfter(const Rating& r, double now) {
+    double from = std::max(r.old, std::floor(r.top)), gain = std::floor(now + 0.001) - from;
+    if (r.top <= 0 || gain <= 0) return now;
+    static std::mt19937 rng{std::random_device{}()};
+    double kept = std::floor(gain * tools::g_top_ratings / 100.0 + std::uniform_real_distribution<double>(0, 1)(rng));
+    LOG_FIRST(5, "progression: a gain from %.0f to %.0f held to %.0f (top_ratings %u)", r.old, std::floor(now + 0.001),
+              from + kept, tools::g_top_ratings);
+    return from + kept + 0.001;  // (the caller truncates it)
+}
+}  // namespace
+#define PROGRESSION_RATING(addr, max_fn, min_fn, pitching)                 \
     X86_EXTERN_FUNC(__imp__sub_##addr);                                    \
     X86_FUNC(sub_##addr) {                                                 \
+        Rating before = RatingBefore(ctx, max_fn, min_fn, pitching);       \
         __imp__sub_##addr(ctx, base);                                      \
         if (tools::g_prog_fix_slips) ctx.st[ctx.top & 7] += 0.001;         \
+        if (before.top > 0) ctx.st[ctx.top & 7] = RatingAfter(before, ctx.st[ctx.top & 7]); \
     }
-PROGRESSION_ROUNDING(001D2EF0)
-PROGRESSION_ROUNDING(001D2FA0)
-PROGRESSION_ROUNDING(001D3050)
-#undef PROGRESSION_ROUNDING
+PROGRESSION_RATING(001D2EF0, 0x1AC830, 0x1AC860, false)
+PROGRESSION_RATING(001D2FA0, 0x1AC850, 0x1AC880, false)
+PROGRESSION_RATING(001D3050, 0x1AC840, 0x1AC870, true)
+#undef PROGRESSION_RATING
 
 // CPU budgets each spring (FORMAT_NOTES "Front-office rating"): 0x49C0C0 sets an organization's budget for the
 // new season. The user's moves by his grade; every CPU club's goes up by the global at 0x636004 (60, in $100K steps:

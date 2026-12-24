@@ -812,6 +812,18 @@ tendencies from his plate discipline.
   penalty, as the CPU clubs' are.
 - prog_playing_time: every player is given a penalty from last season's big-league numbers (table 0): -20 x (1 -
   used / needed), needed 200 plate appearances or 50 innings x season games / 162; none with no big-league numbers.
+- dev_balance (70-130, 100 the game's; dynasty_data.cpp, and consolepatch.py on a console): t = (it - 100) / 100;
+  progpadj's Up x (1 + t) and Down x (1 - t/2), progbadj's Up x (1 - t) and Down x (1 + t/2).
+- top_ratings (10-100, 100 the game's; hooks.cpp, MVP05-Plus only): that percent of a gain above 85% of a rating's range
+  counts, or above the rating he had when that's higher; a fastball's velocity (pitching field 5) above 95 mph. Losses
+  and ratings already up there aren't touched.
+- Why (simulated from a fresh 2005 dynasty with the stock tables, retire.csv and rookie.big; big-leaguers, 22 springs,
+  2005 -> 2027): hitters with 85+ contact 20 -> 109, 85+ power 17 -> 83, 95+ power 0 -> 21; fastballs of 98+ 5 -> 289;
+  pitchers' control and movement 67.8 -> 64.7. With dev_balance 120 and top_ratings 25: 37, 23, 0, 101 and 64.5. The
+  test dynasty's real saves go the same way, the fastballs slower than simulated (98+: 30 in 2007, 51 in 2009, 84
+  simulated).
+- Its field ids: hitters' 0x14 0x15 (manager), 0x0F-0x13, 0x0C-0x0E; contact/power 0 and 1 by hand; pitchers' 0 stamina,
+  1 pickoff, each pitch p's 5p + 2, 5p + 4 and 5p + 5, the last its velocity.
 - The log shows the user's staff modifiers the first time (to see what a dynasty's missing coaches give).
 
 ## Star power, rookies, injuries, simulated games, CPU clubs (Xbox default.xbe, MVP05-Plus, 2026-12-21)
