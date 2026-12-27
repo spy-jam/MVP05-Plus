@@ -1,0 +1,16 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "MVP Baseball 2005",
+  "wikidata": "Q3841700",
+  "system": "Xbox",
+  "type": "recomp",
+  "project": "MVP05-Plus",
+  "status": "released",
+  "targets": ["Windows"],
+  "toolchain": "XboxXBERecomp",
+  "approach": "Static recompilation, built on Mad Dog's PC port",
+  "original": {"serial": "45410056"},
+  "maintainers": [{"name": "spy_jam", "link": "https://github.com/spy-jam"}],
+  "links": [{"label": "Mad Dog's PC port", "url": "https://github.com/maddog847"}],
+  "notes": "Needs your own Xbox copy. Also runs on SteamOS through Proton."
+}
