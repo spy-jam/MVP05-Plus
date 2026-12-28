@@ -12,6 +12,10 @@
 - **Your Dynasty Adjustments on a console:** the same on GameCube, Xbox and PS2: Pitchers' rest 50%, Energy use, Energy recovery, Tired below, Injury length, Short-season injuries, CPU rests a game, CPU resting, Trainers, CPU budgets, Team chemistry's effect, Hitters', Pitchers' and Closers' playing time, Player development, Aging, Retirement, Re-signing and Rookies. On a console, Trainers apply to owner mode too. The page lists which of yours go in and which are for MVP05-Plus only (Contract prices, Short-season awards, the progression fixes and Sim games).
 
 ## Save Editor
+- **Breaks** (*Players*, *Pitching*): pick which way each pitch breaks, such as *Down, glove side*. The game has this for every pitch but never shows it. Picking another type of pitch sets the way that type usually breaks.
+- **Contract is in the Players tab** now, with the same Find as his ratings and pitching.
+- **A longer player list:** Find shows five players at a time instead of three, in the same size window.
+- **Everything where you'd look for it:** plate discipline, bunting, star power and top prospect are in *Ratings*, and a pitcher's pickoff move and delivery are in *Pitching*. *Details* has the tendencies, spray chart and look.
 - **Player card from the Trade Finder:** double-clicking a player in the Trade Finder now opens his card on top of it.
 - **Clubs in alphabetical order** in the Trade, Trade Finder, Lineups and Transactions lists.
 
@@ -31,6 +35,7 @@
 - **Hitting:** Contact's effect, Power's effect and Hot and cold zones: how much each one counts.
 - **Pitching:** CPU pitchers' pace (how long they wait before a pitch) and Tired pitchers' injuries (how tired a pitcher has to be before he's in danger).
 - **Umpires:** Blown calls on close plays at a base (needs the game's Base Umpire Blown Calls option on) and Arguments.
+- **Type your own number** in the box beside any bar, here and in Dynasty Adjustments. It can be between the bar's steps, and for some settings past its end (Injury length goes from 10% to 400%).
 
 ## Dynasty Adjustments
 - **On tabs:** Season, Rest, Playing time, Development, Money and Sim games, every setting on one line.

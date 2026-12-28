@@ -2299,10 +2299,13 @@ def fit_to_tab(nb, min_tab=None):
 class Slider:
     """A setting picked on a sliding bar, in place of a dropdown's choices: lo to hi in steps, its MVP 05 Default value,
     short(v), the value beside the bar, describe(v), what it does, and marks, the old choices' names by value. The line
-    under the bar names the choice the bar is on (if it's one) and says what it does."""
-    def __init__(self, lo, hi, step, default, short, describe, marks=None):
+    under the bar names the choice the bar is on (if it's one) and says what it does. The value beside the bar is a box
+    a number can be typed in, in the units it shows: any whole value from least to most (the bar's ends, or wider where
+    the game takes more), between the bar's steps too."""
+    def __init__(self, lo, hi, step, default, short, describe, marks=None, least=None, most=None):
         self.lo, self.hi, self.step, self.default = lo, hi, step, default
         self.short, self.describe, self.marks = short, describe, marks or {}
+        self.least, self.most = lo if least is None else least, hi if most is None else most
 
     def snap(self, v):
         try:
@@ -2311,10 +2314,45 @@ class Slider:
             return self.default
         return int(min(self.hi, max(self.lo, self.lo + round((v - self.lo) / self.step) * self.step)))
 
+    def keep(self, v):
+        """a saved or typed value, as it is when the game takes it, else the nearest it does"""
+        try:
+            v = int(v)
+        except (TypeError, ValueError, OverflowError):
+            return self.default
+        return v if v == self.default else min(self.most, max(self.least, v))
+
+    @staticmethod
+    def shown(text):
+        """the number in what the box shows ("55%", "$4.5M", "Off", "Hitters +10%"), or None"""
+        t = str(text).strip().lower()
+        m = re.search(r"-?\d+(?:[.,]\d+)?|-?[.,]\d+", t)
+        if not m:
+            return 0.0 if t in ("off", "even") else None
+        n = float(m.group().replace(",", "."))
+        return -n if "hitter" in t else n
+
+    def typed(self, text):
+        """the value whose number is nearest the one typed, or None when there's no number in it"""
+        if str(text).strip().lower() in ("default", self.short(self.default).lower()):
+            return self.default
+        want = self.shown(text)
+        if want is None:
+            return None
+        num = lambda v: v if self.shown(self.short(v)) is None else self.shown(self.short(v))
+        return min({self.default, *range(self.least, self.most + 1)},
+                   key=lambda v: (abs(num(v) - want), abs(v - self.default), v))
+
     def label(self, v):
         name = "MVP 05 Default" if v == self.default else self.marks.get(v)
         text = self.describe(v)
         return f"{name}: {text}" if name else text[:1].upper() + text[1:]
+
+def percent(x):
+    """a percentage in short: to the half when it's as good as one (a typed 13% is kept as 13.05%), else a tenth"""
+    half = round(x * 2) / 2
+    return f"{half if half and abs(x - half) <= 0.076 else round(x, 1):g}%"
+
 
 TWEAKS = {
     "Graphics": [
@@ -2362,7 +2400,8 @@ TWEAKS = {
          "worst ones months. How often players get hurt is set by the game's Injury sliders.",
          Slider(25, 300, 25, 100, lambda v: f"{v}%",
                 lambda v: f"a 20-day injury lasts {20 * v // 100} days",
-                {25: 'Much shorter', 50: 'Shorter', 75: 'A little shorter', 150: 'Longer', 200: 'Much longer', 300: 'Longest'})),
+                {25: 'Much shorter', 50: 'Shorter', 75: 'A little shorter', 150: 'Longer', 200: 'Much longer', 300: 'Longest'},
+                least=10, most=400)),
         ("playing_time_hitters", "Hitters' playing time",
          "How many times a hitter has to bat a game to be happy with his role. A starter bats about 4 times a "
          "game. By default: Indispensable 4.2, Everyday 3.5, Situational 2.65, Backup 1.35.",
@@ -2389,9 +2428,9 @@ TWEAKS = {
         ("chemistry_effect", "Team chemistry's effect",
          "How much your club's team chemistry changes its ratings in its games: good chemistry helps, bad hurts. "
          "Needs the game's Team Chemistry Effect option on.",
-         Slider(0, 200, 25, 100, lambda v: f"{7 * v / 100:g}%" if v else "Off",
-                lambda v: f"chemistry moves ratings up to {7 * v / 100:g}% either way" if v else "chemistry doesn't count",
-                {0: 'Off', 50: 'Half', 150: 'Strong', 200: 'Double'})),
+         Slider(0, 200, 25, 100, lambda v: f"{percent(7 * v / 100)}" if v else "Off",
+                lambda v: f"chemistry moves ratings up to {percent(7 * v / 100)} either way" if v else "chemistry doesn't count",
+                {0: 'Off', 50: 'Half', 150: 'Strong', 200: 'Double'}, most=300)),
         ("award_full_season", "Short-season awards",
          "In a season shorter than 162 games, award races and All-Star votes count numbers at a 162-game pace, so a "
          "reliever's few great innings don't outweigh a hitter's whole season. The stats themselves don't change.",
@@ -2480,7 +2519,7 @@ TWEAKS = {
          "option on for the ratings to drop; resting happens either way.",
          Slider(50, 300, 25, 100, lambda v: f"{v}%",
                 lambda v: f"an everyday player loses about {max(1, round(2 * v / 100))} a game, a catcher {round(10 * v / 100)}",
-                {50: 'Less', 150: 'More', 200: 'Much more', 300: 'Most'})),
+                {50: 'Less', 150: 'More', 200: 'Much more', 300: 'Most'}, least=10, most=500)),
         ("cpu_rest", "CPU resting",
          "Before each game the CPU clubs rest up to two tired regulars, more often the more tired they are (a player "
          "in the 30s sits 60% of the time). EA built in less resting late in the season and in the playoffs, but a "
@@ -2507,7 +2546,7 @@ TWEAKS = {
                            f"every club's trainer rated {v}: injuries up to {round(40 * (70 - v) / 34)}% longer"
                            if v < 70 else
                            f"every club's trainer rated {v}: injuries up to {round(40 * (v - 70) / 30)}% shorter"),
-                {70: 'Off'})),
+                {70: 'Off'}, least=40)),
         ("energy_recovery", "Energy recovery",
          "How much energy players get back on a day off (less after a game). Needs the game's Energy Level Effect "
          "option on.",
@@ -2545,19 +2584,19 @@ TWEAKS["Gameplay"] = [
     ("contact_effect", "Contact's effect",
      "How much a hitter's contact changes how well he meets the ball. By default, up to 15% better or worse than a "
      "hitter with 50 contact. Most big-leaguers are over 50, so more also means a few more hits.",
-     Slider(0, 200, 10, 100, lambda v: f"{15 * v / 100:g}%" if v else "Off",
-            lambda v: f"100 contact meets the ball {15 * v / 100:g}% better, 0 contact {15 * v / 100:g}% worse" if v
-            else "every hitter meets the ball the same", {0: 'Off', 50: 'Half', 200: 'Double'})),
+     Slider(0, 200, 10, 100, lambda v: f"{percent(15 * v / 100)}" if v else "Off",
+            lambda v: f"100 contact meets the ball {percent(15 * v / 100)} better, 0 contact {percent(15 * v / 100)} worse" if v
+            else "every hitter meets the ball the same", {0: 'Off', 50: 'Half', 200: 'Double'}, most=300)),
     ("power_effect", "Power's effect",
      "How much a hitter's power changes how hard he hits the ball. By default, up to 15% harder or softer than a hitter "
      "with 50 power. Most big-leaguers are over 50, so more also means a few more home runs.",
-     Slider(0, 200, 10, 100, lambda v: f"{15 * v / 100:g}%" if v else "Off",
-            lambda v: f"100 power hits the ball {15 * v / 100:g}% harder, 0 power {15 * v / 100:g}% softer" if v
-            else "every hitter hits the ball as hard", {0: 'Off', 50: 'Half', 200: 'Double'})),
+     Slider(0, 200, 10, 100, lambda v: f"{percent(15 * v / 100)}" if v else "Off",
+            lambda v: f"100 power hits the ball {percent(15 * v / 100)} harder, 0 power {percent(15 * v / 100)} softer" if v
+            else "every hitter hits the ball as hard", {0: 'Off', 50: 'Half', 200: 'Double'}, most=300)),
     ("zone_effect", "Hot and cold zones",
      "How much a pitch in a hitter's hot or cold zone changes how well he meets it. By default, up to 10% either way.",
-     Slider(0, 300, 25, 100, lambda v: f"{10 * v / 100:g}%" if v else "Off",
-            lambda v: f"up to {10 * v / 100:g}% better in his hottest zone, {10 * v / 100:g}% worse in his coldest" if v
+     Slider(0, 300, 25, 100, lambda v: f"{percent(10 * v / 100)}" if v else "Off",
+            lambda v: f"up to {percent(10 * v / 100)} better in his hottest zone, {percent(10 * v / 100)} worse in his coldest" if v
             else "hot and cold zones don't count", {0: 'Off', 50: 'Half', 200: 'Double', 300: 'Triple'})),
     ("pitch_pace", "CPU pitchers' pace",
      "How long a CPU pitcher waits before each pitch. By default, 1 to 2 seconds when you bat: longer for a new hitter "
@@ -2570,13 +2609,13 @@ TWEAKS["Gameplay"] = [
      "hurt him. How often pitchers get hurt is also set by the game's Pitcher Injury Frequency slider.",
      Slider(0, 50, 5, 20, lambda v: f"{v}%" if v else "Off",
             lambda v: f"pitchers are in danger under {v}% energy" if v else "tired pitchers are in no extra danger",
-            {0: 'Off', 10: 'Later', 30: 'Sooner', 50: 'Much sooner'})),
+            {0: 'Off', 10: 'Later', 30: 'Sooner', 50: 'Much sooner'}, most=100)),
     ("blown_calls", "Blown calls",
      "How often the umpire misses a close play at a base and calls an out runner safe. Needs the game's Base Umpire "
      "Blown Calls option on.",
      Slider(0, 25, 1, 3, lambda v: f"{v}%",
             lambda v: f"{v} in 100 close plays are missed" if v else "the umpires never miss one",
-            {0: 'Never', 10: 'Often', 25: 'One in four'})),
+            {0: 'Never', 10: 'Often', 25: 'One in four'}, most=100)),
     ("arguments", "Arguments",
      "How often a close call at a base starts an argument. A blown call always does.",
      Slider(0, 100, 5, 10, lambda v: f"{v}%",
@@ -2611,6 +2650,34 @@ def default_choice(choices, key=None):
     return next((v for k, v in choices.items() if k.startswith("MVP 05 Default")), list(choices.values())[0])
 
 
+def slider_moves(spec, var, bar, box, line):
+    """what moves a Slider's bar, its number box and the line under it together: (put(value), the bar's command, the
+    box's when a number has been typed in it)"""
+    busy = [False]
+
+    def put(n):
+        busy[0] = True  # (the bar calls its command when it's set: a value between its steps, or past its end, stays)
+        try:
+            bar.set(min(spec.hi, max(spec.lo, n)))
+        finally:
+            busy[0] = False
+        box.set(spec.short(n))
+        line.configure(text=spec.label(n))
+        if var.get() != n:
+            var.set(n)
+
+    def moved(v):
+        if not busy[0]:
+            put(spec.snap(v))
+
+    def typed(_=None):
+        if box.get() == spec.short(var.get()):
+            return
+        n = spec.typed(box.get())
+        put(var.get() if n is None else n)
+    return put, moved, typed
+
+
 def tweak_controls(parent, items, saved, tk, ttk, row=0, width=58, about=None, on_change=None, custom=None):
     """The controls for a list of TWEAKS items, from row on in parent's grid: checkboxes, or a title, an
     explanation and a dropdown. With about (a function taking a title and a text), a dropdown is one row, its title
@@ -2633,33 +2700,29 @@ def tweak_controls(parent, items, saved, tk, ttk, row=0, width=58, about=None, o
             row_f = ttk.Frame(parent)
             row_f.grid(row=r, column=1, sticky="w", padx=(14, 0), pady=(3, 0))
             var = tk.IntVar(value=choices.default)
-            value_l = ttk.Label(row_f, text=choices.short(choices.default), width=7, anchor="w")
+            box_v = tk.StringVar(value=choices.short(choices.default))
+            wide = max(len(choices.short(v)) for v in range(choices.lo, choices.hi + 1))
+            value_e = ttk.Entry(row_f, textvariable=box_v, width=max(7, wide + 1))
             # (the line under the bar: the choice it's on and what that does, changing as it slides)
             line = ttk.Label(parent, text=choices.label(choices.default), foreground="#555", font=("Segoe UI", 8))
             line.grid(row=r + 1, column=1, sticky="w", padx=(14, 0), pady=(0, 4))
-
-            def moved(v, var=var, spec=choices, value_l=value_l, line=line, holder=[]):
-                n = spec.snap(v)
-                if holder and abs(float(v) - n) > 1e-6:
-                    holder[0].set(n)  # (on its steps: comes back here with n)
-                    return
-                value_l.configure(text=spec.short(n))
-                line.configure(text=spec.label(n))
-                if var.get() != n:
-                    var.set(n)
-            bar_ = ttk.Scale(row_f, from_=choices.lo, to=choices.hi, orient="horizontal", length=220, command=moved)
-            moved.__defaults__[-1].append(bar_)
+            bar_ = ttk.Scale(row_f, from_=choices.lo, to=choices.hi, orient="horizontal", length=220)
+            put, moved, typed = slider_moves(choices, var, bar_, box_v, line)
+            bar_.configure(command=moved)
             for keys, d in ((("<Left>", "<Down>"), -1), (("<Right>", "<Up>"), 1)):
                 for k_ in keys:
-                    bar_.bind(k_, lambda _, d=d, var=var, spec=choices, b=bar_:
-                              (b.set(spec.snap(var.get() + d * spec.step)), "break")[1])
+                    bar_.bind(k_, lambda _, d=d, var=var, spec=choices, put=put:
+                              (put(spec.snap(var.get() + d * spec.step)), "break")[1])
+            for k_ in ("<Return>", "<KP_Enter>", "<FocusOut>", "<Unmap>"):
+                value_e.bind(k_, typed, add="+")
+            value_e.bind("<FocusIn>", lambda _, e=value_e: e.after_idle(lambda: e.selection_range(0, "end")), add="+")
             bar_.pack(side="left")
-            value_l.pack(side="left", padx=(10, 0))
-            for w in (name, bar_, value_l, line):
+            value_e.pack(side="left", padx=(10, 0))
+            for w in (name, bar_, value_e, line):
                 for event in ("<Enter>", "<FocusIn>"):
                     w.bind(event, lambda _, title=title, text=text: about(title, text), add="+")
             r += 2
-            controls.append((key, var, (choices, bar_, (value_l, line))))
+            controls.append((key, var, (choices, put)))
             continue
         if choices is not None and about:
             name = ttk.Label(parent, text=title)
@@ -2712,13 +2775,9 @@ def tweak_controls(parent, items, saved, tk, ttk, row=0, width=58, about=None, o
                 var.set(saved.get(key, CHECK_DEFAULTS.get(key, False)) is True)
                 continue
             if isinstance(c[0], Slider):
-                spec, bar_, (value_l, line) = c
+                spec, put = c
                 v = saved.get(key, spec.default)
-                v = spec.snap(v) if isinstance(v, int) and not isinstance(v, bool) else spec.default
-                var.set(v)
-                bar_.set(v)
-                value_l.configure(text=spec.short(v))
-                line.configure(text=spec.label(v))
+                put(spec.keep(v) if isinstance(v, int) and not isinstance(v, bool) else spec.default)
                 continue
             choices, box = c
             if key in custom:  # (its custom choice named for what's set)
@@ -2737,7 +2796,7 @@ def tweak_controls(parent, items, saved, tk, ttk, row=0, width=58, about=None, o
             var.set(name)
 
     def values():
-        out = {key: (var.get() if c is None else c[0].snap(var.get()) if isinstance(c[0], Slider) else
+        out = {key: (var.get() if c is None else c[0].keep(var.get()) if isinstance(c[0], Slider) else
                      c[0].get(var.get(), default_choice(c[0], key)))
                for key, var, c in controls}
         for key in custom:  # (custom is saved by its window, with its numbers: not by picking it)
@@ -5194,7 +5253,7 @@ def console_patcher_tool(frm, root, tk, ttk):
         st = console_settings(root, "Gameplay")[0] if st is None else st
         yes = []
         for key, title, _about, bar_ in TWEAKS["Gameplay"]:
-            v = bar_.snap(st.get(key, bar_.default))
+            v = bar_.keep(st.get(key, bar_.default))
             if v != bar_.default:
                 yes.append(f"{title} {bar_.short(v)}")
         return TU.gameplay_edits(st), yes
@@ -5877,18 +5936,25 @@ def save_editor_tool(frm, root, tk, ttk):
         return e
 
     def finder(parent, label, keep, height=5):
-        """a name box, Find and a list of the players found (keep(editor, key): the ones this tab is for); returns
-        (the list, the found [(key, name)], a function giving the chosen key or None)"""
-        ttk.Label(parent, text=label).grid(row=0, column=0, sticky="w")
-        line = ttk.Frame(parent)
-        line.grid(row=0, column=1, sticky="w", padx=(10, 0))
+        """a name box, Find and, beside them, a list of the players found (keep(editor, key): the ones this tab is
+        for); returns (the list, the found [(key, name)], a function giving the chosen key or None)"""
+        area = ttk.Frame(parent)
+        area.grid(row=0, column=0, columnspan=2, sticky="w")
+        ttk.Label(area, text=label).grid(row=0, column=0, sticky="nw", pady=(3, 0))
+        line = ttk.Frame(area)
+        line.grid(row=0, column=1, sticky="nw", padx=(10, 0))
+        under = ttk.Frame(area)
+        under.grid(row=1, column=1, sticky="nw", padx=(10, 0), pady=(6, 0))
         q = tk.StringVar()
         ent = ttk.Entry(line, textvariable=q, width=24)
         ent.pack(side="left")
         go = ttk.Button(line, text="Find")
         go.pack(side="left", padx=6)
-        lst = tk.Listbox(parent, height=height, width=44, exportselection=False)
-        lst.grid(row=1, column=1, sticky="w", padx=(10, 0), pady=4)
+        lst = tk.Listbox(area, height=height, width=40, exportselection=False)
+        lst.grid(row=0, column=2, rowspan=2, sticky="nw", padx=(10, 0))
+        more = ttk.Scrollbar(area, orient="vertical", command=lst.yview)
+        more.grid(row=0, column=3, rowspan=2, sticky="ns")
+        lst.configure(yscrollcommand=more.set)
         found = []
 
         def run(*_):
@@ -5906,7 +5972,7 @@ def save_editor_tool(frm, root, tk, ttk):
 
         go.configure(command=run)
         ent.bind("<Return>", run)
-        lst.line, lst.query = line, q  # (for a button beside Find, and to look a player up from code)
+        lst.under, lst.query = under, q  # (for a button under the name, and to look a player up from code)
         chosen = lambda: found[lst.curselection()[0]][0] if lst.curselection() else None
         return lst, found, chosen, run
 
@@ -5917,13 +5983,13 @@ def save_editor_tool(frm, root, tk, ttk):
             raise E.EditError(f"{what}: give it as a number")
         return max(0, min(top, v))
 
-    # ---- players: one Find for his Ratings, Pitching, Player Info and Details, each a tab under it --------------
+    # ---- players: one Find for his Ratings, Pitching, Contract, Player Info and Details, each a tab under it ----
     plf = ttk.Frame(book, padding=10)
     book.add(plf, text="Players")
     plf.columnconfigure(1, weight=1)
-    slist, sfound, schosen, srun = finder(plf, "Player", lambda e, k: True, height=3)
-    screate = ttk.Button(slist.line, text="Create player...")
-    screate.pack(side="left", padx=(12, 0))
+    slist, sfound, schosen, srun = finder(plf, "Player", lambda e, k: True)
+    screate = ttk.Button(slist.under, text="Create player...")
+    screate.pack(side="left")
 
     def create_player():
         """a new free agent: name, position, bats and throws, age, number and a starting level for every rating"""
@@ -6002,9 +6068,9 @@ def save_editor_tool(frm, root, tk, ttk):
     screate.configure(command=create_player)
     pbook = ttk.Notebook(plf)
     pbook.grid(row=2, column=0, columnspan=2, sticky="nwe", pady=(6, 0))
-    # (Ratings, Pitching and Player Info share one height, the tallest's, so switching among them doesn't resize the
+    # (Ratings, Pitching, Contract and Player Info share one height, the tallest's, so switching among them doesn't resize the
     # window; only Details, much taller, makes it grow while it's open)
-    pbook.after_idle(lambda: fit_to_tab(pbook, min_tab=("Ratings", "Pitching", "Player Info")))
+    pbook.after_idle(lambda: fit_to_tab(pbook, min_tab=("Ratings", "Pitching", "Contract", "Player Info")))
     shows = {}  # (each tab's show; a tab is read when it's opened, once a player, so edits on another tab stay)
 
     def sshow(*_):
@@ -6040,7 +6106,7 @@ def save_editor_tool(frm, root, tk, ttk):
     def scleared(*_):
         pbook.tab(pf, state="normal")
         st["shown"] = set()
-        for b_ in (psave, asave, nsave, dsave, days_box, heal_b):
+        for b_ in (psave, asave, csave, cpers, nsave, dsave, days_box, heal_b):
             b_.configure(state="disabled")
 
     slist.bind("<<ListboxSelect>>", sshow)
@@ -6063,21 +6129,39 @@ def save_editor_tool(frm, root, tk, ttk):
     ttk.Label(top, text="Position").grid(row=0, column=6, sticky="w", padx=(14, 4))
     ttk.Combobox(top, textvariable=role, values=[E.PRIMARY[c] for c in E.PITCHER], state="readonly",
                  width=5).grid(row=0, column=7)
+    pdet = {}  # (his pickoff move and delivery, kept with the rest of a player: E.DETAILS)
+    for c, (n, top_) in enumerate((("pickoff", 100), ("delivery", 127))):
+        pdet[n] = tk.StringVar()
+        ttk.Label(top, text=E.DETAIL[n][1]).grid(row=1, column=2 * c, sticky="w", padx=(4 if c == 0 else 14, 4),
+                                                 pady=(4, 0))
+        ttk.Spinbox(top, textvariable=pdet[n], from_=0, to=top_, width=6).grid(row=1, column=2 * c + 1, pady=(4, 0))
     grid = ttk.Frame(pf)
     grid.grid(row=3, column=0, columnspan=2, sticky="w", pady=(6, 0))
-    for c, t in enumerate(("", "Pitch", "Movement", "Control", "Velocity")):
+    for c, t in enumerate(("", "Pitch", "Movement", "Breaks", "Control", "Velocity")):
         ttk.Label(grid, text=t, foreground="#666").grid(row=0, column=c, sticky="w", padx=4)
     kinds = ["(none)"] + [E.PITCHES[k] for k in sorted(E.PITCHES)]
     rows = []
     for i in range(4):
         ttk.Label(grid, text=f"Pitch {i + 2}").grid(row=i + 1, column=0, sticky="w", padx=4)
-        kv, mv, cv, vv = tk.StringVar(), tk.StringVar(), tk.StringVar(), tk.StringVar()
-        ttk.Combobox(grid, textvariable=kv, values=kinds, state="readonly", width=18).grid(row=i + 1, column=1,
-                                                                                            padx=4, pady=1)
+        kv, mv, bv, cv, vv = (tk.StringVar() for _ in range(5))
+        kbox = ttk.Combobox(grid, textvariable=kv, values=kinds, state="readonly", width=18)
+        kbox.grid(row=i + 1, column=1, padx=4, pady=1)
+        kbox.bind("<<ComboboxSelected>>", lambda _, i=i: pkind(i), add="+")
         ttk.Spinbox(grid, textvariable=mv, from_=0, to=100, increment=5, width=6).grid(row=i + 1, column=2, padx=4)
-        ttk.Spinbox(grid, textvariable=cv, from_=0, to=100, increment=1, width=6).grid(row=i + 1, column=3, padx=4)
-        ttk.Spinbox(grid, textvariable=vv, from_=0, to=100, increment=1, width=6).grid(row=i + 1, column=4, padx=4)
-        rows.append((kv, mv, cv, vv))
+        bbox = ttk.Combobox(grid, textvariable=bv, values=[n for w_, n in E.BREAK_NAMES.items() if w_],
+                            state="readonly", width=16)
+        bbox.grid(row=i + 1, column=3, padx=4)
+        ttk.Spinbox(grid, textvariable=cv, from_=0, to=100, increment=1, width=6).grid(row=i + 1, column=4, padx=4)
+        ttk.Spinbox(grid, textvariable=vv, from_=0, to=100, increment=1, width=6).grid(row=i + 1, column=5, padx=4)
+        rows.append((kv, mv, bv, cv, vv))
+
+    def pkind(i):
+        """another pitch picked: it breaks the way that type usually does, until another way is picked"""
+        kind = next((n for n, t in E.PITCHES.items() if t == rows[i][0].get()), 0)
+        try:
+            rows[i][2].set(editor().usual_break(st["pk"], kind) if kind else "")
+        except Exception:  # (no player picked yet)
+            rows[i][2].set("")
     pbar = ttk.Frame(pf)
     pbar.grid(row=4, column=0, columnspan=2, sticky="we", pady=(8, 0))
     psave = ttk.Button(pbar, text="Save pitching", state="disabled")
@@ -6089,17 +6173,21 @@ def save_editor_tool(frm, root, tk, ttk):
             return
         try:
             p = editor().pitches(k)
+            det = editor().details(k)
         except Exception as ex:
             return say(f"Can't read that save: {ex}", "#a33")
         st["pk"] = k
+        for n, v in pdet.items():
+            v.set(det.get(n, ""))
         st["prole"] = editor().positions(k)[0]
         role.set(E.PRIMARY.get(st["prole"], ""))
         sv_.set(p["stamina"]), fc_.set(p["fastball"]["control"]), fv_.set(p["fastball"]["velocity"])
-        for (kv, mv, cv, vv), q in zip(rows, p["pitches"]):
+        for (kv, mv, bv, cv, vv), q in zip(rows, p["pitches"]):
             if q:
                 kv.set(q["name"]), mv.set(E.movement_shown(q["movement"])), cv.set(q["control"]), vv.set(q["velocity"])
+                bv.set(editor().break_name(k, q["way"]))
             else:
-                kv.set("(none)"), mv.set(""), cv.set(""), vv.set("")
+                kv.set("(none)"), mv.set(""), bv.set(""), cv.set(""), vv.set("")
         psave.configure(state="normal")
 
     def psave_go():
@@ -6108,7 +6196,7 @@ def save_editor_tool(frm, root, tk, ttk):
             k = st["pk"]
             e.set_pitching(k, number(sv_, "Stamina"), number(fc_, "Fastball control"),
                            number(fv_, "Fastball velocity", E.TOP_FASTBALL))
-            for i, (kv, mv, cv, vv) in enumerate(rows):
+            for i, (kv, mv, bv, cv, vv) in enumerate(rows):
                 name = kv.get()
                 kind = next((n for n, t in E.PITCHES.items() if t == name), 0)
                 if kind:
@@ -6116,12 +6204,14 @@ def save_editor_tool(frm, root, tk, ttk):
                         m, c, v = (int(float(z.get())) for z in (mv, cv, vv))
                     except ValueError:
                         return say(f"Pitch {i + 2}: give its movement, control and velocity as numbers.", "#a33")
-                    e.set_pitch(k, i, kind, E.movement_kept(m), max(0, min(100, c)), max(0, min(100, v)))
+                    e.set_pitch(k, i, kind, E.movement_kept(m), max(0, min(100, c)), max(0, min(100, v)),
+                                e.break_way(k, bv.get()) if bv.get() else None)
                 else:
                     e.set_pitch(k, i, 0, 0, 0, 0)
             r_ = next((c for c in E.PITCHER if E.PRIMARY[c] == role.get()), st.get("prole"))
             if r_ != st.get("prole"):
                 e.set_positions(k, r_)
+            e.set_details(k, **{n: number(v, E.DETAIL[n][1], 127) for n, v in pdet.items()})
             e.write(root, "Save Editor - pitching")
         except Exception as ex:
             return say(f"Nothing was changed: {ex}.", "#a33")
@@ -6150,6 +6240,10 @@ def save_editor_tool(frm, root, tk, ttk):
     ttk.Label(apos_row, text="Secondary").pack(side="left", padx=(24, 4))
     asec_box = ttk.Combobox(apos_row, textvariable=asec, state="readonly", width=6)
     asec_box.pack(side="left")
+    adet = dict(discipline=tk.StringVar(), bunting=tk.StringVar(), starpower=tk.StringVar(), prospect=tk.BooleanVar())
+    ttk.Label(apos_row, text=E.DETAIL["starpower"][1]).pack(side="left", padx=(24, 4))
+    ttk.Spinbox(apos_row, textvariable=adet["starpower"], from_=0, to=7, width=4).pack(side="left")
+    ttk.Checkbutton(apos_row, variable=adet["prospect"], text=E.DETAIL["prospect"][1]).pack(side="left", padx=(24, 0))
 
     def asec_list(*_):
         """the game's Second Position list: None, every position but his own, OF, IF, UTIL (a DH he has kept)"""
@@ -6173,8 +6267,11 @@ def save_editor_tool(frm, root, tk, ttk):
             # (the fielding and running ratings go by fives above 50, by tens below: the game's steps)
             ttk.Spinbox(agrid, textvariable=avars[n], from_=0, to=100, increment=1 if n in hit else 5,
                         width=6).grid(row=i, column=col + 1, pady=1)
+    for i, n in enumerate(("discipline", "bunting"), start=len(hit)):
+        ttk.Label(agrid, text=E.DETAIL[n][1]).grid(row=i, column=0, sticky="w", padx=(4, 4))
+        ttk.Spinbox(agrid, textvariable=adet[n], from_=0, to=100, increment=5, width=6).grid(row=i, column=1, pady=1)
     ttk.Label(af, foreground="#666", wraplength=540, justify="left", text=(
-        "Fielding and running go by tens to 50, then by fives.")).grid(
+        "Fielding, running, discipline and bunting go by tens to 50, then by fives.")).grid(
         row=7, column=0, columnspan=2, sticky="w", pady=(6, 0))
     abar = ttk.Frame(af)
     abar.grid(row=8, column=0, columnspan=2, sticky="we", pady=(8, 0))
@@ -6234,6 +6331,7 @@ def save_editor_tool(frm, root, tk, ttk):
             e = editor()
             r = e.ratings(k)
             pos = e.positions(k)
+            det = e.details(k)
         except Exception as ex:
             return say(f"Can't read that save: {ex}", "#a33")
         st["ak"], st["apos"] = k, pos
@@ -6245,6 +6343,8 @@ def save_editor_tool(frm, root, tk, ttk):
             b_.configure(state="disabled" if pitcher else "readonly")
         for n, v in avars.items():
             v.set(r[n])
+        for n, v in adet.items():
+            v.set(det[n])
         asave.configure(state="normal")
 
     def asave_go():
@@ -6258,6 +6358,9 @@ def save_editor_tool(frm, root, tk, ttk):
                 s_ = None if asec.get() == NONE else next(c for c, n in E.SECONDARY.items() if n == asec.get())
                 if (p_, s_ if s_ != p_ else None) != was:
                     e.set_positions(k, p_, s_)
+            e.set_details(k, **{n: v.get() if n == "prospect" else number(v, E.DETAIL[n][1],
+                                                                         7 if n == "starpower" else 100)
+                                for n, v in adet.items()})
             e.write(root, "Save Editor - ratings")
         except Exception as ex:
             return say(f"Nothing was changed: {ex}.", "#a33")
@@ -6394,10 +6497,10 @@ def save_editor_tool(frm, root, tk, ttk):
     nsave.configure(command=nsave_go)
 
     # ---- contracts -------------------------------------------------------------------------------------------
-    cf = ttk.Frame(book, padding=10)
-    book.add(cf, text="Contract")
+    cf = ttk.Frame(pbook, padding=8)
+    pbook.insert(str(nf), cf, text="Contract")
     cf.columnconfigure(1, weight=1)
-    clist, cfound, cchosen, _ = finder(cf, "Player", lambda e, k: k in e.save["placed"])
+    cchosen = schosen
     cgrid = ttk.Frame(cf)
     cgrid.grid(row=2, column=0, columnspan=2, sticky="w", pady=(6, 0))
     cpay, cyears = tk.StringVar(), tk.StringVar()
@@ -6504,9 +6607,21 @@ def save_editor_tool(frm, root, tk, ttk):
             return
         try:
             e = editor()
-            c = e.contract(k)
+            on_club = k in e.save["placed"]
+            c = e.contract(k) if on_club else None
         except Exception as ex:
             return say(f"Can't read that save: {ex}", "#a33")
+        if not on_club:
+            st["ck"] = st["cstatus"] = None
+            for v_ in (cpay, cyears, clevel, crole):
+                v_.set("")
+            chappy.set(False)
+            for l_, t_ in ((cinfo, "He isn't with a club, so he has no contract. Sign him in Transactions."),
+                           (chnow, ""), (cmoney, ""), (cplay, "")):
+                l_.configure(text=t_)
+            for w_ in (chappy_box, csave, cpers):
+                w_.configure(state="disabled")
+            return
         st["ck"], st["ce"] = k, e
         if c:
             cpay.set(f"{c[0] / 1e6:.1f}"), cyears.set(c[1])
@@ -6572,8 +6687,7 @@ def save_editor_tool(frm, root, tk, ttk):
             " Your team is over its budget now: the game will ask to let the CPU cut your rosters." if over else ""),
             "#b26b00" if over else "#1a7f37")
 
-    clist.bind("<<ListboxSelect>>", cshow)
-    clist.bind("<<Cleared>>", lambda _: (csave.configure(state="disabled"), cpers.configure(state="disabled")))
+    shows[str(cf)] = cshow
 
     def personality_window():
         """his personality, what each weighs and what counts, in a window; picked and saved there"""
@@ -7390,8 +7504,8 @@ def save_editor_tool(frm, root, tk, ttk):
     xfind.configure(command=trade_finder)
     book.bind("<<NotebookTabChanged>>", lambda _: book.select() == str(xf) and xload(), add="+")
 
-    # ---- details: discipline, bunting, star power, prospect; tendencies and spray against each hand; pickoff and
-    # delivery; his look (E.DETAILS) -------------------------------------------------------------------------------
+    # ---- details: tendencies and spray against each hand; his look (E.DETAILS; its discipline, bunting, star power and
+    # prospect are on the Ratings tab, a pitcher's pickoff and delivery on the Pitching tab) -------------------------
     df = ttk.Frame(pbook, padding=8)
     pbook.add(df, text="Details")
     df.columnconfigure(1, weight=1)
@@ -7415,15 +7529,7 @@ def save_editor_tool(frm, root, tk, ttk):
         fr.grid(row=0, column=col, sticky="nw", padx=(0, 8))
         return fr
 
-    hit = dsection(0, "Hitting")
-    for r, name in enumerate(("discipline", "bunting", "starpower", "prospect")):
-        ttk.Label(hit, text=E.DETAIL[name][1]).grid(row=r, column=0, sticky="w")
-        dspin(hit, name, r, 1)
-    ttk.Label(hit, text="Pickoff move").grid(row=4, column=0, sticky="w", pady=(6, 0))
-    dspin(hit, "pickoff", 4, 1)
-    ttk.Label(hit, text="Delivery").grid(row=5, column=0, sticky="w")
-    dspin(hit, "delivery", 5, 1)
-    tend = dsection(1, "Tendencies (vs RHP / vs LHP)")
+    tend = dsection(0, "Tendencies (vs RHP / vs LHP)")
     for c, t in enumerate(("Fastball", "Slow brk", "Hard brk")):
         ttk.Label(tend, text=t, foreground="#666").grid(row=0, column=1 + c, columnspan=1)
     r = 1
@@ -7433,7 +7539,7 @@ def save_editor_tool(frm, root, tk, ttk):
             for c, p_ in enumerate(("fb", "slow", "hard")):
                 dspin(tend, f"{a_}_{p_}_{h}", r, 1 + c)
             r += 1
-    spray = dsection(2, "Spray chart (%)")
+    spray = dsection(1, "Spray chart (%)")
     ttk.Label(spray, text="RHP", foreground="#666").grid(row=0, column=1)
     ttk.Label(spray, text="LHP", foreground="#666").grid(row=0, column=2)
     for r, (p_, pn) in enumerate((("lf", "To left"), ("cf", "To center"), ("rf", "To right"), ("hr", "Home runs"),
@@ -7471,7 +7577,7 @@ def save_editor_tool(frm, root, tk, ttk):
             if name in d:
                 v.set(d[name])
                 dwidgets[name].state(["!disabled"])
-            else:  # (a hitter has no pickoff or delivery)
+            else:
                 v.set("" if not isinstance(v, tk.BooleanVar) else False)
                 dwidgets[name].state(["disabled"])
         dsave.configure(state="normal")
@@ -8252,15 +8358,12 @@ def save_editor_tool(frm, root, tk, ttk):
             box.set("(no dynasty, owner mode or roster saves yet: start one and save it)")
         load_sources(keep=old in folders)
         if old and old not in folders:  # (the save is gone: nothing found in it stays picked)
-            for lst_g, b_ in ((slist, psave), (clist, csave)):
-                lst_g.delete(0, "end")
-                b_.configure(state="disabled")
+            slist.delete(0, "end")
             scleared()
         kind_tabs()
         team_refresh()
 
-    box.bind("<<ComboboxSelected>>", lambda _: (say(""), load_sources(), [(lst.delete(0, "end"), b.configure(
-        state="disabled")) for lst, b in ((slist, psave), (clist, csave))], scleared(),
+    box.bind("<<ComboboxSelected>>", lambda _: (say(""), load_sources(), slist.delete(0, "end"), scleared(),
         kind_tabs(), team_refresh(), book.select() == str(xf) and xload(), book.select() == str(ff) and ffill(),
         book.select() == str(lf) and lfill()))
     return lambda: (say(""), load_saves())

@@ -23,7 +23,7 @@ bars = {it[0]: it[3] for it in install.TWEAKS["Gameplay"]}
 assert set(bars) == set(KEYS) and all(bars[k].default == d for k, d in T.GAMEPLAY_DEFAULTS.items()), "defaults"
 assert sorted(k for _, ks in install.GAMEPLAY_SECTIONS for k in ks) == sorted(KEYS), "a setting on no tab"
 assert T.gameplay_edits({}) == [] == T.gameplay_edits(T.GAMEPLAY_DEFAULTS), "the defaults change nothing"
-cases = [dict(T.GAMEPLAY_DEFAULTS, **{k: v}) for k, b in bars.items() for v in range(b.lo, b.hi + 1, b.step)]
+cases = [dict(T.GAMEPLAY_DEFAULTS, **{k: v}) for k, b in bars.items() for v in {*range(b.lo, b.hi + 1, b.step), b.least, b.most}]
 cases.append({k: b.hi for k, b in bars.items()})
 cases.append({k: b.lo for k, b in bars.items()})
 
@@ -46,6 +46,7 @@ for c in cases:
     assert all(after[r][f] == v for r in recs for f, v in recs[r].items() if (r, f) not in want), "another number changed"
 print(len(cases), "settings: every number found, nothing else changed")
 
+cases += [dict(T.GAMEPLAY_DEFAULTS, **{k: v}) for k, b in bars.items() for v in range(b.least, b.most + 1)]  # (typed)
 cxx = shutil.which("g++") or shutil.which("clang++")
 if cxx:
     d = tempfile.mkdtemp()

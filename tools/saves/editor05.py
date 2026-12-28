@@ -77,6 +77,10 @@ BREAKS = {1: 4, 2: 4, 3: 4, 4: 3, 5: 4, 6: 6, 7: 4, 8: 3, 9: 7, 10: 6, 11: 4, 12
 # slip of EA's). set_pitch left 0 on every pitch it saved before Beta 4.2: that's how settle_breaks knows whose to put
 # back
 BREAK_NEVER_0 = (2, 3, 4, 5, 6, 7, 8, 9)
+# the ways to pick from, by which side of the plate from the pitcher's own arm, so they read the same for either hand
+# (a left-hander's number is 8 less it). 0, straight up, isn't one to pick: settle_breaks would take it for a mistake
+BREAK_NAMES = {4: "Down", 3: "Down, arm side", 2: "Arm side", 1: "Up, arm side", 5: "Down, glove side", 6: "Glove side",
+               7: "Up, glove side", 0: "Up"}
 TOP_FASTBALL = 101  # (Nolan Ryan's)
 PITCH_BITS = (59, 160)  # (pitches 2-5, their types to the last velocity: what restore_pitches copies)
 # the pitching table is a 4-byte head and then 1800 records of 20 bytes, five words each (the decomp's
@@ -419,22 +423,40 @@ class Editor:
         out = []
         for p, t in SLOTS:
             kind = (v >> t) & 15
-            out.append(dict(kind=kind, name=PITCHES.get(kind, ""), movement=f(p) & 15, control=f(p + 7),
-                            velocity=f(p + 14)) if kind else None)
+            out.append(dict(kind=kind, name=PITCHES.get(kind, ""), movement=f(p) & 15, way=(f(p) >> 4) & 7,
+                            control=f(p + 7), velocity=f(p + 14)) if kind else None)
         return dict(stamina=f(32), current=f(CURRENT), fastball=dict(control=f(45), velocity=f(52)), pitches=out)
 
-    def set_pitch(self, k, slot, kind, movement, control, velocity):
+    def break_name(self, k, way):
+        """BREAK_NAMES' name of the way a pitch of his breaks (from his own arm side)"""
+        return BREAK_NAMES[8 - way if way and self.info(k)["throws"] == 1 else way]
+
+    def break_way(self, k, name):
+        """the record's number for a BREAK_NAMES name, for the hand he throws with"""
+        way = next(w for w, n in BREAK_NAMES.items() if n == name)
+        return 8 - way if way and self.info(k)["throws"] == 1 else way
+
+    def usual_break(self, k, kind):
+        """the name of the way a pitch of this type usually breaks"""
+        return self.break_name(k, self._break(k, kind))
+
+    def set_pitch(self, k, slot, kind, movement, control, velocity, way=None):
+        """one of pitches 2-5; way: the way it breaks (0-7), else as it did, or as its type does when it's another"""
         if not 0 <= slot < 4:
             raise EditError("a pitcher has four pitches besides his fastball (slots 0-3)")
         if kind and kind not in PITCHES:
             raise EditError(f"no pitch type {kind}")
         at, v = self._bits(k)
         p, t = SLOTS[slot]
-        way, was = (v >> (p + 4)) & 7, (v >> t) & 15
+        old, was = (v >> (p + 4)) & 7, (v >> t) & 15
         if not kind and not was:
             return  # (an empty one stays as it is: the game keeps numbers in some)
-        if kind != was:  # (another pitch: it breaks as that type does)
-            way = self._break(k, kind) if kind else 0
+        if way is not None and not 0 <= way <= 7:
+            raise EditError(f"no way to break {way}")
+        if not kind:
+            way = 0
+        elif way is None:  # (another pitch: it breaks as that type does)
+            way = old if kind == was else self._break(k, kind)
         v &= ~(15 << t)
         v |= (kind & 15) << t
         for off, val, top in ((0, movement, 15), (7, control, 100), (14, velocity, 100)):
