@@ -302,6 +302,29 @@ check("Graphics' default", s["rain"] == 0 and (s["vsync"], s["fsr1"], s["audio_o
 audio()
 check("Audio's default", ST.read(root)["audio_output"] == 0)
 
+# --- a 4:3 screen: Widescreen has a resolution to pick that is widescreen, and its own is refused without an error
+install.desktop_resolution = lambda: (1024, 768)
+ST.write(root, dict(ST.DEFAULTS, width=0, height=0))
+tk.ttk.Combobox.return_value.bind.reset_mock()
+n43 = len(vars_made)
+install.settings_tab(MagicMock(), root, tk, tk.ttk)
+tick()
+aspect43 = next(x for x in vars_made[n43:] if x.get() == "Standard (4:3)")
+res43 = next(x for x in vars_made[n43:] if str(x.get()).startswith("Current desktop"))
+aspect43.set("Widescreen (16:9)")
+for c_ in tk.ttk.Combobox.return_value.bind.call_args_list:
+    if c_.args[0] == "<<ComboboxSelected>>":
+        try:
+            c_.args[1](None)
+        except TypeError:
+            pass
+tick()
+check("Widescreen on a 4:3 screen saves", (ST.read(root)["width"], ST.read(root)["height"]) == (1280, 720))
+res43.set("Current desktop resolution (1024 x 768)")
+tick()
+check("a 4:3 screen's own resolution isn't saved as widescreen", ST.read(root)["width"] == 1280)
+install.desktop_resolution = real_desk
+
 # --- Xbox video mode: xbox_720p and tv_480p as one choice; 720p isn't offered in 4:3 and comes back after it
 def video_tab(**kw):
     ST.write(root, dict(ST.DEFAULTS, width=1920, height=1080, **kw))

@@ -3097,7 +3097,8 @@ def settings_tab(tabs, root, tk, ttk):
         return [WIDE, *(n for n in ULTRAS if more.get() or n not in EXTRAS), NARROW]
     current = f"Current desktop resolution ({desk[0]} x {desk[1]})" if desk else "Current desktop resolution"
     fit43 = f"Fit to your screen ({desk[1] * 4 // 3} x {desk[1]})" if desk else None
-    lists = {WIDE: [current, "1280 x 720", "1600 x 900", "1920 x 1080", "2560 x 1440", "3840 x 2160"],
+    # (a 4:3 screen's own resolution isn't widescreen: not offered there)
+    lists = {WIDE: ([current] if not desk or desk[0] * 2 >= desk[1] * 3 else []) + ["1280 x 720", "1600 x 900", "1920 x 1080", "2560 x 1440", "3840 x 2160"],
              **{name: ([current] if name == desk_shape else []) + rs for name, (_, rs) in ULTRAS.items()},
              NARROW: ([fit43] if fit43 else []) + ["640 x 480", "800 x 600", "1024 x 768", "1280 x 960", "1440 x 1080",
                                                    "1600 x 1200", "1920 x 1440", "2880 x 2160"]}
@@ -3301,6 +3302,8 @@ def settings_tab(tabs, root, tk, ttk):
             if quiet:
                 bad[0] = True
                 return
+            if not (w and h):  # the desktop's
+                w, h = desk or (16, 9)
             is_ = ultra_shape(w, h) or (WIDE if is_wide(w, h) else NARROW)
             note.configure(text=f"Not saved: {w} x {h} is {is_}: pick that aspect ratio" + (
                 " (tick More ratios)" if is_ not in shapes() else "") + ", or another resolution.", foreground="#a33")
