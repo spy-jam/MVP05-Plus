@@ -269,6 +269,11 @@ for desk, own in (((1920, 1080), None), ((3440, 1440), "Ultrawide (21:9)"), ((51
         install.settings_tab(MagicMock(), root, tk, tk.ttk)
         mode, aspect, res = vars_made[start:start + 3]
         check(f"{name} comes back", aspect.get() == name)
+        listed = [c.kwargs["values"] for c in tk.ttk.Combobox.return_value.configure.call_args_list
+                  if "Standard (4:3)" in c.kwargs.get("values", ())][-1]
+        rare = name in ("Ultrawide (24:10)", "Ultrawide (24:9)", "Triple screen (16:3)")
+        check(f"More ratios is {'on' if rare else 'off'} for it", name in listed and
+              len(listed) == (7 if rare else 4))
         s = shape("Widescreen (16:9)")
         check("16:9 turns it off", s["ultrawide"] is False)
         s = shape("Standard (4:3)")

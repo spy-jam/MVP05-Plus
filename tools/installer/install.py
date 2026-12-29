@@ -3096,6 +3096,12 @@ def settings_tab(tabs, root, tk, ttk):
             return None
         return by_size.get((w, h)) or min(ULTRAS, key=lambda name: abs(ULTRAS[name][0] - w / h))
     desk_shape = ultra_shape(*desk) if desk else None
+    # the less usual ones are listed when More ratios is ticked, or when one is this screen's
+    EXTRAS = [n for n in ("Ultrawide (24:10)", "Ultrawide (24:9)", "Triple screen (16:3)") if n != desk_shape]
+    more = tk.BooleanVar(value=False)
+
+    def shapes():
+        return [WIDE, *(n for n in ULTRAS if more.get() or n not in EXTRAS), NARROW]
     current = f"Current desktop resolution ({desk[0]} x {desk[1]})" if desk else "Current desktop resolution"
     fit43 = f"Fit to your screen ({desk[1] * 4 // 3} x {desk[1]})" if desk else None
     lists = {WIDE: [current, "1280 x 720", "1600 x 900", "1920 x 1080", "2560 x 1440", "3840 x 2160"],
@@ -3108,7 +3114,7 @@ def settings_tab(tabs, root, tk, ttk):
     rows = [
         ("Display mode", ttk.Combobox(frm, textvariable=mode, values=["Windowed", "Borderless", "Fullscreen"],
                                       state="readonly", width=34)),
-        ("Aspect ratio", ttk.Combobox(frm, textvariable=aspect, values=[WIDE, *ULTRAS, NARROW], state="readonly", width=34)),
+        ("Aspect ratio", ttk.Combobox(frm, textvariable=aspect, values=shapes(), state="readonly", width=34)),
         ("Resolution", res_box),
         ("Render scale (%)", ttk.Spinbox(frm, textvariable=scale, from_=25, to=200, increment=25, width=34)),
         ("Frame rate cap", ttk.Combobox(frm, textvariable=fps, values=list(fps_names), state="readonly", width=34)),
@@ -3120,8 +3126,11 @@ def settings_tab(tabs, root, tk, ttk):
         widget.grid(row=2 + i, column=1, sticky="w", padx=(12, 0), pady=2)
     ttk.Label(frm, text="(or type your own, width x height)", foreground="#666").grid(
         row=4, column=2, sticky="w", padx=8)
-    shape_lbl = ttk.Label(frm, text="", foreground="#666")
-    shape_lbl.grid(row=3, column=2, sticky="w", padx=8)
+    shape_f = ttk.Frame(frm)
+    shape_f.grid(row=3, column=2, sticky="w", padx=8)
+    ttk.Checkbutton(shape_f, text="More ratios", variable=more, command=lambda: more_changed()).pack(side="left")
+    shape_lbl = ttk.Label(shape_f, text="", foreground="#666")
+    shape_lbl.pack(side="left", padx=(10, 0))
     # (sharp pixels, in Graphics, draws at the console's own size: the render scale does nothing then, so say so)
     sharp_lbl = ttk.Label(frm, text="", foreground="#8a5a00", wraplength=260, justify="left")
     sharp_lbl.grid(row=5, column=2, sticky="w", padx=8)
@@ -3183,7 +3192,7 @@ def settings_tab(tabs, root, tk, ttk):
         return ultra_shape(w, h) == shape if shape in ULTRAS else is_wide(w, h) == (shape == WIDE)
 
     def shape_note():
-        shape_lbl.configure(text="More of the field; menus stay 16:9" if aspect.get() in ULTRAS else "")
+        shape_lbl.configure(text="Menus stay 16:9" if aspect.get() in ULTRAS else "")
 
     wide_720 = [True]  # 720p mode as it was in 16:9, for switching back
     warn = [""]  # (a note shape_changed has for the person, said with "Saved")
@@ -3213,6 +3222,13 @@ def settings_tab(tabs, root, tk, ttk):
 
     rows[1][1].bind("<<ComboboxSelected>>", shape_changed)
 
+    def more_changed():
+        """More ratios ticked or not: the list with or without them (one of them in use then goes back to 16:9)"""
+        rows[1][1].configure(values=shapes())
+        if aspect.get() not in shapes():
+            aspect.set(WIDE)
+            shape_changed()
+
     def load():
         loading[0] = True
         try:
@@ -3228,6 +3244,9 @@ def settings_tab(tabs, root, tk, ttk):
         w, h = int(s.get("width") or 0), int(s.get("height") or 0)
         aspect.set(NARROW if not is_wide(w, h) else (
                    s.get("ultrawide") is True and ultra_shape(*((w, h) if w and h else desk or (16, 9)))) or WIDE)
+        if aspect.get() in EXTRAS:
+            more.set(True)
+        rows[1][1].configure(values=shapes())
         shape_note()
         res_box.configure(values=lists[aspect.get()])
         if not (w and h):
@@ -3265,8 +3284,9 @@ def settings_tab(tabs, root, tk, ttk):
             if quiet:
                 bad[0] = True
                 return
-            note.configure(text=f"Not saved: {w} x {h} is {ultra_shape(w, h) or (WIDE if is_wide(w, h) else NARROW)}: pick "
-                                f"that aspect ratio, or another resolution.", foreground="#a33")
+            is_ = ultra_shape(w, h) or (WIDE if is_wide(w, h) else NARROW)
+            note.configure(text=f"Not saved: {w} x {h} is {is_}: pick that aspect ratio" + (
+                " (tick More ratios)" if is_ not in shapes() else "") + ", or another resolution.", foreground="#a33")
             return
         try:
             fp = fps_names[fps.get()] if fps.get() in fps_names else int(fps.get())
