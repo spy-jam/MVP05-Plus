@@ -279,6 +279,8 @@ def carry_history(root, old_folder, new_folder):
         src, dst = os.path.join(news, safe(was)), os.path.join(news, safe(now))
         if os.path.isdir(src) and not os.path.exists(dst):
             shutil.copytree(src, dst)
+        import draft05
+        draft05.carry(root, a, b)
         names = _names(root)
         names[b] = [[a, datetime.datetime.now().strftime("%Y-%m-%d %H-%M-%S")]]
         os.makedirs(os.path.join(root, "save backups"), exist_ok=True)

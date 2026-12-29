@@ -5,6 +5,7 @@
 #include "../game/gc_controls.h"
 #include "save_backup.h"
 #include "day_parks.h"
+#include "draft_class.h"
 #include "dynasty_data.h"
 #include "mods.h"
 #include "music.h"
@@ -97,6 +98,7 @@ const app::GameInfo app::kGame = {
         mods::Load();                      // the mods that are on (mods/mods.txt), for the tweaks to start from
         dayparks::Apply();                 // day games in daylight at the dusk-lit parks, if asked (clears its last copies)
         tuning::Apply();                   // the game's tuning (datafile.big) as the Game Tweaks ask
+        draftclass::Watch();               // which dynasty is played, for its draft class from MVP 06
         dynastydata::Apply();              // the dynasty's data tables (development, contracts, ...) as they ask
         mods::Mount();                     // then the mods' folders, after the tweaks' (which win)
         music::Load();                     // songs of your own in the music slots (music/music.txt), ahead of all

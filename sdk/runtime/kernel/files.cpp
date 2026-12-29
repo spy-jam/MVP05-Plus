@@ -234,6 +234,7 @@ namespace {
 std::vector<fs::path> g_overlays;
 std::mutex g_overlay_lock;
 std::function<std::string(const std::vector<std::string>&)> g_redirect;
+std::function<void(const std::string&)> g_opened;
 
 struct Target {
     std::string host;                    // empty on the disc image or unmapped
@@ -336,6 +337,8 @@ void SetDiscOverlay(const std::filesystem::path& dir) {
     g_overlays.push_back(dir);
     LOGR("files: game files in %s replace the disc's", dir.string().c_str());
 }
+
+void SetOpenNotice(std::function<void(const std::string& xbox_path)> fn) { g_opened = std::move(fn); }
 
 void SetDiscRedirect(std::function<std::string(const std::vector<std::string>& parts)> fn) { g_redirect = std::move(fn); }
 
@@ -455,6 +458,7 @@ KERNEL_EXPORT(190, NtCreateFile, 9) {
     f->delete_on_close = options & 0x1000;  // FILE_DELETE_ON_CLOSE
     W32(handle_out, NewHandle(f));
     IoStatus(iosb, kSuccess, info);
+    if (g_opened) g_opened(name);
     LOG_FIRST(400, "open %s", name.c_str());
     return kSuccess;
 }

@@ -5180,6 +5180,10 @@ def move_article(x, mv, s):
             elif agg.get("ab"):
                 blocks.append(("p", f"He was hitting {N.rate3(agg['h'] / agg['ab'])} with {agg['hr']} home runs and "
                                f"{agg['rbi']} RBI in the minors this season."))
+        school = (x.save.get("colleges") or {}).get(k)  # (drafted out of a draft class from MVP 06)
+        if school and x.name(k) == f"{school[0]} {school[1]}".strip():
+            blocks.append(("p", pick(seed + "col", f"He was drafted out of {school[2]} after the {school[4]} season.",
+                                     f"He played his college ball at {school[2]} and was drafted after the {school[4]} season.")))
         sk = skills_note(x, k, seed + "sk")
         if sk:
             blocks.append(("p", pick(seed + "sr", "The scouting report: ", "What the scouts say: ", "", "",
