@@ -94,6 +94,7 @@ Everything starts at MVP 05 Default.
 - **Backups:** the Launcher's copies could push out the ones the game makes. Each kind now keeps its own number.
 - **Restoring** a backup that can't be finished puts your save back as it was.
 - **Rename and Copy** left a save's League News history behind.
+- **Rosters and dynasties from season mods**, like the 2001 mod on PS2, could stop with "its player tables didn't come out as expected" when converted, or not open in the Save Editor or League News. They work now.
 - **Importing and exporting** work with unticked saves, and picking another file partway no longer changes what's imported.
 
 **League News**

@@ -4,8 +4,23 @@ import numpy as np
 sys.path.insert(0,'.'); sys.path.insert(0,'tools/out')
 import bitconv as B, player_conv
 TG=b'\xf5\x8f\x3c\x1b'; TX=b'\x1b\x3c\x8f\xf5'
+# The tag is also a key: the blank player's ("Default Default", the database's first), so it turns up in the managers' list,
+# the player list and the pitchers' stats list too, as tags 0, 7 and 17. A roster made from a modded database may not have
+# him there, so the tables are found by how far they are from each other (the same on every platform, from tag 2 on)
+APART={2:0,3:1612,4:3224,5:5316,6:6888,8:46300,9:241304,10:293308,11:345312,12:358316,13:397320,14:436324,15:449328,16:488332,
+       18:701972,19:723576,20:745180,21:766784,22:788388,23:809992,24:831596}
+def place(found,first=None):
+    """The 25 tags among the places the tag was found (first: tag 1's length; without it, found starts with tag 1), or None. 0, 7 and 17 are the tag after them when he isn't in
+    that list."""
+    has=set(found); at=[p for p in found if all(p+o in has for o in APART.values())]
+    if len(at)!=1 or first and at[0]-first not in has: return None
+    p={k:at[0]+o for k,o in APART.items()}; p[1]=at[0]-first if first else found[0]
+    p[0]=max((q for q in found if p[1]-1024<q<p[1]),default=p[1])
+    for k in (7,17): p[k]=min((q for q in found if p[k-1]<q<p[k+1]),default=p[k+1])
+    return [p[k] for k in range(25)]
 def tags(d,t):
-    return [m.start() for m in re.finditer(t,d[:0x150000]) if m.start()>0x5000]
+    found=[m.start() for m in re.finditer(t,d[:0x150000]) if m.start()>0x5000]
+    return place(found,2700 if t==TG else 2556) or found
 # 4 B table #11: x bit -> g bit (learned, 100% on MATCHED)
 _X2G={**{x:7-x for x in range(8)},**{x:23-x for x in range(8,16)},**{16+k:22-k for k in range(5)},**{23+k:30-k for k in range(8)}}
 def _pm4():

@@ -75,6 +75,17 @@ def _tags(d, lo, hi):
     return out
 
 
+def _tables(d, first, lo, hi):
+    """The 24 tables' tags: the managers' at first, then the ones from lo to hi. Found by how far apart they are
+    (tablesconv.place): the tag is the blank player's key too, and a modded database may not have him in its lists."""
+    found = [first] + _tags(d, lo, hi)
+    with DY._in_lib():
+        import tablesconv
+        tags = tablesconv.place(found)
+    _check(tags, f"the dynasty's tables aren't where they should be ({len(found)} found)")
+    return tags[1:]
+
+
 def _layout(d, ps2):
     """Where the sections this converts are, in d (a PS2 or an Xbox dynasty body)."""
     m = _sections(d)
@@ -94,8 +105,7 @@ def _layout(d, ps2):
     _check(d[mgr - 4:mgr] == TAG, "the dynasty's managers aren't where they should be")
     n = slots
     after = mgr + (48 if ps2 else 44) * n
-    tags = [mgr - 4] + _tags(d, after, m[2])
-    _check(len(tags) == 24, f"the dynasty's tables aren't where they should be ({len(tags)} found)")
+    tags = _tables(d, mgr - 4, after, m[2])
     k = d.find(struct.pack("<II", PLAYERS, PLAYERS), tags[5], tags[7])
     _check(k > 0, "the dynasty's player list isn't where it should be")
     keys = [struct.unpack_from("<Iii", d, k + 8 + 12 * i) for i in range(PLAYERS)]

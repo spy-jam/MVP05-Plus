@@ -62,8 +62,7 @@ def _layout(d):
     _check(d[mgr - 4:mgr] == PD.TAG, "the dynasty's managers aren't where they should be")
     n = slots
     after = mgr + 44 * n
-    tags = [mgr - 4] + PD._tags(d, after, m[2])
-    _check(len(tags) == 24, f"the dynasty's tables aren't where they should be ({len(tags)} found)")
+    tags = PD._tables(d, mgr - 4, after, m[2])
     _check(tags[8] - tags[7] - 4 == PD.PLAYERS * PD.ROW, "the dynasty's player table isn't the size this reads")
     tail = m[2] + 4 + PD.SCHED_BYTES
     _check(m[3] - tail == PD.TAIL_XB, "the dynasty's season sections aren't the size this reads")

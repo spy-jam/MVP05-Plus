@@ -74,6 +74,10 @@ HMAC-SHA1s over 0x50..0x108 and 0x108..). MVP05-Plus `tools/saves/saves05.py` (`
 - Table 2: last season's record as u16 W, u16 L -> swap16 each.
 
 ### 3.3 Tagged tables (tag `F58F3C1B` / Xbox `1B3C8FF5`, 25 of them)
+- The tag is the blank player's key ("Default Default", row 0), so three of the 25 (0, 7 and 17) are only his entries in
+  the managers', the players' and the pitchers' stats lists. A save made from a modded database may not have him there
+  (the 2001 season mod: 24 or fewer found). Don't count the tags: `tablesconv.tags` finds the tables by how far apart
+  they are, the same on every platform from tag 2 on.
 - Tables 2-5: plain ints. Region 6-8: 404 B preamble + player keylist [n=3250][n][3250 x (key, row, row)];
   keys are sorted as signed ints.
 - Table 8: 3250 player rows of 60 B (`Unk8008CE64_PackE`, `player_conv`). The row frame starts 23 bytes (GC) /
