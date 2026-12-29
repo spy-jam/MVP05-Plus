@@ -51,6 +51,7 @@ Everything starts at MVP 05 Default.
 - **Sim games** (test): brings down the high batting averages in simulated games. Games you play aren't changed.
 
 ## Save Editor
+- **Batting stance and Delivery by name:** pick *Sheffield* or *N. Ryan* instead of a number, as on the Edit Player screen.
 - **Breaks** (*Players*, *Pitching*): pick which way each pitch breaks, such as *Down, glove side*. The game has this for every pitch but never shows it.
 - **Contract** is in the *Players* tab now, with the same Find as his ratings and pitching, and the list shows more players at a time.
 - **Details, sorted out:** discipline, bunting, star power and top prospect are in *Ratings*; a pitcher's pickoff move and delivery are in *Pitching*.
@@ -88,7 +89,6 @@ Everything starts at MVP 05 Default.
 - **Re-signing, Retirement and Player development** are described as they really work.
 
 **Save Editor**
-- **Batting stance and Delivery** went up to 127. They stop at 65 and 58, the last the game has.
 - **Pitches** broke straight up after *Save pitching* or *Create player*, as if they rose. Pitchers changed before are put right the next time you save a change to that save.
 - **Missing free agents:** some never showed under *Sign Free Agents*, Carlos Delgado and Magglio Ordonez among them in a roster save.
 - **Roster saves:** Player Info wouldn't save for players born before 1971, and everyone's age showed as 27.

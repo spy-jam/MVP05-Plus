@@ -6247,11 +6247,13 @@ def save_editor_tool(frm, root, tk, ttk):
     ttk.Combobox(top, textvariable=role, values=[E.PRIMARY[c] for c in E.PITCHER], state="readonly",
                  width=5).grid(row=0, column=7)
     pdet = {}  # (his pickoff move and delivery, kept with the rest of a player: E.DETAILS)
-    for c, (n, top_) in enumerate((("pickoff", 100), ("delivery", E.HIGHEST["delivery"]))):
+    for c, n in enumerate(("pickoff", "delivery")):
         pdet[n] = tk.StringVar()
         ttk.Label(top, text=E.DETAIL[n][1]).grid(row=1, column=2 * c, sticky="w", padx=(4 if c == 0 else 14, 4),
                                                  pady=(4, 0))
-        ttk.Spinbox(top, textvariable=pdet[n], from_=0, to=top_, width=6).grid(row=1, column=2 * c + 1, pady=(4, 0))
+        (ttk.Combobox(top, textvariable=pdet[n], values=E.named_list(n), state="readonly", width=13) if n in E.NAMED else
+         ttk.Spinbox(top, textvariable=pdet[n], from_=0, to=100, width=6)).grid(row=1, column=2 * c + 1, pady=(4, 0),
+                                                                                columnspan=2 if n in E.NAMED else 1)
     grid = ttk.Frame(pf)
     grid.grid(row=3, column=0, columnspan=2, sticky="w", pady=(6, 0))
     for c, t in enumerate(("", "Pitch", "Movement", "Breaks", "Control", "Velocity")):
@@ -6295,7 +6297,7 @@ def save_editor_tool(frm, root, tk, ttk):
             return say(f"Can't read that save: {ex}", "#a33")
         st["pk"] = k
         for n, v in pdet.items():
-            v.set(det.get(n, ""))
+            v.set(E.named(n, det[n]) if n in E.NAMED and n in det else det.get(n, ""))
         st["prole"] = editor().positions(k)[0]
         role.set(E.PRIMARY.get(st["prole"], ""))
         sv_.set(p["stamina"]), fc_.set(p["fastball"]["control"]), fv_.set(p["fastball"]["velocity"])
@@ -6328,7 +6330,8 @@ def save_editor_tool(frm, root, tk, ttk):
             r_ = next((c for c in E.PITCHER if E.PRIMARY[c] == role.get()), st.get("prole"))
             if r_ != st.get("prole"):
                 e.set_positions(k, r_)
-            e.set_details(k, **{n: number(v, E.DETAIL[n][1], 127) for n, v in pdet.items()})
+            e.set_details(k, **{n: E.named_value(n, v.get()) if n in E.NAMED else number(v, E.DETAIL[n][1])
+                                 for n, v in pdet.items()})
             e.write(root, "Save Editor - pitching")
         except Exception as ex:
             return say(f"Nothing was changed: {ex}.", "#a33")
@@ -7634,8 +7637,9 @@ def save_editor_tool(frm, root, tk, ttk):
     def dspin(parent, name, r, c, width=4):
         _, label, where, bit, w_, kind = E.DETAIL[name]
         v = tk.StringVar() if kind != "b" else tk.BooleanVar()
-        top = 100 if kind in ("r", "%") else E.HIGHEST.get(name, (1 << w_) - 1)
+        top = 100 if kind in ("r", "%") else (1 << w_) - 1
         wd = ttk.Checkbutton(parent, variable=v) if kind == "b" else \
+            ttk.Combobox(parent, textvariable=v, values=E.named_list(name), width=13) if name in E.NAMED else \
             ttk.Spinbox(parent, textvariable=v, from_=0, to=top, width=width)
         wd.grid(row=r, column=c, padx=2, pady=1, sticky="w")
         dvars[name], dwidgets[name] = v, wd
@@ -7664,7 +7668,7 @@ def save_editor_tool(frm, root, tk, ttk):
         ttk.Label(spray, text=pn).grid(row=r, column=0, sticky="w")
         dspin(spray, f"{p_}_R", r, 1)
         dspin(spray, f"{p_}_L", r, 2)
-    looks = ttk.LabelFrame(dbody, text="Look (the game's numbers for each)", padding=(6, 2))
+    looks = ttk.LabelFrame(dbody, text="Look (numbers are the game's)", padding=(6, 2))
     looks.grid(row=1, column=0, columnspan=3, sticky="nw", pady=(6, 0))
     look_names = [d[0] for d in E.DETAILS if d[2] == "rec" and d[0] not in ("discipline", "bunting", "starpower",
                                                                           "prospect")]
@@ -7692,8 +7696,8 @@ def save_editor_tool(frm, root, tk, ttk):
         st["dk"] = k
         for name, v in dvars.items():
             if name in d:
-                v.set(d[name])
-                dwidgets[name].state(["!disabled"])
+                v.set(E.named(name, d[name]) if name in E.NAMED else d[name])
+                dwidgets[name].state(["!disabled", "readonly"] if name in E.NAMED else ["!disabled"])
             else:
                 v.set("" if not isinstance(v, tk.BooleanVar) else False)
                 dwidgets[name].state(["disabled"])
@@ -7707,7 +7711,8 @@ def save_editor_tool(frm, root, tk, ttk):
             vals = {}
             for name, v in dvars.items():
                 if name in have:
-                    vals[name] = v.get() if isinstance(v, tk.BooleanVar) else number(v, E.DETAIL[name][1], 1023)
+                    vals[name] = v.get() if isinstance(v, tk.BooleanVar) else E.named_value(name, v.get()) \
+                        if name in E.NAMED else number(v, E.DETAIL[name][1], 1023)
             e.set_details(k, **vals)
             e.write(root, "Save Editor - details")
         except Exception as ex:

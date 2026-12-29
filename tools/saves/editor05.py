@@ -165,7 +165,49 @@ DETAILS += [(n, t, "rec", b, w, "n") for n, t, b, w in (
     ("wristband", "Wristband", 202, 3), ("elbow_guard", "Elbow guard", 198, 2), ("shin_guard", "Shin guard", 200, 2),
     ("socks", "Socks", 218, 2), ("catcher_mask", "Catcher's mask", 176, 1))]
 DETAIL = {d[0]: d for d in DETAILS}
-HIGHEST = {"stance": 65, "delivery": 58}  # (data/anims/anims.big: SIGB0000 to SIGB0065, SIGP0000 to SIGP0058)
+# The Edit Player screen's names for these two (the texts of fes_createaplayer.fel's BATSTANCETL and PITCHDELIVERYTL),
+# by the number the save has, and the order it lists them in (0x5C7760, 0x5C7868). The number is the animation's file
+# in data/anims/anims.big: SIGB0000 to SIGB0065, SIGP0000 to SIGP0058
+NAMED = {
+    "stance": ("Generic", "Bent", "Crouched", "Upright", "Open", "High", "Closed", "A. Jones", "M. Ramirez", "Sosa",
+               "M. Ordonez", "Thome", "V. Guerrero", "Piazza", "Ichiro", "Giambi", "Garciaparra", "Griffey Jr.",
+               "L. Gonzalez", "Sheffield", "Bagwell", "A. Rodriguez", "Jeter", "Generic 3", "Beltre", "Everett",
+               "D. Ortiz", "Generic 2", "B. Williams", "Durham", "Fullmer", "Walker", "Counsell", "J. Franco", "Vina",
+               "Renteria", "B. Boone", "Klesko", "Delgado", "Alou", "Lofton", "Sierra", "Burnitz", "C. Jones",
+               "Thomas", "Green", "J. Gonzalez", "Floyd", "H. Matsui", "Helton", "Giles", "Glaus", "A. Pujols",
+               "B. Ruth", "L. Gehrig", "R. Jackson", "J. Morgan", "R. Carew", "T. Cobb", "Y. Berra", "H. Wagner",
+               "Classic 1", "Classic 2", "Classic 3", "K. Matsui", "E. Chavez"),
+    "delivery": (*(f"Style {n}" for n in range(1, 11)), "R. Johnson", "Nomo", "Ishii", "Maddux", "K. Brown",
+                 "P. Martinez", "Kim", "Schmidt", "Nelson", "Hasegawa", "O. Hernandez", "Park", "Mussina", "Wakefield",
+                 "Style 11", "Lowe", "Weber", "Ohka", "Smoltz", "Pettitte", "Rivera", "D. Wells", "Schilling",
+                 "Glavine", "D. Willis", "E. Gagne", "R. Halladay", "J. Seo", "B. Zito", "M. Mulder", "M. Morris",
+                 "Moyer", "Hoffman", "M. Redman", "Ol. Perez", "M. Prior", "W. Johnson", "J. Marichal", "N. Ryan",
+                 "S. Paige", "B. Gibson", "C. Hunter", "T. Seaver", "Classic 1", "Classic 2", "Classic 3", "T. Hudson",
+                 "Foulke", "Oswalt")}
+NAMED_ORDER = {
+    "stance": (0, 27, 23, 1, 6, 2, 5, 4, 3, 61, 62, 63, 39, 20, 24, 59, 36, 42, 57, 65, 58, 32, 38, 29, 25, 47, 33, 30,
+               16, 54, 15, 50, 51, 46, 18, 45, 17, 12, 49, 14, 55, 22, 7, 43, 37, 40, 48, 64, 56, 10, 26, 13, 52, 8, 35,
+               21, 53, 19, 41, 9, 44, 11, 34, 60, 31, 28),
+    "delivery": (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 24, 53, 54, 55, 14, 57, 35, 50, 33, 36, 19, 20, 42, 56, 51, 12, 10, 46,
+                 16, 25, 13, 47, 15, 40, 41, 39, 22, 18, 11, 27, 58, 49, 21, 44, 29, 45, 43, 30, 48, 32, 17, 52, 37, 28,
+                 23, 26, 31, 34, 38)}
+
+
+def named(field, v):
+    """a stance's or delivery's name; a number past the game's own (a mod's, say) stays a number"""
+    return NAMED[field][v] if isinstance(v, int) and 0 <= v < len(NAMED[field]) else str(v)
+
+
+def named_list(field):
+    """the names in the game's order"""
+    return [NAMED[field][v] for v in NAMED_ORDER[field]]
+
+
+def named_value(field, text):
+    """the number of a name picked"""
+    return NAMED[field].index(text) if text in NAMED[field] else int(text)
+
+
 SPRAY = (("lf", "cf", "rf"), ("hr", "fly", "ld", "gb"))
 LINE_POS = ("P", "C", "1B", "2B", "3B", "SS", "LF", "CF", "RF", "DH")
 TEAMS_AT = 0x1B3F  # (the team table: 126 x 60 bytes, the club's index; word 3 bits 29-31 its expectation)
@@ -1414,7 +1456,7 @@ class Editor:
                 raise EditError(f"{name}: not a detail this player has")
             _, label, where, bit, width, kind = DETAIL[name]
             v = bool(v) if kind == "b" else int(v)
-            top = 100 if kind in ("r", "%") else HIGHEST.get(name, (1 << width) - 1)
+            top = 100 if kind in ("r", "%") else len(NAMED[name]) - 1 if name in NAMED else (1 << width) - 1
             if not 0 <= v <= top and v != have[name]:
                 raise EditError(f"{label}: {v} is out of range (0-{top})")
             new[name] = v
