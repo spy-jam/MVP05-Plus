@@ -3853,7 +3853,7 @@ def build(save, db):
                                  f" The {this_year} title is number {n_} for them.")
                 return _pick(sd, f" It's their first title since {won[-1]}.",
                              f" Their first championship since {won[-1]}.", f" They hadn't won it all since {won[-1]}.",
-                             f" It's been since {won[-1]}.", f" The last time they won it was {won[-1]}.",
+                             f" The last one came in {won[-1]}.", f" The last time they won it was {won[-1]}.",
                              f" Champions again, for the first time since {won[-1]}.")
             if lost and lost[-1] >= this_year - 4:
                 return _pick(sd, f" They lost the World Series in {lost[-1]}; this time they finished the job.",
@@ -3882,11 +3882,11 @@ def build(save, db):
                 return _pick(sd, f" They're back in the World Series for the first time since {trips[-1]}.",
                              f" It's their first pennant since {trips[-1]}.",
                              f" They hadn't won a pennant since {trips[-1]}.", f" Their last trip came in {trips[-1]}.",
-                             f" It's been since {trips[-1]}.", f" Back in the Fall Classic, for the first time since {trips[-1]}.")
+                             f" It had been a while: their last pennant was in {trips[-1]}.", f" Back in the Fall Classic, for the first time since {trips[-1]}.")
             if len(past) >= 3:
                 return _pick(sd, f" It's their first trip to the World Series in the {len(past) + 1} seasons "
-                                 "League News has kept.", " It's their first pennant of the dynasty.", " A first pennant, at last.", " They've never been this far before.", " They're in the World Series for the first time.",
-                                 " For the first time, they're playing for it all.")
+                                 "League News has kept.", " It's their first pennant of the dynasty.", " It's their first pennant since League News started keeping track.",
+                                 " It's their first World Series of the dynasty.")
         return ""
 
     def rematch_note(a_, b_, name):
@@ -4367,9 +4367,9 @@ def build(save, db):
                           f"{L_} to miss {short_out}", f"{db.club(t)} without {L_} for {short_out}", f"{L_} out {short_out}", f"{L_} hurt, out {short_out}"))
         else:
             head = (_pick(sd_, f"{L_} out for {span}", f"{L_} done for {span}", f"{L_} sidelined for {span}", f"{L_} lost for {span}", f"Bad news for {db.club(t)}: {L_} out for {span}",
-                          f"{L_} won't be back for {span}") if rest_of_year else
+                          f"{L_} won't be back this {'year' if span == 'the year' else 'season'}" if span != "the postseason" else f"{L_} out for {span}") if rest_of_year else
                     _pick(sd_, f"{L_} out {short_out}", f"{L_} sidelined {short_out}", f"{L_} to miss {short_out}",
-                          f"{L_} hurt, out {short_out}", f"{db.club(t)}' {L_} out {short_out}" if db.club(t).endswith(("s", "Sox")) else
+                          f"{L_} hurt, out {short_out}", f"{db.club(t)}' {L_} out {short_out}" if db.club(t).endswith(("s", "ox")) else
                           f"{db.club(t)}'s {L_} out {short_out}", f"Injury sidelines {L_} {short_out}"))
         if h["kind"] == 49:  # a suspension, not an injury
             left_ = _out_for(days)
@@ -4412,7 +4412,7 @@ def build(save, db):
                          if days > 10 else f"{who(k)}{where} is out{with_} {out_f}, back around {ret_}.",
                          f"The {('club' if big_club else 'team')} will be without {who(k)}{where}{with_} for {out}; "
                          f"he's due back around {ret_}." if days > 10 else
-                         f"{who(k)}{where} is nursing an injury{with_} and should return around {ret_}.")
+                         f"{who(k)}{where} is nursing {kind or 'an injury'} and should return around {ret_}.")
         else:
             body = f"{who(k)}{where} is out{with_} {out}."
         if kind and big_club and imp > 0.5 and days > 3:  # (the headline names it: "Padres lose Park to a torn rotator cuff")
@@ -4490,7 +4490,7 @@ def build(save, db):
             if st_["earned"]:
                 head = _pick(f"{k}{today}sc", f"{last(k)}: {ins} innings without an earned run",
                              f"{last(k)} keeps putting up zeros", f"{ins} innings and no earned runs for {last(k)}",
-                             f"{last(k)}'s earned-run-free streak reaches {ins}", f"{last(k)} stays stingy", f"{last(k)} keeps 'em off the board")
+                             f"{last(k)}'s streak without an earned run reaches {ins}", f"{last(k)} stays stingy", f"{last(k)} keeps 'em off the board")
             body = (f"{who(k)} ({db.tag(t)}) has gone {ins} innings {what}." if st_["earned"] else
                     f"{who(k)} ({db.tag(t)}) has thrown {ins} {what} in a row.")
             score = WEIGHTS["week"] * (0.5 + (n_ - 54) / 30) * contention(t)
@@ -4537,7 +4537,11 @@ def build(save, db):
                 continue
             kind = db.injury(h["kind"])
             out_days = h.get("out") or None
-            body = _pick(f"{k}{today}ret",
+            sus = h["kind"] == 49  # (back from a suspension: he wasn't hurt, or on the list)
+            body = _pick(f"{k}{today}ret", f"{who(k)} ({db.tag(t)}) is back from a suspension.",
+                         f"The {db.club(t)} have {who(k)} back from a suspension.",
+                         f"{who(k)} ({db.tag(t)}) returned after serving a suspension.") if sus else \
+                _pick(f"{k}{today}ret",
                          f"{who(k)} ({db.tag(t)}) is back" + (f" from {kind}" if kind else "") + ".",
                          f"{who(k)} ({db.tag(t)}) has come off the disabled list" +
                          (f", healed from {kind}" if kind else "") + ".",
@@ -4552,12 +4556,16 @@ def build(save, db):
             elif st_ and st_.get("outs"):
                 line_ = f"{st_.get('w', 0)}-{st_.get('l', 0)} with a {27 * st_['er'] / st_['outs']:.2f} ERA"
             if line_:
-                body += _pick(f"{k}{today}rl", f" He was {'hitting ' if line_.startswith('.') else ''}{line_} when he "
+                hit_ = "hitting " if line_.startswith(".") else "at "
+                body += _pick(f"{k}{today}rl", f" He was {hit_}{line_} before he sat out.",
+                              f" He'd been {hit_}{line_}.") if sus else _pick(f"{k}{today}rl", f" He was {'hitting ' if line_.startswith('.') else ''}{line_} when he "
                               "got hurt.", f" He went down {'hitting ' if line_.startswith('.') else 'at '}{line_}.",
                               f" Before the injury he was {'hitting ' if line_.startswith('.') else 'at '}{line_}.",
                               f" He'd been {'hitting ' if line_.startswith('.') else 'at '}{line_}.",
                               f" His line before going down: {line_}.", f" He left {'hitting ' if line_.startswith('.') else 'at '}{line_}.")
             add(WEIGHTS["injury"] * imp * 0.5 * contention(t), "Return",
+                _pick(f"{k}{today}rh", f"{last(k)} back from suspension", f"{db.club(t)} get {last(k)} back",
+                      f"{last(k)}'s suspension is over") if sus else
                 _pick(f"{k}{today}rh", f"{last(k)} back for {db.club(t)}", f"{last(k)} returns", f"{db.club(t)} get "
                       f"{last(k)} back", f"{last(k)} off the disabled list", f"{last(k)} activated by {db.club(t)}",
                       f"{last(k)} back in action"), body, today, [t], [k])
@@ -4613,7 +4621,7 @@ def build(save, db):
                 _pick(sd_ + "b", f"{db.club(win)} {wr}, {db.club(lose)} {lr} after {g['innings']} innings.",
                       f"It took {g['innings']} innings, but the {db.club(win)} beat the {db.club(lose)}, {wr}-{lr}.",
                       f"The {db.club(win)} outlasted the {db.club(lose)} {wr}-{lr} in {g['innings']} innings.",
-                      f"A long night ended with the {db.club(win)} on top, {wr}-{lr}, after {g['innings']} innings.",
+                      f"A long game ended with the {db.club(win)} on top, {wr}-{lr}, after {g['innings']} innings.",
                       f"After {g['innings']} innings, the {db.club(win)} finally put away the {db.club(lose)}, {wr}-{lr}.",
                       f"The {db.club(win)} and {db.club(lose)} went {g['innings']} innings before the {db.club(win)} "
                       f"won it, {wr}-{lr}."),
@@ -4740,7 +4748,7 @@ def build(save, db):
                 add(WEIGHTS["first_place"] * contention(top), "Standings", f"{db.club(top)} pull even with the {db.club(before)}" if level else
                     f"{db.club(top)} take over first",
                     f"The {db.club(top)} and {db.club(before)} are tied for the {d['name']} lead." if level else
-                    f"{db.club(top)} pass {db.city(before)} for the {d['name']} lead.", last_day, [top, before])
+                    f"The {db.club(top)} pass {db.city(before)} for the {d['name']} lead.", last_day, [top, before])
                 stories[-1]["lead_change"] = dict(division=d, top=top, before=before)
 
     # the All-Star Game (the schedule's game between the AL and NL All-Stars), once it's played
@@ -4911,7 +4919,7 @@ def build(save, db):
                         w_ = 2.6
                     elif hr >= 4:
                         head = fresh(f"{k}{d_}h4", L, f"{L} hits {_num(hr)} home runs", f"{_num(hr).capitalize()} "
-                                     f"homers for {L}", f"{L}'s historic night: {_num(hr)} home runs")
+                                     f"homers for {L}", f"{L}'s historic game: {_num(hr)} home runs")
                         body = f"{who_} homered {_num(hr)} times and drove in {_num(rbi)}, {res_}."
                         w_ = 2.6
                     elif h >= 6:
@@ -4939,7 +4947,7 @@ def build(save, db):
                 C, O = db.club(t), db.club(other)
                 L = last(k)
                 head = fresh(f"{k}{d_}big", last(k),
-                             *([f"{L} hits three homers", f"{L}'s three-homer night", f"{L} goes deep three times",
+                             *([f"{L} hits three homers", f"{L}'s three-homer game", f"{L} goes deep three times",
                                 f"Three homers for {L}"] if hr >= 3 else []),
                              *([f"{L} homers twice, drives in {_num(rbi)}",
                                 f"{L}'s two homers power {C}" if t == won else f"{L} homers twice in {C} loss",
@@ -4982,7 +4990,7 @@ def build(save, db):
                     add(0.7, "Big game", fresh(f"{k}{d_}pp", last(k), f"{last(k)} takes the mound",
                                                f"{pw_.capitalize()} {last(k)} pitches"),
                         (f"With the game out of hand, the {db.club(t)} sent {pw_} {who(k, False)} to the mound for "
-                         f"{ins_}" if gone_ else f"Out of pitchers, the {db.club(t)} used {pw_} {who(k, False)} for "
+                         f"{ins_}" if gone_ else f"The {db.club(t)} used {pw_} {who(k, False)} on the mound for "
                          f"{ins_}") + ((f"; he didn't allow a run." if not (runs if runs is not None else er)
                                         else f"; he gave up {_num(runs if runs is not None else er)} run"
                                         f"{'s' if (runs if runs is not None else er) != 1 else ''}.")),
@@ -5445,7 +5453,7 @@ def _poss(club):
 
 def form_text(line, pitcher, past=False):
     """(what he did, as words after "He was" / "after": "hitting .215 with 3 HR and 14 RBI in 52 games",
-    "7-1 with a 1.98 ERA in 63.2 innings"; past: "hitting" / "going"), and how it went ("good", "poor", ""), or
+    "7-1 with a 1.98 ERA in 63 2/3 innings"; past: "hitting" / "going"), and how it went ("good", "poor", ""), or
     ("", "")"""
     if not line:
         return "", ""
@@ -5454,13 +5462,13 @@ def form_text(line, pitcher, past=False):
         if not outs:
             return "", ""
         era = 27 * line.get("er", 0) / outs
-        ip_ = f"{outs // 3}.{outs % 3}".replace(".0", "")
-        inn = "inning" if ip_ == "1" else "innings"
+        ip_ = f"{outs // 3} {outs % 3}/3" if outs % 3 and outs > 3 else f"{outs // 3}" if outs % 3 == 0 else f"{outs % 3}/3"
+        inn = "inning" if outs == 3 else "of an inning" if outs < 3 else "innings"
         sv = f" and {line['sv']} save{'s' if line['sv'] != 1 else ''}" if line.get("sv") else ""
         if line.get("w") or line.get("l"):
-            t = f"{'going ' if past else ''}{line.get('w', 0)}-{line.get('l', 0)} with {_an(f"{era:.2f}")} {era:.2f} ERA in {ip_} {inn}{sv}"
+            t = f"{'going ' if past else ''}{line.get('w', 0)}-{line.get('l', 0)} with {_an(f"{era:.2f}")} {era:.2f} ERA{sv} in {ip_} {inn}"
         else:
-            t = f"{'posting ' if past else 'carrying '}{_an(f"{era:.2f}")} {era:.2f} ERA in {ip_} {inn}{sv}"
+            t = f"{'posting ' if past else 'carrying '}{_an(f"{era:.2f}")} {era:.2f} ERA{sv} in {ip_} {inn}"
         how = "good" if era < 3.5 and outs >= 60 else "poor" if era > 5.5 and outs >= 30 else ""
         return t, how
     ab = line.get("ab", 0)
@@ -5714,7 +5722,7 @@ def house_style(t):
     """the possessive of a name ending in s is s' (Jones', Royals'), and the Sox's is Sox'"""
     if not t or "'s" not in t:
         return t
-    return re.sub(r"(?<=[A-Za-z]s)'s\b|(?<=Sox)'s\b", "'", t)
+    return re.sub(r"(?<=[A-Za-z]s)'s\b|(?<=[Ss]ox)'s\b", "'", t)
 
 
 def _pick(seed, *opts):
@@ -5889,7 +5897,7 @@ def team_note(g, win, lose, prior, c, cap, v):
                      f"{cap(c(win))} hadn't blanked anyone since {when(sh[-1][0])}.",
                      f"It had been a while: {c(win)}'s previous shutout came {when(sh[-1][0])}.".replace("s's", "s'"),
                      f"Zeros had been hard to come by for {c(win)}; the last shutout was {when(sh[-1][0])}.",
-                     f"{cap(c(win))} went back to {when(sh[-1][0])} for the last one of these.")
+                     f"{cap(c(win))} had their last one {when(sh[-1][0])}.")
         if len(sh) + 1 >= 4:
             n_ = len(sh) + 1
             return v(f"That's shutout No. {n_} for {c(win)} this season.",
@@ -5905,7 +5913,7 @@ def team_note(g, win, lose, prior, c, cap, v):
                  f"{cap(c(win))} hadn't won by that much all year.",
                  f"No win this season had come by more for {c(win)}.",
                      f"It was {c(win)}'s biggest win of the year.".replace("s's", "s'"),
-                     f"{cap(c(win))} {have_(win, has)} never won by more this season.",
+                     f"{cap(c(win))} hadn't won by more this season.",
                      f"That's the widest margin of any win this season for {c(win)}.", f"It's the biggest win yet for {c(win)}.")
     worst = [q[2] - q[1] for q in pl if q[2] > q[1]]
     if wr - lr >= 8 and worst and wr - lr > max(worst):
@@ -5913,22 +5921,22 @@ def team_note(g, win, lose, prior, c, cap, v):
                  f"{cap(c(lose))} hadn't lost by that much all year.",
                      f"No loss this season had been this lopsided for {c(lose)}.",
                      f"It was {c(lose)}'s most one-sided defeat of the year.".replace("s's", "s'"),
-                     f"{cap(c(lose))} {have_(lose, has)} never lost by more this season.",
-                     f"A night to forget: the worst loss of the season for {c(lose)}.", f"It was a rough one for {c(lose)}, the most lopsided loss of the year.")
+                     f"{cap(c(lose))} hadn't lost by more this season.",
+                     f"A day to forget: the worst loss of the season for {c(lose)}.", f"It was a rough one for {c(lose)}, the most lopsided loss of the year.")
     if wr >= 9 and wr > max(q[1] for q in pw):
         return v(f"It was a season high in runs for {c(win)}.", f"{cap(c(win))} hadn't scored that many all season.",
                  f"No game this season had produced more runs for {c(win)}.",
-                     f"{cap(c(win))}' bats had their best night of the year.".replace("s'' ", "s' ") if c(win).endswith(("s", "Sox")) else
-                     f"{cap(c(win))}'s bats had their best night of the year.",
+                     f"{cap(c(win))}' bats had their best game of the year.".replace("s'' ", "s' ") if c(win).endswith(("s", "Sox")) else
+                     f"{cap(c(win))}'s bats had their best game of the year.",
                      f"The offense put up a season high for {c(win)}.",
-                     f"{cap(c(win))} {have_(win, has)} never scored more in a game this season.")
+                     f"{cap(c(win))} hadn't scored more in a game this season.")
     if lr == 0:
         shut = sum(1 for q in pl if q[1] == 0) + 1
         if shut == 1:
             return v(f"It was the first time all season {c(lose)} had been shut out.",
                      f"{cap(c(lose))} had scored in every game until now.",
                      f"It was the first shutout loss of the season for {c(lose)}.",
-                     f"{cap(c(lose))} had never been held scoreless this season.",
+                     f"{cap(c(lose))} hadn't been held scoreless this season.",
                      f"For the first time all year, {c(lose)} didn't score.",
                      f"A first for {c(lose)}: a game without a run.")
         if shut >= 4:
@@ -5944,8 +5952,8 @@ def team_note(g, win, lose, prior, c, cap, v):
                  f"No one had scored that many against {c(lose)} this season.",
                      f"{cap(c(lose))} hadn't given up that many runs all year.",
                      f"It was a season high in runs allowed for {c(lose)}.",
-                     f"The pitching had its worst night of the season for {c(lose)}.",
-                     f"No opponent had put up that many on {c(lose)} this season.")
+                     f"The pitching had its worst game of the season for {c(lose)}.",
+                     f"No opponent had scored that many on {c(lose)} this season.")
     if wr - lr == 1:
         one = [q for q in pw if abs(q[1] - q[2]) == 1]
         w1 = sum(1 for q in one if q[1] > q[2]) + 1
@@ -6093,7 +6101,7 @@ def _recap(g, win, lose, before, season, series, snap, div_of, db, user, postsea
             v("beat", "edged", "held off", "slipped past", "squeezed past", "nipped")
     if walkoff or down:  # (the winners came from even or behind: nothing to "hold off")
         verb = (v("beat", "edged", "rallied past", "came back to beat", "nipped", "rallied to beat") if margin == 1 else
-                v("beat", "topped", "rallied past", "came back to beat", "came back against", "rallied to beat")) if down \
+                v("beat", "topped", "rallied past", "came back to beat", "stormed back to beat", "rallied to beat")) if down \
             else v("beat", "edged", "slipped past", "nipped", "squeezed past", "got by") if margin == 1 else \
             v("beat", "topped", "got past", "took down", "defeated", "took care of")
     tail = (f" in {inn} innings" if inn > 9 and not walkoff else "") + \
@@ -6253,9 +6261,9 @@ def _recap(g, win, lose, before, season, series, snap, div_of, db, user, postsea
                           f"It was the first of {_num(n_all)} between them.", f"Game 1 of {_num(n_all)} went to {c(win)}."))
         elif a_w == b_w:
             text.append(v(f"The series is tied {a_w}-{b_w}.", f"It's {a_w}-{b_w} in the series.",
-                          f"The series is even at {a_w}-{b_w}.", f"All square in the series, {a_w}-{b_w}.",
+                          f"The series is even at {a_w}-{b_w}.", f"The series is all even, {a_w}-{b_w}.",
                           f"Each side has {_num(a_w)} win{'s' if a_w != 1 else ''} in the series.",
-                          f"The series is level, {a_w}-{b_w}."))
+                          f"The series is knotted, {a_w}-{b_w}."))
         else:
             lead = win if a_w > b_w else lose
             lv = 'lead' if c(lead).startswith('the ') else 'leads'
@@ -6333,7 +6341,15 @@ def _recap(g, win, lose, before, season, series, snap, div_of, db, user, postsea
                         f"Both sit {s1} in the {d1}: the {C(t1)} ({r1}) and the {C(t2)} ({r2}).",
                         f"The {C(t1)} ({r1}) and {C(t2)} ({r2}) find themselves {s1} in the {d1}."]
             elif d1 == d2 and s1 != "in first" and s2 != "in first":
-                opts.append(f"In the {d1}, the {C(t1)} ({r1}) are {s1} and the {C(t2)} ({r2}) {s2}.")
+                opts = [f"In the {d1}, the {C(t1)} ({r1}) are {s1} and the {C(t2)} ({r2}) {s2}.",
+                        f"The {C(t1)} improved to {r1}, {s1} in the {d1}; the {C(t2)} fell to {r2}, {s2}.",
+                        f"The {C(t1)} ({r1}) are {s1} in the {d1}, the {C(t2)} ({r2}) {s2}.",
+                        f"At {r1}, the {C(t1)} are {s1} in the {d1}. The {C(t2)} ({r2}) are {s2}."]
+            elif d1 == d2:  # (one of them leads it)
+                opts = [f"In the {d1}, the {C(t1)} ({r1}) are {s1} and the {C(t2)} ({r2}) {s2}.",
+                        f"The {C(t1)} improved to {r1}, {short(s1)} in the {d1}; the {C(t2)} fell to {r2}, {short(s2)}.",
+                        f"The {C(t1)} ({r1}) are {s1} in the {d1}, the {C(t2)} ({r2}) {s2}.",
+                        f"At {r1}, the {C(t1)} are {s1} in the {d1}. The {C(t2)} ({r2}) are {s2}."]
             text.append(v(*opts))
         elif bits:
             t1, r1, s1, d1 = bits[0]
@@ -6733,7 +6749,7 @@ def ap_possessives(page):
     """AP style for a name ending in s: "Giles'", not "Giles's" (everywhere on the page: the player data's text too;
     nothing in the scripts' code is a capitalized word ending in s's)"""
     page = page.replace("Jr..", "Jr.").replace("Sr..", "Sr.")  # (a sentence ending in a name's "Jr.")
-    page = page.replace("Sox's", "Sox'")  # (the Red Sox' and White Sox', as everywhere else in the paper)
+    page = page.replace("Sox's", "Sox'").replace("sox's", "sox'")  # (the Red Sox' and White Sox', as everywhere else in the paper)
     page = re.sub(r"\bwild card (race|spot|berth|lead|chase|standings|hunt|picture|leader|team|contender)",
                   r"wild-card \1", page)  # (a wild card; the wild-card race)
     return _ONE_S.sub(lambda m: (m.group(1) + _ONE_WORDS[m.group(2)]) if m.group(1) else
