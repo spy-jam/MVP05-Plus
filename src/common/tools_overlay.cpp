@@ -1,4 +1,5 @@
 #include "tools_overlay.h"
+#include "save_notice.h"
 
 #include <algorithm>
 #include <cmath>
@@ -717,6 +718,7 @@ bool Message(void*, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t* result) {
 }
 
 void Ui(double) {
+    savenotice::Draw();
     if (g_toggle.exchange(false)) Toggle();
     if (!g_open) return;
     FeedPad();

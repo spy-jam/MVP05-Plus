@@ -8878,7 +8878,7 @@ def backups_tab(frm, root, tk, ttk, refresh_current):
         tree.delete(*tree.get_children())
         rows.clear()
         for b in B.list_backups(root):
-            why = b["name"][20:] if b["name"][19:20] == " " and b["name"][20:].startswith("before ") else ""
+            why = b["name"][20:] if b["name"][19:20] == " " and b["name"][20:].startswith(("before ", "last day")) else ""
             when = when_text(b["when"]) + (f" ({why})" if why else "")
             n = len(b["items"])
             parent = tree.insert("", "end", text=when, values=(f"{n} save{'s' if n != 1 else ''}",))

@@ -27,6 +27,7 @@
 #include "kernel/memory.h"
 #include "xdk/hle.h"
 #include "../common/tools_overlay.h"
+#include "season_end.h"
 #include "app/app.h"
 
 // Short seasons. The game's season length for a league (cdecl, its level: 0 and 1 the majors, 2 and 3 AAA, 4 AA,
@@ -979,7 +980,9 @@ void ApplySavedOptions(X86Context& ctx) {
 X86_EXTERN_FUNC(__imp__sub_001C9410);
 X86_FUNC(sub_001C9410) {
     uint32_t flags = kernel::R32(ctx.esp + 12), skip = kernel::R32(ctx.esp + 16), stream = kernel::R32(ctx.esp + 20);
+    const uint32_t buffer = kernel::R32(ctx.esp + 4), size = kernel::R32(ctx.esp + 8);
     __imp__sub_001C9410(ctx, base);
+    seasonend::Saved(buffer, size, flags, skip);  // (a dynasty's: what a copy of it on the season's last day needs)
     if (flags == 0x11 || !(flags & 0x10) || (skip && !(skip & 0x10))) return;
     if (!stream || kernel::R32(stream) != 0x5ADB30) return;  // (reading a save, not writing one)
     uint32_t options = OptionsObject();
