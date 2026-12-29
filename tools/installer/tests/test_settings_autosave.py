@@ -50,6 +50,9 @@ class Frame:
     def __getattr__(self, n):
         return MagicMock()
 
+    def bind(self, event, f, add=None):
+        mapped.append((event, f))
+
     def after(self, ms, f):  # (run when the test says: time passing)
         later.append(f)
         return len(later)
@@ -58,7 +61,7 @@ class Frame:
         later[i - 1] = None
 
 
-later = []
+later, mapped = [], []
 
 
 def tick():
@@ -140,7 +143,7 @@ check("a typed resolution saves", (ST.read(root).get("width"), ST.read(root).get
 res.set("abc")
 tick()
 check("a wrong one is said only after the person leaves the box (Enter here)", "Not saved" not in said())
-install_note = [n for n in labels if n.kw.get("wraplength") == 600 and not n.cget("text").startswith("Changes save")][0]
+install_note = [n for n in labels if n.kw.get("wraplength") == 600][0]
 # (leaving the box: the bound FocusOut handler)
 binds = [c for c in tk.ttk.Combobox.return_value.bind.call_args_list if c.args[0] == "<FocusOut>"]
 binds[0].args[1](None)
@@ -189,7 +192,8 @@ check("Low res pixels off: nothing beside the render scale", not sharp_lbl.cget(
 check("no windows to open from Settings", not any("..." in str(b.get("text")) for b in buttons))
 sharp_var = vars_made[-len(install.TWEAKS["Graphics"]) - len(install.TWEAKS["Audio"]):]
 sharp_var[[k for k, *_ in install.TWEAKS["Graphics"]].index("sharp_pixels")].set(True)
-check("ticking Low res pixels in Graphics says the render scale isn't used",
+[f(None) for e, f in mapped if e == "<Map>"]  # (back on the Display page)
+check("ticking Low res pixels in Graphics, then Display, says the render scale isn't used",
       ST.read(root).get("sharp_pixels") is True and "Not used" in str(sharp_lbl.cget("text")))
 
 # --- the game reads the file with a strict parser: the one that ships has to pass it, and a stray line is healed
@@ -215,12 +219,13 @@ new = {"anti_aliasing": "off", "fsr1": "off", "faster_rendering": False}
 check("they ship off", dict(new, ultrawide=False).items() <= shipped.items())
 start = len(vars_made)
 ST.write(root, {"sharp_pixels": False, "fsr1": "nonsense"})
-values, load, _ = install.tweak_controls(MagicMock(), install.TWEAKS["Graphics"], ST.read(root), tk, tk.ttk,
+both = install.TWEAKS["Display"] + install.TWEAKS["Graphics"]
+values, load, _ = install.tweak_controls(MagicMock(), both, ST.read(root), tk, tk.ttk,
                                          about=lambda *a: None)
 check("a name the game doesn't know is off", values()["fsr1"] == "off")
 load({})
 check("they're off by default", new.items() <= values().items())
-for (key, _t, _x, choices), v in zip(install.TWEAKS["Graphics"], vars_made[start:]):
+for (key, _t, _x, choices), v in zip(both, vars_made[start:]):
     for name, value in (choices or {}).items():
         v.set(name)
         ST.write(root, values())
@@ -283,16 +288,65 @@ install.desktop_resolution = real_desk
 ST.write(root, dict(ST.DEFAULTS, render_percent=50, vsync=False, fsr1="quality", audio_output=1))
 buttons.clear()
 install.settings_tab(MagicMock(), root, tk, tk.ttk)
-display, graphics = [b["command"] for b in buttons if b.get("text") == "Defaults"]
+display, = [b["command"] for b in buttons if b.get("text") == "Defaults"]
+graphics, audio = [b["command"] for b in buttons if b.get("text") == "MVP 05 Default"]
+ST.write(root, {"rain": 2})
 display()
 s = ST.read(root)
-check("Display's Defaults", s["vsync"] is True and (s["render_percent"], s["fsr1"], s["audio_output"]) == (50, "quality", 1))
-ST.write(root, {"vsync": False})
+check("Display's Defaults", s["vsync"] is True and
+      (s["render_percent"], s["fsr1"], s["rain"], s["audio_output"]) == (100, "off", 2, 1))
+ST.write(root, {"vsync": False, "fsr1": "quality"})
 graphics()
 s = ST.read(root)
-check("Graphics' Defaults", (s["render_percent"], s["fsr1"]) == (100, "off") and s["vsync"] is False and s["audio_output"] == 1)
-[b["command"] for b in buttons if b.get("text") == "MVP 05 Default"][0]()
+check("Graphics' default", s["rain"] == 0 and (s["vsync"], s["fsr1"], s["audio_output"]) == (False, "quality", 1))
+audio()
 check("Audio's default", ST.read(root)["audio_output"] == 0)
+
+# --- Xbox video mode: xbox_720p and tv_480p as one choice; 720p isn't offered in 4:3 and comes back after it
+def video_tab(**kw):
+    ST.write(root, dict(ST.DEFAULTS, width=1920, height=1080, **kw))
+    tk.ttk.Combobox.return_value.bind.reset_mock()
+    n = len(vars_made)
+    install.settings_tab(MagicMock(), root, tk, tk.ttk)
+    tick()
+    v = next(x for x in vars_made[n:] if str(x.get()) in ("720p (default)", "480p", "480p TV"))
+    return v, vars_made[n + 1]
+
+
+def flags():
+    tick()
+    return ST.read(root)["xbox_720p"], ST.read(root)["tv_480p"]
+
+
+def pick_shape(aspect, name):
+    aspect.set(name)
+    for c in tk.ttk.Combobox.return_value.bind.call_args_list:
+        if c.args[0] == "<<ComboboxSelected>>":
+            try:
+                c.args[1](None)
+            except TypeError:
+                pass
+
+
+for p7, tv, name in ((True, False, "720p (default)"), (False, False, "480p"), (True, True, "480p TV"),
+                     (False, True, "480p TV")):
+    v, _ = video_tab(**{"xbox_720p": p7, "tv_480p": tv})
+    check(f"xbox_720p {p7}, tv_480p {tv} is {name}", v.get() == name)
+v, shape_v = video_tab()
+v.set("480p")
+check("480p saves", flags() == (False, False))
+v.set("480p TV")
+check("480p TV saves", flags() == (False, True))
+v.set("720p (default)")
+check("720p saves", flags() == (True, False))
+pick_shape(shape_v, "Standard (4:3)")
+check("4:3 is 480p", v.get() == "480p" and flags() == (False, False))
+pick_shape(shape_v, "Widescreen (16:9)")
+check("720p comes back in 16:9", v.get() == "720p (default)" and flags() == (True, False))
+v.set("480p")
+pick_shape(shape_v, "Standard (4:3)")
+pick_shape(shape_v, "Widescreen (16:9)")
+check("and so does 480p", v.get() == "480p" and flags() == (False, False))
 
 print("all good" if not fails else f"{len(fails)} failed")
 sys.exit(1 if fails else 0)

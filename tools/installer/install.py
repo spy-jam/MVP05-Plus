@@ -2293,7 +2293,7 @@ def fit_to_tab(nb, min_tab=None):
     return fit
 
 
-# Game Tweaks, by group (Dynasty a page in the Tools tab, Graphics and Audio pages in Settings): (key in
+# Game Tweaks, by group (Dynasty a page in the Tools tab, Display, Graphics and Audio pages in Settings): (key in
 # mvp05-settings.toml, title, explanation, {choice: value}) for a dropdown, or (key, None, text, None) for a
 # checkbox. The first choice is the game's (what an unset key means).
 class Slider:
@@ -2355,50 +2355,42 @@ def percent(x):
 
 
 TWEAKS = {
-    "Graphics": [
+    "Display": [
         ("anti_aliasing", "Anti-aliasing",
-         "Smooths jagged edges, like the foul lines. High and Ultra draw the game larger than your screen and take "
-         "the most power. With FSR on, they work as Medium.",
+         "Smooths jagged edges, like the foul lines. High and Ultra look best and need a faster PC. With FSR on, "
+         "both work as Medium.",
          {"MVP 05 Default: off": "off", "Low (FXAA)": "low", "Medium (SMAA)": "medium",
           "High (150% render scale)": "high", "Ultra (200% render scale)": "ultra"}),
         ("fsr1", "AMD FSR 1",
-         "Draws the game smaller and sharpens it up to your screen's size, for a faster picture on a slower PC or a "
-         "Steam Deck. It sets the render scale itself, so yours isn't used while it's on.",
+         "For slower PCs: draws the game smaller, then sharpens it up to your resolution. Used in place of the render "
+         "scale.",
          {"MVP 05 Default: off": "off", "Quality (67%)": "quality", "Balanced (59%)": "balanced",
           "Performance (50%)": "performance"}),
+    ],
+    "Graphics": [
         ("console_lighting", "Stadium lighting",
-         "Each console version has its own stadium lighting. The GameCube's drops the Xbox's second key light at some "
-         "parks; the PS2's is dimmer, with fewer dugout lights and, at some, lighter shadows. "
-         "Neither has the Xbox's haze, on at 10 day parks such as Wrigley Field and Yankee Stadium. Both need that disc "
-         "added in Install.",
+         "How each console lights the ballparks. GameCube and PS2 have no haze, and need that disc added in Install.",
          {"MVP 05 Default: Xbox": 0, "GameCube": 1, "PS2": 2}),
-        ("rain", "Rain",
-         "The game has rain, but only at SBC Park (day and night) and at Safeco Field at night, as a shower in about "
-         "2 games in 9. (test)",
-         {"MVP 05 Default: showers at SBC Park and Safeco Field": 0,
-          "Showers at every outdoor park, about 2 games in 9": 1,
-          "Rain in every game, at every outdoor park": 2}),
-        ("faster_rendering", None, "Faster rendering: common graphics made ready at startup, for fewer hitches (test)",
-         None),
-        ("player_full_detail", None, "More detail: umpires and fielders away from the play get the game's "
-                                     "second-best player model, not its two simplest", None),
-        ("daylight_parks", None, "Daylight day games: day lighting and sky at Fenway, Turner Field and the other "
-                                 "parks EA lit as dusk", None),
-        ("gamecube_camera", None, "GameCube view: the field about 10% closer, as the GameCube version shows it", None),
-        ("gamecube_bars", None, "GameCube bars: thin black bars above and below, as on a GameCube "
-                                "(made for 480, 4:3)", None),
-        ("sharp_pixels", None, "Low res pixels: blocky, at 480p (720p in 720p mode); the render scale isn't used", None),
+        ("rain", "Rain (test)",
+         "The game only has rain at SBC Park and, at night, Safeco Field. Domes stay dry.",
+         {"MVP 05 Default: SBC Park and Safeco Field": 0,
+          "Every outdoor park, some games": 1,
+          "Every outdoor park, every game": 2}),
+        ("faster_rendering", None, "Faster rendering (test): fewer hitches, longer first start", None),
+        ("player_full_detail", None, "More detail: better umpires and distant fielders", None),
+        ("daylight_parks", None, "Daylight day games: no more dusk at Fenway, Turner Field and others", None),
+        ("gamecube_camera", None, "GameCube view: the field 10% closer", None),
+        ("gamecube_bars", None, "GameCube bars: thin black bars above and below", None),
+        ("sharp_pixels", None, "Low res pixels: blocky, like an old TV", None),
     ],
     # each list from the least to the most, MVP 05 Default where it falls
     "Audio": [
         ("audio_output", "Audio output",
-         "The game places its sounds among five speakers. Stereo (current) plays only the loudest of them on each side; "
-         "Stereo (improved) plays them all, so sounds a little off centre are heard there. Surround 5.1 sends each to "
-         "its own speaker: set Windows to 5.1 first, or it plays as Stereo (improved).",
+         "The game mixes for five speakers. Improved plays all of them in stereo; Current leaves some out. Surround "
+         "needs Windows set to 5.1.",
          {"Stereo (current)": 0, "Stereo (improved)": 1, "Surround 5.1 (test)": 2}),
-        ("gamecube_loudness", None, "GameCube loudness: as loud as the GameCube version (the Xbox plays its sounds "
-                                    "6 dB quieter)", None),
-        ("gamecube_stereo", None, "GameCube stereo: the GameCube version's slightly narrower stereo (not with Surround 5.1)", None),
+        ("gamecube_loudness", None, "GameCube loudness: louder, like the GameCube version", None),
+        ("gamecube_stereo", None, "GameCube stereo: slightly narrower (not with Surround 5.1)", None),
     ],
     "Dynasty": [
         ("pitcher_recovery", "Pitchers' rest",
@@ -3000,10 +2992,21 @@ def playing_time_window(parent, root, tk, ttk, key, saved_cb, cancel_cb):
     w.grab_set()
 
 
-def tweaks_page(f, root, tk, ttk, group, say, row=0, saved=None):
-    """The Settings tab's Graphics or Audio settings (TWEAKS[group]), from row on in its page f. Saved as they're
-    changed; used at the game's next start. say: the Settings tab's line (write_settings' note). Returns (defaults(),
-    the next row)."""
+def explain_line(f, tk, ttk):
+    """(its frame, to be placed under a page's settings, about(title, text)): one place that explains the setting the
+    pointer is on, two lines tall"""
+    box = ttk.Frame(f, height=38, width=560)
+    box.grid_propagate(False)
+    line = ttk.Label(box, wraplength=550, justify="left", foreground="#444",
+                     text="Point at a setting to see what it does.")
+    line.grid(row=0, column=0, sticky="nw")
+    return box, lambda title, text: line.configure(text=f"{title}: {text}")
+
+
+def tweaks_page(f, root, tk, ttk, group, say, row=0, saved=None, about=None, width=52):
+    """The Settings tab's settings in TWEAKS[group], from row on in its page f. Saved as they're changed; used at the
+    game's next start. say: the Settings tab's line (write_settings' note). about: the page's explain_line, or None for
+    one under these. Returns (defaults(), the next row)."""
     import settings as ST
 
     def save(done="Saved. Restart the game if it's running."):
@@ -3011,19 +3014,19 @@ def tweaks_page(f, root, tk, ttk, group, say, row=0, saved=None):
         if saved:  # (the render scale's line, which says what these do to it)
             saved()
 
-    help_box = ttk.Frame(f, height=72, width=560)  # (one row each, explained in one place under them)
-    help_box.grid_propagate(False)
-    help_l = ttk.Label(help_box, wraplength=550, justify="left", foreground="#444",
-                       text="Point at a setting to see what it does.")
-    help_l.grid(row=0, column=0, sticky="nw")
-    values, load, r = tweak_controls(f, TWEAKS[group], ST.read(root), tk, ttk, row=row, on_change=save, width=52,
-                                     about=lambda title, text: help_l.configure(text=f"{title}: {text}"))
-    help_box.grid(row=r, column=0, columnspan=3, sticky="we", pady=(8, 0))
+    box = None
+    if about is None:
+        box, about = explain_line(f, tk, ttk)
+    values, load, r = tweak_controls(f, TWEAKS[group], ST.read(root), tk, ttk, row=row, on_change=save, width=width,
+                                     about=about)
+    if box:
+        box.grid(row=r, column=0, columnspan=3, sticky="we", pady=(8, 0))
+        r += 1
 
     def defaults():
         load({})
         save("Back to MVP 05 Default. Restart the game if it's running.")
-    return defaults, r + 1
+    return defaults, r
 
 
 def settings_tab(tabs, root, tk, ttk):
@@ -3034,9 +3037,10 @@ def settings_tab(tabs, root, tk, ttk):
     outer = ttk.Frame(tabs, padding=12)
     tabs.add(outer, text="Settings")
     outer.columnconfigure(0, weight=1)
-    ttk.Label(outer, foreground="#666", wraplength=600, justify="left", text=(
-        "Changes save as you make them and take effect the next time the game starts.")).grid(
-        row=0, column=0, sticky="w", pady=(0, 6))
+    # (this line says what was saved, too: no line of its own under the pages, so the window stays short)
+    note = ttk.Label(outer, foreground="#666", wraplength=600, justify="left", text=(
+        "Changes save as you make them and take effect the next time the game starts."))
+    note.grid(row=0, column=0, sticky="w", pady=(0, 6))
     pages = ttk.Notebook(outer)
     pages.grid(row=1, column=0, sticky="nwe")
     frm, gfx, aud, more_f = (ttk.Frame(pages, padding=10) for _ in range(4))
@@ -3050,8 +3054,7 @@ def settings_tab(tabs, root, tk, ttk):
     aniso = tk.StringVar()
     vsync = tk.BooleanVar()
     low_latency = tk.BooleanVar()
-    x720 = tk.BooleanVar()
-    tv480 = tk.BooleanVar()
+    video = tk.StringVar()
     desk = desktop_resolution()
     # The game plays widescreen when the resolution is 3:2 or wider (app::Widescreen), else 4:3, with black bars at
     # the sides of a wider screen. So the aspect ratio is picked here and the resolutions follow it.
@@ -3086,6 +3089,11 @@ def settings_tab(tabs, root, tk, ttk):
              NARROW: ([fit43] if fit43 else []) + ["640 x 480", "800 x 600", "1024 x 768", "1280 x 960", "1440 x 1080",
                                                    "1600 x 1200", "1920 x 1440", "2880 x 2160"]}
     fps_names = {"30": 30, "60 (default)": 60, "Unlimited": 0}
+    # the game's xbox_720p and tv_480p, one choice of three (720p is widescreen only: not listed in 4:3)
+    P720, P480, TV480 = "720p (default)", "480p", "480p TV"
+
+    def videos():
+        return [P480, TV480] if aspect.get() == NARROW else [P720, P480, TV480]
     aniso_names = {"Off (as on Xbox)": 0, "2x": 2, "4x": 4, "8x": 8, "16x": 16}
     res_box = ttk.Combobox(frm, textvariable=res, values=lists[WIDE], width=34)
     rows = [
@@ -3094,10 +3102,32 @@ def settings_tab(tabs, root, tk, ttk):
         ("Aspect ratio", ttk.Combobox(frm, textvariable=aspect, values=shapes(), state="readonly", width=34)),
         ("Resolution", res_box),
         ("Frame rate cap", ttk.Combobox(frm, textvariable=fps, values=list(fps_names), state="readonly", width=34)),
+        ("Xbox video mode", ttk.Combobox(frm, textvariable=video, values=[P720, P480, TV480], state="readonly",
+                                         width=34)),
+        ("Render scale (%)", ttk.Spinbox(frm, textvariable=scale, from_=25, to=200, increment=25, width=34)),
+        ("Texture filtering", ttk.Combobox(frm, textvariable=aniso, values=list(aniso_names), state="readonly",
+                                           width=34)),
     ]
+    video_box, scale_box = rows[4][1], rows[5][1]
+    help_box, about = explain_line(frm, tk, ttk)
+    helps = {"Display mode": "Borderless fills the screen too, and is easier to switch away from.",
+             "Aspect ratio": "Ultrawide shows more of the field at the sides. 4:3 has black bars there.",
+             "Resolution": "The size of the picture on your screen.",
+             "Frame rate cap": "MVP 05 runs at 60.",
+             "Xbox video mode": "What the game thinks it's plugged into; your resolution stays the same. 480p TV is for "
+                                "a TV or CRT: it switches your screen to 480p, fullscreen, with a 4:3 picture.",
+             "Render scale (%)": "100 draws at your resolution. Higher is sharper; lower is faster.",
+             "Texture filtering": "Keeps the grass and dirt sharp into the distance. 16x is fine on most PCs."}
+
+    def explain(widget, title, text):
+        for event in ("<Enter>", "<FocusIn>"):
+            widget.bind(event, lambda _: about(title, text), add="+")
     for i, (label, widget) in enumerate(rows):
-        ttk.Label(frm, text=label).grid(row=2 + i, column=0, sticky="w", pady=2)
-        widget.grid(row=2 + i, column=1, sticky="w", padx=(12, 0), pady=2)
+        name = ttk.Label(frm, text=label)
+        name.grid(row=2 + i, column=0, sticky="w", pady=2)
+        widget.grid(row=2 + i, column=1, sticky="w", padx=(14, 0), pady=2)
+        for w_ in (name, widget):
+            explain(w_, label, helps[label])
     ttk.Label(frm, text="(or type your own, width x height)", foreground="#666").grid(
         row=4, column=2, sticky="w", padx=8)
     shape_f = ttk.Frame(frm)
@@ -3105,18 +3135,20 @@ def settings_tab(tabs, root, tk, ttk):
     ttk.Checkbutton(shape_f, text="More ratios", variable=more, command=lambda: more_changed()).pack(side="left")
     shape_lbl = ttk.Label(shape_f, text="", foreground="#666")
     shape_lbl.pack(side="left", padx=(10, 0))
-    # the Graphics page's first two: what decides how sharp the picture is, with anti-aliasing and FSR right under them
-    ttk.Label(gfx, text="Render scale (%)").grid(row=0, column=0, sticky="w", pady=3)
-    scale_f = ttk.Frame(gfx)
-    scale_f.grid(row=0, column=1, sticky="w", padx=(14, 0), pady=3)
-    scale_box = ttk.Spinbox(scale_f, textvariable=scale, from_=25, to=200, increment=25, width=8)
-    scale_box.pack(side="left")
+    sync_f = ttk.Frame(frm)
+    sync_f.grid(row=5, column=2, sticky="w", padx=8)
+    for text_, var_, help_ in (
+            ("VSync", vsync, "Stops the picture from tearing."),
+            ("Low latency", low_latency, "Less delay between a button and the screen. Turn it off if the game "
+                                         "stutters.")):
+        b_ = ttk.Checkbutton(sync_f, text=text_, variable=var_)
+        b_.pack(side="left", padx=(0, 10))
+        explain(b_, text_, help_)
+    video_lbl = ttk.Label(frm, text="", foreground="#8a5a00", wraplength=270, justify="left")
+    video_lbl.grid(row=6, column=2, sticky="w", padx=8)
     # (low res pixels draws at the console's size, and FSR picks its own: the render scale does nothing then, so say so)
-    sharp_lbl = ttk.Label(scale_f, text="", foreground="#8a5a00", wraplength=260, justify="left")
-    sharp_lbl.pack(side="left", padx=(8, 0))
-    ttk.Label(gfx, text="Texture filtering").grid(row=1, column=0, sticky="w", pady=3)
-    ttk.Combobox(gfx, textvariable=aniso, values=list(aniso_names), state="readonly", width=52).grid(
-        row=1, column=1, sticky="w", padx=(14, 0), pady=3)
+    sharp_lbl = ttk.Label(frm, text="", foreground="#8a5a00", wraplength=260, justify="left")
+    sharp_lbl.grid(row=7, column=2, sticky="w", padx=8)
 
     def sharp_note():
         now = ST.read(root)
@@ -3126,18 +3158,8 @@ def settings_tab(tabs, root, tk, ttk):
                             if now.get("anti_aliasing") == "high" else
                             "200%: Anti-aliasing is on Ultra"
                             if now.get("anti_aliasing") == "ultra" else "")
-    gfx.bind("<Map>", lambda _: sharp_note(), add="+")  # (back on the tab: as it is now)
-    ttk.Checkbutton(frm, text="VSync", variable=vsync).grid(row=8, column=0, columnspan=2, sticky="w", pady=(6, 0))
-    x720_box = ttk.Checkbutton(frm, text="Xbox 720p mode (as on an Xbox console with 720p enabled in the dashboard)",
-                               variable=x720)
-    x720_box.grid(row=9, column=0, columnspan=3, sticky="w")
-    ttk.Checkbutton(frm, text="Low latency (1 frame queued for the screen, not 3: less input delay, may stutter)",
-                    variable=low_latency).grid(row=10, column=0, columnspan=3, sticky="w")
-    ttk.Checkbutton(frm, text="TV 480p (fullscreen 480p, black bars at the sides, as a console)",
-                    variable=tv480).grid(row=11, column=0, columnspan=3, sticky="w")
+    frm.bind("<Map>", lambda _: sharp_note(), add="+")  # (back on the tab: as it is now)
     # (Unlock everything isn't on this tab: it's in the settings file, unlock_all, and left as it is here)
-    note = ttk.Label(outer, text="", wraplength=600, justify="left")  # (under the pages, for all of them)
-    note.grid(row=2, column=0, sticky="w", pady=(6, 0))
 
     def name_of(d, v):
         return next((k for k, x in d.items() if x == v), str(v))
@@ -3168,7 +3190,11 @@ def settings_tab(tabs, root, tk, ttk):
     def shape_note():
         shape_lbl.configure(text="Menus stay 16:9" if aspect.get() in ULTRAS else "")
 
-    wide_720 = [True]  # 720p mode as it was in 16:9, for switching back
+    wide_720 = [True]  # 720p as it was in 16:9, for switching back
+
+    def video_note():
+        video_box.configure(values=videos())
+        video_lbl.configure(text="In place of the first three settings" if video.get() == TV480 else "")
     warn = [""]  # (a note shape_changed has for the person, said with "Saved")
 
     def shape_changed(_=None):
@@ -3178,14 +3204,13 @@ def settings_tab(tabs, root, tk, ttk):
         r = parse_res(res.get())
         if r is None or not fits(*r, aspect.get()):  # the resolution isn't the new aspect ratio: the first that is
             res.set(lists[aspect.get()][0])
-        # 720p mode is widescreen only: off (and greyed) in 4:3, back as it was in 16:9
-        if narrow:
-            if str(x720_box.cget("state")) != "disabled":
-                wide_720[0] = x720.get()
-            x720.set(False)
-        else:
-            x720.set(wide_720[0])
-        x720_box.configure(state="disabled" if narrow else "normal")
+        # 720p is widescreen only: 480p in 4:3, back as it was in 16:9
+        if video.get() != TV480:
+            if narrow and video.get() == P720:
+                video.set(P480)
+            elif not narrow:
+                video.set(P720 if wide_720[0] else P480)
+        video_note()
         if narrow and mode.get() == "Fullscreen":
             warn[0] = ("4:3 plays with black bars at the sides. Display mode is now Borderless: fullscreen would "
                        "switch your screen to a 4:3 mode, which many screens stretch. ")
@@ -3194,7 +3219,13 @@ def settings_tab(tabs, root, tk, ttk):
             warn[0] = "Your screen isn't this shape, so it plays in a window: Display mode is now Windowed. "
             mode.set("Windowed")
 
-    rows[1][1].bind("<<ComboboxSelected>>", shape_changed)
+    rows[1][1].bind("<<ComboboxSelected>>", shape_changed, add="+")
+
+    def video_changed(_=None):
+        """720p or 480p picked by hand in widescreen: kept for coming back from 4:3"""
+        if video.get() != TV480 and aspect.get() != NARROW:
+            wide_720[0] = video.get() == P720
+        video_note()
 
     def more_changed():
         """More ratios ticked or not: the list with or without them (one of them in use then goes back to 16:9)"""
@@ -3229,15 +3260,14 @@ def settings_tab(tabs, root, tk, ttk):
             res.set(fit43)
         else:
             res.set(f"{w} x {h}")
-        x720_box.configure(state="disabled" if aspect.get() == NARROW else "normal")
         scale.set(str(s["render_percent"]))
         fps.set(name_of(fps_names, s["fps_cap"]))
         aniso.set(name_of(aniso_names, s["anisotropic_filtering"]))
         vsync.set(bool(s["vsync"]))
         low_latency.set(bool(s.get("low_latency", False)))
-        tv480.set(bool(s.get("tv_480p", False)))
         wide_720[0] = bool(s["xbox_720p"]) if aspect.get() != NARROW else True
-        x720.set(wide_720[0] if aspect.get() != NARROW else False)
+        video.set(TV480 if s.get("tv_480p") is True else P720 if wide_720[0] and aspect.get() != NARROW else P480)
+        video_note()
 
     def save(quiet=False):
         """quiet: while typing a resolution or a scale, say nothing of one that isn't finished yet"""
@@ -3272,25 +3302,21 @@ def settings_tab(tabs, root, tk, ttk):
         said, warn[0], bad[0] = warn[0], "", False
         write_settings(root, {"display_mode": mode.get().lower(), "width": w, "height": h, "render_percent": sc,
                               "fps_cap": fp, "vsync": vsync.get(), "low_latency": low_latency.get(),
-                              "anisotropic_filtering": an, "xbox_720p": x720.get(), "tv_480p": tv480.get(),
+                              "anisotropic_filtering": an, "xbox_720p": wide_720[0] and aspect.get() != NARROW,
+                              "tv_480p": video.get() == TV480,
                               "ultrawide": aspect.get() in ULTRAS},
                        note, said + "Saved. Restart the game if it's running.")
         if said:
             note.configure(foreground="#8a5a00")
 
     def defaults():
-        ours = {k: v for k, v in ST.DEFAULTS.items() if k not in GFX_KEYS + ("unlock_all",)}  # (not on this page)
+        more_back()  # (anti-aliasing and FSR)
+        ours = {k: v for k, v in ST.DEFAULTS.items() if k != "unlock_all"}  # (not on this page)
         if write_settings(root, ours, note, "Back to the defaults (fullscreen at your desktop's "
                                                          "resolution). Restart the game if it's running."):
             load()
 
-    def gfx_defaults():
-        if write_settings(root, {k: ST.DEFAULTS[k] for k in GFX_KEYS}, note):
-            load()
-            gfx_back()
-
     # saved as they're changed: a pick or a tick at once (after shape_changed has had its say), typing once it stops
-    GFX_KEYS = ("render_percent", "anisotropic_filtering")  # (Display's settings that are on the Graphics page)
     loading = [False]
     pending = [None]
     bad = [False]  # (typed, and not right yet: said when the person leaves the box)
@@ -3302,7 +3328,8 @@ def settings_tab(tabs, root, tk, ttk):
             frm.after_cancel(pending[0])
         pending[0] = frm.after(700 if typing else 1, lambda: save(quiet=typing))
 
-    for v in (mode, aspect, fps, aniso, vsync, low_latency, x720, tv480):
+    video.trace_add("write", lambda *_: loading[0] or video_changed())
+    for v in (mode, aspect, fps, aniso, vsync, low_latency, video):
         v.trace_add("write", changed)
     for v in (res, scale):
         v.trace_add("write", lambda *_: changed(typing=True))
@@ -3410,11 +3437,12 @@ def settings_tab(tabs, root, tk, ttk):
     st_refresh()
     updates_section(upf, root, tk, ttk, 0)
 
-    bar = ttk.Frame(frm)
-    bar.grid(row=12, column=0, columnspan=3, sticky="we", pady=(12, 0))
-    ttk.Button(bar, text="Defaults", command=defaults).pack(side="left")
-    gfx_back, r = tweaks_page(gfx, root, tk, ttk, "Graphics", note, row=2, saved=sharp_note)
-    ttk.Button(gfx, text="Defaults", command=gfx_defaults).grid(row=r, column=0, sticky="w", pady=(8, 0))
+    more_back, r = tweaks_page(frm, root, tk, ttk, "Display", note, row=2 + len(rows), saved=sharp_note, about=about,
+                               width=34)
+    help_box.grid(row=r, column=0, columnspan=3, sticky="we", pady=(8, 0))
+    ttk.Button(frm, text="Defaults", command=defaults).grid(row=r + 1, column=0, sticky="w", pady=(8, 0))
+    gfx_back, r = tweaks_page(gfx, root, tk, ttk, "Graphics", note)
+    ttk.Button(gfx, text="MVP 05 Default", command=gfx_back).grid(row=r, column=0, sticky="w", pady=(8, 0))
     aud_back, r = tweaks_page(aud, root, tk, ttk, "Audio", note)
     ttk.Button(aud, text="MVP 05 Default", command=aud_back).grid(row=r, column=0, sticky="w", pady=(8, 0))
     ttk.Button(more_f, text="Open the settings file", command=lambda: os.startfile(os.path.join(root, ST.FILE))

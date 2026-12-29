@@ -523,10 +523,10 @@ bool SettingBox(const char* label, const char* key, bool* flag) {
 void DisplaySound() {
     Help("Changes take effect now and are saved, as the Launcher's Graphics and Audio pages would (one already "
          "open shows the old setting until it's opened again).");
-    SettingBox("GameCube view: the field about 10% closer", "gamecube_camera", &g_gamecube_camera);
-    SettingBox("GameCube bars: thin black bars above and below (made for 480, 4:3)", "gamecube_bars",
+    SettingBox("GameCube view: the field 10% closer", "gamecube_camera", &g_gamecube_camera);
+    SettingBox("GameCube bars: thin black bars above and below", "gamecube_bars",
                &g_gamecube_bars);
-    SettingBox("Low res pixels: the console's own low resolution, blocky (render scale not used)", "sharp_pixels",
+    SettingBox("Low res pixels: blocky, like an old TV", "sharp_pixels",
                &g_sharp_pixels);
     ImGui::Separator();
     static const char* kOutputs[] = {"Stereo (current)", "Stereo (improved)", "Surround 5.1 (test)"};
@@ -542,7 +542,7 @@ void DisplaySound() {
         Help(output_at_start == 2 ? "Windows' sound output isn't set to 5.1, so this plays as Stereo (improved)."
                                   : "Saved: Surround 5.1 starts the next time the game starts. Until then this plays as "
                                     "Stereo (improved).");
-    SettingBox("GameCube loudness: as loud as the GameCube version", "gamecube_loudness", &g_gamecube_loudness);
+    SettingBox("GameCube loudness: louder, like the GameCube version", "gamecube_loudness", &g_gamecube_loudness);
     SettingBox("GameCube stereo: its slightly narrower stereo (not with Surround 5.1)", "gamecube_stereo", &g_gamecube_stereo);
     ImGui::Separator();
     static const char* kLights[] = {"Xbox (MVP 05 Default)", "GameCube", "PS2"};

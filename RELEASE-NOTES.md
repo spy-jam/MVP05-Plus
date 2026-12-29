@@ -11,7 +11,7 @@ Patch your console copy of the game, change how games play, and new graphics set
 - **League News**: award races and an All-Star vote that match the game, and more full stories.
 
 ## Graphics
-By Ari Karate (kccitystar). In *Settings*, *Graphics*, all off by default:
+By Ari Karate (kccitystar). In *Settings*, *Display* (Faster rendering in *Graphics*), all off by default:
 - **Anti-aliasing:** smooths jagged edges, from Low (FXAA) to Ultra (drawn at twice your screen's size).
 - **AMD FSR 1:** draws the game smaller and sharpens it up to your screen's size, for a faster picture on a slower PC or a Steam Deck. It sets the render scale while it's on.
 - **Faster rendering** (test): common graphics are made ready at startup, for fewer hitches.
@@ -66,7 +66,7 @@ Everything starts at MVP 05 Default.
 
 ## In the game
 - **Front office grade** (F10, *Dynasty*): your grade so far this season, and what it would do to next spring's budget.
-- **Settings, tidied up:** Display, Graphics, Audio, and Shortcuts & Updates are pages in the *Settings* tab now, with no extra windows.
+- **Settings, tidied up:** Display, Graphics, Audio, and Shortcuts & Updates are pages in the *Settings* tab now, with no extra windows. *Xbox video mode* (720p, 480p or 480p TV) takes the place of two checkboxes.
 - **Audio output** (*Settings*, *Audio*, and F10): *Stereo (improved)* plays sounds a little off centre that were lost before. *Surround 5.1* (test) sends each sound to its own speaker. *Stereo (current)* stays the default.
 - **All-Star votes:** the Votes column on the game's League News screen, always blank before, is filled in.
 
