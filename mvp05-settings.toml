@@ -152,6 +152,9 @@ blown_calls = 3
 arguments = 10
 tired_injuries = 20
 pitch_pace = 100
+# Repeated pitches: with this many of your pitcher's last 11 the same type or in the same spot, the
+# CPU's hitters see the next one coming (8, the game's; 12: never).
+repeat_pitches = 8
 
 # The keyboard plays as controller 1 when the game starts with no controller plugged in (plug one in and it takes over). Each control's
 # keys, separated by commas: a letter or digit, or Up Down Left Right Enter Space Backspace Tab Shift LeftShift

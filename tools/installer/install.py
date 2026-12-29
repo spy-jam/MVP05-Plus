@@ -2337,8 +2337,9 @@ class Slider:
         if str(text).strip().lower() in ("default", self.short(self.default).lower()):
             return self.default
         want = self.shown(text)
-        if want is None:
-            return None
+        if want is None:  # (a word: the value shown by it, "Never")
+            return next((v for v in range(self.least, self.most + 1)
+                         if self.short(v).lower() == str(text).strip().lower()), None)
         num = lambda v: v if self.shown(self.short(v)) is None else self.shown(self.short(v))
         return min({self.default, *range(self.least, self.most + 1)},
                    key=lambda v: (abs(num(v) - want), abs(v - self.default), v))
@@ -2608,6 +2609,12 @@ TWEAKS["Gameplay"] = [
      Slider(25, 200, 25, 100, lambda v: f"{v}%",
             lambda v: f"a CPU pitcher waits {v / 100:g} to {2 * v / 100:g} seconds",
             {25: 'Much faster', 50: 'Faster', 75: 'A little faster', 150: 'Slower', 200: 'Much slower'})),
+    ("repeat_pitches", "Repeated pitches",
+     "Throw the CPU too many alike and its hitters see the next one coming: 8 of your pitcher's last 11 the same type or "
+     "in the same spot. Knuckleballs don't count as a type.",
+     Slider(5, 12, 1, 8, lambda v: f"{v}" if v < 12 else "Never",
+            lambda v: f"{v} of his last 11 alike and they're ready for it" if v < 12 else "the CPU never sees one coming",
+            {5: 'Mix them up', 6: 'Stricter', 10: 'Looser', 12: 'Never'})),
     ("tired_injuries", "Tired pitchers' injuries",
      "How tired a pitcher has to be before he's in danger: under this energy, each pitch is about 200 times as likely to "
      "hurt him. How often pitchers get hurt is also set by the game's Pitcher Injury Frequency slider.",
@@ -2627,7 +2634,7 @@ TWEAKS["Gameplay"] = [
             {0: 'Blown calls only', 50: 'Half the time', 100: 'Always'})),
 ]
 GAMEPLAY_SECTIONS = (("Hitting", ("contact_effect", "power_effect", "zone_effect")),
-                     ("Pitching", ("pitch_pace", "tired_injuries")),
+                     ("Pitching", ("pitch_pace", "repeat_pitches", "tired_injuries")),
                      ("Umpires", ("blown_calls", "arguments")))
 
 CHECK_DEFAULTS = {"player_full_detail": True, "award_full_season": True}  # on/off settings on by default (the others are off)

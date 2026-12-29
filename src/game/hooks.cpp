@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <bit>
 #include <cstdint>
 #include <map>
 #include <mutex>
@@ -1509,6 +1510,52 @@ X86_FUNC(sub_00449700) {
     else if (type >= 11 && type <= 13) ctx.eax = 4;
     if (ctx.eax != was)
         LOG_FIRST(3, "rookies: a %s-hander's pitch of type %u breaks %u, not %u", left ? "left" : "right", type, ctx.eax, was);
+}
+
+// Repeated pitches (repeat_pitches; EA's debug text calls it "CPU sees obvious repeat pitch"). After each pitch 0x1BAF50
+// (thiscall on the game's list of pitches: +4 the count, +8 the last one's index, +0xF5C the rows of 0x88 bytes, +0x1950
+// the flag it sets) looks back over at most 11 pitches of the same pitcher's, and
+// counts those of the last one's type (not a knuckleball, 3) and those within 0.4 of its spot (a left-handed hitter's
+// turned round). 8 of either set the flag, and the CPU's hitter swings at the next strike with the good timing of
+// 0x1DB90. For another number the same is counted here; a row's pitcher is at +0, its hitter at +4, the spot at +8 and
+// +12, and in +16 the pitching side (bit 0) and the type (bits 1-4).
+X86_EXTERN_FUNC(__imp__sub_001BAF50);
+X86_FUNC(sub_001BAF50) {
+    const uint32_t list = ctx.ecx, want = tools::g_repeat_pitches;
+    __imp__sub_001BAF50(ctx, base);
+    if (want == 8) return;
+    auto byte = [](uint32_t a) { return *(const uint8_t*)kernel::HostPtr(a); };
+    auto real = [](uint32_t a) { return std::bit_cast<float>(kernel::R32(a)); };
+    const bool was = byte(list + 0x1950) != 0;
+    const uint32_t holder = kernel::R32(0x65A690), game = holder ? kernel::R32(holder + 8) : 0;
+    if (!kernel::R32(0x659E24) || !game || kernel::R32(game + 0x6F0) != 0) return;
+    *(uint8_t*)kernel::HostPtr(list + 0x1950) = 0;
+    if (want > 11) return;
+    const int count = int(kernel::R32(list + 4)), last = int(kernel::R32(list + 8));
+    if (count - 1 >= 0x258 || count < 1 || last < 0) return;
+    const uint32_t rows = kernel::R32(list + 0xF5C), side = byte(kernel::R32(kernel::R32(game + 0x6F4) + 0x14) + 0x1C9E) == 0;
+    auto call = [&](uint32_t fn, uint32_t self, std::initializer_list<uint32_t> args) { ctx.ecx = self; return kernel::CallGuest(ctx, fn, args); };
+    if (call(0xB8F00, game, {side}) == 0xFFFFFFFF) return;  // (nobody plays the pitcher's side)
+    auto spot = [&](uint32_t row, float& x, float& y) {
+        x = real(row + 8), y = real(row + 12);
+        if (uint8_t(call(0x1B0AC0, list, {kernel::R32(row), side, kernel::R32(row + 4)}))) x = -x;
+    };
+    const uint32_t now = rows + uint32_t(last) * 0x88, pitcher = kernel::R32(now), type = (kernel::R32(now + 16) >> 1) & 15;
+    float x0, y0;
+    spot(now, x0, y0);
+    uint32_t seen = 0, types = 0, spots = 0;
+    for (int i = count - 2; i >= 0 && seen <= 10; i--) {
+        const uint32_t row = rows + uint32_t(std::min(i, last)) * 0x88, bits = kernel::R32(row + 16);
+        if (((~bits) & 1) != side || kernel::R32(row) != pitcher) continue;
+        seen++;
+        if (type != 3 && ((bits >> 1) & 15) == type) types++;
+        float x, y;
+        spot(row, x, y);
+        if (std::hypot(x0 - x, y0 - y) < 0.4f) spots++;
+    }
+    const bool flag = types >= want || spots >= want;
+    *(uint8_t*)kernel::HostPtr(list + 0x1950) = flag;
+    if (flag || was) LOG_FIRST(12, "repeated pitches: %u of %u the same type, %u near the spot (%u wanted): %s", types, seen, spots, want, flag ? "seen" : "not seen");
 }
 
 // How many tired regulars a CPU club rests before a game (cpu_rest_max, the game's 2). 0x1D04A0 (thiscall on the

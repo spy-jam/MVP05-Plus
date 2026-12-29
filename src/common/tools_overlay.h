@@ -51,7 +51,7 @@ extern bool g_rookie_pitches;  // made-up rookies' pitches break the way real pi
 extern uint32_t g_dev_speed, g_aging, g_retirement, g_contract_prices, g_resign_chance, g_rookie_quality;
 // asked for from the Tools menu, done by the game's thread at the end of a frame (src/game/hooks.cpp)
 // the Gameplay Adjustments (gameplay_tuning.h: datafile.txt's numbers, tuning.cpp), each at the game's value
-extern uint32_t g_contact_effect, g_power_effect, g_zone_effect, g_blown_calls, g_arguments, g_tired_injuries, g_pitch_pace;
+extern uint32_t g_contact_effect, g_power_effect, g_zone_effect, g_blown_calls, g_arguments, g_tired_injuries, g_pitch_pace, g_repeat_pitches;
 extern bool g_unlock_all;  // the Launcher's Unlock everything: done for each profile that signs in
 extern std::atomic<int> g_unlock_request;  // 1: asked, 2: done, 3: no profile signed in
 // the payroll budget of the dynasty's own team, kept by the game thread while the menu is open (hooks.cpp): dollars now

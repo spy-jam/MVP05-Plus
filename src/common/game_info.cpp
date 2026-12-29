@@ -82,6 +82,7 @@ const app::GameInfo app::kGame = {
                 {"contact_effect", nullptr, &tools::g_contact_effect},  // Gameplay Adjustments (gameplay_tuning.h)
                 {"power_effect", nullptr, &tools::g_power_effect},
                 {"zone_effect", nullptr, &tools::g_zone_effect},
+                {"repeat_pitches", nullptr, &tools::g_repeat_pitches},  // alike among the last 11 (8; 12 never)
                 {"blown_calls", nullptr, &tools::g_blown_calls},
                 {"arguments", nullptr, &tools::g_arguments},
                 {"tired_injuries", nullptr, &tools::g_tired_injuries},
