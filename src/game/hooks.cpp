@@ -1765,3 +1765,11 @@ X86_FUNC(sub_001D04A0) {
     LOG_FIRST(3, "resting: up to %u rested before a game (%u sat)", limit, rested);
     kernel::Return(ctx, 0, 1);
 }
+
+// datafile.txt's records go into a table made for 22,000 (0x66F4A8, set by 0x26E5E0; read here, 0x2C89C0, as the file is
+// loaded), and nothing checks: the game has 21,548, and a mod that adds deliveries or other records runs past the end.
+X86_EXTERN_FUNC(__imp__sub_002C89C0);
+X86_FUNC(sub_002C89C0) {
+    if (kernel::R32(0x66F4A8) == 0x55F0) kernel::W32(0x66F4A8, 0x6400);
+    __imp__sub_002C89C0(ctx, base);
+}
