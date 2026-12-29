@@ -1094,6 +1094,15 @@ def _patch_folder(path, o, platform="xbox"):
         with open(full(rel), "rb") as f:
             return f.read()
 
+    def keep(p):  # (a whole copy or none: it's what puts the file back)
+        try:
+            shutil.copyfile(p, p + ".keep")
+            os.replace(p + ".keep", p + ".orig")
+        except BaseException:
+            if os.path.exists(p + ".keep"):
+                os.remove(p + ".keep")
+            raise
+
     lower = {}
     for d, _, fs in os.walk(root):
         for n in fs:
@@ -1101,22 +1110,26 @@ def _patch_folder(path, o, platform="xbox"):
             lower[rel.lower()] = rel
     files = prepare(o, lambda k: read(lower[k]), lambda k: k in lower)
     done = []
-    todo = xbox_patches(o)
-    if todo:
-        p = full("default.xbe")
-        shutil.copyfile(p, p + ".orig")
-        with open(p, "r+b") as f:
-            head = f.read(0x1000)
-            done += _patch_bytes(f, 0, head, todo, xbe_offset)
-    for key, (data, what) in files.items():
-        p = full(lower[key])
-        shutil.copyfile(p, p + ".orig")
-        with open(p + ".new", "wb") as f:
-            f.write(data)
-        os.replace(p + ".new", p)
-        done.append(what)
-    with open(os.path.join(root, RECORD_FILE), "w", encoding="utf-8") as f:
-        json.dump(_record(platform, _tidy(done), o), f, indent=1)
+    try:
+        todo = xbox_patches(o)
+        if todo:
+            p = full("default.xbe")
+            keep(p)
+            with open(p, "r+b") as f:
+                head = f.read(0x1000)
+                done += _patch_bytes(f, 0, head, todo, xbe_offset)
+        for key, (data, what) in files.items():
+            p = full(lower[key])
+            keep(p)
+            with open(p + ".new", "wb") as f:
+                f.write(data)
+            os.replace(p + ".new", p)
+            done.append(what)
+        with open(os.path.join(root, RECORD_FILE), "w", encoding="utf-8") as f:
+            json.dump(_record(platform, _tidy(done), o), f, indent=1)
+    except BaseException:  # (stopped partway, no room say: the files done so far put back)
+        restore_folder(root)
+        raise
     return _tidy(done)
 
 
@@ -1166,8 +1179,15 @@ def make_patch(original, patched, out, progress=None):
     import vcdiff
     head = {"mvp05plus": read_record(patched) or {}, "original_size": os.path.getsize(original),
             "original_crc32": format(_crc(original, progress), "08x"), "name": os.path.basename(patched)}
-    vcdiff.make(original, patched, out + ".part", json.dumps(head).encode("utf-8"), progress)
-    os.replace(out + ".part", out)
+    try:
+        vcdiff.make(original, patched, out + ".part", json.dumps(head).encode("utf-8"), progress)
+        os.replace(out + ".part", out)
+    except BaseException:
+        try:
+            os.remove(out + ".part")
+        except OSError:
+            pass
+        raise
     return head
 
 
@@ -1197,10 +1217,12 @@ def apply_patch(original, patch_file, out, progress=None):
     try:
         vcdiff.apply(original, patch_file, out + ".part", progress)
         os.replace(out + ".part", out)
-    except vcdiff.VCDIFFError as e:
+    except BaseException as e:  # (no room for it, too: no part of a disc is left behind)
         try:
             os.remove(out + ".part")
         except OSError:
             pass
-        raise PatchError(str(e))
+        if isinstance(e, vcdiff.VCDIFFError):
+            raise PatchError(str(e))
+        raise
     return info

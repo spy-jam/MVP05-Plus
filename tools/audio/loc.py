@@ -17,15 +17,27 @@ def _chunks(data):
     return out
 
 
+def _strings(data):
+    """the LOCL chunk: (tag, where, size)"""
+    found = next((c for c in _chunks(data) if c[0] == b"LOCL"), None)
+    if found is None or found[1] + 16 > len(data):
+        raise ValueError("it isn't one of the game's text files")
+    return found
+
+
 def read(data):
-    """-> the strings, in order"""
-    tag, p, size = next(c for c in _chunks(data) if c[0] == b"LOCL")
+    """-> the strings, in order; ValueError when it isn't a whole text file (a mod's, say)"""
+    tag, p, size = _strings(data)
     n = struct.unpack("<I", data[p + 12:p + 16])[0]
+    if p + 16 + 4 * n > len(data):
+        raise ValueError("it's cut short")
     offs = struct.unpack("<%dI" % n, data[p + 16:p + 16 + 4 * n])
     out = []
     for o in offs:
         q = e = p + o
         while data[e:e + 2] != b"\0\0":
+            if e >= len(data):
+                raise ValueError("it's cut short")
             e += 2
         out.append(data[q:e].decode("utf-16le"))
     return out
@@ -37,7 +49,7 @@ def write(data, changes, room=None):
     strings = read(data)
     for i, s in changes.items():
         strings[i] = s
-    tag, p, size = next(c for c in _chunks(data) if c[0] == b"LOCL")
+    tag, p, size = _strings(data)
     n = len(strings)
     head = 16 + 4 * n
     offs, body = [], bytearray()

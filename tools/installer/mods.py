@@ -39,7 +39,7 @@ def read_list(root):
     d = mods_dir(root)
     out, seen = [], set()
     try:
-        with open(os.path.join(d, LIST), encoding="utf-8") as f:
+        with open(os.path.join(d, LIST), encoding="utf-8-sig", errors="replace") as f:
             for line in f:
                 line = line.strip()
                 if not line or line.startswith("#"):
@@ -232,7 +232,7 @@ def export_zip(root, name, dest):
     base = os.path.join(mods_dir(root), name)
     n = 0
     tmp = dest + ".tmp"
-    with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zf:
+    with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED, strict_timestamps=False) as zf:
         for dp, _, fns in os.walk(base):
             for fn in sorted(fns):
                 full = os.path.join(dp, fn)
@@ -243,8 +243,20 @@ def export_zip(root, name, dest):
 
 
 def remove(root, name):
-    shutil.rmtree(os.path.join(mods_dir(root), name), ignore_errors=True)
-    write_list(root, [(n, o) for n, o in read_list(root) if n != name])
+    """The mod's folder deleted. OSError when it can't be, with nothing deleted while a file in it is open."""
+    base = os.path.join(mods_dir(root), name)
+    for dp, _, fns in os.walk(base):
+        for fn in fns:  # (a read-only file can't be deleted on Windows, nor its folder)
+            try:
+                os.chmod(os.path.join(dp, fn), 0o666)
+            except OSError:
+                pass
+    going = base + ".removing"
+    shutil.rmtree(going, ignore_errors=True)
+    if os.path.isdir(base):
+        os.rename(base, going)  # (Windows refuses while anything in it is open)
+        shutil.rmtree(going, ignore_errors=True)
+    write_list(root, [(n, o) for n, o in read_list(root) if n not in (name, name + ".removing")])
 
 
 # ---- matching -------------------------------------------------------------------------------------------------
@@ -291,7 +303,8 @@ class Assets:
         if hits:
             return "pick", hits
         for k in range(len(parts) - 1):  # a new file in one of the game's folders
-            if parts[k].lower() in self.tops:
+            # (".." would leave the mod's folder, and Windows can't have a name with : or the like)
+            if parts[k].lower() in self.tops and all(_valid(p) for p in parts[k:]):
                 return "new", ["/".join(parts[k:])]
         return "unknown", []
 

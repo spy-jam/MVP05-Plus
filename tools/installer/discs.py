@@ -109,11 +109,12 @@ class XboxImage(Image):
             return
         seen.add(sector)
         table = self.at(self.base + sector * SECTOR, size)
-        todo = [0]
+        todo, done = [0], set()
         while todo:
             o = todo.pop()
-            if o + 14 > len(table):
+            if o + 14 > len(table) or o in done:  # (a damaged image's entries can point back)
                 continue
+            done.add(o)
             left, right, start, length, attr, nlen = struct.unpack_from("<HHIIBB", table, o)
             if left == 0xFFFF and right == 0xFFFF:  # padding at a sector's end
                 continue

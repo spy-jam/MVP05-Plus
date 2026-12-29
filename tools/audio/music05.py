@@ -50,8 +50,11 @@ def read(root):
             st = json.load(f)
     except (OSError, ValueError):
         st = {}
+    if not isinstance(st, dict):
+        st = {}
     st.setdefault("on", True)
-    st.setdefault("songs", [])
+    if not isinstance(st.get("songs"), list):
+        st["songs"] = []
     o = st.get("originals")
     st["originals"] = (list(o) + [True] * SLOTS)[:SLOTS] if isinstance(o, list) else [True] * SLOTS
     return st
@@ -91,7 +94,7 @@ def originals(root):
         with open(_winning(root, "feeng.loc"), "rb") as f:
             s = loc.read(f.read())
         names = [(s[TRAX + 2 + 3 * k], s[TRAX + 1 + 3 * k], s[TRAX + 3 + 3 * k]) for k in range(SLOTS)]
-    except (OSError, IndexError, struct.error):
+    except (OSError, IndexError, ValueError, struct.error):  # (UnicodeDecodeError is a ValueError)
         names = [(f"Song {k + 1}", "", "") for k in range(SLOTS)]
     out = []
     for k in range(SLOTS):
@@ -264,7 +267,7 @@ def publish(root, st):
                 pass
         return
     names = originals(root)
-    clean = lambda v: str(v).replace("|", "/").replace("\n", " ").strip()
+    clean = lambda v: " ".join(str(v).replace("|", "/").split())
     lines = ["# written by the Launcher's Music tab: slot (* shared) | file | artist | title | album"]
     for k, s in plan(st):
         where = "*" if k < 0 else str(k + 1)
@@ -277,11 +280,18 @@ def publish(root, st):
             lines.append(f"{where} | {s['file']} | {clean(s['artist'])} | {clean(s['title'])} | {clean(s['album'])}")
     with open(txt, "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
-    with open(_winning(root, "feeng.loc"), "rb") as f:
-        data = f.read()
     room = {i: ROOM for i in range(TRAX + 1, TRAX + 1 + 3 * SLOTS)}
+    for src in (_winning(root, "feeng.loc"), _assets(root, "feeng.loc")):  # (a mod's that's damaged: the game's)
+        try:
+            with open(src, "rb") as f:
+                data = loc.write(f.read(), {}, room)
+            break
+        except (ValueError, IndexError, struct.error):
+            data = None
+    if data is None:
+        raise OSError("the game's text (feeng.loc) can't be read")
     with open(text, "wb") as f:
-        f.write(loc.write(data, {}, room))
+        f.write(data)
 
 
 def length_text(secs):

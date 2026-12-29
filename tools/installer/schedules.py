@@ -15,6 +15,7 @@ import random
 import shutil
 import struct
 import zipfile
+import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SEASON_FILES = ("mlb162_1.dat", "mlb162_2.dat", "mlb162_3.dat")
@@ -65,6 +66,13 @@ def imported(root):
 def read_schedule_files(paths):
     """The three season files from a schedule.big, or from one to three .dat files (one: every year the same), or
     from a zip holding either (as Export a schedule writes it)."""
+    try:
+        return _read_schedule_files(paths)
+    except (ValueError, IndexError, struct.error, RuntimeError, zipfile.BadZipFile, zlib.error) as e:
+        raise ScheduleError(f"{os.path.basename(paths[0])} is damaged, or not a schedule ({e})")
+
+
+def _read_schedule_files(paths):
     if len(paths) == 1 and zipfile.is_zipfile(paths[0]):
         with zipfile.ZipFile(paths[0]) as z:
             names = {n.replace("\\", "/").split("/")[-1].lower(): n for n in z.namelist()}

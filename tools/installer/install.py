@@ -4123,7 +4123,12 @@ def mods_tab(tabs, root, tk, ttk):
         name = items[i][0]
         from tkinter import messagebox
         if messagebox.askyesno("Remove the mod?", f"Remove {name}? Your game files aren't touched.", parent=frm):
-            MD.remove(root, name)
+            try:
+                MD.remove(root, name)
+            except OSError as e:
+                say(f"Couldn't remove {name}: {e.strerror or e}. Close the game and any program using it, then try "
+                    "again.", "#a33")
+                return
             refresh()
             say(f"Removed {name}.")
 
@@ -4202,7 +4207,7 @@ def mods_tab(tabs, root, tk, ttk):
             say("Adding...", "#555")
             frm.update_idletasks()
             name, n = MD.install(root, src, planned, picks, name, info)
-        except OSError as e:
+        except Exception as e:  # (no room, or a zip that's damaged, has a password or is packed another way)
             say(f"Couldn't add the mod: {e}", "#a33")
             return
         finally:
@@ -8780,7 +8785,7 @@ def update_window(w, root, tk, ttk, info):
             say("Installing...")
             updater.apply(root, files, VERSION)
             win.after(0, lambda: bar.configure(value=1.0))
-        except updater.UpdateError as e:
+        except Exception as e:  # (UpdateError mostly)
             say(f"Not updated: {e}", "#a33")
             win.after(0, lambda: (go.configure(state="normal"), later.configure(state="normal")))
             return

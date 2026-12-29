@@ -35,7 +35,7 @@ def save_name(folder):
     try:
         with open(os.path.join(folder, "SaveMeta.xbx"), "rb") as f:
             b = f.read()
-        t = b.decode("utf-16-le" if b[:2] == b"\xff\xfe" else "latin-1").lstrip("﻿")
+        t = b.decode("utf-16-le" if b[:2] == b"\xff\xfe" else "latin-1", "replace").lstrip("﻿")
         for line in t.splitlines():
             if line.startswith("Name="):
                 return line[5:].strip()
