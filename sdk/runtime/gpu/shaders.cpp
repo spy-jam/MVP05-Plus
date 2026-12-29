@@ -392,6 +392,7 @@ std::string TexFetch(const PixelKey& k, int i) {
         return F("float dp%d%s = dot(tc%d.xyz, %s);\n", n, coord == n ? "" : "n", coord, DotInput(map, src).c_str());
     };
     auto tex2d = [&](const std::string& uv) {
+        if (t.flags & kTexDepthBytes) return F("depthbytes(tex%d.Sample(smp%d, %s).r)", i, i, uv.c_str());
         if (t.flags & kTexWide) return F("spreadtap(tex%d, smp%d, %s, spread[%d], %s)", i, i, uv.c_str(), i, Hooks().ReadScale(t).c_str());
         return F("tex%d.Sample(smp%d, %s)", i, i, uv.c_str());
     };
@@ -457,7 +458,14 @@ const char* kPsSbyte = R"(
 // unorm to byte b, less lo under 128 or hi from 128, over d
 float3 sbyte(float3 u, float lo, float hi, float d) { float3 b = u * 255; return (b - (b >= 128 ? hi : lo)) / d; }
 )";
-const char* kPsTail = R"(float4 spreadtap(Texture2D t, SamplerState s, float2 uv, float4 w, float m) {
+// a D24S8 pixel read as A8R8G8B8: the depth's high byte in alpha, then red and green (the stencil, blue, isn't read)
+const char* kPsTail = R"(float4 depthbytes(float z) {
+    float d = floor(saturate(z) * 16777215.0 + 0.5);
+    float a = floor(d / 65536.0);
+    float r = floor((d - a * 65536.0) / 256.0);
+    return float4(r, d - a * 65536.0 - r * 256.0, 0, a) / 255.0;
+}
+float4 spreadtap(Texture2D t, SamplerState s, float2 uv, float4 w, float m) {
     float4 c = 0;
     int n = (int)w.z;
     for (int y = 0; y < n; y++)
@@ -861,6 +869,8 @@ std::string PixelHlsl(const PixelKey& k) {
                           i, i, i, norm.c_str(), i, i, t.shadow, i);
             else if (t.kind == kTex2D && (t.flags & kTexWide))
                 body += F("float4 t%d = spreadtap(tex%d, smp%d, %s, spread[%d], %s);\n", i, i, i, uv.c_str(), i, Hooks().ReadScale(t).c_str());
+            else if (t.kind == kTex2D && (t.flags & kTexDepthBytes))
+                body += F("float4 t%d = depthbytes(tex%d.Sample(smp%d, %s).r);\n", i, i, i, uv.c_str());
             else if (t.kind == kTex2D) body += F("float4 t%d = tex%d.Sample(smp%d, %s);\n", i, i, i, uv.c_str());
             else if (t.kind == kTexCube && !(cube = Hooks().Cube(t, i, F("tc%d.xyz", i))).empty()) body += F("float4 t%d = %s;\n", i, cube.c_str());
             else if (t.kind) body += F("float4 t%d = tex%d.Sample(smp%d, tc%d.xyz);\n", i, i, i, i);

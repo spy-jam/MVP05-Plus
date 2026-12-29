@@ -79,6 +79,7 @@ Everything starts at MVP 05 Default.
 - **Crash in short seasons:** the game could crash if you looked at another month on the calendar and then simulated, when that month had about 20 different opponents.
 - **Smoother if you've never saved your options:** MVP05-Plus looked through your saves for them on every frame.
 - **Rain** is as thick as on a console at any resolution. It got thinner the higher you went.
+- **Pitching mini game:** the whole screen was blurred. Only what's far away is now, as on the Xbox.
 - **GameCube view** leaves the Create a Player screen as it was.
 
 **Dynasty Adjustments**

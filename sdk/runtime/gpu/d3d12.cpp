@@ -257,6 +257,7 @@ DXGI_FORMAT HostFormat(Host h) {
 
 constexpr uint32_t kFmtD16 = 0x2C;     // D3DFMT_D16
 constexpr uint32_t kFmtLinD16 = 0x30;  // D3DFMT_LIN_D16
+constexpr uint32_t kFmtLinA8R8G8B8 = 0x12;  // D3DFMT_LIN_A8R8G8B8
 
 // TexInfo::shadow of a depth texture
 uint8_t ShadowDepthKind(uint32_t format) { return format == kFmtD16 || format == kFmtLinD16 ? 2 : 1; }
@@ -487,6 +488,7 @@ private:
     bool BindTargets(const State& s);
     void EnsureVertexShader(const State& s, const Assembled& a, DrawShaders& sh);
     bool BindStageTexturesAndTargets(const State& s, DrawTextures& stages);
+    ID3D12Resource* BindDepthAsColor(Target& t, int stage, DrawTextures& stages);
     ID3D12Resource* BindTexture(const State& s, int stage, DrawTextures& stages);
     ID3D12Resource* BindTargetTexture(const State& s, int stage, const TextureDesc& d, Target& t, bool box,
                                       DrawTextures& stages);
@@ -2031,6 +2033,21 @@ ID3D12Resource* D3D12Backend::BindGuestTexture(const State& s, int stage, const 
     return tx.res.Get();
 }
 
+// The depth buffer read as an A8R8G8B8 picture: MVP 2005's pitching mini game blurs what's far away, looking the blur up
+// by the depth's high bytes (alpha and red). The guest's own memory never gets the depth, and read from there it was 0
+// everywhere, the most blurred: the whole screen was. The shader makes the bytes (depthbytes).
+ID3D12Resource* D3D12Backend::BindDepthAsColor(Target& t, int stage, DrawTextures& stages) {
+    LOG_FIRST(1, "renderer: the depth buffer is read as a picture");
+    TexInfo& info = stages.info[stage];
+    info.kind = kTex2D;
+    info.flags |= kTexDepthBytes;
+    stages.rt[stage] = true;
+    stages.sv[stage].Format = DXGI_FORMAT_R24_UNORM_X8_TYPELESS;
+    if (&t == draw_ds_) return Feedback(t);  // (the draw tests against it too: a copy)
+    Transition(t.res.Get(), t.state, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+    return t.res.Get();
+}
+
 ID3D12Resource* D3D12Backend::BindTexture(const State& s, int stage, DrawTextures& stages) {
     TexInfo& info = stages.info[stage];
     D3D12_SHADER_RESOURCE_VIEW_DESC& sv = stages.sv[stage];
@@ -2056,6 +2073,10 @@ ID3D12Resource* D3D12Backend::BindTexture(const State& s, int stage, DrawTexture
     auto tit = targets_.find(SizedTargetKey(d.data, fi.depth, d.width, d.height) | alt);
     if (tit != targets_.end() && !d.cube && d.depth == 1 && !fi.compressed) {
         return BindTargetTexture(s, stage, d, tit->second, box, stages);
+    }
+    if (d.format == kFmtLinA8R8G8B8 && d.depth == 1 && s.zs.header && d.data == mem::VirtualFromPhysical(s.zs.data)) {
+        Target* z = FindTarget(s.zs, true);
+        if (z && z->gw == d.width && z->gh == d.height) return BindDepthAsColor(*z, stage, stages);
     }
     return BindGuestTexture(s, stage, d, fi, stages);
 }
