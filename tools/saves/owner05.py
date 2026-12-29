@@ -109,15 +109,15 @@ def _end(d, be):
     d += struct.pack(">I" if be else "<I", pos + 4)
 
 
-def join(dyn, s4, s5, size, be=False, tpl=None):
-    """A dynasty-shaped body and the two owner sections -> an owner mode body of size bytes (the unused end as tpl's,
-    the save built on, when given: the GameCube's isn't the others' pattern)."""
+def join(dyn, s4, s5, size, be=False):
+    """A dynasty-shaped body and the two owner sections -> an owner mode body of size bytes (the unused end BB at even
+    places on the GameCube, 55 on the others)."""
     m = markers(dyn, be)
     _check(len(m) == 7, "the converted save's sections aren't there")
     d = bytearray(dyn[:m[4]] + s4 + s5 + dyn[m[4]:m[6]])
     _end(d, be)
     _check(len(d) <= size, "the converted owner mode doesn't fit the save")
-    d += tpl[len(d):size] if tpl is not None and len(tpl) == size else _fill(len(d), size)
+    d += _fill(len(d) + be, size + be)
     _check(is_owner_body(bytes(d), be), "the converted owner mode didn't come out as one")
     return bytes(d)
 
@@ -392,7 +392,7 @@ def xbox_to_gc(xbox, gci):
             dyn = R.convert(d, td)
         except Exception as e:
             raise OwnerError(DY.conversion_error(e, "this owner mode"))
-        body = join(dyn, move(s4, S4, XB, t4, GC, BOOLS4), move(s5, S5, XB, t5, GC), PS2_LEN, True, base["body"])
+        body = join(dyn, move(s4, S4, XB, t4, GC, BOOLS4), move(s5, S5, XB, t5, GC), PS2_LEN, True)
         out = bytearray(gci)
         out[C.GC_PAYLOAD:C.GC_PAYLOAD + len(body)] = body
         struct.pack_into(">I", out, C.GC_HDR + 4, C.ea_crc(body))  # the payload's checksum (the header's stays)

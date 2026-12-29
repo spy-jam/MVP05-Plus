@@ -35,6 +35,8 @@ KEYLIST = b"\x6a\xbc\x3d\x69"
 SCHED_BYTES = 4 * 4 + 28 * (2442 + 2172 + 2140 + 2112)
 TAIL_PS2, TAIL_XB, OBJECTS = 2870, 2798, 2516
 PLAYERS, ROW = 3250, 60
+GC_ROWS = 6  # the history seasons the PS2 keeps for a player
+FIRST_YEAR = 2005  # a dynasty's first season
 HISTORY = 16
 
 
@@ -136,15 +138,16 @@ def _history(d, m):
 def _merge(older, rows):
     """A player's history rows: the PS2's (its last 6), after the ones before them in your Xbox save. A player's
     list isn't always in year order (one can hold two runs of seasons), so the PS2's rows are found where they
-    start in the Xbox list; failing that, the Xbox rows from before the PS2's first season are put in front."""
-    if not rows:
-        return older[-HISTORY:]
+    start in the Xbox list; failing that, the Xbox's real-life rows (to 2004: later ones are another dynasty's) from
+    before the PS2's first season are put in front. Fewer than 6 rows are all he has: nothing is added."""
+    if len(rows) < GC_ROWS:
+        return rows
     a, b = [r[4:] for r in older], [r[4:] for r in rows]
     for j in range(len(a) + 1):
         if a[j:] == b[:len(a) - j]:
             break
     if j == len(a):  # no overlap
-        first = min(struct.unpack_from("<H", r, 4)[0] for r in rows)
+        first = min(FIRST_YEAR, *(struct.unpack_from("<H", r, 4)[0] for r in rows))
         older = [r for r in older if struct.unpack_from("<H", r, 4)[0] < first]
         j = len(older)
     return (older[:j] + rows)[-HISTORY:]
@@ -253,15 +256,10 @@ def convert_body(ps2, xb):
     # the user section (markers 3 and 4): the same
     out += ps2[m[3]:m[5]]
     _check(len(out) == m[5] + shift - (TAIL_PS2 - TAIL_XB), "the season sections came out the wrong size")
-    # player history: the PS2's seasons, after the older ones in your Xbox save; then players only it has
+    # player history: the PS2's seasons, after the older ones in your Xbox save (a player with none in the PS2 save has
+    # none: your save's for that key are someone else's or another dynasty's)
     mine = dict(_history(xb, x))
-    groups, seen = [], set()
-    for k, rows in _history(ps2, m):
-        seen.add(k)
-        groups.append((k, _merge(mine.get(k, []), rows)))
-    for k, rows in _history(xb, x):
-        if k not in seen and k in L["keys"]:
-            groups.append((k, rows))
+    groups = [(k, _merge(mine.get(k, []), rows)) for k, rows in _history(ps2, m)]
     out += MARKER + struct.pack("<I", len(groups))
     for k, rows in groups:
         out += struct.pack("<I", k) + bytes([len(rows)])
@@ -291,7 +289,6 @@ def to_xbox(data, xbox_dynasty, name=None):
     return out
 
 
-GC_ROWS = 6  # the history seasons the PS2 keeps for a player
 
 
 def convert_body_to_ps2(xb, tpl):
