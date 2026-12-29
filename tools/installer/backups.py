@@ -147,7 +147,11 @@ def restore(root, backup, say=print, ids=None):
         while os.path.exists(keep):
             keep = os.path.join(root, "save backups", f"{stamp} before restore ({n})")
             n += 1
-        shutil.copytree(drive, os.path.join(keep, "E"))
+        try:
+            shutil.copytree(drive, os.path.join(keep, "E"))
+        except OSError:  # (no room, say: no half of a backup left behind)
+            shutil.rmtree(keep, ignore_errors=True)
+            raise
         with open(os.path.join(keep, LIST), "w") as f:
             f.write("the saves before a restore with MVP05-Plus Launcher\n")
         say(f"Your current saves are kept as the backup \"{os.path.basename(keep)}\".")

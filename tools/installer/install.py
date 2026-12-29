@@ -4058,7 +4058,7 @@ def mods_tab(tabs, root, tk, ttk):
     def add_menu():
         m = tk.Menu(frm, tearoff=0)
         m.add_command(label="From a folder\u2026", command=lambda: add(pick_folder))
-        m.add_command(label="From files or a zip\u2026", command=lambda: add(pick_files))
+        m.add_command(label="From files or a zip\u2026", command=lambda: dropped(pick_files() or []))
         m.tk_popup(add_btn.winfo_rootx(), add_btn.winfo_rooty() + add_btn.winfo_height())
 
     def ask_name(title, start, current=None):
@@ -4292,8 +4292,13 @@ def mods_tab(tabs, root, tk, ttk):
         """Dragged onto the tab: each folder and each zip a mod of its own, loose files one mod together."""
         whole = [p for p in paths if os.path.isdir(p) or p.lower().endswith(".zip")]
         loose = [p for p in paths if p not in whole and os.path.isfile(p)]
+        packed = [p for p in loose if p.lower().endswith((".rar", ".7z"))]
+        loose = [p for p in loose if p not in packed]
         for group in [[p] for p in whole] + ([loose] if loose else []):
             add(lambda group=group: group)
+        if packed:
+            say(f"Unpack {os.path.basename(packed[0])} first, then add its folder: only a .zip can be added as it is.",
+                "#a33")
 
     import dragdrop
     if dragdrop.accept(frm, dropped):
