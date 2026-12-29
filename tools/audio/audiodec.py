@@ -23,7 +23,9 @@ def decode(path):
         try:
             with wave.open(path) as w:
                 if w.getsampwidth() == 2:
-                    x = np.frombuffer(w.readframes(w.getnframes()), np.int16).reshape(-1, w.getnchannels())
+                    n = 2 * w.getnchannels()
+                    raw = w.readframes(w.getnframes())  # (whole samples of it: a file can be cut short)
+                    x = np.frombuffer(raw[:len(raw) // n * n], np.int16).reshape(-1, w.getnchannels())
                     return x, w.getframerate()
         except (wave.Error, EOFError):
             pass
@@ -169,12 +171,21 @@ def tags(path):
     try:
         with open(path, "rb") as f:
             head = f.read(1 << 20)
+            if head[:3] == b"ID3" and len(head) > 10:  # (the names can come after a big picture)
+                n = 10 + ((head[6] & 0x7F) << 21 | (head[7] & 0x7F) << 14 | (head[8] & 0x7F) << 7 | (head[9] & 0x7F))
+                head += f.read(max(0, min(n, 1 << 25) - len(head)))
             f.seek(0, 2)
             size = f.tell()
+            if head[4:8] == b"ftyp" and size > len(head):  # (an .m4a's names can be at its end)
+                f.seek(max(len(head), size - (1 << 22)))
+                head += f.read()
             f.seek(max(0, size - 128))
             tail = f.read(128)
         for reader in (_id3v2, _asf, _flac, _mp4, _riff):
-            got = reader(head)
+            try:
+                got = reader(head)
+            except (struct.error, IndexError, ValueError):  # (damaged, or cut by a big picture: the file's name does)
+                got = None
             if got:
                 for k, v in got.items():
                     if v and not out[k]:
@@ -258,9 +269,13 @@ def _asf(b):
         elif gid == _ASF_EXT and len(body) >= 2:
             q, cnt = 2, struct.unpack("<H", body[:2])[0]
             for _ in range(cnt):
+                if q + 2 > len(body):  # (cut by a big picture: what came before it)
+                    break
                 nl = struct.unpack("<H", body[q:q + 2])[0]
                 name = body[q + 2:q + 2 + nl].decode("utf-16-le", "replace").rstrip("\0")
                 q += 2 + nl
+                if q + 4 > len(body):
+                    break
                 vt, vl = struct.unpack("<HH", body[q:q + 4])
                 val = body[q + 4:q + 4 + vl]
                 q += 4 + vl

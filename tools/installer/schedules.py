@@ -15,6 +15,7 @@ import random
 import shutil
 import struct
 import zipfile
+import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SEASON_FILES = ("mlb162_1.dat", "mlb162_2.dat", "mlb162_3.dat")
@@ -57,6 +58,7 @@ def imported(root):
             out = json.load(f)
     except (OSError, ValueError):
         return []
+    out = [s for s in out if isinstance(s, dict) and s.get("id") and s.get("name")] if isinstance(out, list) else []
     for s in out:
         s["folder"] = os.path.join(_imported_dir(root), s["id"])
     return [s for s in out if os.path.isdir(s["folder"])]
@@ -65,6 +67,13 @@ def imported(root):
 def read_schedule_files(paths):
     """The three season files from a schedule.big, or from one to three .dat files (one: every year the same), or
     from a zip holding either (as Export a schedule writes it)."""
+    try:
+        return _read_schedule_files(paths)
+    except (ValueError, IndexError, struct.error, RuntimeError, zipfile.BadZipFile, zlib.error) as e:
+        raise ScheduleError(f"{os.path.basename(paths[0])} is damaged, or not a schedule ({e})")
+
+
+def _read_schedule_files(paths):
     if len(paths) == 1 and zipfile.is_zipfile(paths[0]):
         with zipfile.ZipFile(paths[0]) as z:
             names = {n.replace("\\", "/").split("/")[-1].lower(): n for n in z.namelist()}
@@ -187,7 +196,7 @@ def _keep(root, texts, name, games, kind, more):
     if any(s["name"].lower() == name.lower() for s in have):
         raise ScheduleError(f"there's a schedule called \"{name}\" already: pick another name")
     n = 1
-    while any(s["id"] == f"imported-{n}" for s in have):
+    while any(s["id"] == f"imported-{n}" for s in have) or os.path.exists(os.path.join(_imported_dir(root), f"imported-{n}")):
         n += 1
     sid = f"imported-{n}"
     folder = os.path.join(_imported_dir(root), sid)
@@ -389,13 +398,13 @@ def current(root):
         with open(big, "rb") as f:
             have = dict(read_big(f.read()))
         texts = [unpacked(have[n]) for n in SEASON_FILES]
-    except (OSError, KeyError, ScheduleError):
+    except (OSError, KeyError, IndexError, ValueError, struct.error, ScheduleError):
         return None
     d = _digest(texts)
     try:
         with open(_marker(root)) as f:
             m = json.load(f)
-        if m.get("digest") == d and m.get("id") in {s["id"] for s in catalog(root)}:
+        if isinstance(m, dict) and m.get("digest") == d and m.get("id") in {s["id"] for s in catalog(root)}:
             return m["id"]
     except (OSError, ValueError):
         pass

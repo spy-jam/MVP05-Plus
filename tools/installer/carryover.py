@@ -64,7 +64,8 @@ def bring_over(old, root, move=False, say=print, progress=None):
     """The old folder's game, saves and the rest into root (copied, or moved), then its settings. Returns the count
     of files brought over."""
     check(old, root)
-    files = list(_files(old))
+    # (the game's program last: check() goes by it, so one that stopped halfway can be done again)
+    files = sorted(_files(old), key=lambda rel: rel.lower() == "assets/default.xbe")
     if not move:
         need = check(old, root)
         if shutil.disk_usage(root).free < need + 200 * 2**20:

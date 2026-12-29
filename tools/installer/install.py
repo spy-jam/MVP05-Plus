@@ -127,11 +127,16 @@ def need_space(folder, nbytes):
 def install_xbox(src, root, log):
     assets = os.path.join(root, "assets")
     with discs.open_xbox(src) as d:
-        files = d.files()
+        # (another MVP05-Plus's assets folder has this list too: it isn't one of the game's files)
+        files = {p: v for p, v in d.files().items() if p != MANIFEST}
+        # (a finished install: installing again copies every file, so one that's damaged but the right size is put right;
+        # an unfinished one goes on where it stopped)
+        again = os.path.isfile(os.path.join(assets, MANIFEST)) and not (
+            os.path.isdir(src) and os.path.realpath(d.path) == os.path.realpath(assets))
         todo = {}
         for p, (_, n) in files.items():
             dest = os.path.join(assets, *p.split("/"))
-            if not (os.path.isfile(dest) and os.path.getsize(dest) == n):
+            if again or not (os.path.isfile(dest) and os.path.getsize(dest) == n):
                 todo[p] = (dest, n)
         total = sum(n for _, n in todo.values())
         log.say(f"Xbox disc: MVP Baseball 2005, {len(files)} files"
@@ -159,44 +164,33 @@ LAUNCHER_FILE = "mvp05-plus-launcher.json"  # the Launcher's own: where DolphinT
 
 
 def load_tools(root):
+    discs.TOOL_PATHS.update(launcher_options(root).get("tools") or {})
+
+
+def launcher_options(root):
     try:
         with open(os.path.join(root, LAUNCHER_FILE)) as f:
-            discs.TOOL_PATHS.update(json.load(f).get("tools", {}))
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
     except (OSError, ValueError):
-        pass
+        return {}
 
 
 def remember_tool(root, tool, path):
     discs.TOOL_PATHS[tool] = path
-    p = os.path.join(root, LAUNCHER_FILE)
-    try:
-        with open(p) as f:
-            data = json.load(f)
-    except (OSError, ValueError):
-        data = {}
-    data.setdefault("tools", {})[tool] = path
-    with open(p, "w") as f:
-        json.dump(data, f, indent=2)
+    set_launcher_option(root, "tools", dict(launcher_options(root).get("tools") or {}, **{tool: path}))
 
 
 def launcher_option(root, key, default=None):
-    try:
-        with open(os.path.join(root, LAUNCHER_FILE)) as f:
-            return json.load(f).get(key, default)
-    except (OSError, ValueError):
-        return default
+    return launcher_options(root).get(key, default)
 
 
 def set_launcher_option(root, key, value):
     p = os.path.join(root, LAUNCHER_FILE)
-    try:
-        with open(p) as f:
-            data = json.load(f)
-    except (OSError, ValueError):
-        data = {}
-    data[key] = value
-    with open(p, "w") as f:
+    data = dict(launcher_options(root), **{key: value})
+    with open(p + ".new", "w") as f:  # (all of it or none: a file cut short would lose every choice)
         json.dump(data, f, indent=2)
+    os.replace(p + ".new", p)
 
 
 def emulator_dirs(to):
@@ -573,7 +567,17 @@ def run(root, xbox=None, gamecube=None, ps2=None, log=None):
     log.plan(steps)
     if xbox:
         log.step()
+        import schedules as SCH
+        had = SCH.current(root)
         install_xbox(xbox, root, log)
+        if had and had != SCH.ORIGINAL and SCH.current(root) != had:  # (installed again: the disc's schedule.big is back,
+            try:                                                      # and the season's length is still the other one's)
+                SCH.apply(root, had)
+                log.say("Your schedule is back in the game too.")
+            except (SCH.ScheduleError, OSError):
+                import settings as ST
+                ST.write(root, {"season_games": 162})
+                log.say("The game has its original schedule again (the Schedule tab has yours).")
     for kind, src in (("gamecube", gamecube), ("ps2", ps2)):
         if src:
             log.step()
@@ -3267,7 +3271,7 @@ def settings_tab(tabs, root, tk, ttk):
         s.update(ST.read(root))
         sharp_note()
         mode.set(str(s["display_mode"]).capitalize())
-        w, h = int(s.get("width") or 0), int(s.get("height") or 0)
+        w, h = (n if type(n) is int else 0 for n in (s.get("width"), s.get("height")))  # (0: the desktop's)
         aspect.set(NARROW if not is_wide(w, h) else (
                    s.get("ultrawide") is True and ultra_shape(*((w, h) if w and h else desk or (16, 9)))) or WIDE)
         if aspect.get() in EXTRAS:
@@ -3636,7 +3640,8 @@ def schedule_tab(tabs, root, tk, ttk):
         if not e:
             return
         dest = filedialog.asksaveasfilename(parent=frm, title=f"Export \"{e['name']}\"", defaultextension=".zip",
-                                            initialfile=f"{e['name']} (MVP05-Plus schedule).zip",
+                                            initialfile=re.sub(r'[\\/:*?"<>|]', "-", e["name"]) +
+                                            " (MVP05-Plus schedule).zip",
                                             filetypes=[("Zip files", "*.zip")])
         if not dest:
             return
@@ -4053,7 +4058,7 @@ def mods_tab(tabs, root, tk, ttk):
     def add_menu():
         m = tk.Menu(frm, tearoff=0)
         m.add_command(label="From a folder\u2026", command=lambda: add(pick_folder))
-        m.add_command(label="From files or a zip\u2026", command=lambda: add(pick_files))
+        m.add_command(label="From files or a zip\u2026", command=lambda: dropped(pick_files() or []))
         m.tk_popup(add_btn.winfo_rootx(), add_btn.winfo_rooty() + add_btn.winfo_height())
 
     def ask_name(title, start, current=None):
@@ -4123,7 +4128,12 @@ def mods_tab(tabs, root, tk, ttk):
         name = items[i][0]
         from tkinter import messagebox
         if messagebox.askyesno("Remove the mod?", f"Remove {name}? Your game files aren't touched.", parent=frm):
-            MD.remove(root, name)
+            try:
+                MD.remove(root, name)
+            except OSError as e:
+                say(f"Couldn't remove {name}: {e.strerror or e}. Close the game and any program using it, then try "
+                    "again.", "#a33")
+                return
             refresh()
             say(f"Removed {name}.")
 
@@ -4202,7 +4212,7 @@ def mods_tab(tabs, root, tk, ttk):
             say("Adding...", "#555")
             frm.update_idletasks()
             name, n = MD.install(root, src, planned, picks, name, info)
-        except OSError as e:
+        except Exception as e:  # (no room, or a zip that's damaged, has a password or is packed another way)
             say(f"Couldn't add the mod: {e}", "#a33")
             return
         finally:
@@ -4282,8 +4292,13 @@ def mods_tab(tabs, root, tk, ttk):
         """Dragged onto the tab: each folder and each zip a mod of its own, loose files one mod together."""
         whole = [p for p in paths if os.path.isdir(p) or p.lower().endswith(".zip")]
         loose = [p for p in paths if p not in whole and os.path.isfile(p)]
+        packed = [p for p in loose if p.lower().endswith((".rar", ".7z"))]
+        loose = [p for p in loose if p not in packed]
         for group in [[p] for p in whole] + ([loose] if loose else []):
             add(lambda group=group: group)
+        if packed:
+            say(f"Unpack {os.path.basename(packed[0])} first, then add its folder: only a .zip can be added as it is.",
+                "#a33")
 
     import dragdrop
     if dragdrop.accept(frm, dropped):
@@ -8780,7 +8795,7 @@ def update_window(w, root, tk, ttk, info):
             say("Installing...")
             updater.apply(root, files, VERSION)
             win.after(0, lambda: bar.configure(value=1.0))
-        except updater.UpdateError as e:
+        except Exception as e:  # (UpdateError mostly)
             say(f"Not updated: {e}", "#a33")
             win.after(0, lambda: (go.configure(state="normal"), later.configure(state="normal")))
             return
@@ -8795,6 +8810,8 @@ def update_window(w, root, tk, ttk, info):
         later.configure(state="disabled")
         threading.Thread(target=work, daemon=True).start()
     go.configure(command=start)
+    # (not closed while it's updating: the new Launcher has to start afterwards)
+    win.protocol("WM_DELETE_WINDOW", lambda: None if str(later.cget("state")) == "disabled" else win.destroy())
 
     win.withdraw()  # (shown once it's placed: in the screen's middle)
     centre(win)
