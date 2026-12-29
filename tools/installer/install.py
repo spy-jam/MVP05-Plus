@@ -618,7 +618,7 @@ def gui(root):
     mods_tab(tabs, root, tk, ttk)
     music_tab(tabs, root, tk, ttk)
     settings_tab(tabs, root, tk, ttk)
-    fit_to_tab(tabs, min_tab="Settings")
+    fit_to_tab(tabs, min_tab="Settings", least=461)  # (Beta 4.1's height, whatever Settings needs)
 
     # --- what's installed, with Launch: shown when the game is ready to play
     ready = ttk.Frame(tab)
@@ -2235,11 +2235,11 @@ def desktop_resolution():
         return None
 
 
-def fit_to_tab(nb, min_tab=None):
+def fit_to_tab(nb, min_tab=None, least=1):
     """a ttk.Notebook as tall as the tab that's open (Tk makes it as tall as its tallest): the other tabs give up
     their height while they're closed and keep the widest tab's width, so the window doesn't jump sideways. On a
     switch the window holds its size while the new tab fills in, then takes its new size in one step. min_tab: the
-    tab (by its text) whose height is the window's least"""
+    tab (by its text) whose height is the window's least; least: that in pixels, when the tab is shorter"""
     st = {"w": 0, "pin": None, "h": 1}
     top = nb.winfo_toplevel()
 
@@ -2266,7 +2266,7 @@ def fit_to_tab(nb, min_tab=None):
                 want = (min_tab,) if isinstance(min_tab, str) else tuple(min_tab)
                 hs = [heights[t] for t in tabs_ if nb.tab(t, "text") in want]
                 if hs:
-                    st["h"] = max(max(hs), 1)
+                    st["h"] = max(max(hs), least)
         elif top.winfo_ismapped():
             # (hold the window as it is while the tab changes and fills in)
             if st["pin"] is None:
