@@ -4881,12 +4881,13 @@ def tools_tab(tabs, root, tk, ttk):
     home.columnconfigure(0, weight=1)
     ttk.Label(home, text="Tools", font=("Segoe UI", 10, "bold")).grid(row=0, column=0, columnspan=2, sticky="w")
     ttk.Label(home, foreground="#666", wraplength=560, justify="left", text=(
-        "Pick a tool to open it. The Playoffs Editor, Standings Projector, Budget and Team Changer are also in the "
-        "game: F10, or Back + Start (Z + Start on GameCube).")).grid(
+        "Pick a tool to open it. The Save Editor's Budget, Team Changer, Playoffs Editor and Standings Projector are "
+        "also in the game: F10, or Back + Start (Z + Start on GameCube).")).grid(
         row=1, column=0, columnspan=2, sticky="w", pady=(0, 10))
     tools = [
         ("Dynasty/Roster/Owner Save Editor", "Edit a dynasty, roster or owner mode save: players, contracts, "
-                                             "lineups, trades, free agents, budget and the team you control.",
+                                             "lineups, trades, free agents, budget, playoffs, standings and the "
+                                             "team you control.",
          save_editor_tool),
         ("Dynasty Adjustments", "Pitchers' rest, energy, injuries, playing time, chemistry, player development, "
          "aging, retirement, contracts, budgets, rookies and simulated games.",
@@ -4898,10 +4899,6 @@ def tools_tab(tabs, root, tk, ttk):
          adjustments_tool("Gameplay", "Gameplay Adjustments",
                           "Changes to how games play, in every mode, built into MVP05-Plus. Your game files stay as "
                           "they are.", GAMEPLAY_SECTIONS)),
-        ("Playoffs Editor", "Swap teams in a playoff round before its first game. Based on tywiggins' Playoffs "
-         "Creator.", playoffs_tool),
-        ("Standings Projector", "Projects every team's record to 162 games at its winning percentage.",
-         short_season_tool),
         ("Console Patcher", "Puts a schedule, your Dynasty and Gameplay Adjustments and your mods into a GameCube, "
          "Xbox or PS2 copy of the game.", console_patcher_tool),
     ]
@@ -5739,26 +5736,29 @@ def team_changer_tool(frm, root, tk, ttk, shared=None):
     return load_saves  # (the saves listed again each time the page is opened)
 
 
-def playoffs_tool(frm, root, tk, ttk):
+def playoffs_tool(frm, root, tk, ttk, shared=None):
     """Playoffs Editor (from tywiggins' Playoffs Creator): the teams of a playoff round, swapped before its first game, in the running game
-    or a dynasty save."""
+    or a dynasty save; the Save Editor's Playoffs Editor tab. shared: its chosen save ({folder, type, name}) or None."""
     import playoffs05 as PO
     import saves05 as S
     from tkinter import messagebox
 
-    ttk.Label(frm, text="Playoffs Editor", font=("Segoe UI", 10, "bold")).grid(row=0, column=0, columnspan=4,
-                                                                                sticky="w")
+    if shared is None:
+        ttk.Label(frm, text="Playoffs Editor", font=("Segoe UI", 10, "bold")).grid(row=0, column=0, columnspan=4,
+                                                                                    sticky="w")
     ttk.Label(frm, foreground="#666", wraplength=560, justify="left", text=(
-        "Swap teams in a playoff round before its first game. Each series keeps its dates and home field. Save the "
-        "dynasty in the game afterwards. Also in the game's Tools menu (F10).")).grid(
+        "Swap teams in a playoff round before its first game. Each series keeps its dates and home field. Also in the "
+        "game: F10.")).grid(
         row=1, column=0, columnspan=4, sticky="w", pady=(0, 8))
-    how = tk.StringVar(value="game")
-    ttk.Radiobutton(frm, variable=how, value="game", text="In the running game").grid(row=2, column=0, columnspan=4,
-                                                                                       sticky="w")
-    ttk.Radiobutton(frm, variable=how, value="save", text="In a saved dynasty, with the game closed:").grid(
-        row=3, column=0, columnspan=2, sticky="w")
+    how = tk.StringVar(value="game" if shared is None else "save")
+    ttk.Radiobutton(frm, variable=how, value="game", text="In the running game (save the dynasty there afterwards)").grid(
+        row=2 if shared is None else 3, column=0, columnspan=4, sticky="w")
+    ttk.Radiobutton(frm, variable=how, value="save", text="In a saved dynasty, with the game closed:" if shared is None
+                    else "In the save picked above, with the game closed").grid(
+        row=3 if shared is None else 2, column=0, columnspan=2 if shared is None else 4, sticky="w")
     save_box = ttk.Combobox(frm, state="readonly", width=34)
-    save_box.grid(row=3, column=2, columnspan=2, sticky="w", padx=(6, 0))
+    if shared is None:
+        save_box.grid(row=3, column=2, columnspan=2, sticky="w", padx=(6, 0))
     find_b = ttk.Button(frm, text="Find the playoffs")
     find_b.grid(row=4, column=0, sticky="w", pady=(8, 4))
     grid = ttk.Frame(frm)
@@ -5775,6 +5775,8 @@ def playoffs_tool(frm, root, tk, ttk):
         note.configure(text=text, foreground=colour)
 
     def load_saves(*_):
+        if shared is not None:
+            return
         saves[:] = [x for x in S.list_saves(root) if x["type"] in ("Dynasty", "Owner Mode")]
         save_box.configure(values=[f"{x['name']} ({when_text(x['when'])})" for x in saves])
         if saves and save_box.current() < 0:
@@ -5809,9 +5811,10 @@ def playoffs_tool(frm, root, tk, ttk):
         ready()
         try:
             if how.get() == "save":
-                if not saves or save_box.current() < 0:
+                x = shared() if shared is not None else saves[save_box.current()] if saves and save_box.current() >= 0 \
+                    else None
+                if x is None:
                     return say("No dynasty save to choose: save one in the game first.", "#a33")
-                x = saves[save_box.current()]
                 with open(os.path.join(x["folder"], "data.dat"), "rb") as f:
                     ss = PO.read_save(f.read())
                 state.update(kind="save", save=x)
@@ -5854,8 +5857,9 @@ def playoffs_tool(frm, root, tk, ttk):
 
     find_b.configure(command=find)
     change_b.configure(command=go)
-    how.trace_add("write", lambda *_: (state.clear(), show([]), ready(), say("")))
-    return load_saves
+    clear = lambda *_: (state.clear(), show([]), ready(), say(""))
+    how.trace_add("write", clear)
+    return load_saves if shared is None else clear
 
 
 def payroll_tool(frm, root, tk, ttk, shared=None):
@@ -8349,7 +8353,8 @@ def save_editor_tool(frm, root, tk, ttk):
     rlist.bind("<<ListboxSelect>>", rpick)
     rgo.configure(command=rgo_go)
 
-    # ---- the team: budget and control (payroll_tool, team_changer_tool, on the save picked above) ----------------
+    # ---- the team and the season: payroll_tool, team_changer_tool, playoffs_tool and short_season_tool, on the save
+    # picked above ---------------------------------------------------------------------------------------------------
     shared = lambda: saves[box.current()] if saves and box.current() >= 0 else None
     bf = ttk.Frame(book, padding=10)
     book.add(bf, text="Budget")
@@ -8357,6 +8362,12 @@ def save_editor_tool(frm, root, tk, ttk):
     tf = ttk.Frame(book, padding=10)
     book.add(tf, text="Team Changer")
     team_changer_refresh = team_changer_tool(tf, root, tk, ttk, shared=shared)
+    yf = ttk.Frame(book, padding=10)
+    book.add(yf, text="Playoffs Editor")
+    playoffs_refresh = playoffs_tool(yf, root, tk, ttk, shared=shared)
+    zf = ttk.Frame(book, padding=10)
+    book.add(zf, text="Standings Projector")
+    standings_refresh = short_season_tool(zf, root, tk, ttk, shared=shared)
 
     # ---- an owner mode's books (E.owner_books, the game's tables), read only ------------------------------------
     of = ttk.Frame(book, padding=10)
@@ -8413,8 +8424,8 @@ def save_editor_tool(frm, root, tk, ttk):
 
     def team_refresh():
         if saves and box.current() >= 0 and saves[box.current()]["type"] == "Rosters":
-            return  # (its Budget and Team Changer tabs are hidden: a roster save has neither)
-        for f in (budget_refresh, team_changer_refresh):
+            return  # (its season's tabs are hidden: a roster save has none)
+        for f in (budget_refresh, team_changer_refresh, playoffs_refresh, standings_refresh):
             if f:
                 f()
 
@@ -8422,10 +8433,10 @@ def save_editor_tool(frm, root, tk, ttk):
         """a roster save has players and rosters, no season: its dynasty-only tabs hidden"""
         rost = bool(saves) and box.current() >= 0 and saves[box.current()]["type"] == "Rosters"
         own = bool(saves) and box.current() >= 0 and saves[box.current()]["type"] == "Owner Mode"
-        for f_ in (rf, bf, tf):
+        for f_ in (rf, bf, tf, yf, zf):
             book.tab(f_, state="hidden" if rost else "normal")
         book.tab(of, state="normal" if own else "hidden")
-        if (rost and book.select() in (str(rf), str(bf), str(tf))) or (not own and book.select() == str(of)):
+        if (rost and book.select() in [str(f_) for f_ in (rf, bf, tf, yf, zf)]) or (not own and book.select() == str(of)):
             book.select(plf)
 
     def load_saves():
@@ -8457,26 +8468,32 @@ def save_editor_tool(frm, root, tk, ttk):
     return lambda: (say(""), load_saves())
 
 
-def short_season_tool(frm, root, tk, ttk):
+def short_season_tool(frm, root, tk, ttk, shared=None):
     """Standings Projector: every MLB team's record projected to 162 games, in the running game or in a dynasty save.
-    The game's Tools menu (F10) does the first in the game. Short seasons end on their own now (hooks.cpp)."""
+    The game's Tools menu (F10) does the first in the game. Short seasons end on their own now (hooks.cpp). The Save
+    Editor's Standings Projector tab; shared: its chosen save ({folder, type}) or None."""
     import saves05 as S
     import settings as ST
     from tkinter import messagebox
 
-    ttk.Label(frm, text="Standings Projector", font=("Segoe UI", 10, "bold")).grid(row=0, column=0, columnspan=3, sticky="w")
+    if shared is None:
+        ttk.Label(frm, text="Standings Projector", font=("Segoe UI", 10, "bold")).grid(row=0, column=0, columnspan=3,
+                                                                                        sticky="w")
     ttk.Label(frm, foreground="#666", wraplength=560, justify="left", text=(
         "Projects every team's record to 162 games at its winning percentage, for a dynasty stuck at the end of a "
         "short season from an older MVP05-Plus. Also in the game: F10 (or Back + Start).")).grid(
         row=1, column=0, columnspan=3, sticky="w", pady=(0, 8))
-    how = tk.StringVar(value="game")
+    how = tk.StringVar(value="game" if shared is None else "save")
     ttk.Radiobutton(frm, variable=how, value="game", text=(
         "In the running game (save the dynasty after the last regular season game, stay on that screen)")).grid(
-        row=2, column=0, columnspan=3, sticky="w")
+        row=2 if shared is None else 3, column=0, columnspan=3, sticky="w")
     ttk.Radiobutton(frm, variable=how, value="save", text=(
-        "In a saved dynasty, with the game closed:")).grid(row=3, column=0, sticky="w")
+        "In a saved dynasty, with the game closed:" if shared is None else
+        "In the save picked above, with the game closed")).grid(
+        row=3 if shared is None else 2, column=0, columnspan=1 if shared is None else 3, sticky="w")
     save_box = ttk.Combobox(frm, state="readonly", width=34)
-    save_box.grid(row=3, column=1, columnspan=2, sticky="w", padx=(6, 0))
+    if shared is None:
+        save_box.grid(row=3, column=1, columnspan=2, sticky="w", padx=(6, 0))
     row = ttk.Frame(frm)
     row.grid(row=4, column=0, columnspan=3, sticky="w", pady=6)
     ttk.Label(row, text="Games in the season:").pack(side="left")
@@ -8493,7 +8510,7 @@ def short_season_tool(frm, root, tk, ttk):
     note = ttk.Label(frm, wraplength=560, justify="left")
     note.grid(row=6, column=0, columnspan=3, sticky="w", pady=4)
     buttons = ttk.Frame(frm)
-    buttons.grid(row=7, column=0, columnspan=3, sticky="e")
+    buttons.grid(row=7, column=0, columnspan=3, sticky="w")
     find_b = ttk.Button(buttons, text="Find the standings")
     write_b = ttk.Button(buttons, text="Write them, 162 games long", state="disabled")
     find_b.pack(side="left")
@@ -8504,6 +8521,8 @@ def short_season_tool(frm, root, tk, ttk):
         frm.after(0, lambda: note.configure(text=text, foreground=colour))
 
     def load_saves(*_):
+        if shared is not None:
+            return
         saves[:] = [s for s in S.list_saves(root) if s["type"] in ("Dynasty", "Owner Mode")]
         save_box.configure(values=[f"{s['name']} ({when_text(s['when'])})" for s in saves])
         if saves and save_box.current() < 0:
@@ -8542,9 +8561,9 @@ def short_season_tool(frm, root, tk, ttk):
     def find():
         forget()
         if how.get() == "save":
-            if not saves or save_box.current() < 0:
+            s = shared() if shared is not None else saves[save_box.current()] if saves and save_box.current() >= 0 else None
+            if s is None:
                 return say("No dynasty save to choose: save one in the game first.", "#a33")
-            s = saves[save_box.current()]
             try:
                 r = S.read_standings(s["folder"])
             except Exception as e:
@@ -8609,6 +8628,10 @@ def short_season_tool(frm, root, tk, ttk):
     def opened():  # each time the tool is opened: the dynasty list, and the schedule's length as it is now
         games.set(str(ST.read(root).get("season_games", 162)))
         load_saves()
+        if shared is not None:  # (another save picked, or this one changed)
+            forget()
+            show([])
+            say("")
     return opened
 
 

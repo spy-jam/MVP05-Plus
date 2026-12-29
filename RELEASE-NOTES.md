@@ -54,6 +54,7 @@ Everything starts at MVP 05 Default.
 - **Breaks** (*Players*, *Pitching*): pick which way each pitch breaks, such as *Down, glove side*. The game has this for every pitch but never shows it.
 - **Contract** is in the *Players* tab now, with the same Find as his ratings and pitching, and the list shows more players at a time.
 - **Details, sorted out:** discipline, bunting, star power and top prospect are in *Ratings*; a pitcher's pickoff move and delivery are in *Pitching*.
+- **Playoffs Editor and Standings Projector** are tabs here now, on the save you've picked. They still work in the running game too.
 - **Player card from the Trade Finder:** double-click a player there to open it.
 - **Clubs in alphabetical order** in every list.
 
