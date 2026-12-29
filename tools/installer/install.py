@@ -4919,6 +4919,7 @@ def tools_tab(tabs, root, tk, ttk):
          adjustments_tool("Dynasty", "Dynasty Adjustments",
                           "Changes to how a dynasty runs, built into MVP05-Plus. Your game files stay as they "
                           "are.", DYNASTY_SECTIONS)),
+        ("Draft Class", "College players from an MVP 06 save as your dynasty's draft class.", draft_class_tool),
         ("Gameplay Adjustments", "Contact, power, hot and cold zones, CPU pitchers' pace, tired pitchers' injuries, "
          "blown calls and arguments.",
          adjustments_tool("Gameplay", "Gameplay Adjustments",
@@ -5155,6 +5156,152 @@ def console_mods_window(parent, root, tk, ttk, changed):
     w.protocol("WM_DELETE_WINDOW", close)
     w.grab_set()
     centre(w)
+
+
+def draft_class_tool(frm, root, tk, ttk):
+    """Draft Class (draft05.py): the juniors and seniors of an MVP 06 save for a dynasty's winters; the game puts them
+    in its rookies' places (src/common/draft_class.h)."""
+    import draft05 as DC
+    import saves05 as S
+    from tkinter import filedialog, messagebox
+
+    frm.columnconfigure(0, weight=1)
+    ttk.Label(frm, text="Draft Class", font=("Segoe UI", 10, "bold")).grid(row=0, column=0, sticky="w")
+    ttk.Label(frm, foreground="#666", wraplength=580, justify="left", text=(
+        "The juniors and seniors of an MVP 06 save become your dynasty's draft class, the best first, with ratings "
+        "fitted to MVP 05's rookies. They come in each winter until they run out. MVP05-Plus only.")).grid(
+        row=1, column=0, sticky="w", pady=(2, 8))
+    pick = ttk.Frame(frm)
+    pick.grid(row=2, column=0, sticky="w")
+    ttk.Label(pick, text="Dynasty").grid(row=0, column=0, sticky="w")
+    mine = ttk.Combobox(pick, state="readonly", width=34)
+    mine.grid(row=0, column=1, sticky="w", padx=(10, 0), pady=2)
+    ttk.Label(pick, text="MVP 06 save").grid(row=1, column=0, sticky="w")
+    theirs = ttk.Combobox(pick, state="readonly", width=34)
+    theirs.grid(row=1, column=1, sticky="w", padx=(10, 0), pady=2)
+    ttk.Button(pick, text="MVP06-Plus folder\u2026", command=lambda: choose()).grid(row=1, column=2, sticky="w",
+                                                                                 padx=(8, 0))
+    bar = ttk.Frame(frm)
+    bar.grid(row=3, column=0, sticky="w", pady=(8, 0))
+    use_b = ttk.Button(bar, text="Use this class", state="disabled", command=lambda: use())
+    use_b.pack(side="left")
+    off_b = ttk.Button(bar, text="Remove", state="disabled", command=lambda: remove())
+    off_b.pack(side="left", padx=(6, 0))
+    note = ttk.Label(frm, text="", foreground="#555", wraplength=580, justify="left")
+    note.grid(row=4, column=0, sticky="w", pady=(6, 4))
+    lst = ttk.Frame(frm)
+    lst.grid(row=5, column=0, sticky="w")
+    tree = ttk.Treeview(lst, columns=("n", "player", "pos", "college", "year", "bt"), show="headings", height=13,
+                        selectmode="browse")
+    for c, t, w in (("n", "#", 44), ("player", "Player", 170), ("pos", "Pos", 40), ("college", "College", 170),
+                    ("year", "Year", 60), ("bt", "B/T", 40)):
+        tree.heading(c, text=t, anchor="w")
+        tree.column(c, width=w, anchor="w", stretch=False)
+    scroll = ttk.Scrollbar(lst, orient="vertical", command=tree.yview)
+    tree.configure(yscrollcommand=scroll.set)
+    tree.pack(side="left")
+    scroll.pack(side="left", fill="y")
+    st = {"mine": [], "theirs": [], "class": None, "from": ""}
+
+    def say(text, colour="#555"):
+        note.configure(text=text, foreground=colour)
+
+    def dynasty():
+        i = mine.current()
+        return st["mine"][i] if 0 <= i < len(st["mine"]) else None
+
+    def show(people):
+        tree.delete(*tree.get_children())
+        for n, p in enumerate(people, 1):
+            tree.insert("", "end", values=(n, f"{p['first']} {p['last']}", DC.POSITIONS[p["position"]], p["college"],
+                                           DC.YEARS[p["year"]], "RLS"[p["bats"]] + "/" + "RL"[p["throws"]]))
+
+    def now(*_):
+        """the dynasty's class as it stands"""
+        st["class"] = None
+        theirs.set("")
+        use_b.configure(state="disabled")
+        d = dynasty()
+        try:
+            c = DC.current(root, d["id"]) if d else None
+        except (OSError, ValueError, KeyError):
+            c = None
+        off_b.configure(state="normal" if c else "disabled")
+        show(c["players"] if c else [])
+        if not d:
+            say("There's no dynasty in the game yet.")
+        elif c:
+            say(f"{d['name']}'s class: {len(c['players']):,} players from {c['source']}"
+                + (f", {c['used']:,} already drafted." if c["used"] else "."), "#2a7a2a")
+        else:
+            say(f"{d['name']} has MVP 05's own rookies. Pick an MVP 06 save for its class.")
+
+    def found():
+        folder = launcher_option(root, "mvp06_folder", "")
+        st["theirs"] = DC.saves06(folder) if folder else []
+        theirs.configure(values=[f"{s['name']}  ({s['kind']})" for s in st["theirs"]])
+        return folder
+
+    def choose():
+        folder = filedialog.askdirectory(parent=frm, title="Your MVP06-Plus folder, or an MVP 06 save's",
+                                         initialdir=launcher_option(root, "mvp06_folder", "") or None)
+        if not folder:
+            return
+        if not DC.saves06(folder):
+            return say("There are no MVP 06 saves in that folder. A PS2 save has to be converted in MVP06-Plus first.",
+                       "#a33")
+        set_launcher_option(root, "mvp06_folder", folder)
+        found()
+        theirs.current(0)
+        preview()
+
+    def preview(*_):
+        i = theirs.current()
+        if not 0 <= i < len(st["theirs"]):
+            return
+        s = st["theirs"][i]
+        try:
+            st["class"], st["from"] = DC.read06(s["path"]), s["name"]
+        except DC.DraftError as e:
+            return say(f"{s['name']}: {e}.", "#a33")
+        d = dynasty()
+        gone = {u["id"] for u in DC.used(root, d["id"])} if d else set()
+        left = [p for p in st["class"] if p["id"] not in gone]
+        show(left)
+        use_b.configure(state="normal" if d and left else "disabled")
+        say(f"{len(left):,} juniors and seniors. A winter takes about 330."
+            + (f" Already drafted: {len(st['class']) - len(left):,}." if len(left) < len(st["class"]) else ""))
+
+    def use():
+        d = dynasty()
+        if not d or not st["class"]:
+            return
+        try:
+            DC.set_class(root, d["id"], st["class"], st["from"])
+        except OSError as e:
+            return say(f"Not saved: {e}", "#a33")
+        now()
+
+    def remove():
+        d = dynasty()
+        if d and messagebox.askyesno("Draft Class", f"Go back to MVP 05's own rookies in {d['name']}? Players already "
+                                     "drafted stay.", parent=frm):
+            DC.remove(root, d["id"])
+            now()
+
+    def refresh():
+        was = (dynasty() or {}).get("id")
+        st["mine"] = [s for s in S.list_saves(root) if s["type"] in ("Dynasty", "Owner Mode")]
+        mine.configure(values=[f"{s['name']}  ({s['type']})" for s in st["mine"]])
+        if st["mine"]:
+            mine.current(next((i for i, s in enumerate(st["mine"]) if s["id"] == was), 0))
+        found()
+        now()
+
+    mine.bind("<<ComboboxSelected>>", now)
+    theirs.bind("<<ComboboxSelected>>", preview)
+    refresh()
+    return refresh
 
 
 def console_patcher_tool(frm, root, tk, ttk):

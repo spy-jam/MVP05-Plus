@@ -25,6 +25,7 @@
 #include "kernel/kernel.h"
 #include "kernel/memory.h"
 #include "xdk/hle.h"
+#include "../common/draft_class.h"
 #include "../common/tools_overlay.h"
 #include "app/app.h"
 
@@ -1483,12 +1484,155 @@ X86_FUNC(sub_001A72D0) {
 // on, it's drawn from rookie.big's star.csv instead (dynasty_data.cpp writes the shares), as the game does itself for a
 // dynasty started with its retirements. His position stays the retired player's.
 X86_EXTERN_FUNC(__imp__sub_004842F0);
+
+// The draft class from MVP 06 (src/common/draft_class.h). Once the winter's rookies are made, and before anyone has been
+// drafted, players of the dynasty's class file take their places: the game's own getters and setters read and write them
+// (all thiscall on the database [0x657288], the field's number first, then the player's key). The class is the list at
+// +4 of 0x4842F0's object: keys at +8, how many at +0xC; the game sorts it by value once it's made (0x45A7F0, 1), and
+// so it's sorted again here.
+namespace {
+struct Database {
+    X86Context& ctx;
+    uint32_t db = kernel::R32(0x657288);
+    uint32_t Call(uint32_t fn, std::initializer_list<uint32_t> args) {
+        ctx.ecx = db;
+        return kernel::CallGuest(ctx, fn, args);
+    }
+    int Get(uint32_t field, uint32_t key) { return int(Call(0x1AC890, {field, key})); }
+    void Set(uint32_t field, uint32_t key, int v) { Call(0x1AC970, {field, key, uint32_t(v)}); }
+    int Bat(uint32_t field, uint32_t key, uint32_t hand) { return int(Call(0x1ACA50, {field, key, hand})); }
+    void SetBat(uint32_t field, uint32_t key, uint32_t hand, int v) { Call(0x1ACA80, {field, key, hand, uint32_t(v)}); }
+    int Pit(uint32_t field, uint32_t key) { return int(Call(0x1ACAB0, {field, key})); }
+    void SetPit(uint32_t field, uint32_t key, int v) { Call(0x1ACB10, {field, key, uint32_t(v)}); }
+    std::string Text(uint32_t field, uint32_t key, uint32_t buffer) {
+        kernel::W32(buffer, 0);
+        Call(0x1AC8C0, {field, key, buffer});
+        const char* t = reinterpret_cast<const char*>(kernel::HostPtr(buffer));
+        return std::string(t, strnlen(t, 16));
+    }
+    void SetText(uint32_t field, uint32_t key, const std::string& s, uint32_t buffer) {
+        std::memcpy(kernel::HostPtr(buffer), s.c_str(), s.size() + 1);
+        Call(0x1AC9A0, {field, key, buffer});
+    }
+};
+// playerattrib fields (the pitches: 6 to 10 the second's type, movement, way, control and velocity, 5 more each time)
+enum : uint32_t {
+    kAudio = 0x00, kBorn = 0x01, kHeight = 0x02, kWeight = 0x03, kNumber = 0x04, kPosition = 0x05, kSecond = 0x06,
+    kBats = 0x08, kThrows = 0x09, kStar = 0x16, kStance = 0x21, kHair = 0x23, kSkin = 0x24, kHairColour = 0x25,
+    kFacialHair = 0x28, kFace = 0x2C,
+    kStamina = 0, kPickoff = 1, kControl = 4, kVelocity = 5, kPitch2 = 6, kDelivery = 26, kStaminaLeft = 27,
+    kSpray = 20,
+};
+
+void DraftClassIn(X86Context& ctx, uint32_t object) {
+    std::string dynasty = draftclass::CurrentDynasty();
+    std::string text = draftclass::Load(dynasty, false);
+    if (text.empty()) return;
+    auto cls = draftclass::Read(text);
+    uint32_t keys = kernel::R32(object + 8), count = kernel::R32(object + 0xC);
+    if (cls.empty() || !count || count > 3250) {
+        LOGW("draft class: %zu players in the file, %u rookies: left alone", cls.size(), count);
+        return;
+    }
+    uint32_t saved_esp = ctx.esp;
+    ctx.esp -= 0x80;  // (a buffer for names below the caller's stack)
+    uint32_t buffer = ctx.esp + 0x20;
+    Database db{ctx};
+    int today = int(db.Call(0x1AE100, {0, 0}));  // days, 1 the first of January 1948
+    using namespace std::chrono;
+    int winter = int(year_month_day(sys_days(year(1948) / 1 / 1) + days(today - 1)).year());
+
+    std::vector<draftclass::Rookie> rookies;
+    std::set<uint32_t> made;
+    for (uint32_t i = 0; i < count; i++) {
+        draftclass::Rookie r;
+        uint32_t k = r.key = kernel::R32(keys + 4 * i);
+        if (!made.insert(k).second) continue;
+        r.position = db.Get(kPosition, k), r.star = db.Get(kStar, k);
+        r.age = (today - db.Get(kBorn, k)) / 365.25;
+        for (size_t f = 0; f < draftclass::kRatings; f++) r.ratings[f] = db.Get(draftclass::kRatingField[f], k);
+        for (uint32_t h = 0; h < 2; h++)
+            for (uint32_t f = 0; f < 2; f++) r.hitting[2 * h + f] = db.Bat(f, k, h);
+        r.looks = {db.Get(kSkin, k), db.Get(kFace, k), db.Get(kHair, k), db.Get(kHairColour, k), db.Get(kFacialHair, k)};
+        if (draftclass::Pitches(r.position)) {
+            r.pitching.stamina = db.Pit(kStamina, k), r.pitching.pickoff = db.Pit(kPickoff, k);
+            r.pitching.control = db.Pit(kControl, k), r.pitching.velocity = db.Pit(kVelocity, k);
+            for (uint32_t p = 0; p < 4; p++) {
+                uint32_t f = kPitch2 + 5 * p;
+                int type = db.Pit(f, k);
+                if (type < 1 || type > 14) continue;
+                r.pitching.pitches[p] = {type, db.Pit(f + 1, k), db.Pit(f + 3, k), db.Pit(f + 4, k), db.Pit(f + 2, k)};
+            }
+        }
+        rookies.push_back(r);
+    }
+    // everyone else's name, so nobody comes in under one that's taken (the players' keys: 12 bytes each, at +4 of
+    // [db+0x184], how many at +8)
+    std::set<std::string> taken;
+    uint32_t list = kernel::R32(db.db + 0x184), all = kernel::R32(list + 4), n = kernel::R32(list + 8);
+    for (uint32_t i = 0; i < n && n <= 3250; i++) {
+        uint32_t k = kernel::R32(all + 12 * i);
+        if (!made.count(k)) taken.insert(db.Text(0, k, buffer) + " " + db.Text(1, k, buffer));
+    }
+    // who came before; this winter's again when it's played again from an older save
+    auto used = draftclass::ReadUsed(draftclass::Load(dynasty, true));
+    std::erase_if(used, [&](auto& u) { return u.winter >= winter; });
+    std::set<std::string> ids;
+    for (auto& u : used) ids.insert(u.id);
+
+    std::mt19937 rng{std::random_device{}()};
+    auto in = draftclass::Fit(cls, rookies, ids, taken, rng);
+    for (auto& d : in) {
+        const auto& p = cls[d.prospect];
+        uint32_t k = rookies[d.rookie].key;
+        db.SetText(0, k, p.first, buffer);
+        db.SetText(1, k, p.last, buffer);
+        ctx.ecx = kernel::R32(0x6572A0);  // (how the announcer says his last name, as the game's rookie maker asks)
+        db.Set(kAudio, k, int(kernel::CallGuest(ctx, 0x1A9040, {buffer})));
+        db.Set(kBorn, k, today - int((d.age - 0.5) * 365.25) - int(rng() % 365));
+        db.Set(kHeight, k, p.height), db.Set(kWeight, k, p.weight), db.Set(kNumber, k, p.number);
+        db.Set(kSecond, k, p.second), db.Set(kBats, k, p.bats), db.Set(kThrows, k, p.throws);
+        db.Set(kStance, k, p.stance);
+        db.Set(kSkin, k, d.looks.skin), db.Set(kFace, k, d.looks.face), db.Set(kHair, k, d.looks.hair);
+        db.Set(kHairColour, k, d.looks.hair_colour), db.Set(kFacialHair, k, d.looks.facial_hair);
+        for (size_t f = 0; f < draftclass::kRatings; f++) db.Set(draftclass::kRatingField[f], k, d.ratings[f]);
+        for (uint32_t h = 0; h < 2; h++) {
+            for (uint32_t f = 0; f < 2; f++) db.SetBat(f, k, h, d.hitting[2 * h + f]);
+            for (uint32_t f = 0; f < 3; f++) db.SetBat(kSpray + f, k, h, p.spray[3 * h + f]);
+        }
+        if (draftclass::Pitches(p.position)) {
+            auto& t = d.pitching;
+            db.SetPit(kStamina, k, t.stamina), db.SetPit(kStaminaLeft, k, t.stamina);
+            db.SetPit(kPickoff, k, t.pickoff), db.SetPit(kControl, k, t.control), db.SetPit(kVelocity, k, t.velocity);
+            db.SetPit(kDelivery, k, t.delivery);
+            for (uint32_t i = 0; i < 4; i++) {
+                uint32_t f = kPitch2 + 5 * i;
+                auto& q = t.pitches[i];
+                db.SetPit(f, k, q.type), db.SetPit(f + 1, k, q.movement), db.SetPit(f + 2, k, q.way);
+                db.SetPit(f + 3, k, q.control), db.SetPit(f + 4, k, q.velocity);
+            }
+        }
+        db.Call(0x460690, {k});  // (what he chases, takes and misses, from his plate discipline: the maker's last step)
+        used.push_back({winter, p.id, p.first, p.last, p.college, k, p.year, p.position});
+    }
+    ctx.ecx = object + 4;
+    kernel::CallGuest(ctx, 0x45A7F0, {1});
+    ctx.esp = saved_esp;
+    if (!draftclass::Save(dynasty, used)) LOGW("draft class: can't write who was used");
+    LOGI("draft class: winter %d, %zu of %zu rookies are MVP 06's (%zu in the class, %zu used before)", winter, in.size(),
+         rookies.size(), cls.size(), ids.size());
+}
+}  // namespace
+
 X86_FUNC(sub_004842F0) {
-    if (tools::g_rookie_quality >= 1 && tools::g_rookie_quality <= 3 && kernel::R32(ctx.esp) == 0x49CA0B) {
+    bool winter = kernel::R32(ctx.esp) == 0x49CA0B;
+    uint32_t object = ctx.ecx;
+    if (tools::g_rookie_quality >= 1 && tools::g_rookie_quality <= 3 && winter) {
         kernel::W32(ctx.esp + 8, 1);
         LOG_FIRST(3, "rookies: star levels drawn (rookie_quality %u)", tools::g_rookie_quality);
     }
     __imp__sub_004842F0(ctx, base);
+    if (winter) DraftClassIn(ctx, object);
 }
 
 // Rookies' pitches (rookie_pitches; FORMAT_NOTES "Pitch types and movement"). The way each pitch of a made-up pitcher

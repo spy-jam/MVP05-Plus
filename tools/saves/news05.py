@@ -9606,6 +9606,16 @@ def read_boxes(root, save):
     return out
 
 
+def _colleges(root, save):
+    """{player: (first, last, college, year, winter)} drafted out of a draft class from MVP 06 (draft05.py)"""
+    try:
+        import draft05
+        import saves05
+        return draft05.colleges(root, saves05.folder_id(save["name"], save["kind"]))
+    except Exception:  # (never a reason for the news to fail)
+        return {}
+
+
 def publish(root, data, base):
     """This save's League News as an edition kept by its newest game day: <base>/<save name>/<date>.html, with
     editions.js (the list every edition reads for its Back issues menu, newest first) and <base>/<save name>.html
@@ -9617,6 +9627,7 @@ def publish(root, data, base):
     save["box"] = gather_boxes(root, save, db)
     save["snapshots"] = trade_snapshots(root, save, db)
     save["ledger"] = update_ledger(root, save, db)
+    save["colleges"] = _colleges(root, save)
     news = build(save, db)
     record_honors(save, news)
     news["from_backups"] = save["from_backups"]
@@ -9668,6 +9679,7 @@ def make(root, data):
     save["box"] = gather_boxes(root, save, db)
     save["snapshots"] = trade_snapshots(root, save, db)
     save["ledger"] = update_ledger(root, save, db)
+    save["colleges"] = _colleges(root, save)
     news = build(save, db)
     record_honors(save, news)
     news["from_backups"] = save["from_backups"]
