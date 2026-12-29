@@ -6247,7 +6247,7 @@ def save_editor_tool(frm, root, tk, ttk):
     ttk.Combobox(top, textvariable=role, values=[E.PRIMARY[c] for c in E.PITCHER], state="readonly",
                  width=5).grid(row=0, column=7)
     pdet = {}  # (his pickoff move and delivery, kept with the rest of a player: E.DETAILS)
-    for c, (n, top_) in enumerate((("pickoff", 100), ("delivery", 127))):
+    for c, (n, top_) in enumerate((("pickoff", 100), ("delivery", E.HIGHEST["delivery"]))):
         pdet[n] = tk.StringVar()
         ttk.Label(top, text=E.DETAIL[n][1]).grid(row=1, column=2 * c, sticky="w", padx=(4 if c == 0 else 14, 4),
                                                  pady=(4, 0))
@@ -7634,7 +7634,7 @@ def save_editor_tool(frm, root, tk, ttk):
     def dspin(parent, name, r, c, width=4):
         _, label, where, bit, w_, kind = E.DETAIL[name]
         v = tk.StringVar() if kind != "b" else tk.BooleanVar()
-        top = 100 if kind in ("r", "%") else (1 << w_) - 1
+        top = 100 if kind in ("r", "%") else E.HIGHEST.get(name, (1 << w_) - 1)
         wd = ttk.Checkbutton(parent, variable=v) if kind == "b" else \
             ttk.Spinbox(parent, textvariable=v, from_=0, to=top, width=width)
         wd.grid(row=r, column=c, padx=2, pady=1, sticky="w")

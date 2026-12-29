@@ -165,6 +165,7 @@ DETAILS += [(n, t, "rec", b, w, "n") for n, t, b, w in (
     ("wristband", "Wristband", 202, 3), ("elbow_guard", "Elbow guard", 198, 2), ("shin_guard", "Shin guard", 200, 2),
     ("socks", "Socks", 218, 2), ("catcher_mask", "Catcher's mask", 176, 1))]
 DETAIL = {d[0]: d for d in DETAILS}
+HIGHEST = {"stance": 65, "delivery": 58}  # (data/anims/anims.big: SIGB0000 to SIGB0065, SIGP0000 to SIGP0058)
 SPRAY = (("lf", "cf", "rf"), ("hr", "fly", "ld", "gb"))
 LINE_POS = ("P", "C", "1B", "2B", "3B", "SS", "LF", "CF", "RF", "DH")
 TEAMS_AT = 0x1B3F  # (the team table: 126 x 60 bytes, the club's index; word 3 bits 29-31 its expectation)
@@ -1413,8 +1414,8 @@ class Editor:
                 raise EditError(f"{name}: not a detail this player has")
             _, label, where, bit, width, kind = DETAIL[name]
             v = bool(v) if kind == "b" else int(v)
-            top = 100 if kind in ("r", "%") else (1 << width) - 1
-            if not 0 <= v <= top:
+            top = 100 if kind in ("r", "%") else HIGHEST.get(name, (1 << width) - 1)
+            if not 0 <= v <= top and v != have[name]:
                 raise EditError(f"{label}: {v} is out of range (0-{top})")
             new[name] = v
         for h in ("L", "R"):
