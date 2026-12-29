@@ -830,6 +830,12 @@ tendencies from his plate discipline.
 **MVP05-Plus.** The Dynasty Adjustments' development and aging settings scale progbadj/progpadj's Up and Down
 (dynasty_data.cpp). Three more, off by default (hooks.cpp, 0x486200 and 0x1D2EF0/0x1D2FA0/0x1D3050):
 - prog_fix_slips: a thousandth added to the new rating before it's truncated.
+  **A fastball's velocity slips every time** (2026-12-29, seen by running ST09 through spring in the headless build):
+  pitching field 5 goes to 101 where every other goes to 100. Its percent is of that range (95 is 94.06), but the new
+  velocity is made with the most held to 100, so a roll meant to hold it loses 1 mph (with aging at 0, 36% of 1,463
+  fastballs still lost exactly 1; about -0.6 mph a year with the game's settings). prog_fix_slips puts it back on its
+  range: 0 lost with aging at 0. The change 0x1D38E0 answers with is then the rating's own: until 4.2 the added
+  thousandth made a 1 mph drop read as none, and 0x44A420 didn't move the changeups and curveballs back up.
 - prog_equal: in a dynasty (0x20DF10 says not owner mode), the user's players are given no staff modifiers and no
   penalty, as the CPU clubs' are.
 - prog_playing_time: every player is given a penalty from last season's big-league numbers (table 0): -20 x (1 -

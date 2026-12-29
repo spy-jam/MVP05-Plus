@@ -992,6 +992,27 @@ X86_FUNC(sub_001C9410) {
     LOGR("options: a save's own jukebox (%04X) replaced with your Options save's (%04X)", had, mine);
 }
 
+// The calendar's team logos are kept in a store with room for 20 teams (at the picture object's +0xF81C + 0x1CE0, 0x38
+// bytes each: when it was last used at +4, then its seven pictures). Every frame a logo on screen has its team marked as
+// used (0x1215B0, thiscall: the picture, the frame), but with more than 20 teams' logos asked for, one still on screen can
+// be put out of the store, and marking it writes to address 4: a crash. A 162-game month has a dozen opponents at most; a
+// short season's can have 20, so looking at another month and simulating crashed (seen with a 64-game April, 2026-12-29).
+// A logo that isn't in the store has no team to mark: only the frame is noted.
+X86_EXTERN_FUNC(__imp__sub_001215B0);
+X86_FUNC(sub_001215B0) {
+    const uint32_t pictures = ctx.ecx, picture = kernel::R32(ctx.esp + 4), frame = kernel::R32(ctx.esp + 8);
+    ctx.ecx = pictures + 0xF81C;
+    const uint32_t kept = kernel::CallGuest(ctx, 0x11B660, {picture});
+    ctx.ecx = pictures;
+    if (!kept) {
+        LOG_FIRST(1, "calendar: a team's logo was put out of the store while on screen (more than 20 teams)");
+        kernel::W32(pictures + 0x1195C, frame);
+        kernel::Return(ctx, 0, 2);
+        return;
+    }
+    __imp__sub_001215B0(ctx, base);
+}
+
 // The sound engine's update for a streamed voice (0x2E793D, cdecl on the voice; put at 0x642F74 by 0x2E7C87, run by
 // the sound thread, 0x2E8311) reads the voice's bank (0x2E638B: its slot in 0x674F08) without checking it's there.
 // Leaving a game unloads the game's banks, and if the sound thread updates one of their voices after that it reads
@@ -1228,7 +1249,11 @@ X86_FUNC(sub_002F8D00) {
 //   length). A player with no big-league numbers last season gets none (he was in the minors, or hurt).
 // - prog_fix_slips: the new rating is min + range x percent, truncated, computed in float; for some values (5, 10,
 //   20 ... of 0-100; 3, 6, 12, 13 of 0-15) it comes out just under the whole number and loses a point even when the
-//   roll means no change. A thousandth is added before the truncation (0x1D2EF0, 0x1D2FA0, 0x1D3050).
+//   roll means no change. A thousandth is added before the truncation (0x1D2EF0, 0x1D2FA0, 0x1D3050). A fastball's
+//   velocity slips every time: its range goes to 101, which the percent is of, and the new one is made with the most
+//   held to 100, so 95 meant to hold comes out 94.06 and a fastball loses a mile an hour. It's put back on its range.
+//   0x1D38E0 then answers with the change (the new rating less the old percent), which the slower pitches are moved
+//   against (0x44A420): the change in the rating itself is given.
 namespace {
 bool OwnerMode(X86Context& ctx) {
     return (kernel::CallGuest(ctx, 0x20DF10, {}) & 0xFF) != 0;  // the owner-mode test (game mode 13), as its staff pay uses
@@ -1294,24 +1319,27 @@ X86_FUNC(sub_00486200) {
 namespace {
 struct Rating {
     double old = 0, top = 0;  // the rating he had, and where a gain starts to count less (0: it always counts)
+    double lo = 0, scale = 1;  // the range's least, and the range over the one the game writes with (velocity: 1.01)
 };
+thread_local double g_rating_change = 0;  // the last pitching rating's, with prog_fix_slips
 Rating RatingBefore(X86Context& ctx, uint32_t max_fn, uint32_t min_fn, bool pitching) {
     Rating r;
-    if (tools::g_top_ratings >= 100) return r;
+    if (tools::g_top_ratings >= 100 && !tools::g_prog_fix_slips) return r;
     uint32_t table = kernel::R32(ctx.esp + 4), field = kernel::R32(ctx.esp + 8), bits = kernel::R32(ctx.esp + 12);
     bool velocity = pitching && field >= 5 && field % 5 == 0;
-    if (velocity && field != 5) return r;
     float pct;
     std::memcpy(&pct, &bits, 4);
     uint32_t eax = ctx.eax, ecx = ctx.ecx, edx = ctx.edx;
     ctx.ecx = table;
-    double hi = std::min<double>(int32_t(kernel::CallGuest(ctx, max_fn, {field})), 100);
+    const double most = int32_t(kernel::CallGuest(ctx, max_fn, {field})), hi = std::min(most, 100.0);
     ctx.ecx = table;
     double lo = int32_t(kernel::CallGuest(ctx, min_fn, {field}));
     ctx.eax = eax, ctx.ecx = ecx, ctx.edx = edx;
     if (hi <= lo) return r;
-    r.old = std::round(lo + (hi - lo) * pct / 100);
-    r.top = velocity ? 95 : lo + (hi - lo) * 0.85;
+    r.old = std::round(lo + (most - lo) * pct / 100);
+    r.lo = lo;
+    r.scale = (most - lo) / (hi - lo);
+    if (tools::g_top_ratings < 100 && (!velocity || field == 5)) r.top = velocity ? 95 : lo + (hi - lo) * 0.85;
     return r;
 }
 double RatingAfter(const Rating& r, double now) {
@@ -1329,13 +1357,20 @@ double RatingAfter(const Rating& r, double now) {
     X86_FUNC(sub_##addr) {                                                 \
         Rating before = RatingBefore(ctx, max_fn, min_fn, pitching);       \
         __imp__sub_##addr(ctx, base);                                      \
-        if (tools::g_prog_fix_slips) ctx.st[ctx.top & 7] += 0.001;         \
-        if (before.top > 0) ctx.st[ctx.top & 7] = RatingAfter(before, ctx.st[ctx.top & 7]); \
+        double& now = ctx.st[ctx.top & 7];                                 \
+        if (tools::g_prog_fix_slips) now = std::min(before.lo + (now - before.lo) * before.scale, 100.0) + 0.001; \
+        if (before.top > 0) now = RatingAfter(before, now);                \
+        g_rating_change = std::floor(now) - before.old;                    \
     }
 PROGRESSION_RATING(001D2EF0, 0x1AC830, 0x1AC860, false)
 PROGRESSION_RATING(001D2FA0, 0x1AC850, 0x1AC880, false)
 PROGRESSION_RATING(001D3050, 0x1AC840, 0x1AC870, true)
 #undef PROGRESSION_RATING
+X86_EXTERN_FUNC(__imp__sub_001D38E0);
+X86_FUNC(sub_001D38E0) {
+    __imp__sub_001D38E0(ctx, base);
+    if (tools::g_prog_fix_slips) ctx.eax = uint32_t(int32_t(g_rating_change));
+}
 
 // CPU budgets each spring (FORMAT_NOTES "Front-office rating"): 0x49C0C0 sets an organization's budget for the
 // new season. The user's moves by his grade; every CPU club's goes up by the global at 0x636004 (60, in $100K steps:

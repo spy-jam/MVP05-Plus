@@ -38,7 +38,7 @@ Everything starts at MVP 05 Default.
   - **League balance:** a bar from hitter friendly to pitcher friendly.
   - **Top ratings:** keeps ratings above 85, and fastballs above 95 mph, rare.
 - **Player development:**
-  - **Rating slips:** stops rounding from slowly dragging 85 and 90 fielders down to 80.
+  - **Rating slips:** stops rounding from slowly dragging 85 and 90 fielders down to 80, and from taking a mph off most fastballs every year.
   - **Your organization:** develops your players by the same rules as the CPU clubs'. By default yours have it harder.
   - **Playing time's effect:** players who barely played last season gain less and drop more.
 - **Short seasons:**

@@ -2474,7 +2474,7 @@ TWEAKS = {
                 {50: 'A little rarer', 25: 'Rare', 10: 'Very rare'})),
         ("prog_fix_slips", "Rating slips",
          "Ratings are worked out again each spring, and rounding can take a point off one that should stay the same: "
-         "85 and 90 fielders slide to 80 over a few seasons.",
+         "85 and 90 fielders slide to 80 over a few seasons, and most fastballs lose a mph every year.",
          {"MVP 05 Default: ratings can slip a point": False,
           "Fixed: ratings hold": True}),
         ("prog_equal", "Your organization",
