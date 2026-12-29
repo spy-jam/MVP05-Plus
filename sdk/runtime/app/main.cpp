@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <clocale>
 #include <csignal>
 #include <cwchar>
 #include <string>
@@ -335,6 +336,9 @@ void Pace() {
 }  // namespace app
 
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
+    // Narrow file names are UTF-8: in the PC's own code page, a folder or a mod's file named in another alphabet has
+    // none, and path::string() throws. LC_CTYPE alone, so numbers keep their decimal point.
+    std::setlocale(LC_CTYPE, ".UTF8");
     SetUnhandledExceptionFilter(app::WriteCrashDump);
     std::signal(SIGABRT, [](int) { app::WriteCrashDump(nullptr); });
     timeBeginPeriod(1);
