@@ -141,6 +141,8 @@ struct PlayoffsState {
     std::string done;       // what was changed, for the message
 } g_po;
 
+int g_tab = 0, g_turn = 0;  // the tab that's open, and where the triggers ask to go from it
+
 void Toggle() {
     bool open = !g_open.load();
     g_open = open;
@@ -174,8 +176,11 @@ void FeedPad() {
     io.AddKeyEvent(ImGuiKey_GamepadDpadRight, (b & 8) || lx > 16000);
     io.AddKeyEvent(ImGuiKey_GamepadFaceDown, an[0] > 64);   // A: activate
     io.AddKeyEvent(ImGuiKey_GamepadFaceRight, an[1] > 64);  // B: back
-    io.AddKeyEvent(ImGuiKey_GamepadL1, an[6] > 64);         // triggers: switch sections
-    io.AddKeyEvent(ImGuiKey_GamepadR1, an[7] > 64);
+    static bool was_l = false, was_r = false;  // the triggers switch tabs, once a press
+    const bool l = an[6] > 64, r = an[7] > 64;
+    g_turn = int(r && !was_r) - int(l && !was_l);
+    was_l = l;
+    was_r = r;
 }
 
 void Help(const char* text) {
@@ -741,26 +746,16 @@ void Ui(double) {
             if (!g_capture_note.empty()) Help(g_capture_note.c_str());
         }
         if (ImGui::BeginTabBar("tools")) {
-            if (ImGui::BeginTabItem("Team Changer")) {
-                TeamChanger();
-                ImGui::EndTabItem();
-            }
-            if (ImGui::BeginTabItem("Playoffs Editor")) {
-                PlayoffsCreator();
-                ImGui::EndTabItem();
-            }
-            if (ImGui::BeginTabItem("Dynasty")) {
-                Dynasty();
-                ImGui::EndTabItem();
-            }
-            if (ImGui::BeginTabItem("Display & Sound")) {
-                DisplaySound();
-                ImGui::EndTabItem();
-            }
-            if (ImGui::BeginTabItem("Extras")) {
-                Extras();
-                ImGui::EndTabItem();
-            }
+            static const struct { const char* name; void (*draw)(); } kTabs[] = {
+                {"Team Changer", TeamChanger}, {"Playoffs Editor", PlayoffsCreator}, {"Dynasty", Dynasty},
+                {"Display & Sound", DisplaySound}, {"Extras", Extras}};
+            const int count = int(std::size(kTabs)), want = g_turn ? std::clamp(g_tab + g_turn, 0, count - 1) : -1;
+            for (int i = 0; i < count; i++)
+                if (ImGui::BeginTabItem(kTabs[i].name, nullptr, i == want ? ImGuiTabItemFlags_SetSelected : 0)) {
+                    g_tab = i;
+                    kTabs[i].draw();
+                    ImGui::EndTabItem();
+                }
             ImGui::EndTabBar();
         }
     }
