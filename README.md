@@ -19,9 +19,11 @@ MVP Baseball 2005 on Windows, and on SteamOS (Linux) through Proton, built on [M
 * **Custom soundtracks**: import your own music files, or the soundtrack from any MVP game and any PS2 MLB The Show game (PS3 Show games are experimental).
 * **Save library**: keep more than the game's 4 saves of each type, and choose which are active with a checkbox.
 * **Mods**: add mods from a folder, files or a zip, and turn each on or off with a checkbox.
-* **Game Tweaks**: optional changes to how the game plays, like pitchers' rest, injury length and player aging. All are off by default.
+* **Dynasty and Gameplay Adjustments**: optional changes to how a dynasty and the games play, on sliding bars: pitchers' rest, injuries, player development and aging, contract prices, CPU budgets, contact and power, blown calls and more. Everything starts at MVP 05 Default except short-season awards, which count at a 162-game pace.
 * **Fixes**: a shader cache to prevent mid-game stutter, SteamOS support through Proton, and a fix for a crash during stolen bases, found while testing the original recomp.
 * **Save backups**: a full save backup menu in the Launcher. Your saves are backed up automatically when the game starts, keeping the latest 30 backups by default, and you can view and restore them in the Launcher.
+* **Console Patcher**: your season schedule, adjustments and mods in your own GameCube, Xbox or PS2 copy of the game, saved as a new image beside it.
+* **Graphics settings**: anti-aliasing, AMD FSR 1, ultrawide and faster rendering, by Ari Karate (kccitystar), plus the GameCube and PS2 versions' stadium lighting, the GameCube's camera view, and low res pixels. All off by default.
 * **Tools**: the Save Editor, Dynasty and Gameplay Adjustments, a Console Patcher, a Playoffs Editor and a Standings Projector, in the Launcher's Tools tab, and the budget, team changer, Playoffs Editor and Standings Projector in the game too (F10, or hold Back + Start / Z + Start).
 
 ## Compatible controllers
@@ -40,7 +42,7 @@ Unzip MVP05-Plus into a new folder and open the Launcher. It asks to bring over 
 
 ## Install
 
-1. Download `MVP05-Plus-Beta-1.zip` from [Releases](../../releases) and unzip it anywhere. Everything stays in that folder: nothing goes into Program Files or the registry, and desktop shortcuts are only made if you ask.
+1. Download the newest `MVP05-Plus` zip from [Releases](../../releases) and unzip it anywhere. Everything stays in that folder: nothing goes into Program Files or the registry, and desktop shortcuts are only made if you ask.
 2. Run `MVP05-Plus-Launcher.exe` and choose your discs:
 
    * **Xbox** (required): a Redump `.iso`, `.xiso`, or a folder of extracted files.
@@ -96,7 +98,7 @@ By hand:
 * **Music** (custom soundtracks): *Import…* your own music files (or drag them in), or *Import from a game…* for the soundtrack from any MVP game or PS2 MLB The Show game (PS3 Show games are experimental). Turn any song on or off, and pick its Jukebox slot or leave it on Auto.
 * **Schedule**: the season schedule new seasons play; *Create a schedule…* (any even number of games from 12 to 162, interleague as in 2005, matchups you choose, a new matchup each year or none, natural rivals, the All-Star Game's host, a different season each dynasty year, previewed team by team before you save it); and *Import a schedule…*.
 * **Tools**: Dynasty Adjustments (pitchers' rest, injury length, playing time, development, aging, retirement, contract prices, re-signing, rookies, energy, trainers, CPU budgets, simulated games); Gameplay Adjustments (contact, power, hot and cold zones, CPU pitchers' pace, tired pitchers' injuries, blown calls, arguments); the Console Patcher (a schedule, your adjustments and mods into your own GameCube, Xbox or PS2 copy); the Dynasty/Roster/Owner Save Editor, for the players of a saved dynasty or roster save (ratings, pitching, positions, player info and names, details and looks, lineups and the pitching staff, contracts and status, trades, free agents signed, call-ups, ratings to and from a spreadsheet; in a dynasty also injuries and retired players brought back), its payroll budget (and an owner mode's bank balance) and the team you control (tywiggins' Team Changer); the Playoffs Editor and the Standings Projector. The budget, Team Changer, Playoffs Editor and Standings Projector work in the running game too (F10).
-* **Settings**: display mode, aspect ratio (16:9, or 4:3 with black bars at the sides), resolution (default: fullscreen at your desktop's resolution), render scale, frame rate cap, texture filtering, VSync, low latency, Xbox 720p mode; desktop shortcuts for the game ("MVP 05 Plus") and the Launcher, if you want them; adding the game to Steam; and *Updates*: check for a new release, install it, or go back to the version before.
+* **Settings**: display mode, aspect ratio (16:9, ultrawide, or 4:3 with black bars at the sides), resolution (default: fullscreen at your desktop's resolution), render scale, frame rate cap, texture filtering, VSync, low latency, Xbox 720p mode; *Graphics...* (anti-aliasing, AMD FSR 1, stadium lighting, rain and more) and *Audio...* (stereo or surround, the GameCube version's loudness); desktop shortcuts for the game ("MVP 05 Plus") and the Launcher, if you want them; adding the game to Steam; and *Updates*: check for a new release, install it, or go back to the version before.
 
 For the least delay between a button and the screen, as on a console: turn on *Low latency* in Settings (turn it back off if the game stutters), and use your monitor's G-Sync / FreeSync or your TV's game mode if it has one.
 
@@ -122,13 +124,13 @@ python tools/ps2_layout/make_ps2_icons.py assets/data <PS2 disc's DATA folder> p
 * [**Mad Dog**](https://github.com/maddog847): the MVP Baseball 2005 PC port this is built on, and the MVP Roster Toolkit, whose roster conversion the save import uses.
 * [**TGP482**](https://github.com/TGP482): [XboxXBERecomp](https://github.com/TGP482/XboxXBERecomp), the static recompiler for original Xbox games that the port is made with.
 * **tywiggins**: the MVP 2005 Team Changer and Playoffs Creator (2006, for the PC game), ported here.
-* **Ari Karate**: anti-aliasing, AMD FSR 1, ultrawide and Faster rendering.
+* **Ari Karate (kccitystar)**: the graphics settings new in Beta 5.0: anti-aliasing, AMD FSR 1, ultrawide and Faster rendering.
 * **MVP05-Plus**: spy_jam, including the GameCube save conversion.
 * Third-party libraries: see `THIRD_PARTY.txt`.
 
 ## Special Thanks
 
-* Special thanks to Mad Dog and Kccitystar for their help in the MVP community and consultation on this project.
+* Special thanks to Mad Dog and Ari Karate (kccitystar) for their help in the MVP community and consultation on this project.
 * Also RIP to MVPmods.com and a shout out to all the community members that had done valuable work on there over the years.
 
 ## Legal

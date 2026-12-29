@@ -16,7 +16,7 @@ These go in `mvp05-settings.toml`. Restart the game after changing them.
 | `anti_aliasing = "medium"` | Medium uses SMAA. Low uses FXAA. High and Ultra draw at least 150% and 200% of output height with FSR off. With FSR on they use Medium and keep your saved choice. Use `"off"` to skip AA. |
 | `ultrawide = true` | More of the field at the sides on a screen wider than 16:9. |
 
-All three are off by default, and the picture is then drawn as it was without them. (By Ari Karate; fitted to 4.2 and set off by default for MVP05-Plus.)
+All three are off by default, and the picture is then drawn as it was without them. (By Ari Karate (kccitystar); fitted to Beta 5.0 and set off by default for MVP05-Plus.)
 
 TV 480p and Low res pixels bypass both filters. You can switch Low res pixels back off from the in-game tools.
 

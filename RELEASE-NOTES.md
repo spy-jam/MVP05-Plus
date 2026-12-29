@@ -1,113 +1,120 @@
-# MVP05-Plus Beta 4.2
+# MVP05-Plus Beta 5.0
 
-## Console Patcher (new tool, test)
-- **Console Patcher** (*Tools*): puts a schedule from the *Schedule* tab into a GameCube, Xbox or PS2 copy of the game, with its season length (the season goes on to the playoffs by itself) and the dynasty goals sized for it. Saved as a new image beside yours; an Xbox game folder is patched where it is, its changed files kept to put back.
-- **Mods on a console:** the mods that are on in the *Mods* tab replace the disc's files of the same name (files the disc doesn't have are left out). Made for the Xbox and PC, so on GameCube or PS2 art and models may not work.
-- **Use my MVP05-Plus setup...** sets the page to your current schedule, mods, Dynasty Adjustments and Gameplay Adjustments, after listing what goes in and what can't.
-- **Edit... for the console alone:** beside Mods, Dynasty Adjustments and Gameplay Adjustments, to make a console copy different from your MVP05-Plus. MVP05-Plus keeps its own; *Same as MVP05-Plus* goes back.
-- **Your own schedules** are in its list with the rest, and you can create or import one there without changing MVP05-Plus's.
-- **Patch files:** also save a patch file (.xdelta) others can apply to their own copy of the disc, in the Console Patcher (*Apply a patch file...*) or with xdelta3. It only applies to the same, unchanged dump.
-- **What was patched** is kept on the disc and shown when you open it again.
-- **Your Gameplay Adjustments on a console:** all of them, on GameCube, Xbox and PS2.
-- **Your Dynasty Adjustments on a console:** the same on GameCube, Xbox and PS2: Pitchers' rest 50%, Energy use, Energy recovery, Tired below, Injury length, Short-season injuries, CPU rests a game, CPU resting, Trainers, CPU budgets, Team chemistry's effect, Hitters', Pitchers' and Closers' playing time, Player development, Aging, Retirement, Re-signing and Rookies. On a console, Trainers apply to owner mode too. The page lists which of yours go in and which are for MVP05-Plus only (Contract prices, Short-season awards, the progression fixes and Sim games).
+Patch your console copy of the game, change how games play, and new graphics settings from Ari Karate (kccitystar).
+
+## Highlights
+- **Console Patcher** (new, *Tools*): put your season schedule, adjustments and mods into your own GameCube, Xbox or PS2 copy of the game.
+- **Gameplay Adjustments** (new, *Tools*): how much contact, power and hot and cold zones count, how fast CPU pitchers work, and more, in every mode.
+- **New graphics settings, by Ari Karate (kccitystar)**: anti-aliasing, AMD FSR 1, ultrawide and Faster rendering. All off by default.
+- **Dynasty Adjustments**: sliding bars, a box to type your own number, and new settings for long dynasties, short seasons, energy, trainers and CPU budgets.
+- **Save Editor**: pick which way each pitch breaks, and find a player once for everything, his contract included.
+- **League News**: award races and an All-Star vote that match the game, and more full stories.
+
+## Graphics
+By Ari Karate (kccitystar). In *Settings*, *Graphics...*, all off by default:
+- **Anti-aliasing:** smooths jagged edges, from Low (FXAA) to Ultra (drawn at twice your screen's size).
+- **AMD FSR 1:** draws the game smaller and sharpens it up to your screen's size, for a faster picture on a slower PC or a Steam Deck. It sets the render scale while it's on.
+- **Faster rendering** (test): common graphics are made ready at startup, for fewer hitches.
+- **Ultrawide** (*Settings*, *Aspect ratio*, test): more of the field at the sides on a screen wider than 16:9. Menus stay 16:9.
+
+## Console Patcher
+- **Schedules:** any schedule from the *Schedule* tab, your own included. The season ends on its own and goes on to the playoffs, and the dynasty goals are sized for it.
+- **Your original is safe:** the patched copy is saved as a new image beside yours. An Xbox game folder is patched where it is, and can be put back.
+- **Gameplay Adjustments:** all of them, on all three consoles.
+- **Dynasty Adjustments:** most of them, the same on all three. The page lists which of yours go in and which are for MVP05-Plus only.
+- **Mods:** the ones that are on replace the disc's files of the same name. Most are made for the Xbox and PC, so art and models may not work on GameCube or PS2.
+- **Use my MVP05-Plus setup...** copies your schedule, mods and adjustments over in one go. *Edit...* makes the console copy different without changing MVP05-Plus.
+- **Patch files:** save an .xdelta file others can apply to their own copy of the same disc.
+
+## Gameplay Adjustments
+Everything starts at MVP 05 Default.
+- **Hitting:** Contact's effect, Power's effect, and Hot and cold zones.
+- **Pitching:** CPU pitchers' pace, and how tired a pitcher has to be before he's in danger of injury.
+- **Umpires:** Blown calls (needs the game's Base Umpire Blown Calls option on) and Arguments.
+
+## Dynasty Adjustments
+- **Easier to use:** settings are on tabs, and amounts are on sliding bars. The line under each bar says what that spot does. Type any number in the box beside it, here and in Gameplay Adjustments.
+- **Long dynasties:** by default, hitters gain on pitchers every year and top ratings pile up.
+  - **League balance:** a bar from hitter friendly to pitcher friendly.
+  - **Top ratings:** keeps ratings above 85, and fastballs above 95 mph, rare.
+- **Player development:**
+  - **Rating slips:** stops rounding from slowly dragging 85 and 90 fielders down to 80.
+  - **Your organization:** develops your players by the same rules as the CPU clubs'. By default yours have it harder.
+  - **Playing time's effect:** players who barely played last season gain less and drop more.
+- **Short seasons:**
+  - **Awards** (on by default): award races and All-Star votes go by 162-game paces, so a reliever's few great innings don't beat a hitter's whole season.
+  - **Short-season injuries:** a new injury lasts the same share of the season as in a full one.
+- **Rookies' pitches:** the game's made-up pitchers get circle changes, forkballs and other pitches that break straight up. This makes new ones break like real pitchers'.
+- **Energy:** how much players lose from playing (*Energy use*), get back on a day off (*Energy recovery*), and where they start to tire (*Tired below*). *CPU rests a game* and *CPU resting* set how often CPU clubs sit tired regulars.
+- **Trainers:** make every club's trainer the same, or turn their effect on injuries off. Dynasty only; owner mode keeps its trainers.
+- **CPU budgets:** by default every CPU club's budget goes up $6M each spring with no end. Set it anywhere down to no change.
+- **Sim games** (test): brings down the high batting averages in simulated games. Games you play aren't changed.
 
 ## Save Editor
-- **Breaks** (*Players*, *Pitching*): pick which way each pitch breaks, such as *Down, glove side*. The game has this for every pitch but never shows it. Picking another type of pitch sets the way that type usually breaks.
-- **Contract is in the Players tab** now, with the same Find as his ratings and pitching.
-- **A longer player list:** Find shows five players at a time instead of three, in the same size window.
-- **Everything where you'd look for it:** plate discipline, bunting, star power and top prospect are in *Ratings*, and a pitcher's pickoff move and delivery are in *Pitching*. *Details* has the tendencies, spray chart and look.
-- **Player card from the Trade Finder:** double-clicking a player in the Trade Finder now opens his card on top of it.
-- **Clubs in alphabetical order** in the Trade, Trade Finder, Lineups and Transactions lists.
+- **Breaks** (*Players*, *Pitching*): pick which way each pitch breaks, such as *Down, glove side*. The game has this for every pitch but never shows it.
+- **Contract** is in the *Players* tab now, with the same Find as his ratings and pitching, and the list shows more players at a time.
+- **Details, sorted out:** discipline, bunting, star power and top prospect are in *Ratings*; a pitcher's pickoff move and delivery are in *Pitching*.
+- **Player card from the Trade Finder:** double-click a player there to open it.
+- **Clubs in alphabetical order** in every list.
 
 ## League News
-- **Award races match the game:** the races and the winners now come from the formula the game uses for its MVP Inbox race updates and its awards, so League News names the same winners.
-- **All-Star vote:** from mid-season to the All-Star Game, the game's All-Star standings at each position with vote totals, your club's players marked (in, or next in line), and a weekly story.
-- **More full stories:** milestones (the career line and the all-time list around him), new division leaders (the race and the head-to-head), winning and losing streaks (every game of it and what's next), big-league injuries of ten days or more (who fills in), and the players of the week (both leagues, with the runners-up).
+- **Award races match the game:** they use the formula the game uses for its awards, so League News names the same winners.
+- **All-Star vote:** from mid-season, the standings at each position with vote totals, and a weekly story.
+- **More full stories:** milestones, new division leaders, winning and losing streaks, injuries of ten days or more, and the players of the week.
 - **Rookies** follow the game's rule: under 30, with at most 30 big-league games before the season (15 for a pitcher).
 
 ## In the game
-- **Front office grade** (Tools menu, F10, *Dynasty*): your grade so far this season, F to A+, and what it would do to next spring's budget. C- or lower brings the front office's warning, and F gets you fired.
-- **New Graphics settings, by Ari Karate** (*Settings*, *Graphics...*), all off by default (test):
-  - **Anti-aliasing:** smooths jagged edges, from Low (FXAA) to Ultra (drawn at twice your screen's size).
-  - **AMD FSR 1:** draws the game smaller and sharpens it up to your screen's size, for a faster picture on a slower PC or a Steam Deck. It sets the render scale while it's on.
-  - **Faster rendering:** common graphics are made ready at startup, for fewer hitches.
-- **Ultrawide, by Ari Karate** (*Settings*, *Aspect ratio*, test): more of the field at the sides on a screen wider than 16:9. Menus stay 16:9.
-- **Audio output** (*Settings*, *Audio…*, and F10, *Display & Sound*): the game places its sounds among five speakers, and until now only the loudest on each side was heard. *Stereo (improved)* plays them all, so sounds a little off centre are heard there; *Surround 5.1 (test)* sends each to its own speaker, with Windows set to 5.1. *Stereo (current)* stays the default.
-- **All-Star votes:** the Votes column on the game's League News screen, always blank before, now shows each player's votes, the same as League News.
-
-## Gameplay Adjustments (new tool, test)
-- **Gameplay Adjustments** (*Tools*): how games play, in every mode, on sliding bars like Dynasty Adjustments. Everything starts at MVP 05 Default.
-- **Hitting:** Contact's effect, Power's effect and Hot and cold zones: how much each one counts.
-- **Pitching:** CPU pitchers' pace (how long they wait before a pitch) and Tired pitchers' injuries (how tired a pitcher has to be before he's in danger).
-- **Umpires:** Blown calls on close plays at a base (needs the game's Base Umpire Blown Calls option on) and Arguments.
-- **Type your own number** in the box beside any bar, here and in Dynasty Adjustments. It can be between the bar's steps, and for some settings past its end (Injury length goes from 10% to 400%).
-
-## Dynasty Adjustments
-- **On tabs:** Season, Rest, Playing time, Development, Money and Sim games, every setting on one line.
-- **Sliding bars** for the settings that are amounts (pitchers' rest, injury length, development, aging, retirement, contract prices and more). The line under each bar says what that spot does, and names it when it's one of the old choices (Five-man rotation, Much later, ...).
-- **Awards in short seasons** (on by default): the award races and All-Star votes use 162-game paces, so a reliever's few great innings no longer outweigh a hitter's whole short season.
-- **Player development**, three new settings, off by default:
-  - **Rating slips:** rounding costs some ratings a point each spring even when they should hold, so 85 and 90 fielders slide to 80. Fixed, they hold.
-  - **Your organization:** the game develops your players by stricter rules than the CPU clubs', counting coaches a dynasty doesn't have and this season's playing time before anyone has played. Set it to the same as the CPU clubs.
-  - **Playing time's effect:** last season's big-league playing time counts, for every club. Players who barely played gain less and drop more, fading out at 200 plate appearances or 50 innings, scaled to the season.
-- **League balance** (off by default), for long dynasties. By default, hitters gain on pitchers every year and the top ratings fill up, so after 20 seasons it's a league of 90+ hitters and 98 mph fastballs.
-  - **League balance:** a bar from hitter friendly to pitcher friendly, for how often each side's ratings go up and down each spring. Also in the Console Patcher.
-  - **Top ratings:** how much of a gain above 85, or above 95 mph for a fastball, counts. Ratings already that high aren't lowered.
-- **Rookies' pitches** (off by default): the circle changes, forkballs, knuckle curves, palmballs and slurves of the pitchers the game makes up each year break straight up, and their two-seamers run the wrong way. This makes new ones break like real pitchers'. Also in the Console Patcher.
-- **Short-season injuries** (off by default): in a season shorter than 162 games, a new injury lasts the same share of the season as in a full one, so a 40-day injury is 16 days in a 64-game season. Even the longest injuries heal within the season. Suspensions aren't changed.
-- **Trainers** (dynasty): a club's trainer makes its new injuries up to 40% shorter (rated over 70) or longer (under 70), and clubs whose trainer the game can't find count as 36. Set every club's trainer from 40 to 100, or *Off* (70) so trainers don't change injury lengths. Owner mode keeps its trainers.
-- **Energy recovery:** the energy players get back on a day off, from +5 to +60 (the game's is +30). Needs the game's Energy Level Effect option on.
-- **Tired below:** the energy where players start to tire, from 20 to 90 (the game's is 60). Tired players lose up to 10 points of contact, power and speed and 3 steps of fielding.
-- **Energy use:** how much energy players lose from playing, 50% to 300%. By default an everyday player loses only 1-3 a game and a catcher about 10, so few regulars ever tire enough to sit; more makes the CPU rest its regulars, and use its bench, as the season wears on.
-- **CPU rests a game:** up to 1-6 tired regulars a CPU club may rest before a game (the game's limit is 2).
-- **CPU resting:** before each game the CPU clubs rest up to two tired regulars. EA built in less resting late in the season and in the playoffs, but a slip keeps the early-season rate all year. Choose *Less late in the season*, *More rest* or *Never*. Tired below moves it too.
-- **CPU budgets:** every CPU club's budget goes up $6M every spring with no end, so Budgets hold them back less each season. Set it anywhere from $6M down to no change.
-- **Sim games** (test), for the high batting averages in simulated games:
-  - **Sim hitting:** contact and power a little lower in simulated games, down to 80%.
-  - **CPU difficulty bonus:** on All-Star and MVP, CPU hitters get a bonus. In a simulated game both clubs are the CPU's, so it only adds hits. Leave it out of simulated games.
-  - Games you play aren't changed.
+- **Front office grade** (F10, *Dynasty*): your grade so far this season, and what it would do to next spring's budget.
+- **Audio output** (*Settings*, *Audio...*, and F10): *Stereo (improved)* plays sounds a little off centre that were lost before. *Surround 5.1* (test) sends each sound to its own speaker. *Stereo (current)* stays the default.
+- **All-Star votes:** the Votes column on the game's League News screen, always blank before, is filled in.
 
 ## Fixed
-- **Season awards after the regular season:** once the playoffs began, the game worked its award winners out from the playoff games alone, so a reliever with a few scoreless innings could be named MVP over the season's best player. Awards now come from the season just played.
-- **Windows that ran off the screen:** a pop-up taller than the screen, like the Trade Finder on a laptop, now opens to fit above the taskbar, with its lists shortened.
-- **League News award races in the postseason** counted the clubs' playoff records instead of their regular-season records.
-- **Injury length** also changed suspensions; now only injuries. A trainer's extra days are no longer scaled a second time.
-- **Settings file:** one line the game couldn't read in mvp05-settings.toml used to lose every setting. The game now skips that line and keeps the rest.
-- **Add to Steam:** adding or removing MVP05-Plus could take your other non-Steam games off Steam's list, if the list couldn't be read or another program had written it. Now only MVP05-Plus's own entry is ever touched, a list that can't be read is left alone, and a copy is kept beside it first.
-- **Installing from a compressed disc image** (.rvz, .chd): when DolphinTool or chdman wasn't found, the install stopped without a word. It asks where it is again.
-- **Standings Projector** (Launcher and in the game) could pick the wrong table, a club off or the minors'. It now reads the majors' standings where the game keeps them, and doesn't project a save from the playoffs.
-- **Free agents missing from the Save Editor:** players EA also put on its hidden bonus teams never showed under *Sign Free Agents*, and disappeared from it once let go. In a roster save that includes Carlos Delgado and Magglio Ordonez.
-- **Trades:** a pitcher who came for a hitter on the bench got no job on his new staff.
-- **Importing a save:** picking another file while one was converting could change what was imported.
-- **League News:** after going back to an earlier save, trades and moves from a backup made at the start of the playoffs could show up in it.
-- **League News, trades in the All-Star break:** in a short season, trades and moves made during a long break were dated a year early, so they had no story and showed up among last season's trades. Editions already published are put right the next time you publish.
-- **League News wording:** a look through every kind of story. Milestones only give a rank when the player is on the all-time list, opening-day stories no longer say every club is in first or call last season's numbers this season's, the deadline story knows when it's deadline day, and season previews only call a player new if he came over the winter.
-- **League News after the season:** the last standings and power rankings no longer talk as if there were games left. Free agent picks are graded from the final board only, and a traded minor leaguer's numbers stay with the farm club he had them for.
-- **League News wouldn't publish** when a good player with no at-bats was unhappy about it. Now one story that can't be written never stops the rest.
-- **League News All-Star starters:** the shortstop and the third baseman were listed at each other's positions.
-- **League News, month by month:** two clubs tied for first are called tied, unsigned players are no longer "signed" by EA's hidden clubs, and unhappy players don't all say the same thing.
-- **League News names:** the injured list is now the Disabled List, as the game calls it, and an outfielder's page gives his own spot (Gary Sheffield: RF, secondary OF, where it said OF twice).
-- **Rookies** (*Dynasty Adjustments*) did almost nothing: each winter's rookies took the star level of the players they replaced, whatever it was set to. Now it decides their star levels, with new choices that keep a long dynasty in line. Also in the Console Patcher.
-- **Goals in a short season:** "X home runs by Y players", "X wins by Y pitchers" and 40/40 could need one more than the goals screen showed. They're now met at the number shown.
-- **Re-signing and Retirement** (*Dynasty Adjustments*) are described as they work: Re-signing is for the CPU clubs, and for yours when you leave it to the game; good players retire less than their age says.
-- **Save Editor, pitchers' pitches:** after Save pitching or Create player, all of a pitcher's pitches broke straight up, a slider or curveball included, as if they rose. The direction (no screen shows it) is now kept. Pitchers changed before are put right the next time you save any change to that save: as a backup or the game's database had them, or their pitch types' usual way.
-- **Save Editor, roster saves:** Player Info (and names) wouldn't save for players born before 1971, and everyone's age showed as 27.
-- **Save Editor, long contracts:** saving a player with 6 or 7 years left cut him to 5.
-- **Save Editor, two saves with the same name and time:** after a change, the editor could move to the other one.
-- **Save Editor, smaller fixes:** a 101 mph fastball is allowed (Nolan Ryan's), a left-hander made a right-hander has his pitches turned around too, ratings spreadsheets saved by Excel with accented names or semicolons import, and the copy you're restoring retired players from stays picked.
-- **Saves, a fifth save:** the game shows four of each type, but Copy, Import as a new save and Restore could make a fifth it never showed. A copy or an import now waits unticked in your list, and the list says so when too many are active.
-- **Saves, Rename and Copy** left a save's League News history and its earlier backups behind under the old name.
-- **Saves, exporting an unticked save** looked for the game's folder in the wrong place, for the copy it keeps of your memory card too.
-- **Backups:** the copies made before each Launcher change counted with the game's own, so a long evening in the Save Editor could push out all of the game's. Each kind now keeps its own number.
-- **Restoring a backup** that can't be finished puts your save back as it was, and an interrupted one no longer leaves an extra save in the list.
-- **Import a save** works when your only saves of that type are unticked, and closing its window early no longer shows an error.
-- **Bring it over** (an older MVP05-Plus into a new folder) left your mods, songs, League News, screenshots, unticked saves and the GameCube and PS2 stadium lighting behind. They come along now, and the Launcher restarts so every tab shows them.
-- **Settings, Defaults** also switched Unlock everything off. It's left as it is now.
-- **Music** follows a mod you've just turned on or off when you launch the game, without closing the Launcher first.
-- **Rain** fell in the four domes (the Astrodome, the Metrodome, Olympic Stadium and Tropicana Field) and never at six outdoor parks, Veterans Stadium among them. The domes stay dry now.
-- **Stadium lighting:** *GameCube* and *PS2* turn off the haze the Xbox has at 10 day parks (Wrigley Field, Yankee Stadium, SBC Park and Shibe Park among them), as those versions have none.
-- **GameCube view** leaves the Create a Player screen as it was, as the GameCube does.
-- **Player development's line** showed too high a chance above 120%: the game keeps a player's chances from adding up past 100%.
+**In the game**
+- **Season awards** were worked out from the playoffs alone once they began, so a reliever with a few scoreless innings could be MVP. They now come from the season just played.
+- **Rain** fell in the four domes and never at six outdoor parks. The domes stay dry now.
+- **Goals in a short season** like "X home runs by Y players" could need one more than the screen showed.
+- **Stadium lighting:** *GameCube* and *PS2* now turn off the Xbox's haze at 10 day parks, Wrigley Field and Yankee Stadium among them.
+- **GameCube view** leaves the Create a Player screen as it was.
+
+**Dynasty Adjustments**
+- **Rookies** did almost nothing, whatever it was set to. It now decides the new players' star levels.
+- **Injury length** also changed suspensions, and counted a trainer's extra days twice.
+- **Re-signing, Retirement and Player development** are described as they really work.
+
+**Save Editor**
+- **Pitches** broke straight up after *Save pitching* or *Create player*, as if they rose. Pitchers changed before are put right the next time you save a change to that save.
+- **Missing free agents:** some never showed under *Sign Free Agents*, Carlos Delgado and Magglio Ordonez among them in a roster save.
+- **Roster saves:** Player Info wouldn't save for players born before 1971, and everyone's age showed as 27.
+- **Contracts** with 6 or 7 years left were cut to 5.
+- **Trades:** a pitcher who came for a bench hitter got no job on his new staff.
+- **Smaller fixes:** a 101 mph fastball is allowed, a left-hander made right-handed has his pitches turned around, and ratings spreadsheets with accented names or semicolons import.
+
+**Saves and backups**
+- **A fifth save** of one type could be made, which the game never showed. It now waits unticked in your list.
+- **Backups:** the Launcher's copies could push out the ones the game makes. Each kind now keeps its own number.
+- **Restoring** a backup that can't be finished puts your save back as it was.
+- **Rename and Copy** left a save's League News history behind.
+- **Importing and exporting** work with unticked saves, and picking another file partway no longer changes what's imported.
+
+**League News**
+- **Postseason award races** counted the clubs' playoff records.
+- **Trades and moves** could be dated a year early in a short season, or show up from a backup after going back to an earlier save.
+- **Publishing** no longer stops when one story can't be written.
+- **All-Star starters:** the shortstop and third baseman were swapped.
+- **Wording:** every kind of story was looked through, for each month of the season. The injured list is now the Disabled List, as the game calls it.
+
+**Launcher**
+- **Bring it over** left your mods, songs, League News, screenshots and unticked saves behind. They come along now.
+- **Add to Steam** could take your other non-Steam games off Steam's list. It now only touches MVP05-Plus's entry, and keeps a copy of the list first.
+- **Settings file:** one line the game couldn't read used to lose every setting.
+- **Defaults** in *Settings* no longer turns Unlock everything off.
+- **Installing from .rvz or .chd** stopped without a word when DolphinTool or chdman wasn't found.
+- **Standings Projector** could pick the wrong table, and no longer projects a save from the playoffs.
+- **Music** follows a mod you've just turned on or off.
+- **Tall windows** open to fit the screen.
+
+## Updating
+*Settings → Updates*.
 
 # MVP05-Plus Beta 4.1
 

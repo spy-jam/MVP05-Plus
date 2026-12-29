@@ -2,7 +2,7 @@
 
 The shader cache in Plus already saves compiled shaders. I kept it. What I wanted to get out of the way was the work the driver still has to do when MVP shows you the stadium for the first time.
 
-*By Ari Karate. In MVP05-Plus this is all off unless `faster_rendering = true` (Settings, Graphics..., Faster rendering).*
+*By Ari Karate (kccitystar). In MVP05-Plus this is all off unless `faster_rendering = true` (Settings, Graphics..., Faster rendering).*
 
 ## Getting a draw ready
 
