@@ -251,7 +251,7 @@ class Ctx:
                 return f"{an(f'{era:.2f}')} {era:.2f} ERA in {inn_} inning{'s' if pit['outs'] != 3 else ''}"
             if pit.get("gs", 0) or pit["outs"] >= 12 * max(pit.get("g", 1), 1):
                 return f"{pit['w']}-{pit['l']} with {an(f'{era:.2f}')} {era:.2f} ERA in {inn_} inning{'s' if pit['outs'] != 3 else ''}"
-            return f"{an(f'{era:.2f}')} {era:.2f} ERA in {pit.get('g', 0)} games"
+            return f"{an(f'{era:.2f}')} {era:.2f} ERA in {pit.get('g', 0)} game{'s' if pit.get('g', 0) != 1 else ''}"
         if bat and bat.get("ab"):
             hr_, rbi_ = bat["hr"], bat["rbi"]
             if not hr_ and not rbi_:
@@ -2558,6 +2558,11 @@ def deal_review_articles(x, c):
                              gap=rank(runs_all, per) - rank(pays, d["pay"]), top=rank(runs_all, per) >= 0.9))
     rows = [r for r in rows if r["d"]["pay"] >= pays[int(len(pays) * 0.8)] or
             x.org(r["d"]["team"]) == c.get("user")]
+    newest = {}  # (a player with two deals running, the first replaced early: the newer one)
+    for r in rows:
+        if r["k"] not in newest or r["d"]["day"] >= newest[r["k"]]["d"]["day"]:
+            newest[r["k"]] = r
+    rows = list(newest.values())
     if len(rows) < 3:
         return []
     rows.sort(key=lambda r: -r["money"])
@@ -3931,6 +3936,8 @@ def notebook_articles(x, c):
     blocks = [("p", first)]
     # who's hot and cold: this season's lines against the week's backup
     then_save = x.save.get("week") or prev
+    if then_save and not 3 <= x.today - max((g["day"] for g in then_save["games"] if g["played"]), default=0) <= 8:
+        then_save = None  # (saves further apart than a week: nothing said of "this week")
     hot, cold = [], []
     if then_save and c.get("stats"):
         then = N.season_stats(then_save, x.db) or {}
@@ -10860,6 +10867,8 @@ def power_rankings(x, c):
     # each club's best player this week: his line now against the week's backup (players of the week's)
     wk_lines, wk_who = {}, {}
     wb = x.save.get("week")
+    if wb and today - max((g["day"] for g in wb["games"] if g["played"]), default=0) > 8:
+        wb = None  # (longer than a week)
     if wb:
         then = N.season_stats(wb, x.db) or {"bat": {}, "pit": {}}
         if then.get("year") == x.year and not then.get("last_season"):
