@@ -421,6 +421,24 @@ def same_run(older, newer):
     return not old - new
 
 
+def whole_records(save, regular):
+    """regular, a backup from this regular season, with the clubs' final records: the one before the postseason can be
+    from July (the rest simulated without saving). Every game's win and loss is a pitcher's, by club, in the player
+    history (the standings exactly, in every save checked). "whole": whether the backup has every game itself"""
+    left = any(not g["played"] for g in regular["games"])
+    rows = [r for rs in save["history"].values() for r in rs]
+    year = max((r["year"] for r in rows), default=0)
+    tot = {i: [0, 0] for i in regular["records"]}
+    for r in rows:
+        if r["year"] == year and not r["batter"] and r["team"] in tot:
+            tot[r["team"]][0] += r["stats"]["w"]
+            tot[r["team"]][1] += r["stats"]["l"]
+    if left and sum(w for w, _ in tot.values()) == sum(l_ for _, l_ in tot.values()) and all(
+            tot[i][0] >= v[0] and tot[i][1] >= v[1] for i, v in regular["records"].items()):
+        regular = dict(regular, records={i: tuple(v) for i, v in tot.items()})
+    return dict(regular, whole=not left)
+
+
 def with_backups(root, save):
     """save, its trades and roster moves joined by the ones in the game's backups of it (save backups/<time>/E/
     UDATA/45410056/<its folder>: the game copies the saves each time it starts, keeping the newest 30), so the
@@ -519,7 +537,7 @@ def with_backups(root, save):
             if b["user"] == save["user"] and b["kind"] == save["kind"] and not in_postseason(b) and \
                     any(g["played"] for g in b["games"]) and \
                     day(max(g["day"] for g in b["games"] if g["played"])).year == post_year:  # (this season's)
-                out["regular"] = b
+                out["regular"] = whole_records(save, b)
                 break
     if prev:
         try:
@@ -2970,9 +2988,10 @@ def archived_norms(save, db):
     """league_norms, with the ledger's own for the seasons it archived (taken when they were whole: years later the
     history has lost the players who've retired)"""
     out = league_norms(save["history"], db)
+    now = max((y_ for y_, _ in out), default=0)  # (this season's are the save's: the ledger's are the last edition's)
     for y_, v_ in (((save.get("ledger") or {}).get("seasons")) or {}).items():
         for lgi, nm_ in (v_.get("norms") or {}).items():
-            if str(y_).isdigit():
+            if str(y_).isdigit() and (int(y_) < now or (int(y_), int(lgi)) not in out):
                 out[(int(y_), int(lgi))] = dict(nm_)
     return out
 
@@ -3075,7 +3094,7 @@ def archive_season(save, news):
     lnorm = league_norms(save["history"], db)
     for (y_, lgi), v_ in lnorm.items():
         if y_ == year and v_.get("era"):
-            sea.setdefault("norms", {})[str(lgi)] = {q: round(v_[q], 4) for q in ("obp", "slg", "era")}
+            sea.setdefault("norms", {})[str(lgi)] = {q: round(v_[q], 7) for q in ("obp", "slg", "era")}
     keep = {k for t_ in trades for sd in t_["sides"] for k in sd["players"]} | \
         {int(k) for k, ds in (led.get("contracts") or {}).items() if any(d.get("kind") in ("signed", "re-signed",
                                                                                          "extended") for d in ds)}
