@@ -27,6 +27,7 @@ By Ari Karate (kccitystar). In *Settings*, *Display* (Faster rendering in *Graph
 - **Patch files:** save an .xdelta file others can apply to their own copy of the same disc.
 
 ## Gameplay Adjustments
+- **Repeated pitches:** throw the CPU 8 alike in 11 and its hitters see the next one coming. Set how many it takes, or turn it off.
 Everything starts at MVP 05 Default.
 - **Hitting:** Contact's effect, Power's effect, and Hot and cold zones.
 - **Pitching:** CPU pitchers' pace, and how tired a pitcher has to be before he's in danger of injury.
