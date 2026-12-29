@@ -128,7 +128,7 @@ check("picking a display mode saves it", ST.read(root).get("display_mode") == "w
 # shape. A fresh Settings tab takes the desktop's shape, and GitHub's Windows runners have a 4:3 desktop, where
 # 1600 x 900 rightly isn't saved)
 res.set("1280 x 720")
-aspect.set("Widescreen (16:9 or wider)")
+aspect.set("Widescreen (16:9)")
 tick()
 res.set("1600 x 9")  # (typing: not finished)
 tick()
@@ -213,8 +213,8 @@ with tempfile.TemporaryDirectory() as d_:
         check("a stray line is healed when a setting's saved", tomllib.load(f) == {"vsync": False})
 
 # --- anti-aliasing, FSR, ultrawide and faster rendering: off as shipped and by default, saved by name
-new = {"anti_aliasing": "off", "fsr1": "off", "ultrawide": False, "faster_rendering": False}
-check("they ship off", new.items() <= shipped.items())
+new = {"anti_aliasing": "off", "fsr1": "off", "faster_rendering": False}
+check("they ship off", dict(new, ultrawide=False).items() <= shipped.items())
 start = len(vars_made)
 ST.write(root, {"sharp_pixels": False, "fsr1": "nonsense"})
 values, load, _ = install.tweak_controls(MagicMock(), install.TWEAKS["Graphics"], ST.read(root), tk, tk.ttk,
@@ -235,6 +235,40 @@ for key, value, said_ in (("fsr1", "quality", "FSR"), ("anti_aliasing", "high", 
     install.settings_tab(MagicMock(), root, tk, tk.ttk)
     t = str([n for n in labels if n.kw.get("wraplength") == 260][0].cget("text"))
     check(f"the render scale's line with {key} {value}", said_ in t and bool(t) == bool(said_))
+
+# --- ultrawide, an aspect ratio in Settings: its own resolutions, a window on a screen that isn't, and off again
+ULTRA, real_desk = "Ultrawide (21:9 and wider, test)", install.desktop_resolution
+for desk, mode_, first in (((1920, 1080), "windowed", (2560, 1080)), ((3440, 1440), "fullscreen", (0, 0))):
+    install.desktop_resolution = lambda: desk
+    ST.write(root, dict(ST.DEFAULTS, width=0, height=0, display_mode="fullscreen"))
+    tk.ttk.Combobox.return_value.bind.reset_mock()
+    start = len(vars_made)
+    install.settings_tab(MagicMock(), root, tk, tk.ttk)
+    mode, aspect, res = vars_made[start:start + 3]
+
+    def shape(name):
+        aspect.set(name)
+        for c in tk.ttk.Combobox.return_value.bind.call_args_list:
+            if c.args[0] == "<<ComboboxSelected>>":
+                try:
+                    c.args[1](None)
+                except TypeError:
+                    pass
+        tick()
+        return ST.read(root)
+    s = shape(ULTRA)
+    check(f"ultrawide on a {desk[0]} x {desk[1]} screen", (s["ultrawide"], s["width"], s["height"], s["display_mode"]) ==
+          (True, *first, mode_) and s["xbox_720p"] is True)
+    start = len(vars_made)
+    tk.ttk.Combobox.return_value.bind.reset_mock()  # (from here on, the new tab's)
+    install.settings_tab(MagicMock(), root, tk, tk.ttk)
+    mode, aspect, res = vars_made[start:start + 3]
+    check("it comes back as ultrawide", aspect.get() == ULTRA)
+    s = shape("Widescreen (16:9)")
+    check("16:9 turns it off", s["ultrawide"] is False)
+    s = shape("Standard (4:3)")
+    check("4:3 leaves it off", s["ultrawide"] is False and s["width"] * 3 <= s["height"] * 4 + 1)
+install.desktop_resolution = real_desk
 
 print("all good" if not fails else f"{len(fails)} failed")
 sys.exit(1 if fails else 0)

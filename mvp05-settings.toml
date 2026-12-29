@@ -2,6 +2,8 @@ display_mode = "fullscreen"
 # 0 x 0: your screen's own resolution (fullscreen then never switches the screen to another mode)
 width = 0
 height = 0
+# Ultrawide (an aspect ratio in Settings): more of the field at the sides on a screen wider than 16:9 (menus stay 16:9).
+ultrawide = false
 render_percent = 100
 fps_cap = 60
 vsync = true
@@ -107,8 +109,6 @@ anti_aliasing = "off"
 # AMD FSR 1: "off", "quality", "balanced", "performance". The game drawn smaller and enlarged to the screen's size;
 # it sets the render scale, so render_percent isn't used while it's on.
 fsr1 = "off"
-# Ultrawide: more of the field at the sides on a screen wider than 16:9 (menus stay 16:9).
-ultrawide = false
 # Faster rendering: common graphics made ready at startup and draws handed over in batches, for fewer hitches.
 faster_rendering = false
 # Rain: 0 as the game (showers in some games at SBC Park, and at Safeco Field at night), 1 the same at every

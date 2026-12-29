@@ -2386,8 +2386,6 @@ TWEAKS = {
          {"MVP 05 Default: showers at SBC Park and Safeco Field": 0,
           "Showers at every outdoor park, about 2 games in 9": 1,
           "Rain in every game, at every outdoor park": 2}),
-        ("ultrawide", None, "Ultrawide: more of the field at the sides on a screen wider than 16:9; menus stay 16:9 "
-                            "(test)", None),
         ("faster_rendering", None, "Faster rendering: common graphics made ready at startup, for fewer hitches (test)",
          None),
     ],
@@ -3081,11 +3079,14 @@ def settings_tab(tabs, root, tk, ttk):
     desk = desktop_resolution()
     # The game plays widescreen when the resolution is 3:2 or wider (app::Widescreen), else 4:3, with black bars at
     # the sides of a wider screen. So the aspect ratio is picked here and the resolutions follow it.
-    WIDE, NARROW = "Widescreen (16:9 or wider)", "Standard (4:3)"
+    # Ultrawide is widescreen with more of the field at the sides (ultrawide), at a resolution twice as wide as tall or
+    # more; without it, a screen that wide has the 16:9 picture between black bars.
+    WIDE, ULTRA, NARROW = "Widescreen (16:9)", "Ultrawide (21:9 and wider, test)", "Standard (4:3)"
+    ultra_desk = bool(desk) and desk[0] >= desk[1] * 2
     current = f"Current desktop resolution ({desk[0]} x {desk[1]})" if desk else "Current desktop resolution"
     fit43 = f"Fit to your screen ({desk[1] * 4 // 3} x {desk[1]})" if desk else None
-    lists = {WIDE: [current, "1280 x 720", "1600 x 900", "1920 x 1080", "2560 x 1080", "2560 x 1440",
-                    "3440 x 1440", "3840 x 1600", "3840 x 2160", "5120 x 1440"],
+    lists = {WIDE: [current, "1280 x 720", "1600 x 900", "1920 x 1080", "2560 x 1440", "3840 x 2160"],
+             ULTRA: ([current] if ultra_desk else []) + ["2560 x 1080", "3440 x 1440", "3840 x 1600", "5120 x 1440"],
              NARROW: ([fit43] if fit43 else []) + ["640 x 480", "800 x 600", "1024 x 768", "1280 x 960", "1440 x 1080",
                                                    "1600 x 1200", "1920 x 1440", "2880 x 2160"]}
     fps_names = {"30": 30, "60 (default)": 60, "Unlimited": 0}
@@ -3094,7 +3095,7 @@ def settings_tab(tabs, root, tk, ttk):
     rows = [
         ("Display mode", ttk.Combobox(frm, textvariable=mode, values=["Windowed", "Borderless", "Fullscreen"],
                                       state="readonly", width=34)),
-        ("Aspect ratio", ttk.Combobox(frm, textvariable=aspect, values=[WIDE, NARROW], state="readonly", width=34)),
+        ("Aspect ratio", ttk.Combobox(frm, textvariable=aspect, values=[WIDE, ULTRA, NARROW], state="readonly", width=34)),
         ("Resolution", res_box),
         ("Render scale (%)", ttk.Spinbox(frm, textvariable=scale, from_=25, to=200, increment=25, width=34)),
         ("Frame rate cap", ttk.Combobox(frm, textvariable=fps, values=list(fps_names), state="readonly", width=34)),
@@ -3106,6 +3107,8 @@ def settings_tab(tabs, root, tk, ttk):
         widget.grid(row=2 + i, column=1, sticky="w", padx=(12, 0), pady=2)
     ttk.Label(frm, text="(or type your own, width x height)", foreground="#666").grid(
         row=4, column=2, sticky="w", padx=8)
+    shape_lbl = ttk.Label(frm, text="", foreground="#666")
+    shape_lbl.grid(row=3, column=2, sticky="w", padx=8)
     # (sharp pixels, in Graphics, draws at the console's own size: the render scale does nothing then, so say so)
     sharp_lbl = ttk.Label(frm, text="", foreground="#8a5a00", wraplength=260, justify="left")
     sharp_lbl.grid(row=5, column=2, sticky="w", padx=8)
@@ -3160,14 +3163,24 @@ def settings_tab(tabs, root, tk, ttk):
             w, h = desk or (16, 9)
         return w * 2 >= h * 3
 
+    def fits(w, h, shape):
+        """a resolution (0 x 0 the desktop's) goes with an aspect ratio"""
+        if not (w and h):
+            w, h = desk or (16, 9)
+        return w >= h * 2 if shape == ULTRA else is_wide(w, h) == (shape == WIDE)
+
+    def shape_note():
+        shape_lbl.configure(text="More of the field; menus stay 16:9" if aspect.get() == ULTRA else "")
+
     wide_720 = [True]  # 720p mode as it was in 16:9, for switching back
     warn = [""]  # (a note shape_changed has for the person, said with "Saved")
 
     def shape_changed(_=None):
         narrow = aspect.get() == NARROW
         res_box.configure(values=lists[aspect.get()])
+        shape_note()
         r = parse_res(res.get())
-        if r is None or is_wide(*r) == narrow:  # the resolution isn't the new aspect ratio: the first that is
+        if r is None or not fits(*r, aspect.get()):  # the resolution isn't the new aspect ratio: the first that is
             res.set(lists[aspect.get()][0])
         # 720p mode is widescreen only: off (and greyed) in 4:3, back as it was in 16:9
         if narrow:
@@ -3181,6 +3194,9 @@ def settings_tab(tabs, root, tk, ttk):
             warn[0] = ("4:3 plays with black bars at the sides. Display mode is now Borderless: fullscreen would "
                        "switch your screen to a 4:3 mode, which many screens stretch. ")
             mode.set("Borderless")
+        if aspect.get() == ULTRA and not ultra_desk and mode.get() != "Windowed":
+            warn[0] = ("Your screen isn't ultrawide, so this plays in a window: Display mode is now Windowed. ")
+            mode.set("Windowed")
 
     rows[1][1].bind("<<ComboboxSelected>>", shape_changed)
 
@@ -3197,7 +3213,8 @@ def settings_tab(tabs, root, tk, ttk):
         sharp_note()
         mode.set(str(s["display_mode"]).capitalize())
         w, h = int(s.get("width") or 0), int(s.get("height") or 0)
-        aspect.set(WIDE if is_wide(w, h) else NARROW)
+        aspect.set(NARROW if not is_wide(w, h) else ULTRA if s.get("ultrawide") is True and fits(w, h, ULTRA) else WIDE)
+        shape_note()
         res_box.configure(values=lists[aspect.get()])
         if not (w and h):
             res.set(current)
@@ -3205,15 +3222,15 @@ def settings_tab(tabs, root, tk, ttk):
             res.set(fit43)
         else:
             res.set(f"{w} x {h}")
-        x720_box.configure(state="normal" if aspect.get() == WIDE else "disabled")
+        x720_box.configure(state="disabled" if aspect.get() == NARROW else "normal")
         scale.set(str(s["render_percent"]))
         fps.set(name_of(fps_names, s["fps_cap"]))
         aniso.set(name_of(aniso_names, s["anisotropic_filtering"]))
         vsync.set(bool(s["vsync"]))
         low_latency.set(bool(s.get("low_latency", False)))
         tv480.set(bool(s.get("tv_480p", False)))
-        wide_720[0] = bool(s["xbox_720p"]) if aspect.get() == WIDE else True
-        x720.set(wide_720[0] if aspect.get() == WIDE else False)
+        wide_720[0] = bool(s["xbox_720p"]) if aspect.get() != NARROW else True
+        x720.set(wide_720[0] if aspect.get() != NARROW else False)
 
     def save(quiet=False):
         """quiet: while typing a resolution or a scale, say nothing of one that isn't finished yet"""
@@ -3230,7 +3247,7 @@ def settings_tab(tabs, root, tk, ttk):
                                 "percentage (100 is the resolution itself).", foreground="#a33")
             return
         w, h = r
-        if is_wide(w, h) != (aspect.get() == WIDE):
+        if not fits(w, h, aspect.get()):
             if quiet:
                 bad[0] = True
                 return
@@ -3247,7 +3264,8 @@ def settings_tab(tabs, root, tk, ttk):
         said, warn[0], bad[0] = warn[0], "", False
         write_settings(root, {"display_mode": mode.get().lower(), "width": w, "height": h, "render_percent": sc,
                               "fps_cap": fp, "vsync": vsync.get(), "low_latency": low_latency.get(),
-                              "anisotropic_filtering": an, "xbox_720p": x720.get(), "tv_480p": tv480.get()},
+                              "anisotropic_filtering": an, "xbox_720p": x720.get(), "tv_480p": tv480.get(),
+                              "ultrawide": aspect.get() == ULTRA},
                        note, said + "Saved. Restart the game if it's running.")
         if said:
             note.configure(foreground="#8a5a00")

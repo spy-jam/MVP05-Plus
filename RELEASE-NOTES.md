@@ -30,8 +30,8 @@
 - **New Graphics settings, by Ari Karate** (*Settings*, *Graphics...*), all off by default (test):
   - **Anti-aliasing:** smooths jagged edges, from Low (FXAA) to Ultra (drawn at twice your screen's size).
   - **AMD FSR 1:** draws the game smaller and sharpens it up to your screen's size, for a faster picture on a slower PC or a Steam Deck. It sets the render scale while it's on.
-  - **Ultrawide:** more of the field at the sides on a screen wider than 16:9. Menus stay 16:9.
   - **Faster rendering:** common graphics are made ready at startup, for fewer hitches.
+- **Ultrawide, by Ari Karate** (*Settings*, *Aspect ratio*, test): more of the field at the sides on a screen wider than 16:9. Menus stay 16:9.
 - **Audio output** (*Settings*, *Audio…*, and F10, *Display & Sound*): the game places its sounds among five speakers, and until now only the loudest on each side was heard. *Stereo (improved)* plays them all, so sounds a little off centre are heard there; *Surround 5.1 (test)* sends each to its own speaker, with Windows set to 5.1. *Stereo (current)* stays the default.
 - **All-Star votes:** the Votes column on the game's League News screen, always blank before, now shows each player's votes, the same as League News.
 

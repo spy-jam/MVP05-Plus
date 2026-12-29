@@ -9,7 +9,7 @@ FILE = "mvp05-settings.toml"
 DISPLAY_MODES = ["windowed", "borderless", "fullscreen"]
 DEFAULTS = {"display_mode": "fullscreen", "width": 0, "height": 0, "render_percent": 100, "fps_cap": 60,
             "vsync": True, "low_latency": False, "anisotropic_filtering": 16, "xbox_720p": True,
-            "unlock_all": False, "tv_480p": False}
+            "unlock_all": False, "tv_480p": False, "ultrawide": False}
 
 
 def _parse(v):
