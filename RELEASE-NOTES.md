@@ -90,6 +90,7 @@ Everything starts at MVP 05 Default.
 - **Re-signing, Retirement and Player development** are described as they really work.
 
 **Save Editor**
+- **Trades** of pitchers for hitters could turn a player on the Disabled List into an unknown one.
 - **Pitches** broke straight up after *Save pitching* or *Create player*, as if they rose. Pitchers changed before are put right the next time you save a change to that save.
 - **Missing free agents:** some never showed under *Sign Free Agents*, Carlos Delgado and Magglio Ordonez among them in a roster save.
 - **Roster saves:** Player Info wouldn't save for players born before 1971, and everyone's age showed as 27.
@@ -98,6 +99,8 @@ Everything starts at MVP 05 Default.
 - **Smaller fixes:** a 101 mph fastball is allowed, a left-hander made right-handed has his pitches turned around, and ratings spreadsheets with accented names or semicolons import.
 
 **Saves and backups**
+- **PS2 and GameCube dynasties** you import keep only their own players' stats. They could get another dynasty's.
+- **Some Xbox owner modes** couldn't be converted for the GameCube.
 - **A fifth save** of one type could be made, which the game never showed. It now waits unticked in your list.
 - **Backups:** the Launcher's copies could push out the ones the game makes. Each kind now keeps its own number.
 - **Restoring** a backup that can't be finished puts your save back as it was.
@@ -106,6 +109,7 @@ Everything starts at MVP 05 Default.
 - **Importing and exporting** work with unticked saves, and picking another file partway no longer changes what's imported.
 
 **League News**
+- **Award winners after the season** could be wrong if your last save before the playoffs was from mid-season: it used the records of that day.
 - **Another read-through:** every story reread, and thousands of its numbers checked against saves. Mixed-up sentences ("came back against the Twins 15-2"), lines that didn't fit the player or the score, and wrong grammar are fixed.
 - **Retired stars** (Palmeiro, Clemens) dropped off the all-time lists. They stay now.
 - **In the spring**, a deal through 2009 was given as through 2008.
@@ -117,6 +121,13 @@ Everything starts at MVP 05 Default.
 - **Wording:** every kind of story was looked through, for each month of the season. The injured list is now the Disabled List, as the game calls it.
 
 **Launcher**
+- **The Launcher opens** with a damaged settings, mod or song file, and settings saved in Notepad work.
+- **Installing again** puts damaged game files right.
+- **Mods:** a zip can only add files to its own mod, several zips can be added at once, and password-protected or damaged ones say so.
+- **Songs:** .wma files with big pictures import, and long song names aren't lost.
+- **Console Patcher:** a folder that can't be patched all the way is put back as it was.
+- **Sound** comes back after your headphones or speakers are unplugged.
+- **Folders** with letters from other alphabets work.
 - **Bring it over** left your mods, songs, League News, screenshots and unticked saves behind. They come along now.
 - **Add to Steam** could take your other non-Steam games off Steam's list. It now only touches MVP05-Plus's entry, and keeps a copy of the list first.
 - **Settings file:** one line the game couldn't read used to lose every setting.
