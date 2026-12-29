@@ -2293,7 +2293,7 @@ def fit_to_tab(nb, min_tab=None):
     return fit
 
 
-# Game Tweaks, by group (Dynasty a page in the Tools tab, Graphics a window from Settings): (key in
+# Game Tweaks, by group (Dynasty a page in the Tools tab, Graphics and Audio pages in Settings): (key in
 # mvp05-settings.toml, title, explanation, {choice: value}) for a dropdown, or (key, None, text, None) for a
 # checkbox. The first choice is the game's (what an unset key means).
 class Slider:
@@ -2366,14 +2366,6 @@ TWEAKS = {
          "Steam Deck. It sets the render scale itself, so yours isn't used while it's on.",
          {"MVP 05 Default: off": "off", "Quality (67%)": "quality", "Balanced (59%)": "balanced",
           "Performance (50%)": "performance"}),
-        ("player_full_detail", None, "More detail: umpires and fielders away from the play get the game's "
-                                     "second-best player model, not its two simplest", None),
-        ("daylight_parks", None, "Daylight day games: day lighting and sky at Fenway, Turner Field and the other "
-                                 "parks EA lit as dusk", None),
-        ("gamecube_camera", None, "GameCube view: the field about 10% closer, as the GameCube version shows it", None),
-        ("gamecube_bars", None, "GameCube bars: thin black bars above and below, as on a GameCube "
-                                "(made for 480, 4:3)", None),
-        ("sharp_pixels", None, "Low res pixels: blocky, at 480p (720p in 720p mode); the render scale isn't used", None),
         ("console_lighting", "Stadium lighting",
          "Each console version has its own stadium lighting. The GameCube's drops the Xbox's second key light at some "
          "parks; the PS2's is dimmer, with fewer dugout lights and, at some, lighter shadows. "
@@ -2388,6 +2380,14 @@ TWEAKS = {
           "Rain in every game, at every outdoor park": 2}),
         ("faster_rendering", None, "Faster rendering: common graphics made ready at startup, for fewer hitches (test)",
          None),
+        ("player_full_detail", None, "More detail: umpires and fielders away from the play get the game's "
+                                     "second-best player model, not its two simplest", None),
+        ("daylight_parks", None, "Daylight day games: day lighting and sky at Fenway, Turner Field and the other "
+                                 "parks EA lit as dusk", None),
+        ("gamecube_camera", None, "GameCube view: the field about 10% closer, as the GameCube version shows it", None),
+        ("gamecube_bars", None, "GameCube bars: thin black bars above and below, as on a GameCube "
+                                "(made for 480, 4:3)", None),
+        ("sharp_pixels", None, "Low res pixels: blocky, at 480p (720p in 720p mode); the render scale isn't used", None),
     ],
     # each list from the least to the most, MVP 05 Default where it falls
     "Audio": [
@@ -3000,72 +3000,48 @@ def playing_time_window(parent, root, tk, ttk, key, saved_cb, cancel_cb):
     w.grab_set()
 
 
-def tweaks_window(parent, root, tk, ttk, group="Graphics", saved=None):
-    """Graphics or Audio (TWEAKS[group]), a window from the Settings tab. Saved as they're changed; used at the game's
-    next start."""
+def tweaks_page(f, root, tk, ttk, group, say, row=0, saved=None):
+    """The Settings tab's Graphics or Audio settings (TWEAKS[group]), from row on in its page f. Saved as they're
+    changed; used at the game's next start. say: the Settings tab's line (write_settings' note). Returns (defaults(),
+    the next row)."""
     import settings as ST
-    w = parent.winfo_toplevel()
-    for c in w.winfo_children():  # one of each at a time
-        if isinstance(c, tk.Toplevel) and getattr(c, "_tweaks", None) == group:
-            c.lift()
-            return
-    win = tk.Toplevel(w)
-    win._tweaks = group
-    win.title(group)
-    win.transient(w)
-    win.resizable(False, False)
-    f = ttk.Frame(win, padding=14)
-    f.grid()
-    ttk.Label(f, text=group, font=("Segoe UI", 10, "bold")).grid(row=0, column=0, columnspan=3,
-                                                                                sticky="w")
-    ttk.Label(f, foreground="#666", wraplength=540, justify="left", text=(
-        "Built into MVP05-Plus; your game files stay as they are. Changes save as you make them and take effect the "
-        "next time the game starts.")).grid(row=1, column=0, columnspan=3, sticky="w", pady=(0, 8))
-    note = ttk.Label(f, text="", wraplength=540, justify="left")
+
     def save(done="Saved. Restart the game if it's running."):
-        write_settings(root, values(), note, done)
-        if saved:  # (the Settings tab, which says what sharp pixels does to the render scale)
+        write_settings(root, values(), say, done)
+        if saved:  # (the render scale's line, which says what these do to it)
             saved()
 
-    # (Graphics has the most settings: one row each, explained in one place under them, to fit a 720p screen)
-    about = None
-    if group == "Graphics":
-        help_box = ttk.Frame(f, height=68, width=560)
-        help_box.grid_propagate(False)
-        help_l = ttk.Label(help_box, wraplength=550, justify="left", foreground="#444",
-                           text="Point at a setting to see what it does.")
-        help_l.grid(row=0, column=0, sticky="nw")
-
-        def about(title, text):
-            help_l.configure(text=f"{title}: {text}")
-    values, load, r = tweak_controls(f, TWEAKS[group], ST.read(root), tk, ttk, row=2, on_change=save, about=about,
-                                     width=52 if about else 58)
-    if about:
-        help_box.grid(row=r, column=0, columnspan=3, sticky="we", pady=(10, 0))
-        r += 1
-    note.grid(row=r + 1, column=0, columnspan=3, sticky="w", pady=(6, 0))
+    help_box = ttk.Frame(f, height=72, width=560)  # (one row each, explained in one place under them)
+    help_box.grid_propagate(False)
+    help_l = ttk.Label(help_box, wraplength=550, justify="left", foreground="#444",
+                       text="Point at a setting to see what it does.")
+    help_l.grid(row=0, column=0, sticky="nw")
+    values, load, r = tweak_controls(f, TWEAKS[group], ST.read(root), tk, ttk, row=row, on_change=save, width=52,
+                                     about=lambda title, text: help_l.configure(text=f"{title}: {text}"))
+    help_box.grid(row=r, column=0, columnspan=3, sticky="we", pady=(8, 0))
 
     def defaults():
         load({})
         save("Back to MVP 05 Default. Restart the game if it's running.")
-
-    bar = ttk.Frame(f)
-    bar.grid(row=r, column=0, columnspan=3, sticky="we", pady=(12, 0))
-    ttk.Button(bar, text="Close", command=win.destroy).pack(side="right")
-    ttk.Button(bar, text="MVP 05 Default", command=defaults).pack(side="left")
-    centre(win)
+    return defaults, r + 1
 
 
 def settings_tab(tabs, root, tk, ttk):
-    """Display options in mvp05-settings.toml, saved as they're changed: the game reads them when it starts."""
+    """The Settings tab, on pages: Display, Graphics, Audio, and Shortcuts & Updates. Everything the game reads is in
+    mvp05-settings.toml, saved as it's changed; the game reads it when it starts."""
     import settings as ST
 
-    frm = ttk.Frame(tabs, padding=12)
-    tabs.add(frm, text="Settings")
-    ttk.Label(frm, text="Display", font=("Segoe UI", 10, "bold")).grid(row=0, column=0, columnspan=3, sticky="w")
-    ttk.Label(frm, foreground="#666", wraplength=600, justify="left", text=(
-        "Saved in mvp05-settings.toml beside the game. Changes take effect the next time the game starts.")).grid(
-        row=1, column=0, columnspan=3, sticky="w", pady=(0, 6))
+    outer = ttk.Frame(tabs, padding=12)
+    tabs.add(outer, text="Settings")
+    outer.columnconfigure(0, weight=1)
+    ttk.Label(outer, foreground="#666", wraplength=600, justify="left", text=(
+        "Changes save as you make them and take effect the next time the game starts.")).grid(
+        row=0, column=0, sticky="w", pady=(0, 6))
+    pages = ttk.Notebook(outer)
+    pages.grid(row=1, column=0, sticky="nwe")
+    frm, gfx, aud, more_f = (ttk.Frame(pages, padding=10) for _ in range(4))
+    for page, name in ((frm, "Display"), (gfx, "Graphics"), (aud, "Audio"), (more_f, "Shortcuts & Updates")):
+        pages.add(page, text=name)
     mode = tk.StringVar()
     aspect = tk.StringVar()
     res = tk.StringVar()
@@ -3097,7 +3073,8 @@ def settings_tab(tabs, root, tk, ttk):
         return by_size.get((w, h)) or min(ULTRAS, key=lambda name: abs(ULTRAS[name][0] - w / h))
     desk_shape = ultra_shape(*desk) if desk else None
     # the less usual ones are listed when More ratios is ticked, or when one is this screen's
-    EXTRAS = [n for n in ("Ultrawide (24:10)", "Ultrawide (24:9)", "Triple screen (16:3)") if n != desk_shape]
+    EXTRAS = [n for n in ("Ultrawide (24:10)", "Ultrawide (24:9)", "Super ultrawide (32:9)",
+                           "Triple screen (16:3)") if n != desk_shape]
     more = tk.BooleanVar(value=False)
 
     def shapes():
@@ -3116,10 +3093,7 @@ def settings_tab(tabs, root, tk, ttk):
                                       state="readonly", width=34)),
         ("Aspect ratio", ttk.Combobox(frm, textvariable=aspect, values=shapes(), state="readonly", width=34)),
         ("Resolution", res_box),
-        ("Render scale (%)", ttk.Spinbox(frm, textvariable=scale, from_=25, to=200, increment=25, width=34)),
         ("Frame rate cap", ttk.Combobox(frm, textvariable=fps, values=list(fps_names), state="readonly", width=34)),
-        ("Texture filtering", ttk.Combobox(frm, textvariable=aniso, values=list(aniso_names), state="readonly",
-                                           width=34)),
     ]
     for i, (label, widget) in enumerate(rows):
         ttk.Label(frm, text=label).grid(row=2 + i, column=0, sticky="w", pady=2)
@@ -3131,19 +3105,28 @@ def settings_tab(tabs, root, tk, ttk):
     ttk.Checkbutton(shape_f, text="More ratios", variable=more, command=lambda: more_changed()).pack(side="left")
     shape_lbl = ttk.Label(shape_f, text="", foreground="#666")
     shape_lbl.pack(side="left", padx=(10, 0))
-    # (sharp pixels, in Graphics, draws at the console's own size: the render scale does nothing then, so say so)
-    sharp_lbl = ttk.Label(frm, text="", foreground="#8a5a00", wraplength=260, justify="left")
-    sharp_lbl.grid(row=5, column=2, sticky="w", padx=8)
+    # the Graphics page's first two: what decides how sharp the picture is, with anti-aliasing and FSR right under them
+    ttk.Label(gfx, text="Render scale (%)").grid(row=0, column=0, sticky="w", pady=3)
+    scale_f = ttk.Frame(gfx)
+    scale_f.grid(row=0, column=1, sticky="w", padx=(14, 0), pady=3)
+    scale_box = ttk.Spinbox(scale_f, textvariable=scale, from_=25, to=200, increment=25, width=8)
+    scale_box.pack(side="left")
+    # (low res pixels draws at the console's size, and FSR picks its own: the render scale does nothing then, so say so)
+    sharp_lbl = ttk.Label(scale_f, text="", foreground="#8a5a00", wraplength=260, justify="left")
+    sharp_lbl.pack(side="left", padx=(8, 0))
+    ttk.Label(gfx, text="Texture filtering").grid(row=1, column=0, sticky="w", pady=3)
+    ttk.Combobox(gfx, textvariable=aniso, values=list(aniso_names), state="readonly", width=52).grid(
+        row=1, column=1, sticky="w", padx=(14, 0), pady=3)
 
     def sharp_note():
         now = ST.read(root)
-        sharp_lbl.configure(text="Not used: Low res pixels is on in Graphics..." if now.get("sharp_pixels") is True else
-                            "Not used: AMD FSR 1 is on in Graphics..." if now.get("fsr1", "off") != "off" else
-                            "At least 150%: Anti-aliasing is on High in Graphics..."
+        sharp_lbl.configure(text="Not used: Low res pixels is on" if now.get("sharp_pixels") is True else
+                            "Not used: AMD FSR 1 is on" if now.get("fsr1", "off") != "off" else
+                            "At least 150%: Anti-aliasing is on High"
                             if now.get("anti_aliasing") == "high" else
-                            "200%: Anti-aliasing is on Ultra in Graphics..."
+                            "200%: Anti-aliasing is on Ultra"
                             if now.get("anti_aliasing") == "ultra" else "")
-    frm.bind("<Map>", lambda _: sharp_note(), add="+")  # (back on the tab: as it is now)
+    gfx.bind("<Map>", lambda _: sharp_note(), add="+")  # (back on the tab: as it is now)
     ttk.Checkbutton(frm, text="VSync", variable=vsync).grid(row=8, column=0, columnspan=2, sticky="w", pady=(6, 0))
     x720_box = ttk.Checkbutton(frm, text="Xbox 720p mode (as on an Xbox console with 720p enabled in the dashboard)",
                                variable=x720)
@@ -3153,17 +3136,8 @@ def settings_tab(tabs, root, tk, ttk):
     ttk.Checkbutton(frm, text="TV 480p (fullscreen 480p, black bars at the sides, as a console)",
                     variable=tv480).grid(row=11, column=0, columnspan=3, sticky="w")
     # (Unlock everything isn't on this tab: it's in the settings file, unlock_all, and left as it is here)
-    note = ttk.Label(frm, text="", wraplength=560, justify="left")
-    note.grid(row=13, column=0, columnspan=3, sticky="w", pady=(6, 0))
-    # the line under the buttons takes room only while it says something (the tab is no taller than it needs)
-    note_configure = note.configure
-
-    def note_say(**kw):
-        note_configure(**kw)
-        if "text" in kw:
-            note.grid() if kw["text"] else note.grid_remove()
-    note.configure = note_say
-    note.grid_remove()
+    note = ttk.Label(outer, text="", wraplength=600, justify="left")  # (under the pages, for all of them)
+    note.grid(row=2, column=0, sticky="w", pady=(6, 0))
 
     def name_of(d, v):
         return next((k for k, x in d.items() if x == v), str(v))
@@ -3305,12 +3279,18 @@ def settings_tab(tabs, root, tk, ttk):
             note.configure(foreground="#8a5a00")
 
     def defaults():
-        ours = {k: v for k, v in ST.DEFAULTS.items() if k != "unlock_all"}  # (not on this tab: left as it is)
+        ours = {k: v for k, v in ST.DEFAULTS.items() if k not in GFX_KEYS + ("unlock_all",)}  # (not on this page)
         if write_settings(root, ours, note, "Back to the defaults (fullscreen at your desktop's "
                                                          "resolution). Restart the game if it's running."):
             load()
 
+    def gfx_defaults():
+        if write_settings(root, {k: ST.DEFAULTS[k] for k in GFX_KEYS}, note):
+            load()
+            gfx_back()
+
     # saved as they're changed: a pick or a tick at once (after shape_changed has had its say), typing once it stops
+    GFX_KEYS = ("render_percent", "anisotropic_filtering")  # (Display's settings that are on the Graphics page)
     loading = [False]
     pending = [None]
     bad = [False]  # (typed, and not right yet: said when the person leaves the box)
@@ -3326,16 +3306,16 @@ def settings_tab(tabs, root, tk, ttk):
         v.trace_add("write", changed)
     for v in (res, scale):
         v.trace_add("write", lambda *_: changed(typing=True))
-    for wdg in (res_box, rows[3][1]):  # (leaving the box, or Enter: said now, even if it isn't right)
+    for wdg in (res_box, scale_box):  # (leaving the box, or Enter: said now, even if it isn't right)
         wdg.bind("<FocusOut>", lambda _: (pending[0] or bad[0]) and changed(), add="+")
         wdg.bind("<Return>", lambda _: changed(), add="+")
     res_box.bind("<<ComboboxSelected>>", lambda _: changed(), add="+")
 
     # desktop shortcuts, only when asked for
     import shortcuts as SC
-    # shortcuts and updates side by side under the display settings
-    lower = ttk.Frame(frm)
-    lower.grid(row=14, column=0, columnspan=3, sticky="nwe", pady=(8, 0))
+    # shortcuts and updates side by side, on their own page
+    lower = ttk.Frame(more_f)
+    lower.grid(row=0, column=0, sticky="nwe")
     lower.columnconfigure(0, weight=1)
     lower.columnconfigure(2, weight=1)
     scf = ttk.Frame(lower)
@@ -3431,13 +3411,14 @@ def settings_tab(tabs, root, tk, ttk):
     updates_section(upf, root, tk, ttk, 0)
 
     bar = ttk.Frame(frm)
-    bar.grid(row=12, column=0, columnspan=3, sticky="we", pady=(8, 0))
-    ttk.Button(bar, text="Defaults", command=defaults).pack(side="right")
-    ttk.Button(bar, text="Open the settings file", command=lambda: os.startfile(os.path.join(root, ST.FILE))
-               if os.name == "nt" else None).pack(side="left")
-    ttk.Button(bar, text="Graphics...", command=lambda: tweaks_window(frm, root, tk, ttk, "Graphics", sharp_note)).pack(
-        side="left", padx=6)
-    ttk.Button(bar, text="Audio...", command=lambda: tweaks_window(frm, root, tk, ttk, "Audio")).pack(side="left")
+    bar.grid(row=12, column=0, columnspan=3, sticky="we", pady=(12, 0))
+    ttk.Button(bar, text="Defaults", command=defaults).pack(side="left")
+    gfx_back, r = tweaks_page(gfx, root, tk, ttk, "Graphics", note, row=2, saved=sharp_note)
+    ttk.Button(gfx, text="Defaults", command=gfx_defaults).grid(row=r, column=0, sticky="w", pady=(8, 0))
+    aud_back, r = tweaks_page(aud, root, tk, ttk, "Audio", note)
+    ttk.Button(aud, text="MVP 05 Default", command=aud_back).grid(row=r, column=0, sticky="w", pady=(8, 0))
+    ttk.Button(more_f, text="Open the settings file", command=lambda: os.startfile(os.path.join(root, ST.FILE))
+               if os.name == "nt" else None).grid(row=1, column=0, sticky="w", pady=(18, 0))
     load()
 
 

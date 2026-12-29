@@ -1,4 +1,4 @@
-"""Settings save as they're changed (there's no Save button to forget): the Settings tab, a Graphics window and a
+"""Settings save as they're changed (there's no Save button to forget): the Settings tab, its Graphics page and a
 Tools page, built with stand-in widgets whose variables call their traces, in an empty game folder.
 python tests/test_settings_autosave.py <tools/installer>"""
 import os
@@ -140,7 +140,7 @@ check("a typed resolution saves", (ST.read(root).get("width"), ST.read(root).get
 res.set("abc")
 tick()
 check("a wrong one is said only after the person leaves the box (Enter here)", "Not saved" not in said())
-install_note = [n for n in labels if n.kw.get("wraplength") == 560][0]
+install_note = [n for n in labels if n.kw.get("wraplength") == 600 and not n.cget("text").startswith("Changes save")][0]
 # (leaving the box: the bound FocusOut handler)
 binds = [c for c in tk.ttk.Combobox.return_value.bind.call_args_list if c.args[0] == "<FocusOut>"]
 binds[0].args[1](None)
@@ -162,35 +162,33 @@ check("switching to 4:3 saves a 4:3 resolution, and says why the mode changed",
       s.get("width", 0) * 3 < s.get("height", 0) * 4 + 1 and s.get("display_mode") == "borderless" and
       "Saved" in str(install_note.cget("text")) and "Borderless" in str(install_note.cget("text")))
 
-# --- a Graphics window
+# --- the Graphics settings, a page of the Settings tab
 labels.clear()
 buttons.clear()
 before = dict(ST.read(root))
-install.tweaks_window(MagicMock(), root, tk, tk.ttk, "Graphics")
-check("the Graphics window has no Save button", not any(b.get("text") == "Save" for b in buttons))
+start = len(vars_made)
+back, _ = install.tweaks_page(MagicMock(), root, tk, tk.ttk, "Graphics", label())
+check("the Graphics page has no Save button", not any(b.get("text") == "Save" for b in buttons))
 check("opening it changes nothing", ST.read(root) == before)
-gv = [v for v in vars_made[7:]]
+gv = vars_made[start:]
 box = [v for v in gv if isinstance(v, BoolVar)]
 if box:
     box[-1].set(not box[-1].get())
     check("a Graphics checkbox saves when ticked", "Saved" in said())
-default = [b for b in buttons if b.get("text") == "MVP 05 Default"][0]
-default["command"]()
+back()
 check("MVP 05 Default saves too", "Back to MVP 05 Default" in said())
 
-# --- sharp pixels: the Display tab says the render scale isn't used, and says it when Graphics changes it
+# --- sharp pixels: the Graphics page says the render scale isn't used, and says it when that changes
 labels.clear()
 buttons.clear()
 ST.write(root, {"sharp_pixels": False})
+n0 = len(vars_made)
 install.settings_tab(MagicMock(), root, tk, tk.ttk)
 sharp_lbl = [n for n in labels if n.kw.get("wraplength") == 260][0]
 check("Low res pixels off: nothing beside the render scale", not sharp_lbl.cget("text"))
-gfx = [b for b in buttons if b.get("text") == "Graphics..."][0]
-n0 = len(vars_made)
-gfx["command"]()
-sharp_var = [v for v in vars_made[n0:] if isinstance(v, BoolVar)]
-idx = [k for k, _t, _x, c in install.TWEAKS["Graphics"] if c is None].index("sharp_pixels")
-sharp_var[idx].set(True)
+check("no windows to open from Settings", not any("..." in str(b.get("text")) for b in buttons))
+sharp_var = vars_made[-len(install.TWEAKS["Graphics"]) - len(install.TWEAKS["Audio"]):]
+sharp_var[[k for k, *_ in install.TWEAKS["Graphics"]].index("sharp_pixels")].set(True)
 check("ticking Low res pixels in Graphics says the render scale isn't used",
       ST.read(root).get("sharp_pixels") is True and "Not used" in str(sharp_lbl.cget("text")))
 
@@ -271,14 +269,30 @@ for desk, own in (((1920, 1080), None), ((3440, 1440), "Ultrawide (21:9)"), ((51
         check(f"{name} comes back", aspect.get() == name)
         listed = [c.kwargs["values"] for c in tk.ttk.Combobox.return_value.configure.call_args_list
                   if "Standard (4:3)" in c.kwargs.get("values", ())][-1]
-        rare = name in ("Ultrawide (24:10)", "Ultrawide (24:9)", "Triple screen (16:3)")
+        rare = name in ("Ultrawide (24:10)", "Ultrawide (24:9)", "Super ultrawide (32:9)",
+                         "Triple screen (16:3)") and name != own
         check(f"More ratios is {'on' if rare else 'off'} for it", name in listed and
-              len(listed) == (7 if rare else 4))
+              len(listed) == (7 if rare else 4 if own == "Super ultrawide (32:9)" else 3))
         s = shape("Widescreen (16:9)")
         check("16:9 turns it off", s["ultrawide"] is False)
         s = shape("Standard (4:3)")
         check("4:3 leaves it off", s["ultrawide"] is False and s["width"] * 3 <= s["height"] * 4 + 1)
 install.desktop_resolution = real_desk
+
+# --- each page's Defaults leaves the other pages' settings
+ST.write(root, dict(ST.DEFAULTS, render_percent=50, vsync=False, fsr1="quality", audio_output=1))
+buttons.clear()
+install.settings_tab(MagicMock(), root, tk, tk.ttk)
+display, graphics = [b["command"] for b in buttons if b.get("text") == "Defaults"]
+display()
+s = ST.read(root)
+check("Display's Defaults", s["vsync"] is True and (s["render_percent"], s["fsr1"], s["audio_output"]) == (50, "quality", 1))
+ST.write(root, {"vsync": False})
+graphics()
+s = ST.read(root)
+check("Graphics' Defaults", (s["render_percent"], s["fsr1"]) == (100, "off") and s["vsync"] is False and s["audio_output"] == 1)
+[b["command"] for b in buttons if b.get("text") == "MVP 05 Default"][0]()
+check("Audio's default", ST.read(root)["audio_output"] == 0)
 
 print("all good" if not fails else f"{len(fails)} failed")
 sys.exit(1 if fails else 0)

@@ -11,11 +11,11 @@ Patch your console copy of the game, change how games play, and new graphics set
 - **League News**: award races and an All-Star vote that match the game, and more full stories.
 
 ## Graphics
-By Ari Karate (kccitystar). In *Settings*, *Graphics...*, all off by default:
+By Ari Karate (kccitystar). In *Settings*, *Graphics*, all off by default:
 - **Anti-aliasing:** smooths jagged edges, from Low (FXAA) to Ultra (drawn at twice your screen's size).
 - **AMD FSR 1:** draws the game smaller and sharpens it up to your screen's size, for a faster picture on a slower PC or a Steam Deck. It sets the render scale while it's on.
 - **Faster rendering** (test): common graphics are made ready at startup, for fewer hitches.
-- **Ultrawide aspect ratios** (*Settings*, *Aspect ratio*, test): 21:9 and 32:9, with more of the field at the sides. *More ratios* adds 24:10, 24:9 and 16:3 (three screens; parts of the ballpark can be missing at the edges). Menus stay 16:9.
+- **Ultrawide aspect ratios** (*Settings*, *Display*, *Aspect ratio*, test): 21:9, with more of the field at the sides. *More ratios* adds 24:10, 24:9, 32:9 and 16:3 (three screens; parts of the ballpark can be missing at the edges). Menus stay 16:9.
 
 ## Console Patcher
 - **Schedules:** any schedule from the *Schedule* tab, your own included. The season ends on its own and goes on to the playoffs, and the dynasty goals are sized for it.
@@ -66,7 +66,8 @@ Everything starts at MVP 05 Default.
 
 ## In the game
 - **Front office grade** (F10, *Dynasty*): your grade so far this season, and what it would do to next spring's budget.
-- **Audio output** (*Settings*, *Audio...*, and F10): *Stereo (improved)* plays sounds a little off centre that were lost before. *Surround 5.1* (test) sends each sound to its own speaker. *Stereo (current)* stays the default.
+- **Settings, tidied up:** Display, Graphics, Audio, and Shortcuts & Updates are pages in the *Settings* tab now, with no extra windows.
+- **Audio output** (*Settings*, *Audio*, and F10): *Stereo (improved)* plays sounds a little off centre that were lost before. *Surround 5.1* (test) sends each sound to its own speaker. *Stereo (current)* stays the default.
 - **All-Star votes:** the Votes column on the game's League News screen, always blank before, is filled in.
 
 ## Fixed
