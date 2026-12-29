@@ -102,6 +102,15 @@ gamecube_stereo = false
 # The stadium lighting: 0 the Xbox's, 1 the GameCube version's, 2 the PS2 version's (their light sets, from
 # gamecube\datafile.big or ps2\datafile.big, which the Launcher keeps when it reads that disc for the button art).
 console_lighting = 0
+# Anti-aliasing: "off", "low" (FXAA), "medium" (SMAA), "high" and "ultra" (drawn at 150% and 200%; as medium with FSR).
+anti_aliasing = "off"
+# AMD FSR 1: "off", "quality", "balanced", "performance". The game drawn smaller and enlarged to the screen's size;
+# it sets the render scale, so render_percent isn't used while it's on.
+fsr1 = "off"
+# Ultrawide: more of the field at the sides on a screen wider than 16:9 (menus stay 16:9).
+ultrawide = false
+# Faster rendering: common graphics made ready at startup and draws handed over in batches, for fewer hitches.
+faster_rendering = false
 # Rain: 0 as the game (showers in some games at SBC Park, and at Safeco Field at night), 1 the same at every
 # outdoor park, 2 rain in every game.
 rain = 0

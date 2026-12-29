@@ -2356,6 +2356,16 @@ def percent(x):
 
 TWEAKS = {
     "Graphics": [
+        ("anti_aliasing", "Anti-aliasing",
+         "Smooths jagged edges, like the foul lines. High and Ultra draw the game larger than your screen and take "
+         "the most power. With FSR on, they work as Medium.",
+         {"MVP 05 Default: off": "off", "Low (FXAA)": "low", "Medium (SMAA)": "medium",
+          "High (150% render scale)": "high", "Ultra (200% render scale)": "ultra"}),
+        ("fsr1", "AMD FSR 1",
+         "Draws the game smaller and sharpens it up to your screen's size, for a faster picture on a slower PC or a "
+         "Steam Deck. It sets the render scale itself, so yours isn't used while it's on.",
+         {"MVP 05 Default: off": "off", "Quality (67%)": "quality", "Balanced (59%)": "balanced",
+          "Performance (50%)": "performance"}),
         ("player_full_detail", None, "More detail: umpires and fielders away from the play get the game's "
                                      "second-best player model, not its two simplest", None),
         ("daylight_parks", None, "Daylight day games: day lighting and sky at Fenway, Turner Field and the other "
@@ -2376,6 +2386,10 @@ TWEAKS = {
          {"MVP 05 Default: showers at SBC Park and Safeco Field": 0,
           "Showers at every outdoor park, about 2 games in 9": 1,
           "Rain in every game, at every outdoor park": 2}),
+        ("ultrawide", None, "Ultrawide: more of the field at the sides on a screen wider than 16:9; menus stay 16:9 "
+                            "(test)", None),
+        ("faster_rendering", None, "Faster rendering: common graphics made ready at startup, for fewer hitches (test)",
+         None),
     ],
     # each list from the least to the most, MVP 05 Default where it falls
     "Audio": [
@@ -2787,7 +2801,8 @@ def tweak_controls(parent, items, saved, tk, ttk, row=0, width=58, about=None, o
             first = default_choice(choices, key)
             v = saved.get(key, first)
             on_off = isinstance(first, bool)
-            v = v if (isinstance(v, bool) if on_off else isinstance(v, int) and not isinstance(v, bool)) else first
+            v = v if (isinstance(v, bool) if on_off else v in choices.values() if isinstance(first, str) else
+                      isinstance(v, int) and not isinstance(v, bool)) else first
             name = next((k for k, x in choices.items() if x == v), None)
             if name is None:  # set by hand in the file
                 name = f"Your own ({v})"
@@ -3014,7 +3029,22 @@ def tweaks_window(parent, root, tk, ttk, group="Graphics", saved=None):
         if saved:  # (the Settings tab, which says what sharp pixels does to the render scale)
             saved()
 
-    values, load, r = tweak_controls(f, TWEAKS[group], ST.read(root), tk, ttk, row=2, on_change=save)
+    # (Graphics has the most settings: one row each, explained in one place under them, to fit a 720p screen)
+    about = None
+    if group == "Graphics":
+        help_box = ttk.Frame(f, height=68, width=560)
+        help_box.grid_propagate(False)
+        help_l = ttk.Label(help_box, wraplength=550, justify="left", foreground="#444",
+                           text="Point at a setting to see what it does.")
+        help_l.grid(row=0, column=0, sticky="nw")
+
+        def about(title, text):
+            help_l.configure(text=f"{title}: {text}")
+    values, load, r = tweak_controls(f, TWEAKS[group], ST.read(root), tk, ttk, row=2, on_change=save, about=about,
+                                     width=52 if about else 58)
+    if about:
+        help_box.grid(row=r, column=0, columnspan=3, sticky="we", pady=(10, 0))
+        r += 1
     note.grid(row=r + 1, column=0, columnspan=3, sticky="w", pady=(6, 0))
 
     def defaults():
@@ -3051,10 +3081,11 @@ def settings_tab(tabs, root, tk, ttk):
     desk = desktop_resolution()
     # The game plays widescreen when the resolution is 3:2 or wider (app::Widescreen), else 4:3, with black bars at
     # the sides of a wider screen. So the aspect ratio is picked here and the resolutions follow it.
-    WIDE, NARROW = "Widescreen (16:9)", "Standard (4:3)"
+    WIDE, NARROW = "Widescreen (16:9 or wider)", "Standard (4:3)"
     current = f"Current desktop resolution ({desk[0]} x {desk[1]})" if desk else "Current desktop resolution"
     fit43 = f"Fit to your screen ({desk[1] * 4 // 3} x {desk[1]})" if desk else None
-    lists = {WIDE: [current, "1280 x 720", "1600 x 900", "1920 x 1080", "2560 x 1440", "3840 x 2160"],
+    lists = {WIDE: [current, "1280 x 720", "1600 x 900", "1920 x 1080", "2560 x 1080", "2560 x 1440",
+                    "3440 x 1440", "3840 x 1600", "3840 x 2160", "5120 x 1440"],
              NARROW: ([fit43] if fit43 else []) + ["640 x 480", "800 x 600", "1024 x 768", "1280 x 960", "1440 x 1080",
                                                    "1600 x 1200", "1920 x 1440", "2880 x 2160"]}
     fps_names = {"30": 30, "60 (default)": 60, "Unlimited": 0}
@@ -3080,8 +3111,13 @@ def settings_tab(tabs, root, tk, ttk):
     sharp_lbl.grid(row=5, column=2, sticky="w", padx=8)
 
     def sharp_note():
-        on = ST.read(root).get("sharp_pixels") is True
-        sharp_lbl.configure(text="Not used: Low res pixels is on in Graphics..." if on else "")
+        now = ST.read(root)
+        sharp_lbl.configure(text="Not used: Low res pixels is on in Graphics..." if now.get("sharp_pixels") is True else
+                            "Not used: AMD FSR 1 is on in Graphics..." if now.get("fsr1", "off") != "off" else
+                            "At least 150%: Anti-aliasing is on High in Graphics..."
+                            if now.get("anti_aliasing") == "high" else
+                            "200%: Anti-aliasing is on Ultra in Graphics..."
+                            if now.get("anti_aliasing") == "ultra" else "")
     frm.bind("<Map>", lambda _: sharp_note(), add="+")  # (back on the tab: as it is now)
     ttk.Checkbutton(frm, text="VSync", variable=vsync).grid(row=8, column=0, columnspan=2, sticky="w", pady=(6, 0))
     x720_box = ttk.Checkbutton(frm, text="Xbox 720p mode (as on an Xbox console with 720p enabled in the dashboard)",

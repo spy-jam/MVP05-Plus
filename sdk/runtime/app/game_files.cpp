@@ -9,12 +9,15 @@
 
 #include <algorithm>
 #include <cwctype>
+#include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <cstdint>
 
 #include "app/app.h"
 #include "core/log.h"
 #include "image_symbols.h"
+#include "gpu/pipeline_recipes.h"
 #include "kernel/crypto.h"
 #include "kernel/disc.h"
 
@@ -76,6 +79,66 @@ bool ReadHostFile(const fs::path& path, std::vector<uint8_t>& out) {
     return true;
 }
 
+std::unique_ptr<gpu::recipes::Inputs> inputs;
+
+bool Materials(const app::GameFiles& game, std::vector<uint8_t>& bytes) {
+    constexpr uint32_t size = 46388;
+    if (const auto* disc = kernel::MountedDisc()) {
+        const auto* file = disc->Find("data\\mat.o");
+        if (!file || file->dir || file->size != size || !disc->Load("data\\mat.o", bytes)) return false;
+    } else {
+        std::ifstream file(game.dir / "data" / "mat.o", std::ios::binary | std::ios::ate);
+        if (!file || file.tellg() != size) return false;
+        bytes.resize(size);
+        if (!file.seekg(0).read(reinterpret_cast<char*>(bytes.data()), size)) return false;
+    }
+    return Sha1(bytes) == "2146467c791aded9da0404d97549ced08b219b8e";
+}
+
+bool ReadVertex(const gpu::recipes::Vertex& v, const std::vector<uint8_t>& source, gpu::VertexShader& shader) {
+    if (v.offset < 4 || v.offset > source.size() || !v.bytes || v.bytes % 16 ||
+        v.bytes > source.size() - v.offset) return false;
+    uint32_t header;
+    std::memcpy(&header, source.data() + v.offset - 4, 4);
+    if (header != (0x2078u | ((v.bytes / 16) << 16))) return false;
+    shader.program.resize(v.bytes / 4);
+    std::memcpy(shader.program.data(), source.data() + v.offset, v.bytes);
+    return true;
+}
+
+bool ReadPixel(const gpu::recipes::Pixel& p, const std::vector<uint8_t>& materials, gpu::PixelKey& key) {
+    gpu::State state{};
+    state.ps = std::make_shared<gpu::PixelShader>();
+    auto& def = state.ps->def;
+    if (p.offset > materials.size() || sizeof(def) > materials.size() - p.offset) return false;
+    std::memcpy(def, materials.data() + p.offset, sizeof(def));
+    state.rs[gpu::kRsPsTextureModes] = def[54];
+    gpu::TexInfo textures[4] = {p.first};
+    if (p.second) textures[1].kind = gpu::kTex2D;
+    key = gpu::MakePixelKey(state, textures);
+    key.quad = p.quad;
+    return true;
+}
+
+// The title ID is enough to launch. Applying byte offsets needs an exact match.
+bool ReadPrograms(const GameFiles& game, const std::string& sha) {
+    using namespace gpu::recipes;
+    if (sha != "83c97f97a766720c0e7dd3597afb64ad5d173bf6") return false;
+    std::vector<uint8_t> materials;
+    if (!Materials(game, materials)) return false;
+    auto batch = std::make_unique<Inputs>();
+    for (size_t i = 0; i < batch->vertices.size(); ++i) {
+        const auto& v = kVertices[i];
+        auto shader = std::make_shared<gpu::VertexShader>();
+        if (!ReadVertex(v, v.from_xbe ? game.xbe : materials, *shader)) return false;
+        batch->vertices[i] = std::move(shader);
+    }
+    for (size_t i = 0; i < batch->pixels.size(); ++i)
+        if (!ReadPixel(kPixels[i], materials, batch->pixels[i])) return false;
+    inputs = std::move(batch);
+    return true;
+}
+
 }  // namespace
 
 bool FindGame(GameFiles& game) {
@@ -101,6 +164,9 @@ bool FindGame(GameFiles& game) {
         if (match) {
             game = {assets, std::move(xbe)};
             kernel::MountDisc(std::move(disc));
+            inputs.reset();
+            if (app::Get().faster_rendering && !std::getenv("MVP05_NO_PRECOMPILE") && !ReadPrograms(game, sha))
+                LOGR("MVP05: unrecognized game or material revision, compiling on demand");
             return true;
         }
         if (other_name.empty()) {
@@ -136,3 +202,5 @@ bool FindGame(GameFiles& game) {
 }
 
 }  // namespace app
+
+const gpu::recipes::Inputs* gpu::recipes::PreparedInputs() { return app::inputs.get(); }

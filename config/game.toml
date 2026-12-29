@@ -67,6 +67,8 @@ crt_sin                                              = 0
 crt_sqrt                                             = 0
 crt_tan                                              = 0
 D3D_BlockOnResource                                  = 0x5348D0
+# A queued draw may still be reading this buffer when the game locks it again (every buffer lock waits through it).
+D3D_BlockOnNonSurfaceResource                        = 0x534950
 D3D_BlockOnTime                                      = 0x5345A0
 D3D_InitDefaultState                                 = 0x534C00
 D3D_InternalAddRef                                   = 0x538DA0

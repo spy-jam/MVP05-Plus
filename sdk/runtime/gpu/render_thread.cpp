@@ -22,6 +22,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "app/app.h"
 #include "core/diag.h"
 #include "core/log.h"
 #include "gpu/backend.h"
@@ -132,22 +133,14 @@ public:
         Use(s.rt.header);
         Use(s.zs.header);
         Written(s.rt);
-        if (cur_->cmds.size() >= kBatchCommands) Submit();
-        // Diagnostic only: distinguish reused guest vertex memory from decode/state errors.
+        // By default, wait for the worker to copy each draw's guest data. With faster_rendering, keep the worker busy
+        // in batches: resource locks and fences submit
+        // earlier if the game needs a buffer back before this batch fills.
         static const bool sync_draws = std::getenv("MVP05_SYNC_DRAWS") != nullptr;
-        // The validated MVP05 path is also the default for direct EXE launches.
-        static const bool consume_draws = !sync_draws;
-        if (consume_draws) {
-            // Wait for the worker to copy guest data into host upload buffers,
-            // without forcing GPU completion after every draw.
-            static bool reported = false;
-            if (!reported) { LOGR("MVP05: draw-consumption diagnostic enabled (no per-draw GPU flush)"); reported = true; }
-            Wait(Submit(), WaitFor::Resource, "draw consumption");
-        } else if (sync_draws) {
-            static bool reported = false;
-            if (!reported) { LOGR("MVP05: synchronous draw diagnostic enabled"); reported = true; }
-            Flush();
-        }
+        static const bool wait_draws = !app::Get().faster_rendering || std::getenv("MVP05_DRAW_WAIT") != nullptr;
+        if (sync_draws) Flush();
+        else if (wait_draws) Wait(Submit(), WaitFor::Resource, "draw consumption");
+        else if (cur_->cmds.size() >= kBatchCommands) Submit();
         g_perf_capture_ns += Ns(t);
     }
 

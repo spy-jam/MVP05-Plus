@@ -360,13 +360,23 @@ HLE_WRAP(Lock2DSurface, 6) {
         g_backend->SyncLate(mem::VirtualFromPhysical(R32(res + 4)));
     }
 }
-HLE_STDCALL(D3DResource_BlockUntilNotBusy, 1) {
-    if (a[0] && g_backend) {
+// The Xbox checks GPU timestamps before handing memory back to the game.
+// Here the render worker only needs to finish copying that resource.
+static void WaitForResource(uint32_t resource) {
+    if (resource && g_backend) {
         std::lock_guard<std::recursive_mutex> lock(g_lock);
-        g_backend->WaitResource(a[0]);
+        g_backend->WaitResource(resource);
     }
+}
+
+HLE_STDCALL(D3DResource_BlockUntilNotBusy, 1) {
+    WaitForResource(a[0]);
     gpu::MarkDirty(a[0]);
     return 0;
+}
+// The game's vertex buffer lock (0x53EE30) waits through here, unless its flags say read only or no overwrite.
+HLE_WRAP(D3D_BlockOnNonSurfaceResource, 1) {
+    if (app::Get().faster_rendering) WaitForResource(a[0]);
 }
 HLE_STDCALL(D3DResource_IsBusy, 1) {
     std::lock_guard<std::recursive_mutex> lock(g_lock);

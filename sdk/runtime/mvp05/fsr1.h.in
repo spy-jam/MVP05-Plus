@@ -1,0 +1,67 @@
+#pragma once
+// FidelityFX SDK 1.1.4 FP32 kernels, adapted to the renderer's SM5 fullscreen pixel passes.
+constexpr char kFsr1[] = R"fsr(
+@FFX_COMMON@
+#define FFX_FSR_EASU_FLOAT 1
+#define FSR_RCAS_F 1
+cbuffer Params : register(b1) { float2 inputSize; float2 outputSize; };
+Texture2D picture : register(t0);
+Texture2D afterHud : register(t1);
+Texture2D beforeHud : register(t2);
+SamplerState borderClamp : register(s0);
+float4 FsrEasuRF(float2 p) { return picture.GatherRed(borderClamp, p); }
+float4 FsrEasuGF(float2 p) { return picture.GatherGreen(borderClamp, p); }
+float4 FsrEasuBF(float2 p) { return picture.GatherBlue(borderClamp, p); }
+float4 FsrRcasLoadF(int2 p) { return picture.Load(int3(clamp(p, int2(0,0), int2(outputSize)-1), 0)); }
+void FsrRcasInputF(inout float r, inout float g, inout float b) {}
+@FSR_SOURCE@
+
+float4 vs(uint id : SV_VertexID) : SV_Position {
+    return float4(float2((id << 1) & 2, id & 2) * float2(2,-2) + float2(-1,1), 0, 1);
+}
+float4 easu(float4 pos : SV_Position) : SV_Target {
+    uint4 a = 0, b = 0, c = 0, d = 0;
+    ffxFsrPopulateEasuConstants(a, b, c, d, inputSize.x, inputSize.y, inputSize.x, inputSize.y,
+                               outputSize.x, outputSize.y);
+    float3 color;
+    ffxFsrEasuFloat(color, uint2(pos.xy), a, b, c, d);
+    return float4(color, 1);
+}
+// Both paths run exactly the same EASU kernel. Use the spare alpha channel
+// to mark where the game painted over the field (score, pitch meter, etc.).
+// This comparison is between two stages of ONE frame, never two frames.
+float4 easuHud(float4 pos : SV_Position) : SV_Target {
+    float4 result = easu(pos);
+    float2 uv = pos.xy / outputSize;
+    float3 difference = abs(afterHud.SampleLevel(borderClamp, uv, 0).rgb -
+                            beforeHud.SampleLevel(borderClamp, uv, 0).rgb);
+    float change = max(difference.r, max(difference.g, difference.b));
+    result.a = 1 - smoothstep(1.0 / 255, 6.0 / 255, change);
+    return result;
+}
+float4 rcasStock(float4 pos : SV_Position) : SV_Target {
+    float3 color;
+    // FP32 RCAS reads only con.x. One stop gives half-strength sharpening.
+    FsrRcasF(color.r, color.g, color.b, uint2(pos.xy), uint4(asuint(0.5), 0, 0, 0));
+    return float4(color, 1);
+}
+
+// Limit the sharpening halo next to small white highlights such as the
+// baseball and chalk lines. Reuse the same five texels RCAS already reads.
+// This never guesses a ball location or paints new geometry into a frame.
+float4 rcas(float4 pos : SV_Position) : SV_Target {
+    int2 p = int2(pos.xy);
+    float4 center = FsrRcasLoadF(p);
+    float4 north = FsrRcasLoadF(p + int2(0,-1));
+    float4 south = FsrRcasLoadF(p + int2(0, 1));
+    float4 east = FsrRcasLoadF(p + int2( 1,0));
+    float4 west = FsrRcasLoadF(p + int2(-1,0));
+    float4 adjacent = min(min(north, south), min(east, west));
+    float3 peak = max(max(north.rgb, south.rgb), max(east.rgb, west.rgb));
+    float white = min(peak.r, min(peak.g, peak.b));
+    float contrast = white - max(center.r, max(center.g, center.b));
+    float halo = smoothstep(0.72, 0.95, white) * smoothstep(0.12, 0.5, contrast);
+    float strength = min(center.a, adjacent.a) * (1 - 0.75 * halo);
+    return float4(lerp(center.rgb, rcasStock(pos).rgb, strength), 1);
+}
+)fsr";

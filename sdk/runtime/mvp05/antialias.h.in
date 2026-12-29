@@ -1,0 +1,72 @@
+#pragma once
+// The fullscreen passes receive source texel size and dimensions in b1.
+constexpr char kFxaa[] = R"aa(
+cbuffer Params : register(b1) { float4 metrics; };
+Texture2D input0 : register(t0);
+Texture2D input2 : register(t2);
+SamplerState linearClamp : register(s0);
+float4 vs(uint id : SV_VertexID) : SV_Position {
+    return float4(float2((id << 1) & 2, id & 2) * float2(2,-2) + float2(-1,1), 0, 1);
+}
+float3 readColor(float2 uv) { return input0.SampleLevel(linearClamp, uv, 0).rgb; }
+float luma(float3 c) { return dot(c, float3(0.299, 0.587, 0.114)); }
+float4 fxaa(float4 pos : SV_Position) : SV_Target {
+    float2 uv = pos.xy * metrics.xy;
+    float2 d = metrics.xy;
+    float3 center = readColor(uv);
+    float tl = luma(readColor(uv - d));
+    float tr = luma(readColor(uv + float2(d.x,-d.y)));
+    float bl = luma(readColor(uv + float2(-d.x,d.y)));
+    float br = luma(readColor(uv + d));
+    float lo = min(luma(center), min(min(tl,tr),min(bl,br)));
+    float hi = max(luma(center), max(max(tl,tr),max(bl,br)));
+    if (hi - lo < max(0.03125, hi * 0.125)) return float4(center,1);
+    // Follow the edge, rejecting the wider filter when it crosses the local luma range.
+    float2 dir = float2(bl + br - tl - tr, tl + bl - tr - br);
+    float bias = max((tl + tr + bl + br) / 32, 1.0 / 128);
+    dir = d * clamp(dir / (min(abs(dir.x),abs(dir.y)) + bias), -8, 8);
+    float3 a = (readColor(uv - dir / 6) + readColor(uv + dir / 6)) * 0.5;
+    float3 b = a * 0.5 + (readColor(uv - dir / 2) + readColor(uv + dir / 2)) * 0.25;
+    return float4(luma(b) < lo || luma(b) > hi ? a : b, 1);
+}
+@MVP_AA_COMPOSITE@
+float4 fxaaField(float4 pos : SV_Position) : SV_Target {
+    return CompositeMvp(pos, fxaa(pos));
+}
+)aa";
+
+constexpr char kSmaa[] = R"aa(
+cbuffer Params : register(b1) { float4 metrics; };
+#define SMAA_RT_METRICS metrics
+#define SMAA_HLSL_4
+#define SMAA_PRESET_HIGH
+@SMAA_SOURCE@
+Texture2D input0 : register(t0);
+Texture2D input1 : register(t1);
+Texture2D input2 : register(t2);
+float4 vs(uint id : SV_VertexID) : SV_Position {
+    return float4(float2((id << 1) & 2, id & 2) * float2(2,-2) + float2(-1,1), 0, 1);
+}
+float4 edges(float4 pos : SV_Position) : SV_Target {
+    float2 uv = pos.xy * metrics.xy;
+    float4 offsets[3];
+    SMAAEdgeDetectionVS(uv, offsets);
+    return float4(SMAAColorEdgeDetectionPS(uv, offsets, input0), 0, 0);
+}
+float4 weights(float4 pos : SV_Position) : SV_Target {
+    float2 uv = pos.xy * metrics.xy, pixel;
+    float4 offsets[3];
+    SMAABlendingWeightCalculationVS(uv, pixel, offsets);
+    return SMAABlendingWeightCalculationPS(uv, pixel, offsets, input0, input1, input2, 0);
+}
+float4 neighborhood(float4 pos : SV_Position) : SV_Target {
+    float2 uv = pos.xy * metrics.xy;
+    float4 offset;
+    SMAANeighborhoodBlendingVS(uv, offset);
+    return SMAANeighborhoodBlendingPS(uv, offset, input0, input1);
+}
+@MVP_AA_COMPOSITE@
+float4 neighborhoodField(float4 pos : SV_Position) : SV_Target {
+    return CompositeMvp(pos, neighborhood(pos));
+}
+)aa";

@@ -18,6 +18,7 @@
 
 #include "app/app.h"
 #include "core/log.h"
+#include "mvp05/graphics.h"
 
 namespace app {
 
@@ -65,6 +66,11 @@ void Load() {
         if (mode == kModes[i]) s.display_mode = DisplayMode(i);
     s.width = t["width"].value_or(s.width);
     s.height = t["height"].value_or(s.height);
+    auto& graphics = mvp05::graphics;
+    graphics.ultrawide = t["ultrawide"].value_or(graphics.ultrawide);
+    s.faster_rendering = t["faster_rendering"].value_or(s.faster_rendering);
+    graphics.aa = mvp05::Choice(t["anti_aliasing"].value_or(""), mvp05::kAA, graphics.aa);
+    graphics.fsr = mvp05::Choice(t["fsr1"].value_or(""), mvp05::kFsr1, graphics.fsr);
     s.render_percent = t["render_percent"].value_or(s.render_percent);
     s.fps_cap = t["fps_cap"].value_or(s.fps_cap);
     s.vsync = t["vsync"].value_or(s.vsync);
@@ -98,6 +104,10 @@ toml::table Table() {
     toml::table t{{"display_mode", kModes[uint32_t(s.display_mode)]},
                   {"width", int64_t(s.width)},
                   {"height", int64_t(s.height)},
+                  {"ultrawide", mvp05::graphics.ultrawide},
+                  {"faster_rendering", s.faster_rendering},
+                  {"anti_aliasing", mvp05::kAA[int(mvp05::graphics.aa)]},
+                  {"fsr1", mvp05::kFsr1[int(mvp05::graphics.fsr)]},
                   {"render_percent", int64_t(s.render_percent)},
                   {"fps_cap", int64_t(s.fps_cap)},
                   {"vsync", s.vsync},

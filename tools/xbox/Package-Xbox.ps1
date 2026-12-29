@@ -42,6 +42,7 @@ $version = "3.2.{0}.{1}" -f [int]$now.ToString("MMdd"), [int]$now.ToString("HHmm
 $manifest = Get-Content (Join-Path $PSScriptRoot "AppxManifest.xml") -Raw
 Set-Content -Path (Join-Path $stage "AppxManifest.xml") -Value $manifest.Replace("@VERSION@", $version) -Encoding UTF8
 Copy-Item $exe $stage
+Copy-Item (Join-Path $Repo "THIRD_PARTY.txt") $stage
 # the tiles and splash screen: your disc's MVP Baseball 2005 badge (default.xbe's title image)
 $py = Get-Command py -ErrorAction SilentlyContinue
 $pyArgs = @("-3")

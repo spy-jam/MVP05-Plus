@@ -19,6 +19,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <cstdlib>
 #include <deque>
 #include <filesystem>
 #include <mutex>
@@ -36,9 +37,16 @@
 #include "gpu/backend.h"
 #include "gpu/ext.h"
 #include "gpu/shaders.h"
+#include "gpu/pipeline_recipes.h"
 #include "gpu/texture.h"
 #include "gpu/vertex.h"
 #include "kernel/kernel.h"
+#include "mvp05/graphics.h"
+#include "mvp05/world_camera.h"
+#include "antialias.h"
+#include "fsr1.h"
+#include <AreaTex.h>
+#include <SearchTex.h>
 
 using Microsoft::WRL::ComPtr;
 
@@ -336,37 +344,6 @@ struct Tex {
     uint8_t flags = 0;  // Extension::Decoded's
 };
 
-struct PsoKey {
-    uint64_t vs;
-    uint64_t ps;
-    uint32_t regs;
-    uint32_t topo;
-    uint32_t has_rt;
-    uint32_t has_ds;
-    uint32_t elements[16];  // per register: DXGI format, buffer << 8, offset << 16
-    uint32_t blend;
-    uint32_t src;
-    uint32_t dst;
-    uint32_t op;
-    uint32_t wmask;
-    uint32_t zen;
-    uint32_t zwrite;
-    uint32_t zfunc;
-    uint32_t sten;
-    uint32_t sfunc;
-    uint32_t smask;
-    uint32_t swmask;
-    uint32_t sfail;
-    uint32_t szfail;
-    uint32_t spass;
-    uint32_t cull;
-    uint32_t ccw;
-    uint32_t fill;
-    int32_t zbias;
-    float zslope;
-    uint32_t rtfmt;
-};
-
 // Blit's settings past the source and its rectangle
 struct BlitOptions {
     bool gamma = false;       // through the gamma lookup
@@ -553,6 +530,26 @@ private:
     ID3DBlob* Compile(const std::string& src, const char* entry, const char* profile, uint64_t& hash);
     // Blit's pipeline
     ID3D12PipelineState* EnsureBlitPipeline(DXGI_FORMAT rtv, bool over = false);
+    // Filters own their intermediate images. They never replace a guest surface.
+    enum Image { Edges, Weights, Filtered, Enlarged, Sharpened, Field, ImageCount };
+    Target images_[ImageCount];
+    ComPtr<ID3D12Resource> area_, search_;
+    struct Filters {
+        ID3D12PipelineState *edges{}, *weights{}, *aa{}, *aa_field{}, *easu{}, *easu_hud{}, *rcas{};
+        DXGI_FORMAT edge_format = DXGI_FORMAT_R8G8_UNORM;
+    } filters_;
+    mvp05::WorldCamera camera_;
+    float projection_x_ = 1;
+    bool field_visible_ = false;
+    bool reported_filters_ = false, reported_field_ = false;
+    void PrepareFilters();
+    void RunPass(ID3D12PipelineState* pso, D3D12_CPU_DESCRIPTOR_HANDLE rh, uint32_t w, uint32_t h,
+                 ID3D12Resource* const src[3], const DXGI_FORMAT fmt[3], const float p[8], float blend);
+    bool EnsureImage(Image index, uint32_t w, uint32_t h, DXGI_FORMAT fmt = kBgra);
+    void CopyField();
+    Target& Filter(Target& source, uint32_t w, uint32_t h);
+    D3D12_VIEWPORT PictureViewport() const;
+    float ProjectionX() const;
     float WantScale() const;
     void LogScale() const;
     D3D12_GRAPHICS_PIPELINE_STATE_DESC FullScreenPipelineDesc(ID3DBlob* vs, ID3DBlob* ps, DXGI_FORMAT rtv) const;
@@ -563,6 +560,10 @@ private:
     uint32_t CreateHeap(D3D12_DESCRIPTOR_HEAP_TYPE t, uint32_t n, bool visible, ComPtr<ID3D12DescriptorHeap>& out);
     void CreateBackBufferViews();
     bool CreateRootSignature();
+    void OpenPipelineCache(ID3DBlob* root);
+    void PreparePipelines();
+    HRESULT CreateDrawPipeline(uint64_t hash, D3D12_GRAPHICS_PIPELINE_STATE_DESC& desc,
+                               ComPtr<ID3D12PipelineState>& pso);
     void CreateFrames();
     void CreateGammaLut();
     void LoadSettings();
@@ -670,6 +671,8 @@ private:
     std::vector<uint32_t> free_rtv_;
     std::vector<uint32_t> free_dsv_;
     ComPtr<ID3D12RootSignature> root_;
+    std::optional<uint64_t> pipeline_seed_;
+    unsigned pipeline_hits_ = 0;
     std::unordered_map<uint64_t, ComPtr<ID3DBlob>> blobs_;
     std::unordered_map<uint64_t, uint64_t> shader_src_;  // vertex and pixel program keys to source hash
     std::unordered_map<uint64_t, ComPtr<ID3D12PipelineState>> psos_;
@@ -764,7 +767,9 @@ bool D3D12Backend::Init(uint32_t width, uint32_t height) {
     ImGui_ImplDX12_Init(dev_.Get(), kFrames, DXGI_FORMAT_B8G8R8A8_UNORM, ui_heap_.Get(),
                         ui_heap_->GetCPUDescriptorHandleForHeapStart(), ui_heap_->GetGPUDescriptorHandleForHeapStart());
     LoadSettings();
+    PreparePipelines();
     Begin();
+    PrepareFilters();
     LOGI("d3d12: %ux%u guest, %ux%u window, render scale %.3f", width, height, bb_w_, bb_h_, scale_);
     return true;
 }
@@ -876,7 +881,7 @@ void D3D12Backend::CreateBackBufferViews() {
 void D3D12Backend::CreateHeaps() {
     srv_inc_ = CreateHeap(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, kSrvCount, true, srv_heap_);
     smp_inc_ = CreateHeap(D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER, kSamplerCount, true, smp_heap_);
-    rtv_inc_ = CreateHeap(D3D12_DESCRIPTOR_HEAP_TYPE_RTV, kRtvCount + kFrames, false, rtv_heap_);
+    rtv_inc_ = CreateHeap(D3D12_DESCRIPTOR_HEAP_TYPE_RTV, kRtvCount + kFrames + ImageCount, false, rtv_heap_);
     dsv_inc_ = CreateHeap(D3D12_DESCRIPTOR_HEAP_TYPE_DSV, kDsvCount, false, dsv_heap_);
     CreateHeap(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, 1, true, ui_heap_);
     for (uint32_t i = kRtvCount; i-- > 0;) free_rtv_.push_back(i);
@@ -907,7 +912,9 @@ bool D3D12Backend::CreateRootSignature() {
     ComPtr<ID3DBlob> rs;
     ComPtr<ID3DBlob> err;
     if (FAILED(D3D12SerializeRootSignature(&rsd, D3D_ROOT_SIGNATURE_VERSION_1, &rs, &err))) return false;
-    dev_->CreateRootSignature(0, rs->GetBufferPointer(), rs->GetBufferSize(), IID_PPV_ARGS(&root_));
+    if (FAILED(dev_->CreateRootSignature(0, rs->GetBufferPointer(), rs->GetBufferSize(), IID_PPV_ARGS(&root_))))
+        return false;
+    OpenPipelineCache(rs.Get());
     return true;
 }
 
@@ -935,7 +942,10 @@ void D3D12Backend::CreateGammaLut() {
 
 // the render scale: the settings', or with sharp pixels the console's own size (each of its pixels then shown whole)
 float D3D12Backend::WantScale() const {
-    return g_sharp_pixels.load(std::memory_order_relaxed) ? 1.0f : app::RenderScale(guest_h_);
+    if (g_sharp_pixels.load(std::memory_order_relaxed)) return 1.f;
+    if (app::Get().tv_480p || !mvp05::graphics.OwnScale()) return app::RenderScale(guest_h_);
+    auto height = uint32_t(std::lround(PictureViewport().Height));
+    return float(mvp05::graphics.SourceHeight(height, app::Get().render_percent)) / std::max(guest_h_, 1u);
 }
 
 // the size the game is drawn at, in the log (and why, with sharp pixels: the render scale isn't used then)
@@ -946,6 +956,7 @@ void D3D12Backend::LogScale() const {
 }
 
 void D3D12Backend::LoadSettings() {
+    projection_x_ = ProjectionX();
     scale_ = WantScale();
     LogScale();
     ext_ = g_extension.get();
@@ -1068,6 +1079,9 @@ bool D3D12Backend::CreateTargetResource(Target& t, const Surface& s) {
     if (ext_) ext_->MakeTarget(s, t.depth, t.gw, t.gh, sc, t.fmt);
     t.w = std::max(1u, uint32_t(std::lround(t.gw * sc)));
     t.h = std::max(1u, uint32_t(std::lround(t.gh * sc)));
+    // Widen only the main color and depth pair. Smaller surfaces include UI art.
+    if (projection_x_ < 1 && t.gw == guest_w_ && t.gh == guest_h_)
+        t.w = uint32_t(std::lround(t.h * (16.f / 9) / projection_x_));
     D3D12_HEAP_PROPERTIES hp{D3D12_HEAP_TYPE_DEFAULT};
     D3D12_RESOURCE_DESC td = Texture2DDesc(DXGI_FORMAT_UNKNOWN, t.w, t.h);
     D3D12_CLEAR_VALUE cv{};
@@ -1292,6 +1306,7 @@ ComPtr<ID3D12Resource> D3D12Backend::CreatePixelTexture(const std::vector<uint8_
     D3D12_RESOURCE_DESC td = Texture2DDesc(DXGI_FORMAT_B8G8R8A8_UNORM, w, h);
     dev_->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &td, D3D12_RESOURCE_STATE_COPY_DEST, nullptr,
                                   IID_PPV_ARGS(&tex));
+    if (!tex) return {};
     uint32_t row = UploadPitch(w * 4);
     Alloc a = Upload(uint64_t(row) * h, D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT);
     for (uint32_t y = 0; y < h; y++) std::memcpy(a.cpu + size_t(y) * row, &px[size_t(y) * pitch], w * 4);
@@ -1322,6 +1337,7 @@ void D3D12Backend::UploadTarget(Target& t, const Surface& s) {
         DecodeLevel(d, 0, 0, static_cast<const uint8_t*>(kernel::HostPtr(d.data)), nullptr, px, pitch);
     }
     ComPtr<ID3D12Resource> tex = CreatePixelTexture(px, pitch, d.width, d.height);
+    if (!tex) return;
     Transition(t.res.Get(), t.state, D3D12_RESOURCE_STATE_RENDER_TARGET);
     SetBlitTarget(Cpu(rtv_heap_.Get(), t.view, rtv_inc_), t.w, t.h);
     float uv[4] = {0, 0, 1, 1};
@@ -1444,9 +1460,9 @@ const std::filesystem::path& Dir() {
     return dir;
 }
 
-std::filesystem::path File(uint64_t key) {
+std::filesystem::path File(uint64_t key, const wchar_t* extension) {
     wchar_t name[32];
-    swprintf(name, 32, L"%016llx.bin", static_cast<unsigned long long>(key));
+    swprintf(name, 32, L"%016llx.%ls", static_cast<unsigned long long>(key), extension);
     return Dir() / name;
 }
 
@@ -1455,9 +1471,9 @@ uint64_t Key(uint64_t hash) {
     return Hash(salt, sizeof(salt), hash);
 }
 
-ComPtr<ID3DBlob> Load(uint64_t key) {
+ComPtr<ID3DBlob> Load(uint64_t key, const wchar_t* extension = L"bin") {
     if (Dir().empty()) return nullptr;
-    FILE* f = _wfopen(File(key).c_str(), L"rb");
+    FILE* f = _wfopen(File(key, extension).c_str(), L"rb");
     if (!f) return nullptr;
     Header h{};
     ComPtr<ID3DBlob> blob;
@@ -1472,10 +1488,10 @@ ComPtr<ID3DBlob> Load(uint64_t key) {
     return nullptr;
 }
 
-void Save(uint64_t key, ID3DBlob* blob) {
-    if (Dir().empty() || !blob) return;
-    std::filesystem::path path = File(key), tmp = path;
-    tmp += L".tmp";
+void Save(uint64_t key, ID3DBlob* blob, const wchar_t* extension = L"bin") {
+    if (Dir().empty() || !blob || !blob->GetBufferSize() || blob->GetBufferSize() >= (64u << 20)) return;
+    std::filesystem::path path = File(key, extension), tmp = path;
+    tmp += L"." + std::to_wstring(GetCurrentProcessId()) + L".tmp";
     FILE* f = _wfopen(tmp.c_str(), L"wb");
     if (!f) return;
     Header h{kMagic, kVersion, key, Hash(blob->GetBufferPointer(), blob->GetBufferSize()),
@@ -1608,8 +1624,13 @@ ID3D12PipelineState* D3D12Backend::EnsurePassPipeline(const char* hlsl, const ch
 void D3D12Backend::Pass(const char* hlsl, const char* entry, DXGI_FORMAT rtv, D3D12_CPU_DESCRIPTOR_HANDLE rh,
                         uint32_t w, uint32_t h, ID3D12Resource* const src[3], const DXGI_FORMAT fmt[3],
                         const float p[8], float blend) {
-    ID3D12PipelineState* pso = EnsurePassPipeline(hlsl, entry, rtv, blend);
-    if (!pso) return;
+    if (auto* pso = EnsurePassPipeline(hlsl, entry, rtv, blend))
+        RunPass(pso, rh, w, h, src, fmt, p, blend);
+}
+
+// Fixed filters keep their pipeline pointers so we only hash the shader headers once.
+void D3D12Backend::RunPass(ID3D12PipelineState* pso, D3D12_CPU_DESCRIPTOR_HANDLE rh, uint32_t w, uint32_t h,
+                           ID3D12Resource* const src[3], const DXGI_FORMAT fmt[3], const float p[8], float blend) {
     uint32_t slot = AllocSrvSlots(4);
     for (int i = 0; i < 4; i++) {
         D3D12_SHADER_RESOURCE_VIEW_DESC sv{};
@@ -1731,6 +1752,54 @@ float D3D12Backend::PointScale() const {
     return float(t->w) / float(t->gw);
 }
 
+// Cached driver blobs depend on the adapter, driver and root signature.
+// Keep the existing .bin files portable and put the driver data in .pso files.
+void D3D12Backend::OpenPipelineCache(ID3DBlob* root) {
+    if (!app::Get().faster_rendering || std::getenv("XBE_NO_PSO_CACHE") || shader_cache::Dir().empty()) return;
+    ComPtr<IDXGIAdapter1> adapter;
+    DXGI_ADAPTER_DESC1 ad{};
+    LARGE_INTEGER version{};
+    if (FAILED(factory_->EnumAdapterByLuid(dev_->GetAdapterLuid(), IID_PPV_ARGS(&adapter))) ||
+        FAILED(adapter->GetDesc1(&ad)) ||
+        FAILED(adapter->CheckInterfaceSupport(__uuidof(IDXGIDevice), &version))) {
+        LOGR("d3d12: pipeline cache off (driver version unavailable)");
+        return;
+    }
+    // Bump when FillPipelineDesc changes how a PsoKey maps to D3D12 state.
+    constexpr uint32_t kPipelineVersion = 1;
+    const uint32_t hardware[] = {kPipelineVersion, ad.VendorId, ad.DeviceId, ad.SubSysId, ad.Revision};
+    uint64_t seed = Hash(hardware, sizeof(hardware));
+    seed = Hash(&version, sizeof(version), seed);
+    pipeline_seed_ = Hash(root->GetBufferPointer(), root->GetBufferSize(), seed);
+}
+
+HRESULT D3D12Backend::CreateDrawPipeline(uint64_t hash, D3D12_GRAPHICS_PIPELINE_STATE_DESC& desc,
+                                         ComPtr<ID3D12PipelineState>& pso) {
+    auto create = [&] { return dev_->CreateGraphicsPipelineState(&desc, IID_PPV_ARGS(&pso)); };
+    if (!pipeline_seed_) return create();
+
+    // Hash the actual compiled stages too. A compiler update can change
+    // bytecode without changing the HLSL or the in-memory pipeline key.
+    uint64_t key = Hash(&hash, sizeof(hash), *pipeline_seed_);
+    for (auto stage : {desc.VS, desc.PS, desc.GS})
+        if (stage.BytecodeLength) key = Hash(stage.pShaderBytecode, stage.BytecodeLength, key);
+    if (auto saved = shader_cache::Load(key, L"pso")) {
+        desc.CachedPSO = {saved->GetBufferPointer(), saved->GetBufferSize()};
+        HRESULT hr = create();
+        desc.CachedPSO = {};
+        if (SUCCEEDED(hr)) {
+            ++pipeline_hits_;
+            return hr;
+        }
+        LOGR("d3d12: cached pipeline rejected (%08X), recreating", unsigned(hr));
+    }
+    HRESULT hr = create();
+    ComPtr<ID3DBlob> blob;
+    if (SUCCEEDED(hr) && SUCCEEDED(pso->GetCachedBlob(&blob)))
+        shader_cache::Save(key, blob.Get(), L"pso");
+    return hr;
+}
+
 ID3D12PipelineState* D3D12Backend::EnsurePipeline(const PsoKey& k, ID3DBlob* vs, ID3DBlob* ps) {
     uint64_t h = Hash(&k, sizeof(k));
     auto it = psos_.find(h);
@@ -1743,7 +1812,7 @@ ID3D12PipelineState* D3D12Backend::EnsurePipeline(const PsoKey& k, ID3DBlob* vs,
     if (k.topo == uint32_t(Topology::Points)) ExpandPoints(d);
     ComPtr<ID3D12PipelineState> pso;
     g_perf.psos++;
-    HRESULT hr = dev_->CreateGraphicsPipelineState(&d, IID_PPV_ARGS(&pso));
+    HRESULT hr = CreateDrawPipeline(h, d, pso);
     if (FAILED(hr)) {
         // what the driver turned down (the first 16 kinds): for a GPU whose driver rejects something others take
         static std::atomic<int> told{0};
@@ -2107,7 +2176,15 @@ void D3D12Backend::EnsureVertexShader(const State& s, const Assembled& a, DrawSh
         return;
     }
     std::string src = VertexHlsl(s, a, sh);
-    sh.vs_code = Compile(sh.quad ? QuadHlsl(std::move(src)) : src, "main", "vs_5_0", sh.vh);
+    if (sh.quad) src = QuadHlsl(std::move(src));
+    if (mvp05::graphics.ultrawide && !app::Get().tv_480p) {
+        // Narrow clip X before clipping. Resizing the viewport alone would stretch the game.
+        for (const char* assignment : {"    o.pos = q;\n", "    o.pos = cp;\n"}) {
+            auto pos = src.find(assignment);
+            if (pos != std::string::npos) src.insert(pos + std::strlen(assignment), "    o.pos.x *= ext.x;\n");
+        }
+    }
+    sh.vs_code = Compile(src, "main", "vs_5_0", sh.vh);
     shader_src_[sh.vkey] = sh.vh;
 }
 
@@ -2134,6 +2211,54 @@ void D3D12Backend::EnsurePixelShader(const PixelKey& pk, DrawShaders& sh) {
     }
     sh.ps_code = Compile(PixelHlsl(pk), "main", "ps_5_0", sh.ph);
     shader_src_[sh.pkey ^ kPixelKeySalt] = sh.ph;
+}
+
+// Prepare the same shader variants the first draw would request. This does
+// not submit commands, change bound resources or advance the game clock.
+void D3D12Backend::PreparePipelines() {
+    using namespace recipes;
+    const Inputs* batch = PreparedInputs();
+    if (!batch) return;
+    const auto start = PerfClock::now();
+    State state{};
+    std::array<DrawShaders, std::size(kVertices)> vertices{};
+    std::array<DrawShaders, std::size(kPixels)> pixels{};
+    for (size_t i = 0; i < vertices.size(); ++i) {
+        state.vs = batch->vertices[i];
+        EnsureProgramHash(state);
+        Assembled a{};
+        a.regs = uint16_t(kVertices[i].registers);
+        a.decode = kVertices[i].decode;
+        auto& sh = vertices[i];
+        sh.prog = true;
+        sh.quad = kVertices[i].quad;
+        sh.vkey = VertexKey(state, a, sh);
+        EnsureVertexShader(state, a, sh);
+    }
+    for (size_t i = 0; i < pixels.size(); ++i) {
+        const auto& pk = batch->pixels[i];
+        pixels[i].pkey = Hash(&pk, sizeof(pk));
+        EnsurePixelShader(pk, pixels[i]);
+    }
+
+    unsigned ready = 0;
+    for (const auto& draw : kDraws) {
+        const auto& vs = vertices[draw.vertex];
+        const auto& ps = pixels[draw.pixel];
+        if (!vs.vs_code || !ps.ps_code) continue;
+        PsoKey key = kOutputs[draw.output];
+        key.vs = vs.vh;
+        key.ps = ps.ph;
+        key.regs = kVertices[draw.vertex].registers;
+        key.topo = uint32_t(Topology::Triangles);
+        std::copy_n(kLayouts[draw.layout], 16, key.elements);
+        key.fill = 0x1B02;  // D3DFILL_SOLID
+        key.has_rt = 1;
+        key.rtfmt = kBgra;
+        if (EnsurePipeline(key, vs.vs_code, ps.ps_code)) ++ready;
+    }
+    LOGR("d3d12: prepared %u/%zu draw variants in %.2f ms (%u pipeline cache hits)",
+         ready, std::size(kDraws), PerfMs(start), pipeline_hits_);
 }
 
 void KeyBlend(const State& s, PsoKey& k) {
@@ -2401,6 +2526,13 @@ void D3D12Backend::UploadConstants(const State& s, const DrawShaders& sh, const 
     FillFogConstants(s, sh.prog, c);
     FillCombinerConstants(s, c);
     if (ext_) ext_->Constants(reinterpret_cast<float(*)[4]>(vc.cpu), c.ext, bound_rt_, k.blend ? k.src : 1);
+    const bool main = size.w == guest_w_ && size.h == guest_h_;
+    if (mvp05::graphics.ultrawide) c.ext[0] = main ? projection_x_ : 1.f;
+    if (mvp05::graphics.Any() && main && sh.vkey == mvp05::WorldCamera::kWorld && k.zen && k.zwrite && bound_rt_ && bound_ds_)
+        camera_.Observe(bound_rt_, bound_ds_, s.vsc);
+    if (camera_.captured && sh.vkey == mvp05::WorldCamera::kOverlay && bound_rt_ == camera_.color &&
+        k.blend && stages.rt[0])
+        camera_.transition = true;
     FillTextureConstants(s, stages, c);
     if (sh.fixed_transform) {
         FillTransformConstants(s, size, c);
@@ -2714,6 +2846,7 @@ void D3D12Backend::Draw(const State& s, uint32_t prim, uint32_t start, uint32_t 
     if (sh.prog) EnsureProgramHash(s);
     sh.vkey = VertexKey(s, a, sh);
     EnsureVertexShader(s, a, sh);
+    if (sh.vkey == mvp05::WorldCamera::kOverlay && bound_rt_) CopyField();
 
     // stage textures, then the pixel shader made for them
     DrawTextures stages;
@@ -3065,25 +3198,169 @@ void D3D12Backend::UploadGammaRamp() {
     cl_->CopyTextureRegion(&dl, 0, 0, 0, &sl, nullptr);
 }
 
+// Only prepare the selected filters. Their pipelines are owned by blit_psos_.
+void D3D12Backend::PrepareFilters() {
+    // Low res pixels can be switched off in-game, so prepare the user's filters even if it starts on.
+    if (app::Get().tv_480p) return;
+    auto& p = filters_;
+    using AA = mvp05::AntiAliasing;
+    auto aa = mvp05::graphics.EffectiveAA();
+    if (aa == AA::Fxaa) {
+        p.aa = EnsurePassPipeline(kFxaa, "fxaa", kBgra, -1);
+        p.aa_field = EnsurePassPipeline(kFxaa, "fxaaField", kBgra, -1);
+    } else if (aa == AA::Smaa) {
+        // SMAA's edge map only holds two flags. Use the smaller target where available.
+        p.edges = EnsurePassPipeline(kSmaa, "edges", p.edge_format, -1);
+        if (!p.edges) {
+            p.edge_format = kBgra;
+            p.edges = EnsurePassPipeline(kSmaa, "edges", kBgra, -1);
+        }
+        p.weights = EnsurePassPipeline(kSmaa, "weights", kBgra, -1);
+        // The existing pixel uploader expects BGRA. Expand the reference tables once.
+        auto upload = [&](const uint8_t* data, unsigned channels, unsigned w, unsigned h) {
+            std::vector<uint8_t> bgra(w * h * 4);
+            for (unsigned i = 0; i < w * h; ++i) {
+                bgra[4*i + 2] = data[channels*i];
+                if (channels == 2) bgra[4*i + 1] = data[channels*i + 1];
+            }
+            return CreatePixelTexture(bgra, w * 4, w, h);
+        };
+        area_ = upload(areaTexBytes, 2, AREATEX_WIDTH, AREATEX_HEIGHT);
+        search_ = upload(searchTexBytes, 1, SEARCHTEX_WIDTH, SEARCHTEX_HEIGHT);
+        if (p.edges && p.weights && area_ && search_) {
+            p.aa = EnsurePassPipeline(kSmaa, "neighborhood", kBgra, -1);
+            p.aa_field = EnsurePassPipeline(kSmaa, "neighborhoodField", kBgra, -1);
+        }
+    }
+    if ((aa == AA::Fxaa || aa == AA::Smaa) && !p.aa) LOGE("Anti-aliasing unavailable");
+    if (mvp05::graphics.fsr != mvp05::Fsr1::Off) {
+        p.easu = EnsurePassPipeline(kFsr1, "easu", kBgra, -1);
+        p.easu_hud = EnsurePassPipeline(kFsr1, "easuHud", kBgra, -1);
+        p.rcas = EnsurePassPipeline(kFsr1, "rcas", kBgra, -1);
+        if (!p.easu || !p.rcas) LOGE("FSR 1 unavailable, using bilinear scaling");
+    }
+}
+
+bool D3D12Backend::EnsureImage(Image index, uint32_t w, uint32_t h, DXGI_FORMAT fmt) {
+    Target& image = images_[index];
+    if (image.res && image.w == w && image.h == h && image.fmt == fmt) return true;
+    if (image.res) Release(std::move(image.res));
+    image.w = w;
+    image.h = h;
+    image.fmt = fmt;
+    image.view = kRtvCount + kFrames + index;
+    D3D12_HEAP_PROPERTIES heap{D3D12_HEAP_TYPE_DEFAULT};
+    auto desc = Texture2DDesc(fmt, w, h);
+    desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
+    image.state = D3D12_RESOURCE_STATE_COMMON;
+    if (FAILED(dev_->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, image.state, nullptr,
+                                             IID_PPV_ARGS(&image.res)))) {
+        LOG_FIRST(1, "Could not allocate a display filter target");
+        return false;
+    }
+    dev_->CreateRenderTargetView(image.res.Get(), nullptr, Cpu(rtv_heap_.Get(), image.view, rtv_inc_));
+    return true;
+}
+
+// Save the field immediately before the first overlay, entirely on the GPU.
+// Both filters compare against this same frame, so moving players stay sharp.
+void D3D12Backend::CopyField() {
+    auto& rt = *bound_rt_;
+    if (!camera_.Ready(&rt, bound_ds_) || rt.fmt != kBgra || rt.range != 1 || g_sharp_pixels.load()) return;
+    if (!filters_.aa_field && !(filters_.easu_hud && rt.h < PictureViewport().Height)) return;
+    if (!EnsureImage(Field, rt.w, rt.h)) return;
+    Target& field = images_[Field];
+    auto previous = rt.state;
+    Transition(rt.res.Get(), rt.state, D3D12_RESOURCE_STATE_COPY_SOURCE);
+    Transition(field.res.Get(), field.state, D3D12_RESOURCE_STATE_COPY_DEST);
+    cl_->CopyResource(field.res.Get(), rt.res.Get());
+    Transition(rt.res.Get(), rt.state, previous);
+    camera_.captured = true;
+}
+
+Target& D3D12Backend::Filter(Target& source, uint32_t w, uint32_t h) {
+    field_visible_ = camera_.votes && camera_.color == &source;
+    if (app::Get().tv_480p || g_sharp_pixels.load() || !w || !h) return source;
+    auto& p = filters_;
+    auto& field = images_[Field];
+    bool captured = field_visible_ && camera_.captured && field.w == source.w && field.h == source.h;
+    if (captured) Transition(field.res.Get(), field.state, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+    Transition(source.res.Get(), source.state, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+    auto draw = [&](Image output, ID3D12PipelineState* pipeline, const float params[8], Target& input,
+                    ID3D12Resource* second = nullptr, ID3D12Resource* third = nullptr) {
+        auto& out = images_[output];
+        Transition(out.res.Get(), out.state, D3D12_RESOURCE_STATE_RENDER_TARGET);
+        ID3D12Resource* textures[] = {input.res.Get(), second, third};
+        DXGI_FORMAT formats[] = {input.fmt, kBgra, kBgra};
+        RunPass(pipeline, Cpu(rtv_heap_.Get(), out.view, rtv_inc_), out.w, out.h, textures, formats, params, -1);
+        Transition(out.res.Get(), out.state, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+    };
+
+    Target* result = &source;
+    const auto sw = source.w, sh = source.h;
+    bool smaa = mvp05::graphics.EffectiveAA() == mvp05::AntiAliasing::Smaa;
+    if (p.aa && EnsureImage(Filtered, sw, sh) &&
+        (!smaa || (EnsureImage(Edges, sw, sh, p.edge_format) && EnsureImage(Weights, sw, sh)))) {
+        // A camera dissolve also uses the overlay shader. Smooth the entire image on that frame.
+        bool use_field = captured && p.aa_field && !camera_.transition;
+        Target& scene = use_field ? field : source;
+        const float metrics[8] = {1.f / sw, 1.f / sh, float(sw), float(sh)};
+        if (smaa) {
+            draw(Edges, p.edges, metrics, scene);
+            draw(Weights, p.weights, metrics, images_[Edges], area_.Get(), search_.Get());
+        }
+        draw(Filtered, use_field ? p.aa_field : p.aa, metrics, scene,
+             smaa ? images_[Weights].res.Get() : nullptr, use_field ? source.res.Get() : nullptr);
+        result = &images_[Filtered];
+    }
+    if (p.easu && p.rcas && (sw < w || sh < h) && EnsureImage(Enlarged, w, h) && EnsureImage(Sharpened, w, h)) {
+        const float sizes[8] = {float(sw), float(sh), float(w), float(h)};
+        if (captured && p.easu_hud) draw(Enlarged, p.easu_hud, sizes, *result, source.res.Get(), field.res.Get());
+        else draw(Enlarged, p.easu, sizes, *result);
+        draw(Sharpened, p.rcas, sizes, images_[Enlarged]);
+        result = &images_[Sharpened];
+    }
+    if (!reported_filters_) {
+        reported_filters_ = true;
+        LOGR("Display: %ux%u -> %ux%u, AA %s, FSR 1 applied %d", sw, sh, w, h,
+             mvp05::kAA[int(mvp05::graphics.EffectiveAA())], int(result == &images_[Sharpened]));
+    }
+    if (captured && !reported_field_) {
+        reported_field_ = true;
+        LOGR("Display: field captured before the HUD");
+    }
+    return *result;
+}
+
+float D3D12Backend::ProjectionX() const {
+    if (!mvp05::graphics.ultrawide || !app::Widescreen() || !bb_w_) return 1.f;
+    return std::min(1.f, (16.f / 9) * bb_h_ / bb_w_);
+}
+
+D3D12_VIEWPORT D3D12Backend::PictureViewport() const {
+    const float aspect = app::Widescreen() ? (16.f / 9) / ProjectionX() : 4.f / 3;
+    const float w = float(bb_w_), h = float(bb_h_);
+    const float par = app::Get().tv_480p && w && h ? (16.f / 9) / (w / h) : 1.f;
+    const float vw = std::min(w, h * aspect / par);
+    const float vh = vw * par / aspect;
+    return {(w - vw) / 2, (h - vh) / 2, vw, vh, 0, 1};
+}
+
 void D3D12Backend::BlitFrame(Target& t) {
-    // 16:9 when the console reports a widescreen display, else 4:3
-    bool wide = app::Widescreen();
-    float aspect = wide ? 16.0f / 9.0f : 4.0f / 3.0f;
-    float w = float(bb_w_);
-    float h = float(bb_h_);
-    // the screen's pixel shape: square, but in the TV's 480p (720x480 shown 16:9) each pixel is 1.19 wide to 1 tall
-    float par = app::Get().tv_480p && w > 0 && h > 0 ? (16.0f / 9.0f) / (w / h) : 1.0f;
-    float vw = std::min(w, h * aspect / par);
-    float vh = vw * par / aspect;
+    auto vp = PictureViewport();
     float fill = std::clamp(g_picture_height.load(std::memory_order_relaxed), 0.5f, 1.0f);
-    vh *= fill;  // (the GameCube bars; the width as it was)
+    vp.Height *= fill;  // GameCube bars, keeping the same width
+    vp.TopLeftY = (bb_h_ - vp.Height) / 2;
     float uv[4] = {0, 0, 1, 1};
-    D3D12_VIEWPORT vp{(w - vw) / 2, (h - vh) / 2, vw, vh, 0, 1};
-    D3D12_RECT scissor{0, 0, LONG(bb_w_), LONG(bb_h_)};
+    // Menu art animates outside the original 16:9 frame. Only uncover the sides on the field.
+    LONG margin = projection_x_ < 1 && !field_visible_ ? std::max(0L, std::lround((bb_w_ - bb_h_ * (16.f / 9)) / 2)) : 0;
+    D3D12_RECT scissor{margin, 0, LONG(bb_w_) - margin, LONG(bb_h_)};
     cl_->RSSetViewports(1, &vp);
     cl_->RSSetScissorRects(1, &scissor);
     Transition(t.res.Get(), t.state, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
-    Blit(t.res.Get(), t.fmt, uv, {.gamma = gamma_, .sharp = g_sharp_pixels.load(std::memory_order_relaxed)});
+    float ratio = std::max(t.w / vp.Width, t.h / vp.Height);
+    uint32_t taps = app::Get().tv_480p || !mvp05::graphics.Supersamples() ? 1u : std::clamp(uint32_t(std::ceil(ratio - kTapsSlack)), 1u, 4u);
+    Blit(t.res.Get(), t.fmt, uv, {.gamma = gamma_, .taps = taps, .sharp = g_sharp_pixels.load()});
 }
 
 void D3D12Backend::RenderUi() {
@@ -3099,6 +3376,9 @@ void D3D12Backend::RenderUi() {
 }
 
 void D3D12Backend::DrawFrame(Target* t, uint32_t bi) {
+    auto viewport = PictureViewport();
+    if (t && mvp05::graphics.Any()) t = &Filter(*t, uint32_t(std::lround(viewport.Width)), uint32_t(std::lround(viewport.Height)));
+    camera_ = {};
     D3D12_RESOURCE_STATES bs = D3D12_RESOURCE_STATE_PRESENT;
     Transition(bb_[bi].Get(), bs, D3D12_RESOURCE_STATE_RENDER_TARGET);
     D3D12_CPU_DESCRIPTOR_HANDLE rh = Cpu(rtv_heap_.Get(), kRtvCount + bi, rtv_inc_);
@@ -3259,7 +3539,9 @@ void D3D12Backend::Present(const Surface& front) {
 void D3D12Backend::ApplySettings() {
     float want = WantScale();
     bool remake = ext_ && ext_->Settings();
-    if (std::fabs(want - scale_) > 1e-4f || remake) {
+    float projection = ProjectionX();
+    if (std::fabs(want - scale_) > 1e-4f || projection != projection_x_ || remake) {
+        projection_x_ = projection;
         Flush();
         for (auto& [key, tg] : targets_) (tg.depth ? free_dsv_ : free_rtv_).push_back(tg.view);
         targets_.clear();

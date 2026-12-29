@@ -128,7 +128,7 @@ check("picking a display mode saves it", ST.read(root).get("display_mode") == "w
 # shape. A fresh Settings tab takes the desktop's shape, and GitHub's Windows runners have a 4:3 desktop, where
 # 1600 x 900 rightly isn't saved)
 res.set("1280 x 720")
-aspect.set("Widescreen (16:9)")
+aspect.set("Widescreen (16:9 or wider)")
 tick()
 res.set("1600 x 9")  # (typing: not finished)
 tick()
@@ -211,6 +211,30 @@ with tempfile.TemporaryDirectory() as d_:
     ST.write(d_, {"vsync": False})
     with open(os.path.join(d_, "mvp05-settings.toml"), "rb") as f:
         check("a stray line is healed when a setting's saved", tomllib.load(f) == {"vsync": False})
+
+# --- anti-aliasing, FSR, ultrawide and faster rendering: off as shipped and by default, saved by name
+new = {"anti_aliasing": "off", "fsr1": "off", "ultrawide": False, "faster_rendering": False}
+check("they ship off", new.items() <= shipped.items())
+start = len(vars_made)
+ST.write(root, {"sharp_pixels": False, "fsr1": "nonsense"})
+values, load, _ = install.tweak_controls(MagicMock(), install.TWEAKS["Graphics"], ST.read(root), tk, tk.ttk,
+                                         about=lambda *a: None)
+check("a name the game doesn't know is off", values()["fsr1"] == "off")
+load({})
+check("they're off by default", new.items() <= values().items())
+for (key, _t, _x, choices), v in zip(install.TWEAKS["Graphics"], vars_made[start:]):
+    for name, value in (choices or {}).items():
+        v.set(name)
+        ST.write(root, values())
+        load(ST.read(root))
+        check(f"{key}: {name} saves and comes back", ST.read(root)[key] == value and v.get() == name)
+for key, value, said_ in (("fsr1", "quality", "FSR"), ("anti_aliasing", "high", "150%"), ("anti_aliasing", "ultra", "200%"),
+                          ("anti_aliasing", "medium", "")):
+    ST.write(root, dict(new, sharp_pixels=False, **{key: value}))
+    labels.clear()
+    install.settings_tab(MagicMock(), root, tk, tk.ttk)
+    t = str([n for n in labels if n.kw.get("wraplength") == 260][0].cget("text"))
+    check(f"the render scale's line with {key} {value}", said_ in t and bool(t) == bool(said_))
 
 print("all good" if not fails else f"{len(fails)} failed")
 sys.exit(1 if fails else 0)
