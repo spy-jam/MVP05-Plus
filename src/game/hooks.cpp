@@ -1512,6 +1512,22 @@ X86_FUNC(sub_00449700) {
         LOG_FIRST(3, "rookies: a %s-hander's pitch of type %u breaks %u, not %u", left ? "left" : "right", type, ctx.eax, was);
 }
 
+// The commentary's list of what has happened in the game (35 rows of 0x38 bytes, a row's kind at +4; +0x7B0 the row it's
+// at and +0x7B4 the last one, -1 when there are none). 0x155EB0 (thiscall: a kind, a value, a row or -1 to look for it)
+// goes back through the rows until it meets the one it's at, and with none in the list it never does: the game stood still
+// for good. (Seen in the test build, where the speech files are missing and nothing is ever put in the list, in the
+// Scenario Editor's 9th inning. Whether it can be empty in a full install isn't known.) There's nothing to find then.
+X86_EXTERN_FUNC(__imp__sub_00155EB0);
+X86_FUNC(sub_00155EB0) {
+    const uint32_t list = ctx.ecx;
+    if (kernel::R32(ctx.esp + 12) == ~0u && kernel::R32(list + 0x7B0) == ~0u && kernel::R32(list + 0x7B4) == ~0u) {
+        LOG_FIRST(1, "commentary: nothing to look back on yet (the game would have stood still)");
+        ::kernel::Return(ctx, 0, 3);
+        return;
+    }
+    __imp__sub_00155EB0(ctx, base);
+}
+
 // Repeated pitches (repeat_pitches; EA's debug text calls it "CPU sees obvious repeat pitch"). After each pitch 0x1BAF50
 // (thiscall on the game's list of pitches: +4 the count, +8 the last one's index, +0xF5C the rows of 0x88 bytes, +0x1950
 // the flag it sets) looks back over at most 11 pitches of the same pitcher's, and
@@ -1521,7 +1537,7 @@ X86_FUNC(sub_00449700) {
 // +12, and in +16 the pitching side (bit 0) and the type (bits 1-4).
 X86_EXTERN_FUNC(__imp__sub_001BAF50);
 X86_FUNC(sub_001BAF50) {
-    const uint32_t list = ctx.ecx, want = tools::g_repeat_pitches;
+    const uint32_t list = ctx.ecx, want = std::max<uint32_t>(tools::g_repeat_pitches, 2);
     __imp__sub_001BAF50(ctx, base);
     if (want == 8) return;
     auto byte = [](uint32_t a) { return *(const uint8_t*)kernel::HostPtr(a); };
