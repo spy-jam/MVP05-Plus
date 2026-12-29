@@ -245,8 +245,8 @@ _MUSIC = re.compile(r"(^|/)audio/(cd/)?music/([^/]+)\.asf$")
 # MLB The Show's songs, by their place in MUSIC.SKX (from 0): the archive has no names, but the game's menu program
 # (FE.REL) lists each song's artist, title, album and length, and the lengths match these files to within a second
 # or two. MLB 06's are in the order of its list (by artist), Motion City Soundtrack's added at the end; the other
-# files there are the same songs again at half the sample rate (HIDE), then short cues. MLB 2006's are in no order:
-# where songs are about as long as each other, the file is named with each it could be (play it to tell)
+# files there are the same songs again at half the sample rate (HIDE), then short cues. MLB 2006's are in no order,
+# but its list gives each song's file (its number less 4; MLB 06's list, less 10, agrees with all 16 of its songs)
 SHOW_SONGS = {
     "MLB 06 The Show": {
         1: ("Going Through Changes", "Army of Me", ""), 2: ("Prototype", "City Sleeps", ""),
@@ -267,29 +267,27 @@ SHOW_SONGS = {
         106: ("We Got the Beat", "Talib Kweli", "Beautiful Struggle"),
         108: ("The Ace, The Only", "Atlas Plug", "2 Days or Die"), 109: ("Listening", "The Used", "In Love & Death"),
         111: ("It's Happening", "White Light Motorcade", "Thank You Goodnight"),
-        113: ("Get Your Boogie On", "Young M.C.", "Young Man Moving"),
+        113: ("Get Your Boogie On", "Young M.C.", "Young M.C."),
         114: ("Bring Me Down", "Pillar", "Where Do We Go From Here"),
         115: ("Adding to the Noise", "Switchfoot", "Beautiful Letdown"), 117: ("No Way Out", "Theory of a Dead Man", "Gasoline"),
-        105: ("Track 106", "Papa Roach, Acceptance or The High Speed Scene?", ""),
-        107: ("Track 108", "Papa Roach, Acceptance or The High Speed Scene?", ""),
-        112: ("Track 113", "Papa Roach, Acceptance or The High Speed Scene?", ""),
-        110: ("Track 111", "Bootsy & Friends or Thousand Foot Krutch?", ""),
-        116: ("Track 117", "Thousand Foot Krutch or Bootsy & Friends?", ""),
+        105: ("In Too Far", "Acceptance", "Phantoms"), 107: ("All About It", "The High Speed Scene", "The High Speed Scene"),
+        110: ("Play With Me", "Bootsy & Friends", "Bootsy & Friends"),
+        112: ("Done With You", "Papa Roach", "Getting Away With Murder"), 116: ("Rawkfist", "Thousand Foot Krutch", "Phenomenon"),
     },
 }
 SHOW_SONGS["MLB 08 The Show"] = {  # (by artist, as MLB 06's: "Blitzkrieg Bop" 2:12 is 281's 2:12, "Jailbreak",
     # "Low Rider" and "I'm Bad, I'm Nationwide" match theirs too)
     274: ("Award Tour", "A Tribe Called Quest", ""), 275: ("Suspicious Character", "The Blood Arm", ""),
-    276: ("The Fallen (Remixed by Justice)", "Franz Ferdinand", ""), 277: ("My Best Fiend", "Hot Hot Heat", ""),
+    276: ("The Fallen (Ruined by Justice)", "Franz Ferdinand", ""), 277: ("My Best Fiend", "Hot Hot Heat", ""),
     278: ("Out of Control (State of Emotion) (XXXChange Remix)", "Kenna", ""), 279: ("Sweep The Leg", "No More Kings", ""),
     280: ("In the Fade", "Queens of the Stone Age", ""), 281: ("Blitzkrieg Bop", "Ramones", ""),
     282: ("Jailbreak", "Thin Lizzy", ""), 283: ("Low Rider", "War", ""), 284: ("I'm Bad, I'm Nationwide", "ZZ Top", ""),
 }
-SHOW_SONGS["MLB 11 The Show"] = {  # (by artist; it has one long file more than songs, 221, 6:11)
+SHOW_SONGS["MLB 11 The Show"] = {  # (by artist, 12 songs in its credits for 12 files: 219 to 221 by that order, not by their lengths)
     214: ("Beautiful Disaster", "311", ""), 215: ("100%", "Big Pun", ""), 216: ("Go Outside", "Cults", ""),
     217: ("Free Ride", "Edgar Winter Group", ""), 218: ("New York City Moves to the Sound of L.A.", "Funeral Party", ""),
-    219: ("I've Got Friends", "Manchester Orchestra", ""),
-    220: ("Congratulations (Erol Alkan Remix)", "MGMT", ""), 221: ("Track 222", "MGMT's remix, or another track?", ""),
+    219: ("Blow Up", "J. Cole", ""), 220: ("I've Got Friends", "Manchester Orchestra", ""),
+    221: ("Congratulations (Erol Alkan Remix)", "MGMT", ""),
     222: ("Little Secrets", "Passion Pit", ""), 223: ("Wild Ones", "The Rassle", ""), 224: ("Let's Go", "The Scissors", ""),
     225: ("Fader (Adam Freeland Remix)", "The Temper Trap", ""),
 }
@@ -324,7 +322,7 @@ SOUNDTRACKS = {
         ("The Proposition", "The Budos Band"), ("How You Like Me Now (Beats Mix)", "The Heavy"),
         ("Haunt My Mind", "The New Regime"), ("Babel On", "The Soundtrack of Our Lives"), ("Rules", "We Are Scientists"),
         ("Look Alive!", "Zodiac Death Valley")],
-    "MLB 11 The Show": [(t, a) for k, (t, a, _) in sorted(SHOW_SONGS["MLB 11 The Show"].items()) if k != 221],
+    "MLB 11 The Show": [(t, a) for k, (t, a, _) in sorted(SHOW_SONGS["MLB 11 The Show"].items())],
     "MLB 12 The Show": [
         ("She's Enough", "Atmosphere"), ("Devil Is a Lady", "The Chain Gang of 1974"), ("No Love", "Hooray for Earth"),
         ("U Got the Look", "JEFF the Brotherhood"), ("New Lands", "Justice"), ("Gold on the Ceiling", "The Black Keys"),
@@ -344,7 +342,7 @@ SOUNDTRACKS = {
         ("Fire and Brimstone", "Link Wray"), ("Ain't No Future In Yo' Frontin'", "MC Breed"),
         ("This is a Game", "Nick Waterhouse"), ("Gold", "Sir Sly"), ("Creepin' Jenny", "The Pack A.D.")],
     "MLB 15 The Show": [
-        ("A Taste of Silver", "Until the Ribbon Breaks"), ("Attack", "Conway"), ("Everything Is Wrong", "Interpol"),
+        ("A Taste of Silver", "Until the Ribbon Breaks"), ("Attack", "Conway"), ("Left For Dead", "Bass Drum of Death"), ("Everything Is Wrong", "Interpol"),
         ("Freedom (feat. Jack Tyson-Charles)", "Lack of Afro"), ("Fresh Static Snow", "Porter Robinson"),
         ("Ingredients", "Stillwater Giants"), ("Love the Lie", "Zodiac Death Valley"),
         ("Nothin' Left", "Death From Above 1979"), ("Rent I Pay", "Spoon"), ("Skye Right (feat. Sharks)", "Harry Fraud")],

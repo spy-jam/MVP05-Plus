@@ -1,13 +1,14 @@
 // Batter Pitcher Duel, a mode EA left out: its screens, its scoreboard (INGAMEBPD) and its place in the menus' flow are on
 // the disc, but nothing made the game or kept the score. One batter against one pitcher, no fielders: strikes, outs and
 // strikeouts score for the pitcher, balls, hits and home runs for the batter, times how many he has had in a row (to 7),
-// and the first to 5,000 (10,000 for the longer game in its options) wins. Pitcher Showdown (type 2 in the setup) isn't
-// finished and has no row in the menu.
+// and the first to 5,000 (10,000 for the longer game in its options) wins.
+// Pitcher Showdown, the other one, is further down.
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -153,6 +154,19 @@ void Resolve(X86Context& ctx) {
 
 // the names, positions and the pitcher's pitches
 uint32_t Player(X86Context& ctx, uint32_t g, uint32_t team, uint32_t index) { return This(ctx, g, 0xB9670, {team, index}); }
+// the pitcher's pitches, on the buttons at this side of the screen (nothing else fills them for these two)
+void Pitches(X86Context& ctx, uint32_t gs, const char* side) {
+    const uint32_t row = This(ctx, gs, 0x1A5BD0, {kernel::G<uint8_t>(gs + 0x174), 1}) & 0xFF, hud = Screen(ctx, side);
+    for (uint32_t i = 0; hud && i < 5; i++) {
+        std::string at = std::string("PITCHTYPES/PITCH") + char('1' + i) + (i == 4 ? "/XBOX" : "");
+        uint32_t list = Part(ctx, hud, at + "/PITCH"), type = i ? Virtual(ctx, gs + 0xC64, 0x10, {1 + 5 * i, row}) : 15;
+        Show(ctx, Part(ctx, hud, at + "/METER"), false);
+        if (!list) continue;
+        kernel::CallGuest(ctx, 0x1DEB20, {list});
+        Virtual(ctx, list + 0xDC, 0x14, {type});
+        if (i && !type) Show(ctx, list, false);
+    }
+}
 void Introduce(X86Context& ctx) {
     uint32_t g = duel.game, h = duel.hud, gs = R32(R32(g + 0x6F4) + 0x14);
     This(ctx, 0, 0x22AFA0, {g, Part(ctx, h, "HRGAMEPLAY/BATTER")});
@@ -165,21 +179,8 @@ void Introduce(X86Context& ctx) {
         uint32_t text = kernel::CallGuest(ctx, 0x1E02F0, {This(ctx, pitcher + 0x56C, 0x87790, {5})});
         if (uint32_t p = Part(ctx, h, "HRGAMEPLAY/PITCHER/PLAYER/POSITION")) Virtual(ctx, p, 0x6C, {text});
     }
-    uint32_t row = This(ctx, gs, 0x1A5BD0, {index, 1}) & 0xFF;
-    for (const char* side : {"HUDLEFT", "HUDRIGHT"}) {
-        uint32_t hud = Screen(ctx, side);
-        for (uint32_t i = 0; hud && i < 5; i++) {
-            std::string at = std::string("PITCHTYPES/PITCH") + char('1' + i) + (i == 4 ? "/XBOX" : "");
-            uint32_t list = Part(ctx, hud, at + "/PITCH"), type = i ? Virtual(ctx, gs + 0xC64, 0x10, {1 + 5 * i, row}) : 15;
-            Show(ctx, Part(ctx, hud, at + "/METER"), false);
-            if (!list) continue;
-            kernel::CallGuest(ctx, 0x1DEB20, {list});
-            Virtual(ctx, list + 0xDC, 0x14, {type});
-            if (i && !type) Show(ctx, list, false);
-        }
-    }
+    for (const char* side : {"HUDLEFT", "HUDRIGHT"}) Pitches(ctx, gs, side);
 }
-
 void DrawDuel(X86Context& ctx) {
     uint32_t h = duel.hud;
     char t[32];
@@ -214,6 +215,135 @@ void Leave(X86Context& ctx, uint32_t hud, uint32_t player) {  // and to the menu
     kernel::W32(kernel::CallGuest(ctx, 0x20DDE0, {}) + 0x600, player);
     This(ctx, hud, 0x1E54E0, {});
 }
+// Pitcher Showdown: two pitchers, a half of the screen and a game each, and the same batters. The first to 3, 6 or 9
+// strikeouts wins. The game has it all, new batters included, but for the scoreboard (INGAMEPRS), which nothing fills.
+struct Half {
+    uint32_t game = 0, gs = 0, player = 0, clear_at = 0;
+    int outs = 0, balls = -1, strikes = -1;  // (outs: by strikeout)
+    bool dirty = true;
+};
+struct {
+    uint32_t made[2] = {}, hud = 0, frame = 0, over_at = 0;
+    Half half[2];
+    int target = 3;
+    bool on = false, over = false;
+} showdown;
+
+void HalfSays(X86Context& ctx, int i, const char* what) {
+    const std::string at = i ? "HRGAMEPLAY/P2HELP" : "HRGAMEPLAY/P1HELP";
+    Say(ctx, Part(ctx, showdown.hud, at + (i ? "/TX2" : "/TX1")), what);
+    Show(ctx, Part(ctx, showdown.hud, at), what[0] != 0);
+    showdown.half[i].clear_at = what[0] && !showdown.over ? showdown.frame + 120 : 0;
+}
+std::string PitcherName(X86Context& ctx, const Half& h) {
+    static uint32_t name = 0;
+    if (!name) name = New(ctx, 256);
+    const uint32_t pitcher = Player(ctx, h.game, 0, kernel::G<uint8_t>(h.gs + 0x174));
+    if (!pitcher) return "The pitcher";
+    kernel::CallGuest(ctx, 0x211A90, {name, pitcher, 1});
+    std::string s;
+    for (uint32_t a = name; s.size() < 40; a += 2)  // (two bytes a letter)
+        if (const uint16_t c = kernel::G<uint16_t>(a)) s += c < 0x100 ? char(c) : '?';
+        else break;
+    return s;
+}
+void DrawHalf(X86Context& ctx, int i) {
+    Half& h = showdown.half[i];
+    const std::string at = i ? "HRGAMEPLAY/PLAYER2/" : "HRGAMEPLAY/PLAYER1/";
+    const uint32_t hud = showdown.hud;
+    char t[32];
+    This(ctx, 0, 0x22AFA0, {h.game, Part(ctx, hud, at.substr(0, at.size() - 1))});
+    std::snprintf(t, sizeof t, "%d-%d", h.balls, h.strikes);
+    Say(ctx, Part(ctx, hud, at + "COUNTGROUP/COUNT"), t);
+    for (int n : {3, 6, 9}) {
+        const std::string lights = at + "STRIKEGROUP/STRIKEOUTS" + char('0' + n);
+        Show(ctx, Part(ctx, hud, lights), n == showdown.target);
+        for (int k = 1; k <= n && n == showdown.target; k++)
+            if (uint32_t b = Part(ctx, hud, lights + "/STRIKE" + char('0' + k))) Virtual(ctx, b, 0x34, {k <= h.outs});
+    }
+}
+void DressShowdown(X86Context& ctx) {  // what Home Run Showdown's scoreboard, which this one was made from, leaves in it
+    const uint32_t hud = showdown.hud;
+    for (const char* part : {"RESULTP1", "RESULTP2", "HRDMATCHUP", "HRGAMEPLAY/P1HELP", "HRGAMEPLAY/P2HELP"}) Show(ctx, Part(ctx, hud, part), false);
+    char t[24];
+    std::snprintf(t, sizeof t, "First to %d", showdown.target);
+    Say(ctx, Part(ctx, hud, "HRGAMEPLAY/BRANDING/AVGTEXT"), t);
+    for (int i : {0, 1}) {
+        const std::string at = i ? "HRGAMEPLAY/PLAYER2/" : "HRGAMEPLAY/PLAYER1/";
+        for (const char* part : {"HOMERUN", "STRIKE", "WALK", "ZONEGROUP", "SCORE", "PLAYER/AVG", "STRIKEGROUP/STRIKEVALUEP1", "STRIKEGROUP/STRIKEVALUEP2"}) Show(ctx, Part(ctx, hud, at + part), false);
+        Pitches(ctx, showdown.half[i].gs, i ? "HUDRIGHT" : "HUDLEFT");
+        showdown.half[i].dirty = true;
+    }
+}
+void ShowdownEvent(X86Context& ctx, uint32_t gs, uint32_t e) {
+    const int i = gs == showdown.half[1].gs;
+    Half& h = showdown.half[i];
+    if (h.gs != gs || showdown.over) return;
+    h.dirty = true;
+    if (e == 0x41) HalfSays(ctx, i, "Strike");
+    else if (e == 0x45) HalfSays(ctx, i, "Foul");
+    else if (e == 0x48) HalfSays(ctx, i, h.balls >= 3 ? "Walk" : "Ball");
+    else if (e == 0x7D) HalfSays(ctx, i, "Home run");
+    else if (e == 0x40) {
+        h.outs++;
+        HalfSays(ctx, i, "Strikeout");
+        LOGR("showdown: strikeouts %d - %d", showdown.half[0].outs, showdown.half[1].outs);
+        if (h.outs < showdown.target) return;
+        showdown.over = true;
+        showdown.over_at = showdown.frame + 240;
+        for (int k : {0, 1}) {
+            const std::string at = k ? "RESULTP2" : "RESULTP1";
+            Show(ctx, Part(ctx, showdown.hud, at), true);
+            Say(ctx, Part(ctx, showdown.hud, at + "/TX1"), k == i ? "WINNER!" : "LOSER!");
+        }
+        This(ctx, R32(0x657E6C), 0x1EE220, {0});
+        std::snprintf(result, sizeof result, "%s wins %d - %d", PitcherName(ctx, h).c_str(), h.outs, showdown.half[!i].outs);
+    }
+}
+void ShowdownFrame(X86Context& ctx) {
+    const uint32_t hud = Screen(ctx, "INGAMEPRS");
+    if (!showdown.on) {
+        if (!hud) return;
+        const uint32_t made[2] = {showdown.made[0], showdown.made[1]};
+        showdown = {};
+        result[0] = 0;
+        showdown.on = true;
+        for (int i : {0, 1}) {
+            showdown.made[i] = showdown.half[i].game = made[i];
+            showdown.half[i].gs = R32(R32(made[i] + 0x6F4) + 0x14);
+            for (uint32_t team : {0u, 0xE4Cu}) KeepLineup(ctx, showdown.half[i].gs + team);  // (for a rematch)
+        }
+        const uint32_t option = R32(R32(R32(made[0] + 0x6F4) + 0x10) + 0x160);
+        showdown.target = option < 3 ? 3 * int(option) + 3 : 3;
+        LOGR("showdown: started, first to %d", showdown.target);
+    }
+    if (hud != showdown.hud) {
+        showdown.hud = hud;
+        if (hud) {
+            Enter(ctx);
+            DressShowdown(ctx);
+        }
+    }
+    if (!hud) return;
+    showdown.frame++;
+    if (showdown.over_at && showdown.frame >= showdown.over_at) {
+        showdown.over_at = 0;
+        Leave(ctx, hud, 0);
+        Event(ctx, "GAMEOVER");
+        return;
+    }
+    for (int i : {0, 1}) {
+        Half& h = showdown.half[i];
+        const int strikes = kernel::G<uint8_t>(h.gs + 0x1C9A), balls = kernel::G<uint8_t>(h.gs + 0x1C9B);
+        if (h.clear_at && showdown.frame >= h.clear_at) HalfSays(ctx, i, "");
+        if (strikes == h.strikes && balls == h.balls && !h.dirty) continue;
+        h.strikes = strikes;
+        h.balls = balls;
+        h.dirty = false;
+        DrawHalf(ctx, i);
+    }
+}
+
 void DuelFrame(X86Context& ctx, uint32_t g) {
     uint32_t hud = Screen(ctx, "INGAMEBPD");
     if (duel.game != g) {
@@ -260,14 +390,37 @@ void DuelFrame(X86Context& ctx, uint32_t g) {
 }
 }  // namespace
 
+// The games made: the Duel's one here; the Showdown's two are Home Run Showdown's (1 in the setup: its two halves of the
+// screen, each a game with a copy of the setup), made as the pitchers' kind (3).
+bool g_showdown = false;
+X86_EXTERN_FUNC(__imp__sub_000DC230);
+X86_FUNC(sub_000DC230) {
+    if (g_showdown && R32(ctx.esp + 8) == 2) {
+        kernel::W32(ctx.esp + 8, 3);
+        showdown.made[R32(ctx.esp + 16) & 1] = ctx.ecx;
+    }
+    __imp__sub_000DC230(ctx, base);
+}
+// Home Run Showdown's scoreboard code (thiscall: the games, how many) looks for its own screen: the plain one instead
+X86_EXTERN_FUNC(__imp__sub_002025E0);
+X86_EXTERN_FUNC(__imp__sub_002026B0);
+X86_FUNC(sub_002025E0) { g_showdown ? __imp__sub_002026B0(ctx, base) : __imp__sub_002025E0(ctx, base); }
 X86_EXTERN_FUNC(__imp__sub_0026ECC0);
 X86_FUNC(sub_0026ECC0) {
     uint32_t game = R32(ctx.esp + 4), setup = R32(game + 0x10), type = R32(setup + 0x78);
-    if (type == kDuel || type == kPitcherShowdown) {
+    if (type == kPitcherShowdown) {
+        kernel::W32(setup + 0x78, 1);
+        g_showdown = true;
+        __imp__sub_0026ECC0(ctx, base);
+        g_showdown = false;
+        kernel::W32(setup + 0x78, type);
+        return;
+    }
+    if (type == kDuel) {
         This(ctx, game, 0x18D070, {uint32_t(ctx.esp * 2654435761u)});
-        uint32_t games = New(ctx, 8), n = 1;
-        kernel::W32(games, MakeGame(ctx, game, type + 1, R32(0x5E06F0), 0));
-        This(ctx, New(ctx, 0x448), 0x2026B0, {games, n});
+        uint32_t games = New(ctx, 8);
+        kernel::W32(games, MakeGame(ctx, game, 4, R32(0x5E06F0), 0));
+        This(ctx, New(ctx, 0x448), 0x2026B0, {games, 1});
         kernel::W32(setup + 0x78, 2);
         __imp__sub_0026ECC0(ctx, base);
         kernel::W32(setup + 0x78, type);
@@ -336,8 +489,11 @@ X86_FUNC(sub_0026A960) {
     __imp__sub_0026A960(ctx, base);
     uint32_t scenes = R32(0x659E24), g = scenes ? R32(scenes + 8) : 0;
     if (restarting) return;
-    if (g && R32(g + 0x6F0) == 4) DuelFrame(ctx, g);
+    const uint32_t type = g ? R32(g + 0x6F0) : 0;
+    if (type == 4) DuelFrame(ctx, g);
     else duel.game = 0;
+    if (type == 3 && showdown.made[0] && showdown.made[1]) ShowdownFrame(ctx);
+    else showdown.on = false;
 }
 
 // A ball (0xD3060: the game, whether it keeps the path a hit one will take). Only real games and the batting and fielding
@@ -354,6 +510,7 @@ X86_FUNC(sub_000D3060) {
 X86_EXTERN_FUNC(__imp__sub_001D0830);
 X86_FUNC(sub_001D0830) {
     uint32_t e = R32(ctx.esp + 4);
+    if (showdown.on) ShowdownEvent(ctx, R32(ctx.ecx + 0x14), e);
     if (duel.game) {
         if (e == 0x31) duel.hit_at = duel.land_at = duel.bounced = duel.contact = 0;
         else if (e == 0x04) duel.contact = duel.frame;
@@ -386,8 +543,8 @@ X86_FUNC(sub_0020E8F0) {
 // Start: their screens have no code of their own to pause with
 X86_EXTERN_FUNC(__imp__sub_001EFDA0);
 X86_FUNC(sub_001EFDA0) {
-    uint32_t player = R32(ctx.esp + 4), hud = duel.game ? Screen(ctx, "INGAMEBPD") : 0;
-    if (!hud || duel.over) return __imp__sub_001EFDA0(ctx, base);
+    uint32_t player = R32(ctx.esp + 4), hud = duel.game ? Screen(ctx, "INGAMEBPD") : showdown.on ? Screen(ctx, "INGAMEPRS") : 0;
+    if (!hud || duel.over || (showdown.on && showdown.over)) return __imp__sub_001EFDA0(ctx, base);
     Leave(ctx, hud, player);
     Event(ctx, "START");
     kernel::Return(ctx, 1, 1);
@@ -415,6 +572,7 @@ X86_FUNC(sub_00218AA0) {
             kernel::W32(R32(0x65A690) + 0x18, 2);
             Event(ctx, "REMATCH");
             duel.game = 0;
+            showdown.on = false;
             restarting = true;
             return kernel::Return(ctx, 0, 0);
         }
@@ -426,7 +584,10 @@ X86_FUNC(sub_00218AA0) {
 // row's name is the event it sends: BPD is still in feflow.txt with everything after it. The row is Scenario's again, one
 // lower, with EA's own words for it, and the frame around the rows is as much taller.
 namespace {
-constexpr int kRow = 25, kDuelText = 706;  // (feeng.loc: "Batter Pitcher Duel")
+constexpr int kRow = 25;
+struct Mode { const char* event; int text; };  // (feeng.loc's names)
+constexpr Mode kModes[] = {{"BPD", 706}, {"PSHOW", 705}};
+constexpr int kMore = int(std::size(kModes));
 
 std::string Moved(const std::string& line, int down, int taller) {  // "  SH:F5,1,0,x,y,w,h,...": the fourth and sixth numbers
     size_t at[8] = {}, n = 0;
@@ -464,25 +625,27 @@ std::string WithDuel(const std::string& text) {
         for (size_t i = from; i < to; i++) scenario |= key(lines[i]) == "BU:SCENARIO";
         const int last = std::atoi(lines[from].c_str() + lines[from].find('Y') + 1), n = last + 1;
         if (!scenario || key(lines[from]) != "GR:X0Y" + std::to_string(last)) continue;
-        std::vector<std::string> row;
-        for (size_t i = from; i < to; i++) {
-            std::string l = Moved(lines[i], kRow, 0);
-            Swap(l, "GR:X0Y" + std::to_string(last), "GR:X0Y" + std::to_string(n));
-            Swap(l, "FC:SCENBACK", "FC:BPDBACK");
-            Swap(l, "BU:SCENARIO", "BU:BPD");
-            Swap(l, "BU:SCEN1", "BU:BPD1");
-            Swap(l, "TB:SCEN,", "TB:BPDT,");
-            Swap(l, "TB:TB", "TB:BP");
-            Swap(l, ".ffn,1351,", ".ffn," + std::to_string(kDuelText) + ",");
-            row.push_back(l);
-        }
+        std::vector<std::string> row;  // (the lowest first, as the others are)
+        for (int m = kMore; m-- > 0;)
+            for (size_t i = from; i < to; i++) {
+                const std::string event = kModes[m].event;
+                std::string l = Moved(lines[i], kRow * (m + 1), 0);
+                Swap(l, "GR:X0Y" + std::to_string(last), "GR:X0Y" + std::to_string(n + m));
+                Swap(l, "FC:SCENBACK", "FC:" + event + "BACK");
+                Swap(l, "BU:SCENARIO", "BU:" + event);
+                Swap(l, "BU:SCEN1", "BU:" + event + "1");
+                Swap(l, "TB:SCEN,", "TB:" + event + "T,");
+                Swap(l, "TB:TB", "TB:" + event);
+                Swap(l, ".ffn,1351,", ".ffn," + std::to_string(kModes[m].text) + ",");
+                row.push_back(l);
+            }
         const std::string grid = ",1," + std::to_string(n) + ",1," + std::to_string(n) + ",";
-        Swap(lines[menu], grid, ",1," + std::to_string(n + 1) + ",1," + std::to_string(n + 1) + ",");
+        Swap(lines[menu], grid, ",1," + std::to_string(n + kMore) + ",1," + std::to_string(n + kMore) + ",");
         // the frame: back to the start of this screen, its sides taller and its foot lower
         for (size_t i = menu; i-- > 0 && deep(lines[i]) > 0;) {
             const std::string k = key(lines[i]);
-            if (k == "SH:F4" || k == "SH:F5" || k == "SH:F6" || k == "RT:RT2" || k == "SH:GRADIENT2") lines[i] = Moved(lines[i], 0, kRow);
-            else if (k == "SH:F7" || k == "SH:F8" || k == "SH:F9") lines[i] = Moved(lines[i], kRow, 0);
+            if (k == "SH:F4" || k == "SH:F5" || k == "SH:F6" || k == "RT:RT2" || k == "SH:GRADIENT2") lines[i] = Moved(lines[i], 0, kRow * kMore);
+            else if (k == "SH:F7" || k == "SH:F8" || k == "SH:F9") lines[i] = Moved(lines[i], kRow * kMore, 0);
         }
         lines.insert(lines.begin() + from, row.begin(), row.end());
         menu = from + row.size();
