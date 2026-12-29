@@ -44,6 +44,7 @@ RATINGS = ("bunting", "speed", "arm", "accuracy", "fielding", "range", "durabili
 _STANCE = [0, 4, 6] * 3 + [1] * 9 + [3] * 9 + [2] * 9
 # 06's deliveries: overhand, three-quarter, side, ... ; 05's 0-2 three-quarter, 4 knuckleball, 5-7 overhand, 8 side, 9 sub
 _DELIVERY = [5, 6, 7, 0, 1, 2, 8, 5, 6, 7, 0, 1, 2, 8, 8, 8, 9, 5, 6, 7, 0, 1, 2, 8, 8, 9, 4]
+own_deliveries = lambda: False  # whether the game has MVP 06's, 59 on (the Launcher sets it: windups06.py)
 # the way each type usually breaks for a right-hander (editor05.BREAKS; a left-hander's is 8 less it)
 _WAY = {1: 4, 2: 4, 3: 4, 4: 3, 5: 4, 6: 6, 7: 4, 8: 3, 9: 7, 10: 3, 11: 4, 12: 4, 13: 4, 14: 6}
 
@@ -182,7 +183,8 @@ def players(p, tags):
                     continue
                 q = pitching + 4 + 20 * prows[key]
                 f["pitching"] = {n: _get(p, q, b) for n, b in _T.items()}
-                f["pitching"]["delivery"] = _DELIVERY[min(f["pitching"]["delivery"], 26)]
+                n = min(f["pitching"]["delivery"], 26)
+                f["pitching"]["delivery"] = 59 + n if own_deliveries() else _DELIVERY[n]
                 f["pitches"] = [_pitch(p, q, n, f["throws"]) for n in range(4)]
             f["score"] = _score(f)
             out.append(f)

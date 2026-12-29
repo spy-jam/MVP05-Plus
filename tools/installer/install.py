@@ -3969,6 +3969,8 @@ def mods_tab(tabs, root, tk, ttk):
     bar.grid(row=3, column=0, sticky="we", pady=(8, 0))
     add_btn = ttk.Button(bar, text="Add a mod\u2026", command=lambda: add_menu())
     add_btn.pack(side="left")
+    six_btn = ttk.Button(bar, text="MVP 06 deliveries\u2026", command=lambda: deliveries06())
+    six_btn.pack(side="left", padx=(6, 0))
     ttk.Button(bar, text="Open mods folder", command=lambda: open_folder(MD.mods_dir(root))).pack(side="right")
     hint = ttk.Label(bar, text="", foreground="#888")
     hint.pack(side="left", padx=10)
@@ -4080,6 +4082,50 @@ def mods_tab(tabs, root, tk, ttk):
             m.grab_release()
 
     tree.bind("<Button-3>", context)
+
+    def deliveries06():
+        """The mod "MVP 06 Deliveries" made from the player's MVP 2006 (windups06.py): its MVP06-Plus found, or its disc
+        chosen."""
+        import updater
+        import windups06 as W
+        from tkinter import messagebox
+        if not MD.Assets(root):
+            say("Install the game first (the Install tab).", "#a33")
+            return
+        if updater.game_running():
+            say("Close MVP05.exe first.", "#a33")
+            return
+        src = W.find06(root, launcher_option(root, "mvp06_folder", ""))
+        if not messagebox.askokcancel("MVP 06 deliveries", (
+                "MVP 06's 27 pitching deliveries in MVP 05. Give them to your pitchers in the Save Editor. Made from your "
+                "own MVP 06 NCAA Baseball for Xbox.\n\n" +
+                (f"Found: {src}" if src else "Next: pick your MVP 06 Xbox disc (.iso).") +
+                "\n\nWith the mod off, those pitchers use the closest MVP 05 delivery."), parent=frm):
+            return
+        if not src:
+            src = filedialog.askopenfilename(title="Your MVP 06 NCAA Baseball Xbox disc", parent=frm, filetypes=[
+                ("Xbox disc, or default.xbe", "*.iso *.xiso *.xbe"), ("All files", "*.*")])
+            if not src:
+                return
+            src = os.path.dirname(src) if src.lower().endswith(".xbe") else os.path.normpath(src)
+        six_btn.configure(state="disabled")
+
+        def finish(text, colour):
+            six_btn.configure(state="normal")
+            refresh(W.NAME)
+            say(text, colour)
+
+        def work():
+            try:
+                W.make(root, src, lambda text: frm.after(0, lambda: say(text, "#666")))
+                done = "MVP 06 deliveries on. They're in the Save Editor's list of deliveries, after MVP 05's.", "#1a7f37"
+            except (W.WindupError, discs.DiscError, OSError) as e:
+                done = f"Stopped: {e}", "#a33"
+            except Exception:
+                done = "Something went wrong:\n" + traceback.format_exc(limit=-3), "#a33"
+            frm.after(0, lambda: finish(*done))
+
+        threading.Thread(target=work, daemon=True).start()
 
     def add_menu():
         m = tk.Menu(frm, tearoff=0)
@@ -5210,6 +5256,8 @@ def draft_class_tool(frm, root, tk, ttk):
     """Draft Class (draft05.py): the juniors and seniors of an MVP 06 save for a dynasty's winters; the game puts them
     in its rookies' places (src/common/draft_class.h)."""
     import draft05 as DC
+    import windups06
+    DC.own_deliveries = lambda: windups06.installed(root)
     import saves05 as S
     from tkinter import filedialog, messagebox
 
@@ -6206,7 +6254,13 @@ def save_editor_tool(frm, root, tk, ttk):
     (team_changer_tool). Each change backs the save up first."""
     import editor05 as E
     import saves05 as S
+    import windups06
     from tkinter import filedialog
+
+    E.mod06 = lambda: windups06.installed(root)  # (its deliveries are in the list with the mod on)
+    def names_of(box, n):  # (looked up as the list opens: the mod may have been turned on since)
+        box.configure(postcommand=lambda: box.configure(values=E.named_list(n)))
+        return box
 
     frm.columnconfigure(1, weight=1)
     ttk.Label(frm, text="Dynasty/Roster/Owner Save Editor", font=("Segoe UI", 10, "bold")).grid(
@@ -6446,7 +6500,8 @@ def save_editor_tool(frm, root, tk, ttk):
         pdet[n] = tk.StringVar()
         ttk.Label(top, text=E.DETAIL[n][1]).grid(row=1, column=2 * c, sticky="w", padx=(4 if c == 0 else 14, 4),
                                                  pady=(4, 0))
-        (ttk.Combobox(top, textvariable=pdet[n], values=E.named_list(n), state="readonly", width=13) if n in E.NAMED else
+        (names_of(ttk.Combobox(top, textvariable=pdet[n], values=E.named_list(n), state="readonly", width=16), n)
+         if n in E.NAMED else
          ttk.Spinbox(top, textvariable=pdet[n], from_=0, to=100, width=6)).grid(row=1, column=2 * c + 1, pady=(4, 0),
                                                                                 columnspan=2 if n in E.NAMED else 1)
     grid = ttk.Frame(pf)
@@ -7834,7 +7889,7 @@ def save_editor_tool(frm, root, tk, ttk):
         v = tk.StringVar() if kind != "b" else tk.BooleanVar()
         top = 100 if kind in ("r", "%") else (1 << w_) - 1
         wd = ttk.Checkbutton(parent, variable=v) if kind == "b" else \
-            ttk.Combobox(parent, textvariable=v, values=E.named_list(name), width=13) if name in E.NAMED else \
+            names_of(ttk.Combobox(parent, textvariable=v, values=E.named_list(name), width=16), name) if name in E.NAMED else \
             ttk.Spinbox(parent, textvariable=v, from_=0, to=top, width=width)
         wd.grid(row=r, column=c, padx=2, pady=1, sticky="w")
         dvars[name], dwidgets[name] = v, wd

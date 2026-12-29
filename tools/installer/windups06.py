@@ -14,10 +14,12 @@ import os
 import re
 import struct
 
+import discs
 import mods
 import schedules
 
 NAME = "MVP 06 Deliveries"
+TITLE06 = 0x4541008D
 FIRST, COUNT = 59, 27
 ANIMS, DATAFILE = "data/anims/anims.big", "data/datafile/datafile.big"
 STAMP05, STAMP06, LAST05, LAST06 = 0x443, 0x1558, 61, 62
@@ -208,7 +210,42 @@ def _longer(line, more):
 
 # ---- the mod ---------------------------------------------------------------------------------------------------
 
+def _is06(folder):
+    try:
+        with open(os.path.join(folder, "default.xbe"), "rb") as f:
+            return discs.xbe_title(f.read())[0] == TITLE06
+    except (OSError, IndexError, ValueError, struct.error, discs.DiscError):
+        return False
+
+
+def find06(root, *places):
+    """The game files of an MVP06-Plus: in one of places, or in a folder beside this one (or beside its own); None if none"""
+    for p in places:
+        for folder in (os.path.join(p, "assets"), p) if p else ():
+            if _is06(folder):
+                return folder
+    here = os.path.realpath(root)
+    for up in (os.path.dirname(here), os.path.dirname(os.path.dirname(here))):
+        try:
+            names = sorted(os.listdir(up), key=lambda n: ("mvp06" not in n.lower(), n.lower()))
+        except OSError:
+            continue
+        for n in names[:200]:
+            for folder in (os.path.join(up, n, "assets"), os.path.join(up, n)):
+                if _is06(folder):
+                    return folder
+    return None
+
+
 def _read(folder, rel):
+    if os.path.isfile(folder):  # (a disc image)
+        disc = discs.XboxImage(folder)
+        try:
+            return disc.read(rel)
+        except KeyError:
+            raise WindupError("that isn't MVP 06's Xbox disc")
+        finally:
+            disc.close()
     for sub in ("assets", ""):
         p = os.path.join(folder, sub, *rel.split("/"))
         if os.path.isfile(p):
@@ -255,8 +292,14 @@ def make(root, folder06, say=lambda text: None):
         os.replace(p + ".new", p)
     mods.write_info(root, NAME, {"name": NAME, "description": "MVP 06's 27 deliveries, made from your own two games. "
                                                               "Give them to pitchers in the Save Editor."})
+    items = mods.read_list(root)
+    if NAME not in [n for n, _ in items]:
+        items.append((NAME, True))
+    mods.write_list(root, [(n, on or n == NAME) for n, on in items])
     return NAME
 
 
 def installed(root):
-    return any(n == NAME and on for n, on in mods.read_list(root))
+    """whether it's on (and hasn't been emptied)"""
+    return (any(n == NAME and on for n, on in mods.read_list(root)) and
+            all(os.path.isfile(os.path.join(mods.mods_dir(root), NAME, *rel.split("/"))) for rel in (ANIMS, DATAFILE)))
