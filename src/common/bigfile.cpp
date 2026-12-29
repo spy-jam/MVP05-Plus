@@ -199,7 +199,11 @@ bool Write(const fs::path& path, const Archive& a) {
     std::memcpy(&o[4], &total, 4);  // little endian, as EA's
     std::ofstream f(path, std::ios::binary);
     f.write(reinterpret_cast<const char*>(o.data()), std::streamsize(o.size()));
-    return bool(f);
+    f.close();
+    if (f) return true;
+    std::error_code ec;  // (a full disk: half a file would be loaded in place of the game's)
+    fs::remove(path, ec);
+    return false;
 }
 
 bool Text(const Entry& e, std::string& out) {
