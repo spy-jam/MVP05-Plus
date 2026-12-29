@@ -38,6 +38,14 @@ def run(src):
         mh=[x for x in ed.roster(KC) if x and not pit(x) and x not in (k,fa,up)][0]; mp=[x for x in ed.roster(NY) if x and pit(x) and x!=g][1]
         ed.trade(KC,[mh],NY,[mp],db.franchises,db=db); ft=ft+(mh,mp)
         found=ed.find_trades(KC,NY,want=[x for x in ed.roster(NY) if pit(x)][:1],db=db)
+        # a pitcher sent for a hitter by a club with someone on its disabled list: its staff's lists get shorter, and
+        # the disabled lists and trading blocks after them stay as they were (less the two traded)
+        et=E.open_save(src); dl=N._placed(bytes(et.x))[1]; tb=N._trade_blocks(bytes(et.x)); tails=True
+        for c in sorted({v[0] for v in dl.values() if v[0]<30})[:4]:
+            o_=(c+3)%30; ps=[x for v in ("MR","LR") for x in et.lineups(c)["roles"][v]]; hs=[x for x in et.roster(o_) if x and et.positions(x)[0] not in E.PITCHER]
+            et.trade(c,ps[:1],o_,hs[-1:],db.franchises)
+            tb={q:[x for x in v if not (q==c and x==ps[0]) and not (q==o_ and x==hs[-1])] for q,v in tb.items()}
+            tails=tails and N._placed(bytes(et.x))[1]==dl and N._trade_blocks(bytes(et.x))==tb
     if dyn:
         hurt=[x for x,row in ed._rows().items() if row<3250 and x and ed.injury(x)]
         if hurt: ed.set_injury_days(hurt[0], 3)
@@ -55,6 +63,7 @@ def run(src):
     cv=e2.cpu_view(KC,[a[0]],[b[0]])
     checks["cpu_view"]=(set(cv)>={"ok","gain","loss","why","worth"} and all(0<w<2 for w in cv["worth"].values()))
     if ft:
+        checks["mixed_trade_tails"]=tails
         okstaff=lambda c: all(e2.positions(x)[0] in E.PITCHER for v in e2.lineups(c)["roles"].values() for x in v) and all(x is None or e2.positions(x)[0] not in E.PITCHER for L in e2.lineups(c)["lineups"] for x,pp in L if pp!="P")
         checks["mixed_trade"]=ft[2] in e2.roster(NY) and ft[3] in e2.roster(KC) and okstaff(KC) and okstaff(NY) and sum(len(v) for v in e2.lineups(NY)["roles"].values())==sum(1 for x in e2.roster(NY) if x and e2.positions(x)[0] in E.PITCHER)
         checks["farm_trade"]=ft[0] in e2.roster(NY) and ft[1] in e2.roster(fm[0]) and bool(found) and all(e2.cpu_view(NY,t["give"],t["want"])["ok"] for t in found[:3])

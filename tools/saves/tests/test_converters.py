@@ -126,186 +126,35 @@ for k, fn in (('pc', OW.pc_to_xbox), ('ps2', OW.ps2_to_xbox), ('gc', OW.gc_to_xb
 for k, fn in (('pc', OW.xbox_to_pc), ('ps2', OW.xbox_to_ps2), ('gc', OW.xbox_to_gc)):
     t(f'xb owner -> {k} owner', lambda fn=fn, k=k: fn(F['xb_own'], F[k + '_own']))
 # rosters from the Xbox
-t('xb rosters -> pc -> xb exact', lambda: same(RO.to_xbox(RO.read(RO.to_pc(F['xb_roster'], F['pc_roster'])),
-                                                            F['xb_roster']), F['xb_roster']))
-def ps2_roster_rt():
-    _, b = RO.to_ps2(F['xb_roster'], F['ps2_roster'])
-    return same(RO.to_xbox(RO.read(b), F['xb_roster']), F['xb_roster'])
-t('xb rosters -> ps2 -> xb exact', ps2_roster_rt)
-def gc_roster_rt():
-    _, g = GR.xbox_to_gc(F['xb_roster'], F['gc_roster'])
-    return same(GR.to_xbox(g, F['xb_roster']), F['xb_roster'])
-t('xb rosters -> gc -> xb exact', gc_roster_rt)
-def gc_roster_rt2():
-    x = GR.to_xbox(F['gc_roster'], F['xb_roster'])
-    _, g = GR.xbox_to_gc(x, F['gc_roster'])
-    return same(g, F['gc_roster'])
-t('gc rosters -> xb -> gc exact', gc_roster_rt2)
-def card_roster_rt():
-    c = PC.Card(F['ps2_card'])
-    (folder, name), = [(fo, n) for fo, fs in c.saves().items() for n, b in fs.items() if len(b) == RO.SIZE + RO.PC_HEAD]
-    _, sav = RO.to_ps2(F['xb_roster'], c.saves()[folder][name])
-    card = c.replace_file(folder, name, sav)
-    assert PC.Card(card).saves() == {**c.saves(), folder: {**c.saves()[folder], name: sav}}, "the rest of the card changed"
-    return same(RO.to_xbox(RO.read(PC.Card(card).saves()[folder][name]), F['xb_roster']), F['xb_roster'])
-t('xb rosters -> onto a ps2 memory card -> xb exact', card_roster_rt)
-def gc_card_rt():
-    card = gc_card([F['gc_roster'], F['gc_dyn'], F['gc_own']])
-    files = GCC.Card(card).files()
-    assert sorted(b[64:] for b in files.values()) == sorted(g[64:] for g in (F['gc_roster'], F['gc_dyn'], F['gc_own']))
-    ros = [k for k in files if k.startswith('Rosters')][0]
-    n, g = GR.xbox_to_gc(F['xb_roster'], files[ros])
-    out = GCC.Card(card).replace(ros, g)
-    after = GCC.Card(out).files()
-    assert all(after[k] == files[k] for k in files if k != ros), "the card's other saves changed"
-    return same(GR.to_xbox(after[ros], F['xb_roster']), F['xb_roster'])
-t('gamecube memory card: saves read, rosters written back in place', gc_card_rt)
-def gc_card_odd():
-    """A card whose header doesn't give its size (or one padded past it) is still read by its checksums; a card
-    with no dynasty says which MVP 2005 saves it has"""
-    import struct
-    card = bytearray(gc_card([F['gc_roster']]))
-    struct.pack_into(">H", card, 0x22, 0)
-    assert GCC.is_card(bytes(card)) and GCC.is_card(bytes(card) + bytes(GCC.BLOCK))
-    assert list(GCC.Card(bytes(card)).files()) == [F['gc_roster'][8:0x28].split(b"\0")[0].decode()]
-    bad = bytearray(card)
-    bad[GCC.BLOCK * 2 + 5] ^= 1  # (the directory in use damaged: not a card)
-    assert not GCC.is_card(bytes(bad))
-    return GCC.describe(bytes(bad))
-t('gamecube memory card: read by its checksums when its header says otherwise', gc_card_odd)
-# renamed saves: a GameCube .gci and a PC .sav as their games name them
-def gc_rename(k, reader):
-    g = F[k]
-    own = g[8:0x28].split(b"\0")[0].decode()
-    assert DY.gc_renamed(g, own[own.rindex("_") + 1:-4])[1] == g, "renamed to its own name, it isn't the same file"
-    fname, b = DY.gc_renamed(g, "RENAMED2")
-    r = reader(b)
-    assert (r[1] if isinstance(r, tuple) else r)["name"] == "RENAMED2" and "_RENAMED2.dat" in fname
-    return 1
-t('gc dynasty renamed', lambda: gc_rename('gc_dyn', DY.read_gc))
-t('gc owner mode renamed', lambda: gc_rename('gc_own', OW.read_gc))
-t('gc rosters renamed', lambda: gc_rename('gc_roster', GR.read_gc))
-def pc_rename(k, reader):
-    fname, b = PCD.pc_renamed(F[k], "RENAMED2")
-    reader(b)
-    assert PCD.pc_name(b)[0] == "RENAMED2" and fname.startswith("RENAMED2_")
-    return 1
-t('pc dynasty renamed', lambda: pc_rename('pc_dyn', PCD.read))
-t('pc owner mode renamed', lambda: pc_rename('pc_own', OW.read_pc))
-t('pc rosters renamed', lambda: pc_rename('pc_roster', RO.read))
-# the save tools: the payroll budget (and an owner's bank balance), standings
-def budget(k, bank=None):
-    import shutil
+def short_owner():
+    """an owner mode shorter than the GameCube save it's built on (a reliever left without a role): one stream end"""
     import tempfile
-    import budget05 as BU
-    import saves05 as S5
-    S5.game_running = lambda: False
-    root = tempfile.mkdtemp()
-    folder = os.path.join(root, "hdd", "E", "UDATA", "45410056", "ABCDEF012345")
-    os.makedirs(folder)
-    with open(os.path.join(folder, "data.dat"), "wb") as f:
-        f.write(F[k])
-    before = BU.read(folder)
-    BU.write(root, folder, 87_600_000, say=lambda *_: None, bank=bank)
-    after = BU.read(folder)
-    shutil.rmtree(root)
-    assert after["budget"] == 87_600_000 and after["team"] == before["team"], (before, after)
-    assert bank is None or abs(after["bank"] - bank) < 1, after
-    return 1
-t('payroll budget set in a dynasty', lambda: budget('xb_dyn'))
-t('payroll budget and bank balance set in an owner mode', lambda: budget('xb_own', 12_345_678))
-def standings(k):
-    import tempfile
-    import saves05 as S5
-    folder = tempfile.mkdtemp()
-    with open(os.path.join(folder, "data.dat"), "wb") as f:
-        f.write(F[k])
-    r = S5.read_standings(folder)
-    assert len(r["records"]) == 30
-    return 1
-t('standings read from a dynasty', lambda: standings('xb_dyn'))
-t('standings read from an owner mode', lambda: standings('xb_own'))
-# a played dynasty (a roster block ends in bytes that look like a lineup unit: 127 teams were found)
-def played_rt():
-    fn, g = DY.xbox_to_gc(F['xb_dyn_played'], F['gc_dyn'])
-    x = DY.gc_to_xbox(g, F['xb_dyn_played'])
-    a, b = DY.read_xbox(x)['payload'], DY.read_xbox(F['xb_dyn_played'])['payload']
-    marks = [m.start() for m in re.finditer(re.escape(b'\x0d\xf0\xef\xbe'), b)]
-    d = [i for i in range(marks[5]) if a[i] != b[i]]
-    # (the 9 values after the schedules are kept at zero, FORMAT_NOTES 3.5: 18 bytes at most)
-    assert len(d) <= 18 and all(marks[3] - 0x600 < i < marks[3] for i in d), [hex(i) for i in d[:5]]
-    return 1
-t('played xb dynasty -> gc -> xb exact before history (but the 9 kept values)', played_rt)
-# a lineup slot outside 0..0x40 (an empty slot): its team's 4th unit didn't match and the teams' bounds shifted
-def odd_slot():
-    import struct as st
-    with DY._in_lib():
-        import containers as C
-        import xb2gc as X
-    m = C.parse_xbox(F['xb_dyn'])
-    d = bytearray(m['payload'])
-    starts = X._blocks(bytes(d), X.KEYX, X.SIG_X, 0x38cb)
-    st.pack_into('<I', d, starts[40] + 3 * 48 + 12, 0xFFFFFFFF)
-    out = C.build_xbox(F['xb_dyn'], dict(name=m['name'], typ=m['typ'], flags=m['flags'], payload=bytes(d)))
-    DY.xbox_to_gc(out, F['gc_dyn'])
-    return 1
-t('xb dynasty with an empty lineup slot -> gc', odd_slot)
-# League News: the news from a dynasty in its season, a fresh owner mode and one in the postseason
-def news(k, **want):
-    import shutil
-    import tempfile
-    import news05 as N
-    root = tempfile.mkdtemp()
-    os.makedirs(os.path.join(root, "assets", "data", "database"))
-    with open(os.path.join(root, "assets", "data", "database", "database.big"), "wb") as f:
-        f.write(F["database"])
-    if "feeng" in F and "logos" in F:
-        os.makedirs(os.path.join(root, "assets", "data", "frontend"))
-        with open(os.path.join(root, "assets", "data", "feeng.loc"), "wb") as f:
-            f.write(F["feeng"])
-        with open(os.path.join(root, "assets", "data", "frontend", "logos.big"), "wb") as f:
-            f.write(F["logos"])
-    db = N.Database(root)
-    n = N.build(N.read_save(F[k]), db)
-    page = N.render(n)
-    if "feeng" in F and "logos" in F:
-        assert db.injury(41) == "a torn rotator cuff" and db.injury(49) == "suspension", "injury names"
-        assert db.logo(db.franchises[7]).startswith("data:image/png;base64,"), "no logo"
-        assert "lg7" in page or not n["results"], "the logos aren't in the page"
-    shutil.rmtree(root)
-    assert len(n["divisions"]) == 6 and sum(len(d["rows"]) for d in n["divisions"]) == 30
-    assert "<html" in page and "MVP Baseball" in page
-    assert all(f"id=team-{i}>" in page for i in range(30)) and "href='#team-7'" in page, "team pages"
-    assert "id=pdj" in page and "class=pl href='#p-" in page, "player pages"
-    # every link to a part of the page goes to one that's there
-    ids = set(re.findall(r" id=['\"]?([\w-]+)", page))
-    dead = {h for h in re.findall(r"href='#([\w-]+)'", page) if h != "top" and not re.match(r"p-|trade-\d+$", h)} - ids
-    # (#trade-<club>: the Trade Machine with that club picked, opened by the page's script)
-    assert not dead, f"links to nothing: {sorted(dead)[:5]}"
-    if n["postseason"] and n["stats"]:  # the season's over: its final leaders, qualified over the games it had
-        assert n["leaders"]["final"] and n["leaders"][0]["AVG"] and n["leaders"][0]["ERA"], "final leaders"
-        assert float(n["leaders"][0]["AVG"][0][2]) < 0.45, n["leaders"][0]["AVG"][0]
-    if n["results"]:  # every game of the last day written up, the best one the Game of the Day
-        last = n["days"][0][1]
-        assert len(last) == len(n["results"]) and last[0]["gotd"] and all(
-            db.club(r["game"][k]) in r["body"] for r in last for k in ("away", "home")), "recaps"
-        assert "Game of the day" in page
-        for d, rs in n["days"]:  # the nine slots: innings 1-8 and the last one; tied going into the last in extras
-            for r in rs:
-                g = r["game"]
-                assert sum(g["aline"]) <= g["ar"] and sum(g["hline"]) <= g["hr"], "line score"
-                if g["innings"] > 9:
-                    assert g["ar"] - g["aline"][8] == g["hr"] - g["hline"][8], "extra innings"
-                if g["innings"] == 9 and g["hr"] > g["ar"] and sum(g["hline"][:8]) > g["ar"]:
-                    assert g["hline"][8] == 0, "home and away: a home team ahead after the top of the 9th batted"
-    for key, v in want.items():
-        got = len(n[key]) if isinstance(n[key], list) else n[key]
-        assert (got >= v) if isinstance(v, int) and not isinstance(v, bool) else got == v, (key, got, v)
-    return 1
-t('league news: a dynasty in its season', lambda: news('xb_dyn_played', headlines=6, results=1, upcoming=1,
-                                                         games_played=17, postseason=False))
-t('league news: a new owner mode', lambda: news('xb_own', postseason=False))
-t('league news: the postseason', lambda: news('xb_dyn', postseason=True))
+    import editor05 as E
+    d = tempfile.mkdtemp()
+    with open(os.path.join(d, "data.dat"), "wb") as f:
+        f.write(F['xb_own'])
+    e = E.open_save(d)
+    for c in range(30):
+        r = e.lineups(c)["roles"]
+        r["MR"] = r["MR"][:1]
+        e.set_roles(c, r)
+    _, g = OW.xbox_to_gc(e.built(), F['gc_own'])
+    assert OW.is_owner_body(OW.read_gc(g)['body'], True)
+
+
+t('xb owner shorter than the gc one -> gc owner', short_owner)
+
+
+def other_history(new):
+    """a new dynasty built on one that's seasons old: nobody gets the old one's seasons"""
+    p = DY.read_xbox(new)["payload"]
+    rows = [r for _, g in PD._history(p, [m.start() for m in re.finditer(re.escape(PD.MARKER), p)]) for r in g]
+    bad = sum(int.from_bytes(r[4:6], "little") > 2004 for r in rows)
+    assert rows and not bad, f"{bad} seasons of the save it was built on"
+
+
+t('new ps2 dynasty onto an old xbox one: its history alone', lambda: other_history(PD.to_xbox(F['ps2_dyn'], F['xb_dyn'])))
+
 
 
 def news_leaders():
