@@ -3152,6 +3152,7 @@ void D3D12Backend::ResizeSwap() {
     uint32_t w = std::max(win.width, 1u);
     uint32_t h = std::max(win.height, 1u);
     if (w == bb_w_ && h == bb_h_) return;
+    if (w == 1 || h == 1) return;  // minimized: the picture (and with FSR the render scale) stays as it was
     Flush();
     for (auto& f : frames_) {
         if (f.fence) WaitFence(f.fence);

@@ -49,8 +49,13 @@ ObjectRef FromHandle(uint32_t handle) {
 }
 
 bool CloseHandle(uint32_t handle) {
+    ObjectRef last;  // let go after the lock: closing a file writes it out, and every other handle would wait for that
     std::lock_guard<std::mutex> lock(g_handles_lock);
-    return g_handles.erase(handle) != 0;
+    auto it = g_handles.find(handle);
+    if (it == g_handles.end()) return false;
+    last = std::move(it->second);
+    g_handles.erase(it);
+    return true;
 }
 
 uint32_t DuplicateHandle(uint32_t handle) {
@@ -376,6 +381,7 @@ static void TimerLoop() {
             QueueApc(*t, e.apc_routine, e.apc_context, uint32_t(Now100ns()), uint32_t(Now100ns() >> 32));
         if (e.period_ms > 0) {
             e.deadline += int64_t(e.period_ms) * 1000000;
+            if (e.deadline < now - 1000000000) e.deadline = now;  // the PC slept: not once for every period since
             g_timers.push(e);
         } else {
             g_timer_seq.erase(e.timer.get());
