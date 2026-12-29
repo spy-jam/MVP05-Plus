@@ -1,4 +1,4 @@
-# MVP05-Plus Beta 5.0
+# MVP05-Plus Beta 4.2
 
 Patch your console copy of the game, change how games play, and new graphics settings from Ari Karate (kccitystar).
 

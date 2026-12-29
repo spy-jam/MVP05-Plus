@@ -36,7 +36,7 @@ for sub in ("gc_layout", "ps2_layout", "saves", os.path.join("saves", "mvp05", "
 
 import discs  # noqa: E402
 
-VERSION = "Beta 5.0"
+VERSION = "Beta 4.2"
 VERSION = os.environ.get("MVP05_TEST_VERSION") or VERSION  # Test-Updater.cmd: pretend to be older
 GAME = "MVP05-Plus"
 

@@ -74,7 +74,7 @@ SLOTS = ((64, 59), (89, 85), (114, 110), (139, 135))  # (each pitch's first bit,
 # (a knuckleball's isn't used). It goes with the type. What most right-handers' are, by type:
 BREAKS = {1: 4, 2: 4, 3: 4, 4: 3, 5: 4, 6: 6, 7: 4, 8: 3, 9: 7, 10: 6, 11: 4, 12: 4, 13: 4, 14: 6}
 # the types no pitcher of the game's has with 0 (its made-up rookies have it for 10 and up: 0x449700 only knows 1-9, a
-# slip of EA's). set_pitch left 0 on every pitch it saved before Beta 5.0: that's how settle_breaks knows whose to put
+# slip of EA's). set_pitch left 0 on every pitch it saved before Beta 4.2: that's how settle_breaks knows whose to put
 # back
 BREAK_NEVER_0 = (2, 3, 4, 5, 6, 7, 8, 9)
 # the ways to pick from, by which side of the plate from the pitcher's own arm, so they read the same for either hand

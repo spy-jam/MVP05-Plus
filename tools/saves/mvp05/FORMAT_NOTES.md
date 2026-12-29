@@ -607,7 +607,7 @@ down, and mirrored by hand for every type, d for a right-hander 8 - d for a left
 save's 3,790 pitches): changeup, curveball, splitter, sinker, knuckleball 4; slider, slurve, circle change 6; cutter 7;
 two-seamer and screwball 3. Never 0 for a curveball, knuckleball, screwball, sinker, slider, splitter, two-seamer or
 cutter; the game's made-up rookies have 0 for the rarer types. No screen shows it. The Save Editor wrote it 0 until Beta
-5.0; it now keeps it, and puts back (`Editor.settle_breaks`) the pitchers it was wiped from.
+4.2; it now keeps it, and puts back (`Editor.settle_breaks`) the pitchers it was wiped from.
 - In the game (Xbox): 0x7BCB0 makes a pitcher's list of pitches for the game, reading each one's five fields by the
   table in 0x8FB50 (type, control, movement, velocity, way). The way becomes an angle: 0 stays 0, else 300 + (60 - 300)
   x (way - 1) / 6 degrees (floats at 0x62CFC4). 0x78280 then gives the break: (up x cos + side x sin) x (least + (most -
