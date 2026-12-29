@@ -128,10 +128,14 @@ def install_xbox(src, root, log):
     assets = os.path.join(root, "assets")
     with discs.open_xbox(src) as d:
         files = d.files()
+        # (a finished install: installing again copies every file, so one that's damaged but the right size is put right;
+        # an unfinished one goes on where it stopped)
+        again = os.path.isfile(os.path.join(assets, MANIFEST)) and not (
+            os.path.isdir(src) and os.path.realpath(d.path) == os.path.realpath(assets))
         todo = {}
         for p, (_, n) in files.items():
             dest = os.path.join(assets, *p.split("/"))
-            if not (os.path.isfile(dest) and os.path.getsize(dest) == n):
+            if again or not (os.path.isfile(dest) and os.path.getsize(dest) == n):
                 todo[p] = (dest, n)
         total = sum(n for _, n in todo.values())
         log.say(f"Xbox disc: MVP Baseball 2005, {len(files)} files"
@@ -159,44 +163,33 @@ LAUNCHER_FILE = "mvp05-plus-launcher.json"  # the Launcher's own: where DolphinT
 
 
 def load_tools(root):
+    discs.TOOL_PATHS.update(launcher_options(root).get("tools") or {})
+
+
+def launcher_options(root):
     try:
         with open(os.path.join(root, LAUNCHER_FILE)) as f:
-            discs.TOOL_PATHS.update(json.load(f).get("tools", {}))
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
     except (OSError, ValueError):
-        pass
+        return {}
 
 
 def remember_tool(root, tool, path):
     discs.TOOL_PATHS[tool] = path
-    p = os.path.join(root, LAUNCHER_FILE)
-    try:
-        with open(p) as f:
-            data = json.load(f)
-    except (OSError, ValueError):
-        data = {}
-    data.setdefault("tools", {})[tool] = path
-    with open(p, "w") as f:
-        json.dump(data, f, indent=2)
+    set_launcher_option(root, "tools", dict(launcher_options(root).get("tools") or {}, **{tool: path}))
 
 
 def launcher_option(root, key, default=None):
-    try:
-        with open(os.path.join(root, LAUNCHER_FILE)) as f:
-            return json.load(f).get(key, default)
-    except (OSError, ValueError):
-        return default
+    return launcher_options(root).get(key, default)
 
 
 def set_launcher_option(root, key, value):
     p = os.path.join(root, LAUNCHER_FILE)
-    try:
-        with open(p) as f:
-            data = json.load(f)
-    except (OSError, ValueError):
-        data = {}
-    data[key] = value
-    with open(p, "w") as f:
+    data = dict(launcher_options(root), **{key: value})
+    with open(p + ".new", "w") as f:  # (all of it or none: a file cut short would lose every choice)
         json.dump(data, f, indent=2)
+    os.replace(p + ".new", p)
 
 
 def emulator_dirs(to):
@@ -3636,7 +3629,8 @@ def schedule_tab(tabs, root, tk, ttk):
         if not e:
             return
         dest = filedialog.asksaveasfilename(parent=frm, title=f"Export \"{e['name']}\"", defaultextension=".zip",
-                                            initialfile=f"{e['name']} (MVP05-Plus schedule).zip",
+                                            initialfile=re.sub(r'[\\/:*?"<>|]', "-", e["name"]) +
+                                            " (MVP05-Plus schedule).zip",
                                             filetypes=[("Zip files", "*.zip")])
         if not dest:
             return
@@ -8800,6 +8794,8 @@ def update_window(w, root, tk, ttk, info):
         later.configure(state="disabled")
         threading.Thread(target=work, daemon=True).start()
     go.configure(command=start)
+    # (not closed while it's updating: the new Launcher has to start afterwards)
+    win.protocol("WM_DELETE_WINDOW", lambda: None if str(later.cget("state")) == "disabled" else win.destroy())
 
     win.withdraw()  # (shown once it's placed: in the screen's middle)
     centre(win)
