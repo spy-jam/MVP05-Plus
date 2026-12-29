@@ -150,6 +150,7 @@ Everything starts at MVP 05 Default.
 - **Installing from .rvz or .chd** stopped without a word when DolphinTool or chdman wasn't found.
 - **Standings Projector** could pick the wrong table, and no longer projects a save from the playoffs.
 - **Music** follows a mod you've just turned on or off.
+- **Songs** imported from MLB 2006, MLB 11 The Show and MLB 15 The Show all have their names.
 - **Tall windows** open to fit the screen.
 
 ## Updating
