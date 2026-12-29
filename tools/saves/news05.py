@@ -167,6 +167,16 @@ class Database:
                 self.pitchers = rows("pitcher.dat")
             except (KeyError, ValueError):
                 self.pitchers = {}
+            # (every player's real career through 2004: for the ones who've retired since, gone from the save)
+            self.real = {}
+            try:
+                for side, table, cols in (("bat", "career.dat", ((5, "home runs"), (4, "hits"), (6, "RBIs"),
+                                                                 (8, "stolen bases"))),
+                                          ("pit", "careerp.dat", ((6, "wins"), (8, "saves"), (9, "strikeouts")))):
+                    for k, v in rows(table).items():
+                        self.real.setdefault(k, {}).update({lb: int(v.get(c) or 0) for c, lb in cols})
+            except (KeyError, ValueError):
+                self.real = {}
             # the 2005 rosters: a player's team when the save's own news doesn't say where he went
             team_of = {int(r[1], 16) & 0xFFFFFFFF: int(r[0], 16) & 0xFFFFFFFF
                        for r in rows("roster.dat").values() if r.get(0) and r.get(1)}
@@ -384,14 +394,31 @@ def read_wire(data):
         raise NewsError("this save's sections aren't where they should be")
     p = marks[2] + 4
     last, first = 0, None
+    scores = []
     for i in range(min(struct.unpack_from("<I", x, p)[0], SCHED_CAPS[0])):
-        dn, bf = struct.unpack_from("<HH", x, p + 4 + 28 * i)
+        e = x[p + 4 + 28 * i:p + 32 + 28 * i]
+        dn, bf = struct.unpack_from("<HH", e, 0)
         first = dn if first is None else min(first, dn)
         if bf >> 11:
             last = max(last, dn)
+            scores.append(dict(day=dn, home=struct.unpack_from("<I", e, 4)[0], away=struct.unpack_from("<I", e, 16)[0],
+                               played=True, hr=e[8], ar=e[20]))
     trades, moves = _wire(x, p + 16 + 28 * sum(SCHED_CAPS))
     user = struct.unpack_from("<I", x, marks[len(marks) - 3] + 8)[0] if len(marks) in (7, 9) else None
-    return dict(name=name, kind=kind, user=user, last=last, first=first, trades=trades, moves=moves)
+    return dict(name=name, kind=kind, user=user, last=last, first=first, trades=trades, moves=moves, games=scores)
+
+
+def same_run(older, newer):
+    """whether an earlier save's games are this one's past: False when a game both have played ended otherwise (the
+    dynasty went back to an older save and was played on again, so the two can't be compared). True when they share
+    no games (another season's, or the playoffs')"""
+    res = lambda sv: collections.Counter((g["day"], g["home"], g["away"], g["hr"], g["ar"]) for g in sv["games"]
+                                         if g["played"] and g["home"] != g["away"])
+    old, new = res(older), res(newer)
+    days = {(q[0], q[1], q[2]) for q in new}
+    if not any(q[:3] in days for q in old):
+        return True
+    return not old - new
 
 
 def with_backups(root, save):
@@ -433,8 +460,11 @@ def with_backups(root, save):
         except (OSError, NewsError, struct.error):
             continue
         # (further on: a newer game played, or none yet in a schedule that starts later, as when the playoffs begin)
+        now_ = newest or start or 0  # (no game played yet: its opening day)
         if b["user"] != save["user"] or b["kind"] != save["kind"] or (
-                newest and (b["last"] > newest or not b["last"] and (b["first"] or 0) > newest)):
+                now_ and (b["last"] > now_ or not b["last"] and (b["first"] or 0) > now_)):
+            continue
+        if not same_run(b, save):  # (a run of the dynasty he went back from)
             continue
         used += 1
         take(b)
@@ -1492,14 +1522,41 @@ def all_time(save, db, careers=None):
     import alltime05 as A
     car = careers if careers is not None else (save.get("careers") or {})
     names = save.get("names") or {}
+    # (the ones who retired in this dynasty: their keys went to new players, and their careers with them. As League
+    # News last saw them (the ledger's), or, retired before it looked, their real careers through 2004)
+    left = {}
+    here = {_fold(n) for n in names.values() if n}
+    for k in getattr(db, "recycled", ()):
+        n = " ".join(f"{db._all[0][k].get(0, '')} {db._all[0][k].get(1, '')}".split())
+        if n and _fold(n) not in here:
+            for label, t in (getattr(db, "real", None) or {}).get(k, {}).items():
+                left.setdefault(label, {})[_fold(n)] = (n, t)
+    for label, rows_ in ((save.get("ledger") or {}).get("greats") or {}).items():
+        for n, t in rows_.items():
+            if _fold(n) not in here and t >= left.get(label, {}).get(_fold(n), ("", 0))[1]:
+                left.setdefault(label, {})[_fold(n)] = (n, t)
     out = {}
     for side, stat, label, _, _ in MILESTONES:
         mine = [(c[stat], names.get(k) or db.name(k) or "", k) for k, c in car.get(side, {}).items() if c[stat] > 0]
         have = {_fold(n) for _, n, _ in mine if n}
+        mine += [(t, n, None) for f, (n, t) in left.get(label, {}).items() if t > 0 and f not in have]
+        have |= set(left.get(label, {}))
         rows = mine + [(t, n, None) for n, t in A.RETIRED.get(label, []) if _fold(n) not in have]
         rows.sort(key=lambda r: (-r[0], r[1]))
         out[label] = rows[:ALL_TIME_MOST]
     return out
+
+
+def record_greats(led, save, db):
+    """The careers on the all-time lists, kept in the ledger ({label: {name: total}}): when a player retires the save
+    loses his. True when the ledger changed."""
+    greats = led.setdefault("greats", {})
+    before = json.dumps(greats, sort_keys=True)
+    for label, rows in all_time(dict(save, ledger=None), db).items():
+        for t, n, k in rows:
+            if k is not None and n:
+                greats.setdefault(label, {})[n] = t
+    return json.dumps(greats, sort_keys=True) != before
 
 
 def all_time_rank(rows, total):
@@ -2454,6 +2511,8 @@ def best_between(then, stats, db, team_games, pa_a_game=3, outs_a_game=2):
             d = collections.Counter(x)
             if k in then[side]:
                 d.subtract(then[side][k])
+            if any(v < 0 for v in d.values()):  # (his line got shorter: not the same man, or not the same run)
+                continue
             lgi = int(db.teams.get(x.team, {}).get(4, -1))
             if lgi not in out:
                 continue
@@ -2568,7 +2627,7 @@ def read_ledger(root, save):
                     ids=led.get("ids") or {}, gone=led.get("gone") or {}, edits=led.get("edits") or {},
                     il=led.get("il") or {}, clubs_log=led.get("clubs_log") or {},
                     suspensions=led.get("suspensions") or {}, flags=led.get("flags") or {},
-                    standings=led.get("standings") or {}, path=path)
+                    standings=led.get("standings") or {}, greats=led.get("greats") or {}, path=path)
     except (OSError, ValueError, AttributeError):
         return dict(months={}, honors=[], predictions={}, path=path)
 
@@ -2621,6 +2680,14 @@ def record_contracts(led, save, db):
             else:
                 was.setdefault(k, db.org_of.get(db.team_at(i), db.team_at(i)))
     changed = False
+    # (who came to his club by trade since the last look: his deal came with him, he didn't sign there)
+    by_trade = collections.defaultdict(list)
+    for tr in list(save.get("trades") or []) + list(led.get("trades") or []):
+        for i, sd in enumerate(tr["sides"]):
+            to = tr["sides"][1 - i]["team"]
+            for k in sd["players"]:
+                by_trade[k].append((tr["day"], db.org_of.get(to, to)))
+    traded = lambda k, t, since: any(d_ >= since and to_ == t for d_, to_ in by_trade.get(k, ()))
     # (a winter deal recorded as his club keeping him, before League News looked at where he was last season: on a
     # new club it's that club's deal)
     for ks, deals in store.items():
@@ -2653,12 +2720,17 @@ def record_contracts(led, save, db):
             changed = True
             continue
         if deals:
-            kind = deal_kind((last.get("now", last["team"]), left), t, service_seasons(save, db, k), years)
+            from_ = last.get("now", last["team"])
+            if from_ != t and traded(k, t, last.get("seen", last["day"])):
+                from_ = t
+            kind = deal_kind((from_, left), t, service_seasons(save, db, k), years)
             old = [last["pay"], max(left, 0), last.get("now", last["team"])]
         elif k in before and before[k] != (pay, years) and not (before[k][0] == pay and years == before[k][1] - 1):
             # (first seen, with last season's backup to compare: a deal made this winter)
             # (his club then, when the backup says: traded or let go since, the deal is a new club's, not an extension)
             t0 = was.get(k, t)
+            if t0 != t and traded(k, t, (datetime.date(year - 1, 10, 1) - DAY0).days):
+                t0 = t
             kind = deal_kind((t0, before[k][1] - 1), t, service_seasons(save, db, k), years)
             old = [before[k][0], max(before[k][1] - 1, 0), t0]
         else:
@@ -2844,7 +2916,7 @@ def update_ledger(root, save, db):
         _write_ledger(led)
     if record_contracts(led, save, db):
         _write_ledger(led)
-    if record_il(led, save) | record_history(led, save):
+    if record_il(led, save) | record_history(led, save) | record_greats(led, save, db):
         _write_ledger(led)
     stats = season_stats(save, db)
     played = [g["day"] for g in save["games"] if g["played"]]
@@ -3044,6 +3116,7 @@ def _write_ledger(led):
                        "gone": led.get("gone") or {}, "edits": led.get("edits") or {}, "il": led.get("il") or {},
                        "clubs_log": led.get("clubs_log") or {}, "suspensions": led.get("suspensions") or {},
                        "flags": led.get("flags") or {}, "standings": led.get("standings") or {},
+                       "greats": led.get("greats") or {},
                        "form": {d_: v for d_, v in (led.get("form") or {}).items()
                                 if int(d_) >= max(map(int, led.get("form") or {0: 0})) - 120}}, f)
         os.replace(led["path"] + ".part", led["path"])
@@ -3750,7 +3823,9 @@ def build(save, db):
                             raw_teams=list(teams_),
                             teams=[db.org_of.get(t, t) for t in teams_], players=list(players), mine=mine(*teams_)))
 
-    clubs_log = (save.get("ledger") or {}).get("clubs_log") or {}
+    # (an older save loaded: nothing the ledger saw after its day)
+    clubs_log = {ci: [e for e in ent if newest is None or e["day"] <= newest] for ci, ent in
+                 ((save.get("ledger") or {}).get("clubs_log") or {}).items()}
 
     def on_block_since(ci, k, d):
         """the day player k went on club ci's trading block, if he was on it in the run before day d (the ledger's
@@ -8658,7 +8733,7 @@ def alltime_page(news, lg, PL, TM):
     db, on = news["db"], news.get("team_of") or {}
     out = ["<div class=teampage id=alltime><a class=back href='#top'>&lsaquo; Back to the front page</a>"
            "<div class=mod><div class=mh>All-time leaders</div><div class=mb><p class=date>Careers through this "
-           "season. In gray, the greats who had retired by 2004, and Barry Bonds, who isn't in the game (his totals "
+           "season. In gray, the greats who have retired, and Barry Bonds, who isn't in the game (his totals "
            "through 2004). The rest are your league's players: every big-league season counts, real and played.</p>"
            "<div class=atgrid>"]
     for _, _, label, _, _ in MILESTONES:
@@ -9457,6 +9532,8 @@ def gather_boxes(root, save, db):
     except (OSError, ValueError, KeyError, TypeError):
         pass
     new = {}
+    if snap and any(k_ in raw for k_ in ("scores",)) and not same_run(dict(games=raw["scores"]), save):
+        snap = None  # (the last save read was from another run of the dynasty)
     for older in (save.get("prev"), snap):
         new.update(boxes_from_saves(older, save, db))
     new.update(live_boxes(root, save, db))  # (the game's, from its memory: the batting order and more)
@@ -9493,7 +9570,9 @@ def gather_boxes(root, save, db):
             hist = {str(k): [[r["year"], int(r["batter"]), r["stats"]] for r in rows if r["year"] == year]
                     for k, rows in save["history"].items()}
             with open(snap_path, "w", encoding="utf-8") as f:
-                json.dump({"days": played, "history": {k: v for k, v in hist.items() if v}}, f)
+                json.dump({"days": played, "history": {k: v for k, v in hist.items() if v},
+                           "scores": [{q: g[q] for q in ("day", "home", "away", "played", "hr", "ar")}
+                                      for g in save["games"] if g["played"]]}, f)
     except (OSError, TypeError, ValueError):
         pass
     return boxes

@@ -27,4 +27,15 @@ assert N.newest_date(dict(games=[])) is None
 # a makeup left unplayed behind the newest game doesn't hold the date back
 assert N.newest_date(dict(games=[game(at(2008, 5, 1), False), game(at(2008, 5, 8), True)])) == at(2008, 5, 9)
 assert [N.list_name(z) for z in ("home runs", "RBIs", "stolen bases", "hits")] == ["home run", "RBI", "stolen base", "hits"]
+
+
+# two saves are of one run when the games both have played ended the same
+def result(d, h, a, hr, ar):
+    return dict(day=d, home=h, away=a, played=True, hr=hr, ar=ar)
+
+
+old = dict(games=[result(1, 10, 20, 5, 3), result(2, 10, 20, 1, 0)])
+assert N.same_run(old, dict(games=old["games"] + [result(3, 10, 20, 2, 7)]))
+assert not N.same_run(old, dict(games=[result(1, 10, 20, 5, 3), result(2, 10, 20, 4, 6)]))
+assert N.same_run(old, dict(games=[result(400, 10, 20, 4, 6)]))  # (another season's: nothing to say)
 print("ok")

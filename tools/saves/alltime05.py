@@ -5,7 +5,8 @@ save (the real seasons and the dynasty's), so they climb these lists as the dyna
 Totals are the major leagues' (Baseball-Reference's career leaderboards, checked 2026-11; Willie Mays's are his
 major-league numbers alone, as the books had them in 2005, without the 1948 Negro League season added since).
 Keyed as news05's MILESTONES: the stat's label. Barry Bonds is here too, with his totals through 2004: he was still
-playing, but isn't in MVP Baseball 2005, so his career would be missing from the lists otherwise.
+playing, but isn't in MVP Baseball 2005, so his career would be missing from the lists otherwise. John Franco (424
+saves through 2004) the same.
 """
 
 RETIRED = {
@@ -67,7 +68,7 @@ RETIRED = {
         ("John Clarkson", 328), ("Eddie Plank", 326), ("Nolan Ryan", 324), ("Don Sutton", 324), ("Phil Niekro", 318),
         ("Gaylord Perry", 314), ("Tom Seaver", 311), ("Old Hoss Radbourn", 310), ("Mickey Welch", 307),
         ("Lefty Grove", 300), ("Early Wynn", 300), ("Bobby Mathews", 297), ("Tommy John", 288),
-        ("Bert Blyleven", 287), ("Robin Roberts", 286), ("Fergie Jenkins", 284), ("Tony Mullane", 284),
+        ("Bert Blyleven", 287), ("Robin Roberts", 286), ("Ferguson Jenkins", 284), ("Tony Mullane", 284),
         ("Jim Kaat", 283), ("Red Ruffing", 273), ("Burleigh Grimes", 270), ("Jim Palmer", 268), ("Bob Feller", 266),
         ("Eppa Rixey", 266), ("Jim McCormick", 265), ("Gus Weyhing", 264), ("Ted Lyons", 260), ("Red Faber", 254),
         ("Jack Morris", 254), ("Carl Hubbell", 253), ("Bob Gibson", 251), ("Al Spalding", 251), ("Vic Willis", 249),
@@ -75,7 +76,7 @@ RETIRED = {
         ("Jack Powell", 245), ("Juan Marichal", 243), ("Herb Pennock", 241), ("Frank Tanana", 240),
         ("Mordecai Brown", 239)],
     "saves": [
-        ("Lee Smith", 478), ("Dennis Eckersley", 390), ("Jeff Reardon", 367), ("Randy Myers", 347),
+        ("Lee Smith", 478), ("John Franco", 424), ("Dennis Eckersley", 390), ("Jeff Reardon", 367), ("Randy Myers", 347),
         ("Rollie Fingers", 341), ("John Wetteland", 330), ("Rick Aguilera", 318), ("Robb Nen", 314),
         ("Tom Henke", 311), ("Rich Gossage", 310), ("Jeff Montgomery", 304), ("Doug Jones", 303),
         ("Bruce Sutter", 300), ("Rod Beck", 286), ("Todd Worrell", 256), ("Dave Righetti", 252),
@@ -84,7 +85,7 @@ RETIRED = {
     "strikeouts": [
         ("Nolan Ryan", 5714), ("Steve Carlton", 4136), ("Bert Blyleven", 3701), ("Tom Seaver", 3640),
         ("Don Sutton", 3574), ("Gaylord Perry", 3534), ("Walter Johnson", 3508), ("Phil Niekro", 3342),
-        ("Fergie Jenkins", 3192), ("Bob Gibson", 3117), ("Jim Bunning", 2855), ("Mickey Lolich", 2832),
+        ("Ferguson Jenkins", 3192), ("Bob Gibson", 3117), ("Jim Bunning", 2855), ("Mickey Lolich", 2832),
         ("Cy Young", 2803), ("Frank Tanana", 2773), ("David Cone", 2668), ("Chuck Finley", 2610),
         ("Warren Spahn", 2583), ("Bob Feller", 2581), ("Tim Keefe", 2564), ("Jerry Koosman", 2556),
         ("Christy Mathewson", 2502), ("Don Drysdale", 2486), ("Jack Morris", 2478), ("Mark Langston", 2464),

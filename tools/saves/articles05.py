@@ -125,6 +125,8 @@ class Ctx:
         self.year = (self.stats.get("year") if self.stats.get("year") else N.day(self.today).year if self.today
                      else 2005)
         self.contracts = save.get("contracts", {})
+        # (the season the save's contracts count from: the schedule's; in the spring the stats are still last season's)
+        self.sched_year = N.day(min(g["day"] for g in save["games"])).year if save["games"] else self.year
         self.cn = N.club_needs(save, db, self.stats)
         self.left = collections.Counter()
         for g in save["games"]:
@@ -254,7 +256,7 @@ class Ctx:
                 return f"{an(f'{era:.2f}')} {era:.2f} ERA in {inn_} inning{'s' if pit['outs'] != 3 else ''}"
             if pit.get("gs", 0) or pit["outs"] >= 12 * max(pit.get("g", 1), 1):
                 return f"{pit['w']}-{pit['l']} with {an(f'{era:.2f}')} {era:.2f} ERA in {inn_} inning{'s' if pit['outs'] != 3 else ''}"
-            return f"{an(f'{era:.2f}')} {era:.2f} ERA in {pit.get('g', 0)} games"
+            return f"{an(f'{era:.2f}')} {era:.2f} ERA in {pit.get('g', 0)} game{'s' if pit.get('g', 0) != 1 else ''}"
         if bat and bat.get("ab"):
             hr_, rbi_ = bat["hr"], bat["rbi"]
             if not hr_ and not rbi_:
@@ -541,30 +543,47 @@ class Ctx:
     def service(self, k):
         return N.service_seasons(self.save, self.db, k)
 
+    @property
+    def cyear(self):
+        """the season contracts are told in: the one the save's count from (in the spring, the season ahead), or for
+        a story of a trade made last season, that one"""
+        told = self.__dict__.get("trade_day")
+        if self.sched_year <= self.year or told and N.day(told).year < self.sched_year:
+            return self.year
+        return self.sched_year
+
     def pay(self, k):
-        return self.contracts.get(k, (self.db.salary(k), 0))
+        """(his pay a year, the seasons left on his deal), the season told of included"""
+        pay, years = self.contracts.get(k, (self.db.salary(k), 0))
+        cy = self.cyear
+        if cy < self.sched_year:  # (last season's trade: his deal then, as the ledger has it, else the one he has now)
+            for d in reversed(N.deals_of(self.save.get("ledger"), k)):
+                if d["season"] <= cy < d["season"] + d["years"]:
+                    return d["pay"], d["years"] - (cy - d["season"])
+            years += self.sched_year - cy if years else 0
+        return pay, years
 
     def control(self, k):
         """The seasons his club controls him after this one (his contract's, or until six seasons in the big
         leagues), and the year he can become a free agent after"""
         pay, years = self.pay(k)
-        svc = self.service(k)
-        after = max(years - 1 if years else 0, N.FREE_AGENT_SEASONS - svc, 0)
-        return after, self.year + after
+        svc, cy = self.service(k), self.cyear
+        fa = max(cy + (years - 1 if years else 0), self.year + N.FREE_AGENT_SEASONS - svc, cy)
+        return fa - cy, fa
 
     DEAL_WORDS = {"extended": "extension", "re-signed": "deal", "signed": "deal"}
 
     def deal(self, k):
         """his current deal as the ledger saw it start (N.record_contracts), when it's a real one: dict(season, team,
         pay, years, kind, day, n (which season of it this is), word ("extension", "deal")), else None"""
-        deals = N.deals_of(self.save.get("ledger"), k)
+        deals = [d for d in N.deals_of(self.save.get("ledger"), k) if d["season"] <= self.cyear]
         if not deals:
             return None
         d = dict(deals[-1])
         pay, years = self.pay(k)
         if d["kind"] not in self.DEAL_WORDS or d["pay"] != pay or d["years"] < 2:
             return None
-        d["n"] = self.year - d["season"] + 1
+        d["n"] = self.cyear - d["season"] + 1
         if not 1 <= d["n"] <= d["years"]:
             return None
         d["word"] = self.DEAL_WORDS[d["kind"]]
@@ -605,7 +624,7 @@ class Ctx:
             if after == 0:
                 return dt + f" He {fa_words(k, ' this winter' if self.final or self.post else ' after the season')}."
             return dt + (f" He can't become a free agent until after {fa}."
-                         if self.service(k) < N.FREE_AGENT_SEASONS and fa > self.year + self.pay(k)[1] - 1 else "")
+                         if self.service(k) < N.FREE_AGENT_SEASONS and fa > self.cyear + self.pay(k)[1] - 1 else "")
         pay, years = self.pay(k)
         svc = self.service(k)
         after, fa = self.control(k)
@@ -628,23 +647,23 @@ class Ctx:
                         f"{he}'ll hit free agency after the season unless he re-signs.{paid}",
                         f"{he}'s a pending free agent{earn}.", f"{he} can walk after the season{earn}." if earn else f"{he} can walk after the season.",
                         f"{he}'s in a contract year{earn}.")
-        if years > 1 and self.year + years - 1 >= fa:
-            return self.turn("ct3", k, f"{he}'s signed through {self.year + years - 1}{earn}.",
+        if years > 1 and self.cyear + years - 1 >= fa:
+            return self.turn("ct3", k, f"{he}'s signed through {self.cyear + years - 1}{earn}.",
                         f"{he}'s under contract for {N._num(years - 1)} more season{'s' if years > 2 else ''} after this "
                         f"one{earn}.",
-                        (f"His deal, paying him {money} this season, runs through {self.year + years - 1}." if money
-                         else f"His deal runs through {self.year + years - 1}."),
-                        f"{he}'s locked up through {self.year + years - 1}{earn}." if pay >= 2_000_000 else
-                        f"{he}'s signed through {self.year + years - 1}{earn}.",
-                        (f"His contract runs through {self.year + years - 1}" +
+                        (f"His deal, paying him {money} this season, runs through {self.cyear + years - 1}." if money
+                         else f"His deal runs through {self.cyear + years - 1}."),
+                        f"{he}'s locked up through {self.cyear + years - 1}{earn}." if pay >= 2_000_000 else
+                        f"{he}'s signed through {self.cyear + years - 1}{earn}.",
+                        (f"His contract runs through {self.cyear + years - 1}" +
                          (f" and pays {money} this season." if money else ".")) if he == "He" else
-                        f"{he}'s signed through {self.year + years - 1}{earn}.",
+                        f"{he}'s signed through {self.cyear + years - 1}{earn}.",
                         (f"There {'are' if years > 2 else 'is'} {N._num(years - 1)} more season{'s' if years > 2 else ''} "
                          f"on his deal after this one" + (f" ({money} this year)." if money else ".")) if he == "He"
-                        else f"{he}'s under contract through {self.year + years - 1}{earn}.")
+                        else f"{he}'s under contract through {self.cyear + years - 1}{earn}.")
         status = "pre-arbitration" if svc < N.ARBITRATION_SEASONS else "arbitration-eligible"
         if years > 1:
-            thru = self.year + years - 1
+            thru = self.cyear + years - 1
             return self.turn("ct4", k, f"{he}'s signed through {thru}{earn}, and can't become a free agent until after the {fa} "
                            "season.",
                         (f"His contract pays him {money} this season and runs through {thru}; free agency isn't until "
@@ -662,7 +681,7 @@ class Ctx:
                     f"{he}'s {status}; his club has him through {fa}." if he == "He" else
                     f"{he}'s {status}, under club control through {fa}.",
                     f"Free agency is years away for {'him' if he == 'He' else he}: not until after {fa}." if
-                    fa - self.year >= 3 else f"{he}'s {status}, and free agency waits until after {fa}.",
+                    fa - self.cyear >= 3 else f"{he}'s {status}, and free agency waits until after {fa}.",
                     f"{he}'s {status}, under club control through {fa}.",
                     f"{he}'s {status}, and the club controls him through {fa}.",
                     f"{he}'s {status}; free agency is a long way off, after {fa}.",
@@ -2554,6 +2573,11 @@ def deal_review_articles(x, c):
                              gap=rank(runs_all, per) - rank(pays, d["pay"]), top=rank(runs_all, per) >= 0.9))
     rows = [r for r in rows if r["d"]["pay"] >= pays[int(len(pays) * 0.8)] or
             x.org(r["d"]["team"]) == c.get("user")]
+    newest = {}  # (a player with two deals running, the first replaced early: the newer one)
+    for r in rows:
+        if r["k"] not in newest or r["d"]["day"] >= newest[r["k"]]["d"]["day"]:
+            newest[r["k"]] = r
+    rows = list(newest.values())
     if len(rows) < 3:
         return []
     rows.sort(key=lambda r: -r["money"])
@@ -3928,6 +3952,8 @@ def notebook_articles(x, c):
     blocks = [("p", first)]
     # who's hot and cold: this season's lines against the week's backup
     then_save = x.save.get("week") or prev
+    if then_save and not 3 <= x.today - max((g["day"] for g in then_save["games"] if g["played"]), default=0) <= 8:
+        then_save = None  # (saves further apart than a week: nothing said of "this week")
     hot, cold = [], []
     if then_save and c.get("stats"):
         then = N.season_stats(then_save, x.db) or {}
@@ -4438,7 +4464,7 @@ def money_note(x, tr, buyer, seller, seed):
                             f"{more}.",
                             f"Call it a salary dump, at least in part: the {T} shed {N.money(pay)} this year{more}.",
                             f"The {T} also get out from under {x.last(k)}'s contract: {N.money(pay)} a year"
-                            + (f" through {x.year + yrs - 1}." if yrs > 1 else "."),
+                            + (f" through {x.cyear + yrs - 1}." if yrs > 1 else "."),
                             f"Money is part of it: the {T} save {N.money(pay)} this year{more}.",
                             f"Moving {x.last(k)} frees up {N.money(pay)} for the {T}{more}.",
                             f"The {T} cut {N.money(pay)} from the payroll in the deal{more}."))
@@ -4451,14 +4477,14 @@ def money_note(x, tr, buyer, seller, seed):
             vr, pr_ = ranks.get(k, (0.5, 0.5))
             if pay >= 6_000_000 and pr_ - vr >= 0.35 and yrs >= 2:
                 out.append(pick(seed + "dr", f"The catch is the contract: {x.last(k)} is owed {N.money(pay)} a year "
-                                             f"through {x.year + yrs - 1}, a lot for a player at his level.",
-                                f"His salary is a drawback: {N.money(pay)} a year through {x.year + yrs - 1}, more "
+                                             f"through {x.cyear + yrs - 1}, a lot for a player at his level.",
+                                f"His salary is a drawback: {N.money(pay)} a year through {x.cyear + yrs - 1}, more "
                                 "than his play is worth right now.",
                                 f"The {x.club(buyer['team'])} are taking on a pricey contract, {N.money(pay)} a year "
-                                f"through {x.year + yrs - 1}.",
-                                f"There's risk in the money: {N.money(pay)} a year through {x.year + yrs - 1}.",
+                                f"through {x.cyear + yrs - 1}.",
+                                f"There's risk in the money: {N.money(pay)} a year through {x.cyear + yrs - 1}.",
                                 f"The {x.club(buyer['team'])} are paying for more than they're getting: {N.money(pay)} a year "
-                                f"through {x.year + yrs - 1}.", f"That contract ({N.money(pay)} a year through {x.year + yrs - 1}) "
+                                f"through {x.cyear + yrs - 1}.", f"That contract ({N.money(pay)} a year through {x.cyear + yrs - 1}) "
                                 "could become a burden."))
     if not out:
         net = sum(x.pay(k)[0] for k in buyer["got"]) - sum(x.pay(k)[0] for k in buyer["gave"])
@@ -5100,6 +5126,10 @@ def move_article(x, mv, s):
         if lv:  # (a long run with one club, over)
             blocks.insert(1, ("p", lv))
         pay, years = x.pay(k)
+        got_ = next((d for d in reversed(N.deals_of(x.save.get("ledger"), k)) if d["day"] >= mv["day"] - 7 and
+                     d["kind"] == "signed" and d["pay"] == pay), None)
+        if got_:  # (the deal as he signed it, not what's left of it a season on)
+            years = got_["years"]
         if pay and years == 1:  # (one year: no "a season")
             blocks.append(("p", pick(seed + "py", f"The deal pays him {N.money(pay)} for one year.", f"It's a one-year deal at {N.money(pay)}.",
                                      f"He'll make {N.money(pay)} this season.", f"Terms: one year, {N.money(pay)}.",
@@ -5117,7 +5147,7 @@ def move_article(x, mv, s):
         need = x.needs(org)
         if need:
             blocks.append(("p", f"{cap(x.poss(org))} biggest needs: {listed([NEED_WORDS.get(r, r) for r in apart(need)[:2]])}."))
-        pay_, yrs_ = x.pay(k)
+        pay_, yrs_ = pay, years
         dek_ = pick(seed + "dk", (f"{N._num(yrs_).capitalize()} years, {N.money(pay_)} a season." if yrs_ != 1 else f"One year, {N.money(pay_)}."
                                   if pay_ and yrs_ else f"A new {x.describe(k)} for the {x.club(org)}."),
                     f"A new {x.describe(k)} for the {x.club(org)}.",
@@ -10215,7 +10245,7 @@ def form_item(x, k, kind, used, seed):
                             f"The track record: {N.rate3(avg)}, with {per} home runs for every 600 at-bats.",
                             f"Coming in, he'd hit {N.rate3(avg)} for his career, {per} home runs per 600 at-bats."))
         pace = round(st["hr"] * total / g)
-        if st["hr"] >= 3 and pace >= 25 * total / 162:  # (25 home runs over 162 games, scaled to this season)
+        if g < total and st["hr"] >= 3 and pace >= 25 * total / 162:  # (25 home runs over 162 games, scaled to this season)
             bits.append(say(seed + "h", f"He's on pace for {pace} home runs.", f"That's {an(pace)} {pace}-homer pace.",
                             f"At this rate he'd finish with {pace} home runs.", f"Keep it up and it's {pace} homers.",
                             f"The home run pace: {pace}."))
@@ -10909,6 +10939,8 @@ def power_rankings(x, c):
     # each club's best player this week: his line now against the week's backup (players of the week's)
     wk_lines, wk_who = {}, {}
     wb = x.save.get("week")
+    if wb and today - max((g["day"] for g in wb["games"] if g["played"]), default=0) > 8:
+        wb = None  # (longer than a week)
     if wb:
         then = N.season_stats(wb, x.db) or {"bat": {}, "pit": {}}
         if then.get("year") == x.year and not then.get("last_season"):
@@ -10981,9 +11013,9 @@ def power_rankings(x, c):
                         hole=hole)
     for key_, field, low in (("off_rank", "rpg", False), ("rot_rank", "rot_era", True), ("pen_rank", "pen_era", True)):
         have = [t for t in clubs if units[t][field] is not None]
-        order = sorted(have, key=lambda t: units[t][field] if low else -units[t][field])
-        for i, t in enumerate(order):
-            units[t][key_] = i + 1
+        for t in have:  # (ties share a rank)
+            units[t][key_] = 1 + sum(1 for o in have if (units[o][field] < units[t][field] if low else
+                                                         units[o][field] > units[t][field]))
         for t in clubs:
             if units[t][field] is None:
                 units[t][key_] = (len(clubs) + 1) // 2  # (unranked: in the middle, never the best or worst)
