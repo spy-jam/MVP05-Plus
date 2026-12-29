@@ -38,4 +38,12 @@ old = dict(games=[result(1, 10, 20, 5, 3), result(2, 10, 20, 1, 0)])
 assert N.same_run(old, dict(games=old["games"] + [result(3, 10, 20, 2, 7)]))
 assert not N.same_run(old, dict(games=[result(1, 10, 20, 5, 3), result(2, 10, 20, 4, 6)]))
 assert N.same_run(old, dict(games=[result(400, 10, 20, 4, 6)]))  # (another season's: nothing to say)
+# the clubs' final records when the last backup before the postseason is from July: the pitchers' wins and losses
+_row = lambda t, w, l_, y=2008: dict(year=y, team=t, batter=False, stats=dict(w=w, l=l_))
+_post = {"history": {1: [_row(0, 30, 10), _row(0, 9, 9, 2007)], 2: [_row(1, 24, 40)], 3: [_row(0, 10, 14)]}}
+_july = {"games": [{"played": True}, {"played": False}], "records": {0: (27, 17), 1: (17, 27)}}
+_got = N.whole_records(_post, _july)
+assert _got["records"] == {0: (40, 24), 1: (24, 40)} and not _got["whole"]
+_july["games"][1]["played"] = True
+assert N.whole_records(_post, _july)["records"] == {0: (27, 17), 1: (17, 27)}
 print("ok")

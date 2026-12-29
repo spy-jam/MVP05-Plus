@@ -8197,7 +8197,14 @@ def club_season(x, t, c):
     final = None
     if reg:
         last = max((g["day"] for g in reg["games"] if g["played"]), default=None)
-        final = x.standings_at(last) if last else None
+        final = x.standings_at(last) if last and reg.get("whole", True) else None
+        if final is None and x.regular:  # (its backup is from before the season's end: the final records alone)
+            of, best = lambda a: int(x.db.teams.get(a, {}).get(5, -1)), {}
+            for a in x.playoff:
+                if of(a) not in best or x.regular[a][0] > x.regular[best[of(a)]][0]:
+                    best[of(a)] = a
+            final = {a: dict(w=v[0], l=v[1], text=f"in first in the {N.DIVISIONS[of(a)]}" if best.get(of(a)) == a else "")
+                     for a, v in x.regular.items()}
     C = cap(x.city(t))
     rec = f"{final[t]['w']}-{final[t]['l']}" if final and t in final else x.record(t) if not x.post else ""
     if final and t in final:
