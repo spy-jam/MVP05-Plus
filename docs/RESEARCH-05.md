@@ -9,8 +9,8 @@
 - The game finds a clip by its name, hashed: another windup in a slot has to carry that slot's names, in the same order,
   and SIGPnnnn in the object. Tested in Untimed Pitching (its pitcher uses 32, Schilling's): cooperstown02 and
   hernandez play in slot 32.
-- 06's are the same object with 0x1558 for 0x0443 after each part's type; same bones. In 05 with both changed, the
-  pitcher shows and the game stops as the pitch starts (0x2C9580 from 0x905C0, an empty object). Not solved. 06's
+- 06's are the same object with 0x1558 for 0x0443 after each part's type; same bones. The last joint
+  has to change too, 62 to 61 (05 has no 62): then they play. Solved: tools/installer/windups06.py, src/game/deliveries.cpp. 06's
   stances have other parts (walkin, stepouttowiggle, cockwiggle, kcocot, tocock, topreswing, wiggle).
 
 ## Draft class from 06
@@ -78,3 +78,12 @@ Entry 0x22720; swing or not 0x21C70; 0x1D570 for one group of pitches (0x768D0 t
 ## 05 against 06
 sem.py, sem2.txt: matched functions whose constants or tests differ.
 Paired 8,960 functions by shape; 0x78910 distance squared 144 (05), 1296 (06); 0x1DE00 CPU timing bands .3/.6/.8 (05), .35/.7/.95 (06); 0xE7D40 .1, .2.
+
+## Batter Pitcher Duel (src/game/cut_modes.cpp)
+Game type 4. Its screens (INGAMEBPD), scoreboard, options page and transition (event BPD) are on the disc; the game's making
+(0x26ECC0) has no case for it, nothing keeps the score, and its ball has no flight table (0xD3060's second argument), so the
+first ball hit stopped the game. A screen's layout is text and goes through 0x1F0FF0, where its row is added to Game Modes.
+Pitcher Showdown (type 3, event PSHOW) has the same kind of screens and isn't done.
+
+## Limits
+datafile.txt's table: 22,000 records (0x66F4A8, set at 0x26E5E0), the game's own 21,548; raised at 0x2C89C0.
