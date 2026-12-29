@@ -1224,5 +1224,7 @@ def apply_patch(original, patch_file, out, progress=None):
             pass
         if isinstance(e, vcdiff.VCDIFFError):
             raise PatchError(str(e))
+        if isinstance(e, (IndexError, struct.error)):
+            raise PatchError("the patch file is damaged")
         raise
     return info

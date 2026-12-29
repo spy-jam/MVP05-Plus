@@ -273,7 +273,8 @@ def last_update(root):
     """{from, replaced, added} of the last update, if it can be undone."""
     try:
         with open(os.path.join(root, WORK, "previous", "update.json")) as f:
-            return json.load(f)
+            info = json.load(f)
+        return info if isinstance(info, dict) and {"from", "replaced", "added"} <= set(info) else None
     except (OSError, ValueError):
         return None
 

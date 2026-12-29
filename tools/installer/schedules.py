@@ -397,13 +397,13 @@ def current(root):
         with open(big, "rb") as f:
             have = dict(read_big(f.read()))
         texts = [unpacked(have[n]) for n in SEASON_FILES]
-    except (OSError, KeyError, ScheduleError):
+    except (OSError, KeyError, IndexError, ValueError, struct.error, ScheduleError):
         return None
     d = _digest(texts)
     try:
         with open(_marker(root)) as f:
             m = json.load(f)
-        if m.get("digest") == d and m.get("id") in {s["id"] for s in catalog(root)}:
+        if isinstance(m, dict) and m.get("digest") == d and m.get("id") in {s["id"] for s in catalog(root)}:
             return m["id"]
     except (OSError, ValueError):
         pass

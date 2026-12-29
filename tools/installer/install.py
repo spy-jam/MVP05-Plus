@@ -567,7 +567,17 @@ def run(root, xbox=None, gamecube=None, ps2=None, log=None):
     log.plan(steps)
     if xbox:
         log.step()
+        import schedules as SCH
+        had = SCH.current(root)
         install_xbox(xbox, root, log)
+        if had and had != SCH.ORIGINAL and SCH.current(root) != had:  # (installed again: the disc's schedule.big is back,
+            try:                                                      # and the season's length is still the other one's)
+                SCH.apply(root, had)
+                log.say("Your schedule is back in the game too.")
+            except (SCH.ScheduleError, OSError):
+                import settings as ST
+                ST.write(root, {"season_games": 162})
+                log.say("The game has its original schedule again (the Schedule tab has yours).")
     for kind, src in (("gamecube", gamecube), ("ps2", ps2)):
         if src:
             log.step()
