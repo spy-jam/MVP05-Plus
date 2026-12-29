@@ -31,3 +31,13 @@ enum { VK_RETURN = 0x0D, VK_ESCAPE = 0x1B, VK_F3 = 0x72, VK_F10 = 0x79, VK_OEM_3
 inline HCURSOR LoadCursorW(void*, const wchar_t*) { return nullptr; }
 inline HCURSOR SetCursor(HCURSOR) { return nullptr; }
 inline short GetAsyncKeyState(int) { return 0; }
+
+// starting another program: never does here
+struct STARTUPINFOW { unsigned long cb; };
+struct PROCESS_INFORMATION { void *hProcess, *hThread; };
+#ifndef FALSE
+#define FALSE 0
+#define TRUE 1
+#endif
+template <typename... A> int CreateProcessW(A...) { return 0; }
+template <typename T> void CloseHandle(T) {}

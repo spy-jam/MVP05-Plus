@@ -1058,10 +1058,46 @@ void Copy(const Surface& src, const Surface& dst, uint32_t count, uint32_t rects
     Written(b.data, b.End());
 }
 
+// each line as two triangles, a pixel wide across the way it runs least; as LineHlsl does it
+void WidenLines(std::vector<Shaded>& verts, Assembled& as) {
+    std::vector<uint32_t> ends;
+    if (as.strip) {
+        for (size_t i = 0; i + 1 < as.indices.size(); i++) ends.insert(ends.end(), {as.indices[i], as.indices[i + 1]});
+    } else {
+        ends = as.indices;
+    }
+    as.indices.clear();
+    const float near_w = 1e-4f;
+    for (size_t i = 0; i + 1 < ends.size(); i += 2) {
+        Shaded a = verts[ends[i]], b = verts[ends[i + 1]];
+        if (a.pos[3] <= near_w && b.pos[3] <= near_w) continue;
+        auto cut = [&](Shaded& p, const Shaded& q) {
+            float t = (near_w - p.pos[3]) / (q.pos[3] - p.pos[3]);
+            for (int j = 0; j < 3; j++) {
+                float h = p.pos[j] * p.pos[3], k = q.pos[j] * q.pos[3];
+                p.pos[j] = (h + (k - h) * t) / near_w;
+            }
+            p.pos[3] = near_w;
+            for (int k = 0; k < kAttrs; k++)
+                for (int j = 0; j < 4; j++) p.attr[k][j] += (q.attr[k][j] - p.attr[k][j]) * t;
+        };
+        if (a.pos[3] < near_w) cut(a, b);
+        else if (b.pos[3] < near_w) cut(b, a);
+        int across = std::fabs(b.pos[0] - a.pos[0]) > std::fabs(b.pos[1] - a.pos[1]) ? 1 : 0;
+        uint32_t first = uint32_t(verts.size());
+        for (int k = 0; k < 4; k++) {
+            Shaded o = k & 2 ? b : a;
+            o.pos[across] += k & 1 ? 0.5f : -0.5f;
+            verts.push_back(o);
+        }
+        as.indices.insert(as.indices.end(), {first, first + 1, first + 2, first + 2, first + 1, first + 3});
+    }
+}
+
 void Draw(const State& s, uint32_t prim, uint32_t start, uint32_t count, const uint8_t* indices) {
     uint32_t draw = g_draws++;
     Assembled as;
-    if (!Assemble(s, prim, start, count, indices, as) || as.topology != Topology::Triangles) return;
+    if (!Assemble(s, prim, start, count, indices, as) || as.topology == Topology::Points) return;
     Plane rt = OpenPlane(s.rt);
     Plane zs = s.rs[kRsZEnable] || s.rs[kRsStencilEnable] ? OpenPlane(s.zs) : Plane{};
     if (!rt.ok && !zs.ok) return;
@@ -1186,6 +1222,7 @@ void Draw(const State& s, uint32_t prim, uint32_t start, uint32_t count, const u
     bool watched = probes.Watched(rt);
 
     const float near_w = 1e-6f;
+    if (as.topology == Topology::Lines) cull = 0, WidenLines(verts, as);
     for (size_t ti = 0; ti + 2 < as.indices.size(); ti += 3) {
         Clip tri[3];
         for (int i = 0; i < 3; i++) {

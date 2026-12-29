@@ -893,7 +893,7 @@ int OptionsTargets(uint32_t out[3]) {
     return n;
 }
 
-uint32_t g_loaded[3] = {};  // the objects the save went into (to do it again when one is new)
+uint32_t g_loaded[3] = {};  // the objects the save went into, or was looked for (to do it again when one is new)
 
 // the whole save into the options, as Load does, then the volumes from them
 void LoadSavedOptions(X86Context& ctx) {
@@ -901,6 +901,8 @@ void LoadSavedOptions(X86Context& ctx) {
     std::string which;
     if (!savedopts::NewestOptions(data, which)) {
         LOGR("options: no Options save, the game's options");
+        std::memset(g_loaded, 0, sizeof(g_loaded));
+        OptionsTargets(g_loaded);  // (looked for these copies: not again until one is new)
         return;
     }
     uint32_t db = kernel::R32(0x657288), targets[3] = {};

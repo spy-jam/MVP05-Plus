@@ -2,10 +2,13 @@
 // REF=N: every Nth frame drawn on the CPU into guest memory and saved as cap/ref_<frame>.tga
 // CAP=N: every Nth frame's draws listed in cap/draws_<frame>.txt
 // snap in the run folder: the next two frames drawn and saved as snap_1.tga and snap_2.tga, then snap is removed
+#include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <string>
+#include <thread>
 
 #include "app/app.h"
 #include "core/log.h"
@@ -63,6 +66,14 @@ public:
         static const long every = harness::Env("REF"), cap = harness::Env("CAP");
         drawing_ = snap_ || (every && (frames_ + 1) % every == 0);
         if (drawing_) reference::BeginFrame();
+        // FPS: no more frames a second than this (the game's timers that count frames then run as on a console)
+        static const long fps = harness::Env("FPS");
+        if (fps > 0) {
+            using clock = std::chrono::steady_clock;
+            static clock::time_point next = clock::now();
+            next = std::max(next + std::chrono::microseconds(1000000 / fps), clock::now());
+            std::this_thread::sleep_until(next);
+        }
         harness::g_frames = frames_ + 1;
         if (++frames_ % 60 == 0) LOGI("renderer: frame %llu, %llu draws, %llu empty frames", frames_, draws_, empty_);
         if (cap && frames_ % cap == 0) list_ = std::fopen(File("cap/draws_%05llu.txt", frames_).c_str(), "w");

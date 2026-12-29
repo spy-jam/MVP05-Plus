@@ -48,5 +48,6 @@ std::recursive_mutex& UiLock() {
 }
 
 void Pace() {}
+bool KeyHeld(int) { return false; }
 
 }  // namespace app

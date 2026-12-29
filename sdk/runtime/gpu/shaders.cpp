@@ -222,7 +222,7 @@ const char* kVsEpilogue = R"(
     precise float4 q;
     // full screen passes drawn half a pixel up-left for the console's integer pixel centers stop half a pixel short
     // of the far edges on D3D12's, which upscaled leaves the last host columns and rows undrawn
-    // surf.w set: a point, which stays put since pulled out it would leave the target
+    // surf.w set: a point or a line, which stays put since pulled out it would leave the target
     if (surf.w == 0 && abs(p.x - (surf.x - 0.5)) < 1e-3) p.x = surf.x;
     if (surf.w == 0 && abs(p.y - (surf.y - 0.5)) < 1e-3) p.y = surf.y;
     q.x = p.x * 2 / surf.x - 1;
@@ -911,6 +911,43 @@ void main(point VOut v[1], inout TriangleStream<VOut> strip) {
         VOut o = v[0];
         o.pos.x += (i & 1) ? half_pixel.x : -half_pixel.x - back.x;
         o.pos.y += (i & 2) ? -half_pixel.y : half_pixel.y + back.y;
+        strip.Append(o);
+    }
+}
+)";
+}
+
+// a line is as wide as a console pixel, several host pixels on an upscaled target: drawn as a quad, wider across the
+// way it runs least (up and down for a line nearer to level) as the console's lines are
+std::string LineHlsl() {
+    return Common() + R"(
+VOut between(VOut a, VOut b, float t) {
+    VOut o;
+    o.pos = lerp(a.pos, b.pos, t);
+    o.d0 = lerp(a.d0, b.d0, t);
+    o.d1 = lerp(a.d1, b.d1, t);
+    o.b0 = lerp(a.b0, b.b0, t);
+    o.b1 = lerp(a.b1, b.b1, t);
+    o.tc0 = lerp(a.tc0, b.tc0, t);
+    o.tc1 = lerp(a.tc1, b.tc1, t);
+    o.tc2 = lerp(a.tc2, b.tc2, t);
+    o.tc3 = lerp(a.tc3, b.tc3, t);
+    o.fogamt = lerp(a.fogamt, b.fogamt, t);
+    return o;
+}
+[maxvertexcount(4)]
+void main(line VOut v[2], inout TriangleStream<VOut> strip) {
+    const float near_w = 1e-4;  // what's behind the eye is cut off first: it has no place on the screen
+    VOut a = v[0], b = v[1];
+    if (a.pos.w <= near_w && b.pos.w <= near_w) return;
+    if (a.pos.w < near_w) a = between(a, b, (near_w - a.pos.w) / (b.pos.w - a.pos.w));
+    else if (b.pos.w < near_w) b = between(b, a, (near_w - b.pos.w) / (a.pos.w - b.pos.w));
+    float2 run = abs((b.pos.xy / b.pos.w - a.pos.xy / a.pos.w) * surf.xy);  // in pixels, twice over
+    float2 half_pixel = run.x > run.y ? float2(0, 1 / surf.y) : float2(1 / surf.x, 0);  // in clip units
+    for (int i = 0; i < 4; i++) {
+        VOut o = a;
+        if (i & 2) o = b;
+        o.pos.xy += (i & 1) ? half_pixel * o.pos.w : -half_pixel * o.pos.w;
         strip.Append(o);
     }
 }
