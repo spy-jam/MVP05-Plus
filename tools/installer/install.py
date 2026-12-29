@@ -127,7 +127,8 @@ def need_space(folder, nbytes):
 def install_xbox(src, root, log):
     assets = os.path.join(root, "assets")
     with discs.open_xbox(src) as d:
-        files = d.files()
+        # (another MVP05-Plus's assets folder has this list too: it isn't one of the game's files)
+        files = {p: v for p, v in d.files().items() if p != MANIFEST}
         # (a finished install: installing again copies every file, so one that's damaged but the right size is put right;
         # an unfinished one goes on where it stopped)
         again = os.path.isfile(os.path.join(assets, MANIFEST)) and not (
