@@ -10909,9 +10909,9 @@ def power_rankings(x, c):
                         hole=hole)
     for key_, field, low in (("off_rank", "rpg", False), ("rot_rank", "rot_era", True), ("pen_rank", "pen_era", True)):
         have = [t for t in clubs if units[t][field] is not None]
-        order = sorted(have, key=lambda t: units[t][field] if low else -units[t][field])
-        for i, t in enumerate(order):
-            units[t][key_] = i + 1
+        for t in have:  # (ties share a rank)
+            units[t][key_] = 1 + sum(1 for o in have if (units[o][field] < units[t][field] if low else
+                                                         units[o][field] > units[t][field]))
         for t in clubs:
             if units[t][field] is None:
                 units[t][key_] = (len(clubs) + 1) // 2  # (unranked: in the middle, never the best or worst)
