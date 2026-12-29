@@ -3079,14 +3079,27 @@ def settings_tab(tabs, root, tk, ttk):
     desk = desktop_resolution()
     # The game plays widescreen when the resolution is 3:2 or wider (app::Widescreen), else 4:3, with black bars at
     # the sides of a wider screen. So the aspect ratio is picked here and the resolutions follow it.
-    # Ultrawide is widescreen with more of the field at the sides (ultrawide), at a resolution twice as wide as tall or
-    # more; without it, a screen that wide has the 16:9 picture between black bars.
-    WIDE, ULTRA, NARROW = "Widescreen (16:9)", "Ultrawide (21:9 and wider, test)", "Standard (4:3)"
-    ultra_desk = bool(desk) and desk[0] >= desk[1] * 2
+    # The ultrawide ones are widescreen with more of the field at the sides (ultrawide), at a resolution twice as wide
+    # as tall or more; without it, a screen that wide has the 16:9 picture between black bars. The game draws any width,
+    # so a resolution goes with the ultrawide shape nearest its own.
+    WIDE, NARROW = "Widescreen (16:9)", "Standard (4:3)"
+    ULTRAS = {"Ultrawide (21:9)": (64 / 27, ["2560 x 1080", "3440 x 1440", "5120 x 2160"]),
+              "Ultrawide (24:10)": (12 / 5, ["3456 x 1440", "3840 x 1600"]),
+              "Ultrawide (24:9)": (8 / 3, ["2880 x 1080", "3840 x 1440"]),
+              "Super ultrawide (32:9)": (32 / 9, ["3840 x 1080", "5120 x 1440"]),
+              "Triple screen (16:3)": (16 / 3, ["5760 x 1080", "7680 x 1440"])}
+    by_size = {tuple(int(n) for n in r.split(" x ")): name for name, (_, rs) in ULTRAS.items() for r in rs}
+
+    def ultra_shape(w, h):
+        """the ultrawide aspect ratio a resolution goes with, or None when it isn't that wide"""
+        if w < h * 2:
+            return None
+        return by_size.get((w, h)) or min(ULTRAS, key=lambda name: abs(ULTRAS[name][0] - w / h))
+    desk_shape = ultra_shape(*desk) if desk else None
     current = f"Current desktop resolution ({desk[0]} x {desk[1]})" if desk else "Current desktop resolution"
     fit43 = f"Fit to your screen ({desk[1] * 4 // 3} x {desk[1]})" if desk else None
     lists = {WIDE: [current, "1280 x 720", "1600 x 900", "1920 x 1080", "2560 x 1440", "3840 x 2160"],
-             ULTRA: ([current] if ultra_desk else []) + ["2560 x 1080", "3440 x 1440", "3840 x 1600", "5120 x 1440"],
+             **{name: ([current] if name == desk_shape else []) + rs for name, (_, rs) in ULTRAS.items()},
              NARROW: ([fit43] if fit43 else []) + ["640 x 480", "800 x 600", "1024 x 768", "1280 x 960", "1440 x 1080",
                                                    "1600 x 1200", "1920 x 1440", "2880 x 2160"]}
     fps_names = {"30": 30, "60 (default)": 60, "Unlimited": 0}
@@ -3095,7 +3108,7 @@ def settings_tab(tabs, root, tk, ttk):
     rows = [
         ("Display mode", ttk.Combobox(frm, textvariable=mode, values=["Windowed", "Borderless", "Fullscreen"],
                                       state="readonly", width=34)),
-        ("Aspect ratio", ttk.Combobox(frm, textvariable=aspect, values=[WIDE, ULTRA, NARROW], state="readonly", width=34)),
+        ("Aspect ratio", ttk.Combobox(frm, textvariable=aspect, values=[WIDE, *ULTRAS, NARROW], state="readonly", width=34)),
         ("Resolution", res_box),
         ("Render scale (%)", ttk.Spinbox(frm, textvariable=scale, from_=25, to=200, increment=25, width=34)),
         ("Frame rate cap", ttk.Combobox(frm, textvariable=fps, values=list(fps_names), state="readonly", width=34)),
@@ -3167,10 +3180,10 @@ def settings_tab(tabs, root, tk, ttk):
         """a resolution (0 x 0 the desktop's) goes with an aspect ratio"""
         if not (w and h):
             w, h = desk or (16, 9)
-        return w >= h * 2 if shape == ULTRA else is_wide(w, h) == (shape == WIDE)
+        return ultra_shape(w, h) == shape if shape in ULTRAS else is_wide(w, h) == (shape == WIDE)
 
     def shape_note():
-        shape_lbl.configure(text="More of the field; menus stay 16:9" if aspect.get() == ULTRA else "")
+        shape_lbl.configure(text="More of the field; menus stay 16:9" if aspect.get() in ULTRAS else "")
 
     wide_720 = [True]  # 720p mode as it was in 16:9, for switching back
     warn = [""]  # (a note shape_changed has for the person, said with "Saved")
@@ -3194,8 +3207,8 @@ def settings_tab(tabs, root, tk, ttk):
             warn[0] = ("4:3 plays with black bars at the sides. Display mode is now Borderless: fullscreen would "
                        "switch your screen to a 4:3 mode, which many screens stretch. ")
             mode.set("Borderless")
-        if aspect.get() == ULTRA and not ultra_desk and mode.get() != "Windowed":
-            warn[0] = ("Your screen isn't ultrawide, so this plays in a window: Display mode is now Windowed. ")
+        if aspect.get() in ULTRAS and aspect.get() != desk_shape and mode.get() != "Windowed":
+            warn[0] = "Your screen isn't this shape, so it plays in a window: Display mode is now Windowed. "
             mode.set("Windowed")
 
     rows[1][1].bind("<<ComboboxSelected>>", shape_changed)
@@ -3213,7 +3226,8 @@ def settings_tab(tabs, root, tk, ttk):
         sharp_note()
         mode.set(str(s["display_mode"]).capitalize())
         w, h = int(s.get("width") or 0), int(s.get("height") or 0)
-        aspect.set(NARROW if not is_wide(w, h) else ULTRA if s.get("ultrawide") is True and fits(w, h, ULTRA) else WIDE)
+        aspect.set(NARROW if not is_wide(w, h) else (
+                   s.get("ultrawide") is True and ultra_shape(*((w, h) if w and h else desk or (16, 9)))) or WIDE)
         shape_note()
         res_box.configure(values=lists[aspect.get()])
         if not (w and h):
@@ -3251,8 +3265,8 @@ def settings_tab(tabs, root, tk, ttk):
             if quiet:
                 bad[0] = True
                 return
-            note.configure(text=f"Not saved: {w} x {h} is {'widescreen' if is_wide(w, h) else '4:3'}: pick that aspect ratio, or "
-                                f"another resolution.", foreground="#a33")
+            note.configure(text=f"Not saved: {w} x {h} is {ultra_shape(w, h) or (WIDE if is_wide(w, h) else NARROW)}: pick "
+                                f"that aspect ratio, or another resolution.", foreground="#a33")
             return
         try:
             fp = fps_names[fps.get()] if fps.get() in fps_names else int(fps.get())
@@ -3265,7 +3279,7 @@ def settings_tab(tabs, root, tk, ttk):
         write_settings(root, {"display_mode": mode.get().lower(), "width": w, "height": h, "render_percent": sc,
                               "fps_cap": fp, "vsync": vsync.get(), "low_latency": low_latency.get(),
                               "anisotropic_filtering": an, "xbox_720p": x720.get(), "tv_480p": tv480.get(),
-                              "ultrawide": aspect.get() == ULTRA},
+                              "ultrawide": aspect.get() in ULTRAS},
                        note, said + "Saved. Restart the game if it's running.")
         if said:
             note.configure(foreground="#8a5a00")

@@ -237,37 +237,42 @@ for key, value, said_ in (("fsr1", "quality", "FSR"), ("anti_aliasing", "high", 
     check(f"the render scale's line with {key} {value}", said_ in t and bool(t) == bool(said_))
 
 # --- ultrawide, an aspect ratio in Settings: its own resolutions, a window on a screen that isn't, and off again
-ULTRA, real_desk = "Ultrawide (21:9 and wider, test)", install.desktop_resolution
-for desk, mode_, first in (((1920, 1080), "windowed", (2560, 1080)), ((3440, 1440), "fullscreen", (0, 0))):
-    install.desktop_resolution = lambda: desk
-    ST.write(root, dict(ST.DEFAULTS, width=0, height=0, display_mode="fullscreen"))
-    tk.ttk.Combobox.return_value.bind.reset_mock()
-    start = len(vars_made)
-    install.settings_tab(MagicMock(), root, tk, tk.ttk)
-    mode, aspect, res = vars_made[start:start + 3]
+real_desk = install.desktop_resolution
+for desk, own in (((1920, 1080), None), ((3440, 1440), "Ultrawide (21:9)"), ((5120, 1440), "Super ultrawide (32:9)")):
+    for name, size in (("Ultrawide (21:9)", (2560, 1080)), ("Ultrawide (24:10)", (3456, 1440)),
+                       ("Ultrawide (24:9)", (2880, 1080)), ("Super ultrawide (32:9)", (3840, 1080)),
+                       ("Triple screen (16:3)", (5760, 1080))):
+        install.desktop_resolution = lambda: desk
+        ST.write(root, dict(ST.DEFAULTS, width=0, height=0, display_mode="fullscreen"))
+        tk.ttk.Combobox.return_value.bind.reset_mock()
+        start = len(vars_made)
+        install.settings_tab(MagicMock(), root, tk, tk.ttk)
+        mode, aspect, res = vars_made[start:start + 3]
+        check(f"{desk} starts on 16:9", aspect.get() == "Widescreen (16:9)")
 
-    def shape(name):
-        aspect.set(name)
-        for c in tk.ttk.Combobox.return_value.bind.call_args_list:
-            if c.args[0] == "<<ComboboxSelected>>":
-                try:
-                    c.args[1](None)
-                except TypeError:
-                    pass
-        tick()
-        return ST.read(root)
-    s = shape(ULTRA)
-    check(f"ultrawide on a {desk[0]} x {desk[1]} screen", (s["ultrawide"], s["width"], s["height"], s["display_mode"]) ==
-          (True, *first, mode_) and s["xbox_720p"] is True)
-    start = len(vars_made)
-    tk.ttk.Combobox.return_value.bind.reset_mock()  # (from here on, the new tab's)
-    install.settings_tab(MagicMock(), root, tk, tk.ttk)
-    mode, aspect, res = vars_made[start:start + 3]
-    check("it comes back as ultrawide", aspect.get() == ULTRA)
-    s = shape("Widescreen (16:9)")
-    check("16:9 turns it off", s["ultrawide"] is False)
-    s = shape("Standard (4:3)")
-    check("4:3 leaves it off", s["ultrawide"] is False and s["width"] * 3 <= s["height"] * 4 + 1)
+        def shape(name):
+            aspect.set(name)
+            for c in tk.ttk.Combobox.return_value.bind.call_args_list:
+                if c.args[0] == "<<ComboboxSelected>>":
+                    try:
+                        c.args[1](None)
+                    except TypeError:
+                        pass
+            tick()
+            return ST.read(root)
+        s = shape(name)
+        want = (True, 0, 0, "fullscreen") if name == own else (True, *size, "windowed")
+        check(f"{name} on a {desk[0]} x {desk[1]} screen",
+              (s["ultrawide"], s["width"], s["height"], s["display_mode"]) == want and s["xbox_720p"] is True)
+        start = len(vars_made)
+        tk.ttk.Combobox.return_value.bind.reset_mock()  # (from here on, the new tab's)
+        install.settings_tab(MagicMock(), root, tk, tk.ttk)
+        mode, aspect, res = vars_made[start:start + 3]
+        check(f"{name} comes back", aspect.get() == name)
+        s = shape("Widescreen (16:9)")
+        check("16:9 turns it off", s["ultrawide"] is False)
+        s = shape("Standard (4:3)")
+        check("4:3 leaves it off", s["ultrawide"] is False and s["width"] * 3 <= s["height"] * 4 + 1)
 install.desktop_resolution = real_desk
 
 print("all good" if not fails else f"{len(fails)} failed")

@@ -15,7 +15,7 @@ By Ari Karate (kccitystar). In *Settings*, *Graphics...*, all off by default:
 - **Anti-aliasing:** smooths jagged edges, from Low (FXAA) to Ultra (drawn at twice your screen's size).
 - **AMD FSR 1:** draws the game smaller and sharpens it up to your screen's size, for a faster picture on a slower PC or a Steam Deck. It sets the render scale while it's on.
 - **Faster rendering** (test): common graphics are made ready at startup, for fewer hitches.
-- **Ultrawide** (*Settings*, *Aspect ratio*, test): more of the field at the sides on a screen wider than 16:9. Menus stay 16:9.
+- **Ultrawide aspect ratios** (*Settings*, *Aspect ratio*, test): 21:9, 24:10, 24:9, 32:9 and 16:3 (three screens), with more of the field at the sides. Menus stay 16:9.
 
 ## Console Patcher
 - **Schedules:** any schedule from the *Schedule* tab, your own included. The season ends on its own and goes on to the playoffs, and the dynasty goals are sized for it.
