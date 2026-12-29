@@ -55,6 +55,8 @@ def read(root):
     st.setdefault("on", True)
     if not isinstance(st.get("songs"), list):
         st["songs"] = []
+    st["songs"] = [dict({"title": "", "artist": "", "album": "", "source": "", "secs": 0}, **s) for s in st["songs"]
+                   if isinstance(s, dict) and s.get("id") and s.get("file")]
     o = st.get("originals")
     st["originals"] = (list(o) + [True] * SLOTS)[:SLOTS] if isinstance(o, list) else [True] * SLOTS
     return st

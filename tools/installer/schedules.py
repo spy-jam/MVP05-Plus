@@ -58,6 +58,7 @@ def imported(root):
             out = json.load(f)
     except (OSError, ValueError):
         return []
+    out = [s for s in out if isinstance(s, dict) and s.get("id") and s.get("name")] if isinstance(out, list) else []
     for s in out:
         s["folder"] = os.path.join(_imported_dir(root), s["id"])
     return [s for s in out if os.path.isdir(s["folder"])]
@@ -195,7 +196,7 @@ def _keep(root, texts, name, games, kind, more):
     if any(s["name"].lower() == name.lower() for s in have):
         raise ScheduleError(f"there's a schedule called \"{name}\" already: pick another name")
     n = 1
-    while any(s["id"] == f"imported-{n}" for s in have):
+    while any(s["id"] == f"imported-{n}" for s in have) or os.path.exists(os.path.join(_imported_dir(root), f"imported-{n}")):
         n += 1
     sid = f"imported-{n}"
     folder = os.path.join(_imported_dir(root), sid)

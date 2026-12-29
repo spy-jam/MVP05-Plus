@@ -3271,7 +3271,7 @@ def settings_tab(tabs, root, tk, ttk):
         s.update(ST.read(root))
         sharp_note()
         mode.set(str(s["display_mode"]).capitalize())
-        w, h = int(s.get("width") or 0), int(s.get("height") or 0)
+        w, h = (n if type(n) is int else 0 for n in (s.get("width"), s.get("height")))  # (0: the desktop's)
         aspect.set(NARROW if not is_wide(w, h) else (
                    s.get("ultrawide") is True and ultra_shape(*((w, h) if w and h else desk or (16, 9)))) or WIDE)
         if aspect.get() in EXTRAS:
