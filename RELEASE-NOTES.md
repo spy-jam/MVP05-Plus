@@ -71,6 +71,7 @@ Everything starts at MVP 05 Default.
 - **All-Star vote:** from mid-season, the standings at each position with vote totals, and a weekly story.
 - **More full stories:** milestones, new division leaders, winning and losing streaks, injuries of ten days or more, and the players of the week.
 - **Rookies** follow the game's rule: under 30, with at most 30 big-league games before the season (15 for a pitcher).
+- **The season's last day** is kept for you: your dynasty is copied to *Backups* just before the playoffs, so the final standings, awards and every game stay in League News.
 
 ## In the game
 - **Front office grade** (F10, *Dynasty*): your grade so far this season, and what it would do to next spring's budget.
@@ -80,6 +81,9 @@ Everything starts at MVP 05 Default.
 
 ## Fixed
 **In the game**
+- **A save that couldn't be written** is said on the screen. On a full disk the game went back to its menu as if it had saved.
+- **A mod without a uniform, number font or face** the game asks for no longer crashes it: the disc's is used, or the nearest one there is.
+- **If the game closes as soon as it opens,** the Launcher stays open, says so and offers the log.
 - **Season awards** were worked out from the playoffs alone once they began, so a reliever with a few scoreless innings could be MVP. They now come from the season just played.
 - **Rain** fell in the four domes and never at six outdoor parks. The domes stay dry now.
 - **Goals in a short season** like "X home runs by Y players" could need one more than the screen showed.

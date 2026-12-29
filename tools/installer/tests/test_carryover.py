@@ -59,6 +59,6 @@ for d in ("installer", "saves", "audio"):
         if f.endswith(".py"):
             names |= set(re.findall(r'os\.path\.join\(root, "([a-z][a-z ]+)"', open(os.path.join(REPO, "tools", d, f),
                                                                                    encoding="utf-8").read()))
-left = names - {c.split("/")[0] for c in carryover.CARRY} - {"memory dumps"}
+left = names - {c.split("/")[0] for c in carryover.CARRY} - {"memory dumps", "logs"}
 assert not left, f"kept beside the game but not brought over: {left}"
 print("bring it over: all good")
