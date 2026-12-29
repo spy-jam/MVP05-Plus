@@ -88,6 +88,7 @@ Everything starts at MVP 05 Default.
 - **Re-signing, Retirement and Player development** are described as they really work.
 
 **Save Editor**
+- **Batting stance and Delivery** went up to 127. They stop at 65 and 58, the last the game has.
 - **Pitches** broke straight up after *Save pitching* or *Create player*, as if they rose. Pitchers changed before are put right the next time you save a change to that save.
 - **Missing free agents:** some never showed under *Sign Free Agents*, Carlos Delgado and Magglio Ordonez among them in a roster save.
 - **Roster saves:** Player Info wouldn't save for players born before 1971, and everyone's age showed as 27.
@@ -104,6 +105,10 @@ Everything starts at MVP 05 Default.
 - **Importing and exporting** work with unticked saves, and picking another file partway no longer changes what's imported.
 
 **League News**
+- **Another read-through:** every story reread, and thousands of its numbers checked against saves. Mixed-up sentences ("came back against the Twins 15-2"), lines that didn't fit the player or the score, and wrong grammar are fixed.
+- **Retired stars** (Palmeiro, Clemens) dropped off the all-time lists. They stay now.
+- **In the spring**, a deal through 2009 was given as through 2008.
+- **Going back to an older save** no longer brings in news from the seasons you left.
 - **Postseason award races** counted the clubs' playoff records.
 - **Trades and moves** could be dated a year early in a short season, or show up from a backup after going back to an earlier save.
 - **Publishing** no longer stops when one story can't be written.
