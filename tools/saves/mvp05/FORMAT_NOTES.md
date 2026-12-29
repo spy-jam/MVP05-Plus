@@ -1318,6 +1318,19 @@ only the user's. A contract talk of your own doesn't read the table.
 0x45E430. Seen (the 2009 class, 332): 225 in A ball (179 of them 1-stars), 66 in AA, 20 in AAA (3- to 5-stars), 3 in the
 majors (a 3-, a 4- and a 5-star), 18 unsigned; pay $100,000 for 248 of them (up to $500,000), 3 years for 286, 2 for 28.
 
+**A draft class from MVP 06** (MVP05-Plus: src/common/draft_class.h, hooks.cpp's sub_004842F0, tools/saves/draft05.py).
+The class is the list at +4 of 0x4842F0's object (keys at +8, count at +0xC), sorted by value at its end (0x45A7F0(1)).
+The getters and setters are thiscalls on [0x657288]: a player's number 0x1AC890(field, key) / 0x1AC970(field, key, v),
+his names 0x1AC8C0 / 0x1AC9A0 (0 first, 1 last, a buffer), hitting 0x1ACA50(field, key, hand) / 0x1ACA80(field, key,
+hand, v) (hand 0 against left-handers), pitching 0x1ACAB0 / 0x1ACB10. The player fields go by the names in the program
+(0 audioid, 1 birthday in days from 1948, 2 height, 3 weight, 4 number, 5 and 6 positions, 8 bats, 9 throws, 0x0C bunting,
+0x0D speed ... 0x16 starpower, 0x21 stance, 0x23 hair, 0x24 skin, 0x25 hair colour, 0x28 facial hair, 0x2C face);
+pitching 0 stamina, 1 pickoff, 4 control, 5 velocity, then type, movement, way, control, velocity from 6, 11, 16 and 21,
+26 delivery, 27 stamina left. 0x1A9040 on [0x6572A0] gives a last name's announcer number, 0x1AE100(0, 0) today's day.
+Rookies are 18-20 in the winter; the class is 21 and 22, so its ratings are the rookies' own grown by the development
+tables' averages. Simulated to 23, 25, 27 and 30 with those tables, both groups come out within 2 points of each other.
+The game opens a save's data.dat as U:\<folder>\data.dat, which tells whose class to use.
+
 **Energy** (playerattrib 0x1D, 0-100). With the dynasty's Energy Level Effect option on ([db+4]+0x1F4), a player's
 speed and fielding are lowered when his energy is under 60 (0x1B8320 -> 0x1AE370 for speed, 0x1AE3E0 for fielding,
 when the in-game copies are made, 0x1DD720, and on the player screens, 0x243E9D): speed by 10/7/5/3/2/1 and fielding

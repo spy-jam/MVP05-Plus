@@ -32,6 +32,12 @@ Everything starts at MVP 05 Default.
 - **Pitching:** CPU pitchers' pace, and how tired a pitcher has to be before he's in danger of injury.
 - **Umpires:** Blown calls (needs the game's Base Umpire Blown Calls option on) and Arguments.
 
+## Draft Class
+- **Draft classes from MVP 06** (new, *Tools > Draft Class*): pick an MVP 06 dynasty or roster save, and its juniors and seniors become your dynasty's draft class, best first. MVP05-Plus only.
+  - **Fair:** their ratings are fitted to MVP 05's rookies, a little ahead because they're 21 or 22. Over a career they come out the same.
+  - **Every winter:** about 330 come in each year. Nobody comes twice, and MVP 05's own rookies take over when they run out.
+  - Needs a save from the Xbox version or MVP06-Plus. League News says where a call-up played his college ball.
+
 ## Dynasty Adjustments
 - **Easier to use:** settings are on tabs, and amounts are on sliding bars. The line under each bar says what that spot does. Type any number in the box beside it, here and in Gameplay Adjustments.
 - **Long dynasties:** by default, hitters gain on pitchers every year and top ratings pile up.
