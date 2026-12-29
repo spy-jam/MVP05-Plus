@@ -6377,6 +6377,9 @@ def _recap(g, win, lose, before, season, series, snap, div_of, db, user, postsea
     for i_ in range(len(sents) - 1):  # ("The Cubs finished off the sweep. The Cubs (3-0) are ...": "They" first)
         for t_ in (win, lose):
             nm_ = f"The {C(t_)} "
+            o_ = lose if t_ == win else win
+            if i_ and (C(o_) in sents[i_ - 1] or c(o_) in sents[i_ - 1] or cap(c(o_)) in sents[i_ - 1]):
+                continue  # ("Washington had more hits. They have won four in a row": whose streak?)
             if sents[i_].startswith(nm_) and sents[i_ + 1].startswith(nm_) and "(" not in sents[i_][:len(nm_) + 2]:
                 sents[i_] = "They " + sents[i_][len(nm_):]
     return dict(game=g, win=win, lose=lose, head=head, body=" ".join(sents), weight=weight, gotd=False,
