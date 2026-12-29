@@ -167,6 +167,16 @@ class Database:
                 self.pitchers = rows("pitcher.dat")
             except (KeyError, ValueError):
                 self.pitchers = {}
+            # (every player's real career through 2004: for the ones who've retired since, gone from the save)
+            self.real = {}
+            try:
+                for side, table, cols in (("bat", "career.dat", ((5, "home runs"), (4, "hits"), (6, "RBIs"),
+                                                                 (8, "stolen bases"))),
+                                          ("pit", "careerp.dat", ((6, "wins"), (8, "saves"), (9, "strikeouts")))):
+                    for k, v in rows(table).items():
+                        self.real.setdefault(k, {}).update({lb: int(v.get(c) or 0) for c, lb in cols})
+            except (KeyError, ValueError):
+                self.real = {}
             # the 2005 rosters: a player's team when the save's own news doesn't say where he went
             team_of = {int(r[1], 16) & 0xFFFFFFFF: int(r[0], 16) & 0xFFFFFFFF
                        for r in rows("roster.dat").values() if r.get(0) and r.get(1)}
@@ -1492,14 +1502,41 @@ def all_time(save, db, careers=None):
     import alltime05 as A
     car = careers if careers is not None else (save.get("careers") or {})
     names = save.get("names") or {}
+    # (the ones who retired in this dynasty: their keys went to new players, and their careers with them. As League
+    # News last saw them (the ledger's), or, retired before it looked, their real careers through 2004)
+    left = {}
+    here = {_fold(n) for n in names.values() if n}
+    for k in getattr(db, "recycled", ()):
+        n = " ".join(f"{db._all[0][k].get(0, '')} {db._all[0][k].get(1, '')}".split())
+        if n and _fold(n) not in here:
+            for label, t in (getattr(db, "real", None) or {}).get(k, {}).items():
+                left.setdefault(label, {})[_fold(n)] = (n, t)
+    for label, rows_ in ((save.get("ledger") or {}).get("greats") or {}).items():
+        for n, t in rows_.items():
+            if _fold(n) not in here and t >= left.get(label, {}).get(_fold(n), ("", 0))[1]:
+                left.setdefault(label, {})[_fold(n)] = (n, t)
     out = {}
     for side, stat, label, _, _ in MILESTONES:
         mine = [(c[stat], names.get(k) or db.name(k) or "", k) for k, c in car.get(side, {}).items() if c[stat] > 0]
         have = {_fold(n) for _, n, _ in mine if n}
+        mine += [(t, n, None) for f, (n, t) in left.get(label, {}).items() if t > 0 and f not in have]
+        have |= set(left.get(label, {}))
         rows = mine + [(t, n, None) for n, t in A.RETIRED.get(label, []) if _fold(n) not in have]
         rows.sort(key=lambda r: (-r[0], r[1]))
         out[label] = rows[:ALL_TIME_MOST]
     return out
+
+
+def record_greats(led, save, db):
+    """The careers on the all-time lists, kept in the ledger ({label: {name: total}}): when a player retires the save
+    loses his. True when the ledger changed."""
+    greats = led.setdefault("greats", {})
+    before = json.dumps(greats, sort_keys=True)
+    for label, rows in all_time(dict(save, ledger=None), db).items():
+        for t, n, k in rows:
+            if k is not None and n:
+                greats.setdefault(label, {})[n] = t
+    return json.dumps(greats, sort_keys=True) != before
 
 
 def all_time_rank(rows, total):
@@ -2568,7 +2605,7 @@ def read_ledger(root, save):
                     ids=led.get("ids") or {}, gone=led.get("gone") or {}, edits=led.get("edits") or {},
                     il=led.get("il") or {}, clubs_log=led.get("clubs_log") or {},
                     suspensions=led.get("suspensions") or {}, flags=led.get("flags") or {},
-                    standings=led.get("standings") or {}, path=path)
+                    standings=led.get("standings") or {}, greats=led.get("greats") or {}, path=path)
     except (OSError, ValueError, AttributeError):
         return dict(months={}, honors=[], predictions={}, path=path)
 
@@ -2844,7 +2881,7 @@ def update_ledger(root, save, db):
         _write_ledger(led)
     if record_contracts(led, save, db):
         _write_ledger(led)
-    if record_il(led, save) | record_history(led, save):
+    if record_il(led, save) | record_history(led, save) | record_greats(led, save, db):
         _write_ledger(led)
     stats = season_stats(save, db)
     played = [g["day"] for g in save["games"] if g["played"]]
@@ -3044,6 +3081,7 @@ def _write_ledger(led):
                        "gone": led.get("gone") or {}, "edits": led.get("edits") or {}, "il": led.get("il") or {},
                        "clubs_log": led.get("clubs_log") or {}, "suspensions": led.get("suspensions") or {},
                        "flags": led.get("flags") or {}, "standings": led.get("standings") or {},
+                       "greats": led.get("greats") or {},
                        "form": {d_: v for d_, v in (led.get("form") or {}).items()
                                 if int(d_) >= max(map(int, led.get("form") or {0: 0})) - 120}}, f)
         os.replace(led["path"] + ".part", led["path"])
@@ -8639,7 +8677,7 @@ def alltime_page(news, lg, PL, TM):
     db, on = news["db"], news.get("team_of") or {}
     out = ["<div class=teampage id=alltime><a class=back href='#top'>&lsaquo; Back to the front page</a>"
            "<div class=mod><div class=mh>All-time leaders</div><div class=mb><p class=date>Careers through this "
-           "season. In gray, the greats who had retired by 2004, and Barry Bonds, who isn't in the game (his totals "
+           "season. In gray, the greats who have retired, and Barry Bonds, who isn't in the game (his totals "
            "through 2004). The rest are your league's players: every big-league season counts, real and played.</p>"
            "<div class=atgrid>"]
     for _, _, label, _, _ in MILESTONES:
