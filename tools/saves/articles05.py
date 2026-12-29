@@ -10145,7 +10145,7 @@ def form_item(x, k, kind, used, seed):
                             f"The track record: {N.rate3(avg)}, with {per} home runs for every 600 at-bats.",
                             f"Coming in, he'd hit {N.rate3(avg)} for his career, {per} home runs per 600 at-bats."))
         pace = round(st["hr"] * total / g)
-        if st["hr"] >= 3 and pace >= 25 * total / 162:  # (25 home runs over 162 games, scaled to this season)
+        if g < total and st["hr"] >= 3 and pace >= 25 * total / 162:  # (25 home runs over 162 games, scaled to this season)
             bits.append(say(seed + "h", f"He's on pace for {pace} home runs.", f"That's {an(pace)} {pace}-homer pace.",
                             f"At this rate he'd finish with {pace} home runs.", f"Keep it up and it's {pace} homers.",
                             f"The home run pace: {pace}."))
