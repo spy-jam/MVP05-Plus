@@ -729,7 +729,10 @@ def gui(root):
     change = ttk.Button(rb, text="Add or change button art, or reinstall…")
     rb.bind("<Configure>", fit_holiday, add="+")
     change.pack(side="left", padx=10)
-    launch_note = ttk.Label(ready, text="", foreground="#a33", wraplength=520, justify="left")
+    launch_line = ttk.Frame(ready)
+    launch_note = ttk.Label(launch_line, text="", foreground="#a33", wraplength=520, justify="left")
+    launch_note.grid(row=0, column=0, columnspan=2, sticky="w")
+    launch_log = ttk.Button(launch_line, text="Open log")
     # gridded only when there's something to say, so its empty line doesn't push the rest down
     # what Windows sees right now (controllers.py): the adapter and its driver, and the other controllers
     ttk.Label(ready, text="Controllers", font=("Segoe UI", 10, "bold")).grid(row=8, column=0, columnspan=2,
@@ -1042,18 +1045,30 @@ def gui(root):
         import updater
         return updater.game_running()
 
+    def launch_says(text, log):
+        """a line under the Launch button about the game that didn't start or stopped, with its log"""
+        launch_note.configure(text=text)
+        if log:
+            launch_log.configure(command=lambda: os.startfile(log))
+            launch_log.grid(row=1, column=0, sticky="w", pady=(6, 0))
+        else:
+            launch_log.grid_remove()
+        launch_line.grid(row=7, column=0, columnspan=2, sticky="w", pady=(8, 0))
+
     def do_launch():
         exe = os.path.join(root, "MVP05.exe")
         import gamepad_nav
+        import quits
+        launch_line.grid_remove()
         gamepad_nav.release()  # the GameCube adapter, if the Launcher was reading it: the game needs it
         reshuffle(root)  # the shuffled schedule, if chosen: a new deal for the seasons to come
         republish_music(root)
         try:
             game = subprocess.Popen([exe], cwd=root, close_fds=True)
         except OSError as e:
-            launch_note.configure(text=f"MVP05.exe wouldn't start: {e}")
-            launch_note.grid(row=7, column=0, columnspan=2, sticky="w", pady=(8, 0))
-            return
+            return launch_says(quits.started_badly(e, exe), None)
+        import time
+        since = time.time()
         # the Launcher stays, minimized: alt-tab to it for the Tools while the game runs. It closes with the game,
         # unless it was brought back up (to patch a save after quitting, say): then it stays until it's closed.
         w.after(800, w.iconify)
@@ -1073,6 +1088,17 @@ def gui(root):
             import updater
             if updater.game_running():  # another MVP05.exe took over (a title launch): wait for that one too
                 return w.after(2000, watch)
+            try:
+                said = quits.after(root, "MVP05", game.returncode, time.time() - since, since)
+            except Exception:  # (never in the way of closing)
+                said = None
+            if said:  # it stopped by itself, or as soon as it opened: the Launcher stays, and says so
+                launch_says(*said)
+                if w.state() == "iconic":
+                    w.deiconify()
+                    w.lift()
+                tabs.select(0)
+                return
             if w.state() == "iconic":
                 w.destroy()
         w.after(2000, watch)
@@ -8999,7 +9025,7 @@ def backups_tab(frm, root, tk, ttk, refresh_current):
         tree.delete(*tree.get_children())
         rows.clear()
         for b in B.list_backups(root):
-            why = b["name"][20:] if b["name"][19:20] == " " and b["name"][20:].startswith("before ") else ""
+            why = b["name"][20:] if b["name"][19:20] == " " and b["name"][20:].startswith(("before ", "last day")) else ""
             when = when_text(b["when"]) + (f" ({why})" if why else "")
             n = len(b["items"])
             parent = tree.insert("", "end", text=when, values=(f"{n} save{'s' if n != 1 else ''}",))

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstring>
 #include <ctime>
 #include <filesystem>
 #include <fstream>
@@ -12,6 +13,7 @@
 
 #include "app/app.h"
 #include "core/log.h"
+#include "kernel/crypto.h"
 
 namespace fs = std::filesystem;
 
@@ -24,6 +26,8 @@ std::string Text(const fs::path& p) {  // for the log, on every platform
     return std::string(u8.begin(), u8.end());
 }
 
+// (the first line of a season's last day: the Launcher takes it for one of its own copies of one save)
+constexpr const char* kSeason = "one save, backed up by MVP05-Plus Launcher: last day of the season";
 constexpr const char* kList = "backup-contents.txt";  // in each backup: what it holds, and the mark of ours
 
 // every file under the drive with its size and time, sorted: two drives with the same list hold the same saves
@@ -122,20 +126,80 @@ void Backup() {
         }
         // the newest g_keep of each: the game's copies of every save, and the Launcher's of one save before it changed
         // it ("one save, backed up by ..." starts their list), which an evening in the Save Editor makes dozens of
-        std::vector<fs::path> all, single;
+        std::vector<fs::path> all, single, seasons;
         for (auto& b : backups) {
             std::ifstream f(b / kList, std::ios::binary);
             std::string first;
             std::getline(f, first);
-            (first.rfind("one save, backed up by", 0) == 0 ? single : all).push_back(b);
+            (first.rfind(kSeason, 0) == 0 ? seasons : first.rfind("one save, backed up by", 0) == 0 ? single : all).push_back(b);
         }
-        for (auto* kind : {&all, &single})
+        for (auto* kind : {&all, &single, &seasons})
             for (size_t i = 0; i + g_keep < kind->size(); i++) {
                 fs::remove_all((*kind)[i], ec);
                 LOGI("save backups: removed the oldest, %s", Text((*kind)[i].filename()).c_str());
             }
     } catch (const std::exception& e) {
         LOGE("save backups: %s", e.what());
+    }
+}
+
+void Sign(const uint8_t* data, size_t size, uint8_t signature[20]) {
+    const uint8_t key[16] = {};  // (this PC's hard disk key)
+    crypto::Hmac(key, sizeof key, data, size, nullptr, 0, signature);
+}
+
+bool KeepSeason(const uint8_t* payload, size_t size, const uint8_t signature[20]) {
+    constexpr size_t kHeader = 0x50, kPayload = 0x108;  // two signatures and room, the header they sign, the payload
+    if (!g_keep) return false;
+    try {
+        const std::wstring hdd = app::Instance() > 1 ? L"hdd" + std::to_wstring(app::Instance()) : L"hdd";
+        const fs::path saves = app::ExeDir() / hdd / L"E" / L"UDATA" / L"45410056";
+        std::error_code ec;
+        bool kept = false;
+        for (fs::directory_iterator it(saves, ec), end; !ec && it != end; it.increment(ec)) {
+            std::ifstream f(it->path() / "data.dat", std::ios::binary);
+            std::vector<uint8_t> head(kPayload);
+            if (!f || !f.read(reinterpret_cast<char*>(head.data()), std::streamsize(head.size()))) continue;
+            if (std::memcmp(head.data() + 0x14, signature, 20) != 0) continue;
+            uint32_t long_ = 0;
+            std::memcpy(&long_, head.data() + kHeader + 4, 4);
+            if (long_ != size) continue;
+            const std::wstring prefix = app::Instance() > 1 ? hdd + L" " : L"";
+            const std::wstring name = prefix + Stamp() + L" last day of the season";
+            const fs::path root = app::ExeDir() / L"save backups";
+            fs::path dst = root / name;
+            for (int n = 2; fs::exists(dst, ec); n++) dst = root / (name + L" (" + std::to_wstring(n) + L")");
+            const fs::path folder = dst / L"E" / L"UDATA" / L"45410056" / it->path().filename();
+            fs::create_directories(folder, ec);
+            for (const char* small : {"SaveMeta.xbx", "saveimage.xbx"})
+                fs::copy_file(it->path() / small, folder / small, ec);
+            ec.clear();
+            Sign(payload, size, head.data() + 0x14);
+            bool ok;
+            {
+                std::ofstream o(folder / "data.dat", std::ios::binary);
+                o.write(reinterpret_cast<const char*>(head.data()), std::streamsize(head.size()));
+                o.write(reinterpret_cast<const char*>(payload), std::streamsize(size));
+                o.flush();
+                ok = bool(o);
+            }
+            if (ok) {
+                std::ofstream list(dst / kList, std::ios::binary);
+                list << kSeason << "\n";
+                ok = bool(list.flush());
+            }
+            if (!ok) {
+                LOGE("season's last day: %s couldn't be written", Text(dst).c_str());
+                fs::remove_all(dst, ec);
+                continue;
+            }
+            LOGR("season's last day: kept for League News in %s", Text(dst.filename()).c_str());
+            kept = true;
+        }
+        return kept;
+    } catch (const std::exception& e) {
+        LOGE("season's last day: %s", e.what());
+        return false;
     }
 }
 

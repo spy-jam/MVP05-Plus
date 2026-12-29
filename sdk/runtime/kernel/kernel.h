@@ -20,6 +20,10 @@
 
 namespace kernel {
 
+// a save (a file in the hard disk's UDATA) that couldn't be written, until someone tells the player (exchange with 0):
+// 1 the disk is full, 2 Windows won't let the game write there
+extern std::atomic<int> g_save_problem;
+
 // NTSTATUS values the kernel hands back
 enum : uint32_t {
     kSuccess = 0x00000000,
@@ -185,7 +189,7 @@ bool CreateSymbolicLink(const std::string& link, const std::string& target);
 bool DeleteSymbolicLink(const std::string& link);
 std::string QuerySymbolicLink(const std::string& link);
 std::string ResolvePath(const std::string& xbox_path, uint32_t root_handle);  // host path or empty
-bool ReadGameFile(const std::string& xbox_path, std::vector<uint8_t>& out);
+bool ReadGameFile(const std::string& xbox_path, std::vector<uint8_t>& out, size_t most = SIZE_MAX);  // (its first bytes)
 // files in dir replace the game disc's at the same relative paths (read only; set before boot)
 void SetDiscOverlay(const std::filesystem::path& dir);  // from a host folder or the disc image; each call adds a
                                                         // folder after those already set (the first with a file wins)

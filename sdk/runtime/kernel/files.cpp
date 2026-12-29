@@ -1,5 +1,7 @@
 #include <algorithm>
+#include <atomic>
 #include <cctype>
+#include <cerrno>
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
@@ -14,6 +16,8 @@
 namespace fs = std::filesystem;
 
 namespace kernel {
+
+std::atomic<int> g_save_problem{0};
 
 namespace {
 
@@ -67,6 +71,24 @@ fs::path MatchCase(const fs::path& dir, const std::vector<std::string>& parts) {
     return cur;
 }
 
+bool IsSave(const fs::path& host) {
+    for (auto& part : host)
+        if (Upper(part.string()) == "UDATA") return true;
+    return false;
+}
+
+// a save that couldn't be written, by what errno says
+void SaveFailed(const fs::path& host, const char* what, int err) {
+    const bool full = err == ENOSPC || err == EFBIG
+#ifdef EDQUOT
+                      || err == EDQUOT
+#endif
+        ;
+    static std::atomic<int> said{0};
+    if (said.fetch_add(1) < 40) LOGE("save not written: %s %s: %s", what, host.string().c_str(), std::strerror(err));
+    g_save_problem = full ? 1 : 2;
+}
+
 struct File : Object {
     fs::path host;
     std::string xbox;
@@ -79,10 +101,13 @@ struct File : Object {
     size_t next = 0;
     bool listed = false;
     bool delete_on_close = false;
+    bool save = false;    // in the saves' folder: a write that fails is noticed
+    bool failed = false;  // (and already said)
     std::mutex io;  // threads sharing a handle: seek and transfer stay together
     File() : Object(ObjType::File) {}
     ~File() override {
-        if (fp) std::fclose(fp);
+        errno = 0;
+        if (fp && std::fclose(fp) != 0 && save && !failed) SaveFailed(host, "closing", errno);
         if (delete_on_close) {
             std::error_code ec;
             fs::remove(host, ec);
@@ -280,6 +305,12 @@ Target Resolve(const std::string& xbox_path, uint32_t root_handle) {
     for (auto& part : parts)
         if (part.find(':') != std::string::npos) return {};
     if (best->first == kCdRom) {
+        // "~name": the disc's own file, whatever the mods have (for what a mod's archive leaves out)
+        if (!parts.empty() && parts.back().size() > 1 && parts.back()[0] == '~') {
+            parts.back().erase(0, 1);
+            if (const Disc* disc = MountedDisc()) return {{}, true, disc->Find(parts)};
+            return {MatchCase(best->second, parts).string()};
+        }
         if (g_redirect && !parts.empty()) {
             std::string r = g_redirect(parts);
             if (!r.empty()) return {r};
@@ -344,16 +375,19 @@ void SetDiscRedirect(std::function<std::string(const std::vector<std::string>& p
 
 std::string ResolvePath(const std::string& xbox_path, uint32_t root_handle) { return Resolve(xbox_path, root_handle).host; }
 
-bool ReadGameFile(const std::string& xbox_path, std::vector<uint8_t>& out) {
+bool ReadGameFile(const std::string& xbox_path, std::vector<uint8_t>& out, size_t most) {
     Target t = Resolve(xbox_path, 0);
     if (t.disc) {
         if (!t.entry || t.entry->dir) return false;
-        out.resize(t.entry->size);
-        return MountedDisc()->Read(*t.entry, 0, out.data(), t.entry->size) == t.entry->size;
+        out.resize(std::min<size_t>(t.entry->size, most));
+        return MountedDisc()->Read(*t.entry, 0, out.data(), uint32_t(out.size())) == out.size();
     }
     std::ifstream f(t.host, std::ios::binary);
     if (!f) return false;
-    out.assign(std::istreambuf_iterator<char>(f), {});
+    std::error_code ec;
+    out.resize(size_t(std::min<uint64_t>(fs::file_size(t.host, ec), most)));
+    f.read(reinterpret_cast<char*>(out.data()), std::streamsize(out.size()));
+    out.resize(size_t(f.gcount()));
     return true;
 }
 
@@ -384,6 +418,11 @@ KERNEL_EXPORT(190, NtCreateFile, 9) {
                 return kObjectNameNotFound;
             }
             fs::create_directories(host, ec);
+            if (ec && !fs::is_directory(host)) {
+                if (IsSave(host)) SaveFailed(host, "making", ec.default_error_condition().value());
+                IoStatus(iosb, kAccessDenied, 0);
+                return kAccessDenied;
+            }
             info = 2;
         } else if (disposition == 2) {
             IoStatus(iosb, kObjectNameCollision, 4);
@@ -447,7 +486,9 @@ KERNEL_EXPORT(190, NtCreateFile, 9) {
     FILE* fp = std::fopen(host.c_str(), mode);
     if (!fp && std::string(mode) == "r+b") fp = std::fopen(host.c_str(), "rb");  // read only media
     if (!fp) {
+        const int err = errno;
         LOGW("NtCreateFile: cannot open %s", host.c_str());
+        if (IsSave(host) && mode[0] == 'w') SaveFailed(host, "opening", err);
         IoStatus(iosb, kAccessDenied, 0);
         return kAccessDenied;
     }
@@ -455,6 +496,7 @@ KERNEL_EXPORT(190, NtCreateFile, 9) {
     f->host = host;
     f->xbox = Normalize(name);
     f->fp = fp;
+    f->save = IsSave(f->host);
     f->delete_on_close = options & 0x1000;  // FILE_DELETE_ON_CLOSE
     W32(handle_out, NewHandle(f));
     IoStatus(iosb, kSuccess, info);
@@ -485,6 +527,7 @@ KERNEL_EXPORT(202, NtOpenFile, 6) {
         f->fp = std::fopen(host.c_str(), "r+b");
         if (!f->fp) f->fp = std::fopen(host.c_str(), "rb");
         if (!f->fp) return kAccessDenied;
+        f->save = IsSave(f->host);
     }
     (void)options;
     W32(handle_out, NewHandle(f));
@@ -517,6 +560,7 @@ static uint32_t Transfer(const Args& a, bool write, uint32_t pages) {
     uint64_t pos = Offset(*f, off);
     if (f->fp) Seek(f->fp, pos);
     uint32_t n = 0;
+    errno = 0;
     while (n < len) {
         uint32_t at = pages ? R32(pages + n / 0x1000 * 8) + n % 0x1000 : buf + n;
         uint32_t chunk = pages ? std::min(len - n, 0x1000 - n % 0x1000) : len;
@@ -525,6 +569,18 @@ static uint32_t Transfer(const Args& a, bool write, uint32_t pages) {
                                : std::fread(HostPtr(at), 1, chunk, f->fp);
         n += uint32_t(done);
         if (done < chunk) break;
+    }
+    // a save goes to Windows at once: from the C library's own buffer a full disk would only show when the file is closed,
+    // after the game has been told all is well
+    if (write && f->save) {
+        const int err = errno;
+        const bool flushed = std::fflush(f->fp) == 0;
+        if (n < len || !flushed) {
+            if (!f->failed) SaveFailed(f->host, "writing", flushed ? err : errno);
+            f->failed = true;
+            std::clearerr(f->fp);
+            if (!flushed) n = 0;
+        }
     }
     f->pos = pos + n;
     if (write && n < len) return Finish(*f, 0xC000007F, n, event, apc, apc_ctx, iosb);  // disk full
@@ -600,6 +656,11 @@ KERNEL_EXPORT(226, NtSetInformationFile, 5) {
                 std::fflush(f->fp);
                 uint64_t size = fs::file_size(f->host, ec);
                 if (cls == 20 || R64(in) < size) fs::resize_file(f->host, R64(in), ec);
+                if (ec && f->save) {
+                    if (!f->failed) SaveFailed(f->host, "sizing", ec.default_error_condition().value());
+                    f->failed = true;
+                    return 0xC000007F;  // disk full
+                }
             }
             break;
         case 13:  // disposition
@@ -612,7 +673,10 @@ KERNEL_EXPORT(226, NtSetInformationFile, 5) {
             if (host.empty()) return kObjectPathNotFound;
             if (f->fp) std::fflush(f->fp);
             fs::rename(f->host, host, ec);
-            if (ec) return kAccessDenied;
+            if (ec) {
+                if (f->save) SaveFailed(f->host, "renaming", ec.default_error_condition().value());
+                return kAccessDenied;
+            }
             f->host = host;
             break;
         }
