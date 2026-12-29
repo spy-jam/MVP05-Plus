@@ -76,6 +76,9 @@ Everything starts at MVP 05 Default.
 - **Rain** fell in the four domes and never at six outdoor parks. The domes stay dry now.
 - **Goals in a short season** like "X home runs by Y players" could need one more than the screen showed.
 - **Stadium lighting:** *GameCube* and *PS2* now turn off the Xbox's haze at 10 day parks, Wrigley Field and Yankee Stadium among them.
+- **Crash in short seasons:** the game could crash if you looked at another month on the calendar and then simulated, when that month had about 20 different opponents.
+- **Smoother if you've never saved your options:** MVP05-Plus looked through your saves for them on every frame.
+- **Rain** is as thick as on a console at any resolution. It got thinner the higher you went.
 - **GameCube view** leaves the Create a Player screen as it was.
 
 **Dynasty Adjustments**

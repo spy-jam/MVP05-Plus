@@ -1408,3 +1408,9 @@ GameCube (Start.dol, build 2004-12-24_1; mvp.elf on the disc is the same program
 On GameCube and PS2 the tiredness penalty is two small functions (batting: contact, power, speed; fielding) that
 every reader calls; tired below t is made exact on GameCube (energy x 6 / t by a multiply-high) and in steps of
 ceil(t / 6) on PS2. GameCube's energy-use constant goes in an SDK function nothing reaches (0x80415B30).
+
+**Picture archives' markers (2026-12-29).** The first and last entries of the frontend's picture archives (portrait,
+uniforms, bkgnds, stadiums ...) are one byte long and named "a" and the name of the archive's largest picture
+(a2653.xsh for 2653.xsh). The game (0x1F21F0) reads that picture's unpacked size, plus 1,000, and gives every picture of
+the archive a buffer of that size (0x1F1C00). A mod whose pictures are larger must rename both markers, or loading one writes
+past the buffer and the game crashes some time after.
