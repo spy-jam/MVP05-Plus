@@ -4379,11 +4379,11 @@ def mods_tab(tabs, root, tk, ttk):
 
 
 def music_tab(tabs, root, tk, ttk):
-    """Music: custom songs in the game's nine menu music slots (music05.py; src/common/music.cpp plays them). One
-    list: the custom songs (a checkbox, title, artist, album, length and slot each), then each other game's songs
+    """Music: custom songs in the game's EA SPORTS TRAX (music05.py; src/common/music.cpp plays them). One
+    list: the custom songs (a checkbox, title, artist, album and length each), then each other game's songs
     imported from its disc (discmusic.py: MVP 2003-2005, MVP 06-07 NCAA, MLB The Show), a section a game, then MVP
-    05's own nine (a checkbox each: in the mix or not). Import, Import from a game, Play and Remove; a click on a
-    slot picks it; a right click on a song for the rest; a double click on a title, artist or album changes it."""
+    05's own nine (a checkbox each: in the mix or not). Import, Import from a game, Play and Remove;
+    a right click on a song for the rest; a double click on a title, artist or album changes it."""
     import music05 as MU
     import queue
     from tkinter import filedialog
@@ -4392,7 +4392,7 @@ def music_tab(tabs, root, tk, ttk):
     tabs.add(frm, text="Music")
     frm.columnconfigure(0, weight=1)
     ttk.Label(frm, text="Music", font=("Segoe UI", 10, "bold")).grid(row=0, column=0, sticky="w")
-    ttk.Label(frm, text="Your songs in the menus and the Jukebox, and other games' soundtracks from your own discs. "
+    ttk.Label(frm, text="Your songs in the menus, each with a row on the Jukebox, and other games' soundtracks from your own discs. "
               "Untick any song to deactivate it.", foreground="#555", wraplength=600, justify="left").grid(
         row=1, column=0, sticky="w", pady=(2, 6))
     st = MU.read(root)
@@ -4401,18 +4401,16 @@ def music_tab(tabs, root, tk, ttk):
     box = ttk.Frame(frm)
     box.grid(row=2, column=0, sticky="we")
     box.columnconfigure(0, weight=1)
-    cols = ("artist", "album", "length", "slot")
+    cols = ("artist", "album", "length")
     tree = ttk.Treeview(box, columns=cols, show="tree headings", selectmode="browse", height=14)
     tree.heading("#0", text="Song")
     tree.heading("artist", text="Artist")
     tree.heading("album", text="Album")
     tree.heading("length", text="Length")
-    tree.heading("slot", text="Slot")
     tree.column("#0", width=210, anchor="w")
-    tree.column("artist", width=140, anchor="w")
-    tree.column("album", width=120, anchor="w")
+    tree.column("artist", width=160, anchor="w")
+    tree.column("album", width=172, anchor="w")
     tree.column("length", width=50, anchor="e")
-    tree.column("slot", width=72, anchor="w")
     sb = ttk.Scrollbar(box, orient="vertical", command=tree.yview)
     tree.configure(yscrollcommand=sb.set)
     tree.grid(row=0, column=0, sticky="we")
@@ -4471,7 +4469,6 @@ def music_tab(tabs, root, tk, ttk):
         tree.delete(*tree.get_children())
         rows.clear()
         heads.clear()
-        where = MU.slots_of(st)
 
         def look(ons):  # a section's checkbox: all on, none, or some
             return boxes[True] if ons and all(ons) else part if any(ons) else boxes[False]
@@ -4484,10 +4481,8 @@ def music_tab(tabs, root, tk, ttk):
             heads[sec] = ("mine", game_)
             for s in ss:
                 on = s.get("on", True)
-                slot = f"Slot {s['slot']} ▾" if s.get("slot") else (
-                    f"Auto ({where[s['id']]}) ▾" if s["id"] in where else "Auto ▾")
                 iid = tree.insert(sec, "end", text="  " + (s["title"] or s["source"]), image=boxes[on],
-                                  values=(s["artist"], s["album"], MU.length_text(s["secs"]), slot),
+                                  values=(s["artist"], s["album"], MU.length_text(s["secs"])),
                                   tags=() if on else ("off",))
                 rows[iid] = ("mine", s["id"])
             if game_ is None and not own:
@@ -4497,7 +4492,7 @@ def music_tab(tabs, root, tk, ttk):
         for k, (title, artist, album, secs) in enumerate(names):
             on = st["originals"][k]
             iid = tree.insert(game, "end", text="  " + title, image=boxes[on],
-                              values=(artist, album, MU.length_text(secs), f"Slot {k + 1}"),
+                              values=(artist, album, MU.length_text(secs)),
                               tags=() if on else ("off",))
             rows[iid] = ("orig", k)
         for iid, r in rows.items():
@@ -4506,6 +4501,8 @@ def music_tab(tabs, root, tk, ttk):
                 tree.see(iid)
         if not any(s.get("on", True) for s in st["songs"]) and not any(st["originals"]):
             say("Nothing is ticked, so the game plays its own songs.", "#8a5a00")
+        elif len(MU.plan(st)) > MU.MOST:
+            say(f"The Jukebox holds {MU.MOST} songs: the last {len(MU.plan(st)) - MU.MOST} ticked won't play.", "#8a5a00")
 
     def toggle(r):
         if r[0] == "mine":
@@ -4516,21 +4513,6 @@ def music_tab(tabs, root, tk, ttk):
         if save():
             say("")
             refresh(r)
-
-    def set_slot(sid, k):
-        song(sid)["slot"] = k
-        if save():
-            refresh(("mine", sid))
-            say("Auto: it goes where there's room." if not k else f"It plays in slot {k}.", "#666")
-
-    def slot_menu(sid, x, y):
-        m = tk.Menu(frm, tearoff=0)
-        m.add_command(label="Auto", command=lambda: set_slot(sid, 0))
-        m.add_separator()
-        for k in range(1, MU.SLOTS + 1):
-            t, a = names[k - 1][0], names[k - 1][1]
-            m.add_command(label=f"Slot {k}   ({t})", command=lambda k=k: set_slot(sid, k))
-        m.tk_popup(x, y)
 
     def section(which):
         """a section's songs: ("mine", None) the custom ones, ("mine", game) that game's"""
@@ -4565,10 +4547,6 @@ def music_tab(tabs, root, tk, ttk):
         col = tree.identify_column(event.x)
         if col == "#0" and ("image" in str(tree.identify_element(event.x, event.y)).lower() or 18 < event.x < 44):
             toggle(r)
-            return "break"
-        if col == "#4" and r[0] == "mine":
-            tree.selection_set(iid)
-            slot_menu(r[1], event.x_root, event.y_root)
             return "break"
 
     tree.bind("<Button-1>", click)
@@ -4646,11 +4624,6 @@ def music_tab(tabs, root, tk, ttk):
             m.add_separator()
             for f, label in (("title", "Change title"), ("artist", "Change artist"), ("album", "Change album")):
                 m.add_command(label=label + "…", command=lambda f=f: edit(iid, f))
-            sm = tk.Menu(m, tearoff=0)
-            sm.add_command(label="Auto", command=lambda: set_slot(r[1], 0))
-            for k in range(1, MU.SLOTS + 1):
-                sm.add_command(label=f"Slot {k}   ({names[k - 1][0]})", command=lambda k=k: set_slot(r[1], k))
-            m.add_cascade(label="Slot", menu=sm)
             m.add_separator()
             m.add_command(label="Remove", command=remove)
         else:
@@ -4800,7 +4773,7 @@ def music_tab(tabs, root, tk, ttk):
              "cues and sounds, unticked)." if named and len(sound["tracks"]) - named > 20 else
              f"{len(sound['tracks'])} songs on this disc.") +
             " Tick the ones to import: they're converted for MVP 05 "
-            "and go in their own section of the list, in the same nine slots as your other songs." + (
+            "and go in their own section of the list, each with a row on the Jukebox." + (
                 " Tracks with no names can be played here first, and named after importing (double click the title)."
                 if any(t["title"].startswith("Track ") for t in sound["tracks"]) else "") + (
                 " The short ones (under 90 seconds) start unticked." if many and not named else "") + (

@@ -36,6 +36,9 @@ Everything starts at MVP 05 Default.
 ## MVP 06 Deliveries
 - **MVP 06's 27 pitching deliveries** (*Mods*, test): made from your own MVP 06 Xbox disc or your MVP06-Plus. Give them to your pitchers in the Save Editor. With the mod off, those pitchers use the closest MVP 05 delivery. MVP05-Plus only.
 
+## Music
+- **A longer Jukebox:** every imported song has its own row and its own On and Off, up to 100, and they all play once before any repeats. Slots are gone.
+
 ## Draft Class
 - **Draft classes from MVP 06** (new, *Tools > Draft Class*): pick an MVP 06 dynasty or roster save, and its juniors and seniors become your dynasty's draft class, best first. MVP05-Plus only.
   - **Fair:** their ratings are fitted to MVP 05's rookies, a little ahead because they're 21 or 22. Over a career they come out the same.

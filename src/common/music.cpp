@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <fstream>
 #include <mutex>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -27,20 +28,17 @@ constexpr int kTraxTitle = 3133;  // feeng.loc: "EA SPORTS™ TRAX"; then each s
 constexpr double kSameSong = 4.0;  // seconds: a slot's file opened again this soon is the same song still starting
 
 struct Song {
+    std::string name;  // its file, as music.txt has it
     fs::path file;
     std::u16string artist, title, album;
-    int slot = -1;  // its own slot (0-8), or -1: the shared pool
-    int plays = 0;
+    bool on = true;
+    bool played = false;  // this time around
 };
 std::vector<Song> g_songs;
-struct Slot {
-    int next = -1;  // the song its Jukebox row names: the one it plays when it next comes up
-    int now = -1;   // the song handed over last
-    Clock::time_point when{};
-};
-Slot g_slots[kSlots];
-int g_playing = -1;  // the slot whose song is playing
-bool g_named = false;  // every row named once (at the first song)
+int g_now = -1;      // the song handed over last
+int g_playing = -1;  // the game's place it was handed to (0-8)
+Clock::time_point g_when{};
+std::mt19937 g_random{std::random_device{}()};
 std::mutex g_lock;
 uint32_t g_locl = 0;  // the game's feeng.loc text in memory: its LOCL chunk
 fs::path g_text;      // the Music tab's copy of feeng.loc (room after each song's names), served for the game's
@@ -149,21 +147,23 @@ std::u16string Cut(const std::u16string& s, size_t most) {
     return t;
 }
 
-void Name(int slot, const Song& s) {
+Song Fit(Song s) {
+    s.artist = Cut(s.artist, kNameMost), s.title = Cut(s.title, kNameMost), s.album = Cut(s.album, kNameMost);
+    size_t over = s.artist.size() + s.title.size() + s.album.size();
+    if (over > kSongMost) s.album = Cut(s.album, s.album.size() - std::min(s.album.size(), over - kSongMost));
+    over = s.artist.size() + s.title.size() + s.album.size();
+    if (over > kSongMost) s.title = Cut(s.title, s.title.size() - std::min(s.title.size(), over - kSongMost));
+    return s;
+}
+
+void Name(int slot, const Song& song) {
     uint32_t locl = FindText();
     if (!locl) return;
-    std::u16string artist = Cut(s.artist, kNameMost), title = Cut(s.title, kNameMost), album = Cut(s.album, kNameMost);
-    size_t over = artist.size() + title.size() + album.size();
-    if (over > kSongMost) album = Cut(album, album.size() - std::min(album.size(), over - kSongMost));
-    over = artist.size() + title.size() + album.size();
-    if (over > kSongMost) title = Cut(title, title.size() - std::min(title.size(), over - kSongMost));
-    if (artist != s.artist || title != s.title || album != s.album)
-        LOGR("music: \"%s\" named in EA's room: \"%s\"", std::string(s.title.begin(), s.title.end()).c_str(),
-             std::string(title.begin(), title.end()).c_str());
+    const Song s = Fit(song);
     int i = kTraxTitle + 1 + 3 * slot;
-    Put(locl, i, artist);
-    Put(locl, i + 1, title);
-    Put(locl, i + 2, album);
+    Put(locl, i, s.artist);
+    Put(locl, i + 1, s.title);
+    Put(locl, i + 2, s.album);
 }
 
 // audio\music\menuN.asf -> N - 1, else -1
@@ -176,39 +176,35 @@ int SlotOf(const std::vector<std::string>& parts) {
     return k >= 0 && k < kSlots ? k : -1;
 }
 
-// the songs a slot plays: its own, and the shared pool; a slot with neither plays from all of them
-std::vector<int> Choices(int k) {
-    std::vector<int> mine, all;
-    for (int i = 0; i < int(g_songs.size()); i++) {
-        all.push_back(i);
-        if (g_songs[i].slot == k || g_songs[i].slot < 0) mine.push_back(i);
+// the next song: any that's on and hasn't played this time around (not the last one again when there's another)
+int Choose() {
+    for (int pass = 0; pass < 2; pass++) {
+        std::vector<int> c;
+        int on = 0;
+        for (const Song& s : g_songs) on += s.on;
+        for (int i = 0; i < int(g_songs.size()); i++)
+            if (g_songs[i].on && !g_songs[i].played && (i != g_now || on == 1)) c.push_back(i);
+        if (!c.empty()) return c[std::uniform_int_distribution<size_t>(0, c.size() - 1)(g_random)];
+        for (Song& s : g_songs) s.played = false;
     }
-    return mine.empty() ? all : mine;
+    return -1;
 }
 
-// the slot's next song: the one played least (then the one longest waiting, in list order after its last), not one
-// another row names when there's a choice
-int Choose(int k) {
-    std::vector<int> c = Choices(k);
-    if (c.empty()) return -1;
-    auto named = [&](int i) {
-        for (int j = 0; j < kSlots; j++)
-            if (j != k && (g_slots[j].next == i || (j == g_playing && g_slots[j].now == i))) return true;
-        return false;
-    };
-    int best = -1;
-    int start = g_slots[k].now + 1;
-    for (int pass = 0; pass < 2 && best < 0; pass++)
-        for (size_t n = 0; n < c.size(); n++) {
-            int i = c[(n + size_t(std::max(0, start))) % c.size()];
-            if (pass == 0 && named(i) && c.size() > 1) continue;
-            if (best < 0 || g_songs[i].plays < g_songs[best].plays) best = i;
-        }
-    return best;
+void WriteOff() {
+    std::ofstream f(app::ExeDir() / "music" / "off.txt", std::ios::binary | std::ios::trunc);
+    f << "# songs turned off on the Jukebox\n";
+    for (const Song& s : g_songs)
+        if (!s.on) f << s.name << "\n";
 }
 
-void NameRow(int k, int i) {
-    if (i >= 0) Name(k, g_songs[i]);
+void ReadOff() {
+    std::ifstream f(app::ExeDir() / "music" / "off.txt");
+    std::string line;
+    while (std::getline(f, line)) {
+        line = Trim(line);
+        for (Song& s : g_songs)
+            if (s.name == line) s.on = false;
+    }
 }
 
 std::string Redirect(const std::vector<std::string>& parts) {
@@ -217,46 +213,63 @@ std::string Redirect(const std::vector<std::string>& parts) {
     int k = SlotOf(parts);
     if (k < 0) return {};
     std::lock_guard<std::mutex> lock(g_lock);
-    Slot& slot = g_slots[k];
     auto t = Clock::now();
-    double since = std::chrono::duration<double>(t - slot.when).count();
-    if (slot.now >= 0 && since < kSameSong && g_playing == k) {  // (the same song, still starting)
-        slot.when = t;
-        return g_songs[slot.now].file.string();
+    if (g_now >= 0 && g_playing == k && g_songs[g_now].on &&  // (the same song, still starting)
+        std::chrono::duration<double>(t - g_when).count() < kSameSong) {
+        g_when = t;
+        return g_songs[g_now].file.string();
     }
-    if (slot.next < 0) slot.next = Choose(k);
-    if (slot.next < 0) return {};
-    int prev = g_playing;
-    slot.now = slot.next;
-    slot.when = t;
-    g_playing = k;
-    Song& s = g_songs[slot.now];
-    s.plays++;
-    LOGR("music: menu%d.asf -> %s (played %d)", k + 1, s.file.filename().string().c_str(), s.plays);
-    NameRow(k, slot.now);  // its row: the song playing now
-    slot.next = Choose(k);
-    if (!g_named && FindText()) {  // the first song with the text loaded: every other row names its first
-        g_named = true;
-        for (int j = 0; j < kSlots; j++)
-            if (j != k) {
-                if (g_slots[j].next < 0) g_slots[j].next = Choose(j);
-                NameRow(j, g_slots[j].next);
-            }
-    } else if (prev >= 0 && prev != k) {  // the slot played before is done: its row names its next song
-        g_slots[prev].next = Choose(prev);
-        NameRow(prev, g_slots[prev].next);
-    }
+    int next = Choose();
+    if (next < 0) return {};
+    g_now = next, g_playing = k, g_when = t;
+    Song& s = g_songs[next];
+    s.played = true;
+    LOGR("music: menu%d.asf -> %s", k + 1, s.file.filename().string().c_str());
+    Name(k, s);
     return s.file.string();
 }
 }  // namespace
+
+bool InUse() { return !g_songs.empty(); }
+int Count() { return int(g_songs.size()); }
+std::u16string Row(int row) {
+    constexpr size_t kLongest = 42, kBoth = 38, kArtist = 16;  // what fits beside On and Off: EA's longest, and any
+    Song s = g_songs[row];
+    if (s.artist.size() + s.title.size() > kLongest) {
+        s.artist = Cut(s.artist, std::max(kBoth - std::min(kBoth, s.title.size()), kArtist));
+        s.title = Cut(s.title, kBoth - std::min(kBoth, s.artist.size()));
+    }
+    return (s.artist.empty() ? u"" : s.artist + u" - ") + u"\"" + s.title + u"\"";
+}
+std::u16string Album(int row) { return Cut(g_songs[row].album, 40); }
+bool On(int row) { return row >= 0 && row < Count() && g_songs[row].on; }
+bool AnyOn() {
+    return std::any_of(g_songs.begin(), g_songs.end(), [](const Song& s) { return s.on; });
+}
+bool Playing(int row) { return row == g_now; }
+void Set(int row, bool on) {
+    std::lock_guard<std::mutex> lock(g_lock);
+    if (row < 0 || row >= Count() || g_songs[row].on == on) return;
+    g_songs[row].on = on;
+    WriteOff();
+}
+std::vector<bool> All() {
+    std::vector<bool> on;
+    for (const Song& s : g_songs) on.push_back(s.on);
+    return on;
+}
+void SetAll(const std::vector<bool>& on) {
+    std::lock_guard<std::mutex> lock(g_lock);
+    for (size_t i = 0; i < on.size() && i < g_songs.size(); i++) g_songs[i].on = on[i];
+    WriteOff();
+}
 
 void Load() {
     const fs::path dir = app::ExeDir() / "music";
     std::ifstream f(dir / "music.txt");
     if (!f) return;
     std::string line;
-    int count = 0;
-    while (std::getline(f, line)) {
+    while (Count() < kMost && std::getline(f, line)) {
         line = Trim(line);
         if (line.empty() || line[0] == '#') continue;
         std::vector<std::string> cols;
@@ -268,8 +281,6 @@ void Load() {
             s = e + 1;
         }
         if (cols.size() < 2) continue;
-        int k = cols[0] == "*" ? -1 : std::atoi(cols[0].c_str()) - 1;
-        if (k < -1 || k >= kSlots) continue;
         fs::path file = fs::path(std::u8string(cols[1].begin(), cols[1].end()));
         if (file.is_relative()) file = dir / file;
         std::error_code ec;
@@ -277,15 +288,14 @@ void Load() {
             LOGR("music: no %s", file.string().c_str());
             continue;
         }
-        Song song{file, U16(cols.size() > 2 ? cols[2] : ""), U16(cols.size() > 3 ? cols[3] : ""),
-                  U16(cols.size() > 4 ? cols[4] : ""), k};
+        cols.resize(5);
+        Song song{cols[1], file, U16(cols[2]), U16(cols[3]), U16(cols[4])};
+        if (song.title.empty()) song.title = u"Untitled";
         g_songs.push_back(std::move(song));
-        count++;
     }
-    if (!count) return;
-    int pool = 0;
-    for (const Song& g : g_songs) pool += g.slot < 0;
-    LOGR("music: %d song(s), %d shared", count, pool);
+    if (g_songs.empty()) return;
+    ReadOff();
+    LOGR("music: %d song(s) in EA SPORTS TRAX", Count());
     std::error_code ec;
     if (fs::is_regular_file(dir / "feeng.loc", ec)) g_text = dir / "feeng.loc";
     kernel::SetDiscRedirect(Redirect);

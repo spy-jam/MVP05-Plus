@@ -1,16 +1,15 @@
-"""The Music tab's work: your songs converted for the game's nine music slots, and the list the game reads.
+"""The Music tab's work: your songs converted for the game's EA SPORTS TRAX, and the list the game reads.
 
   music\\              beside the exe (the install folder): your songs as the game's .asf files, and
   music\\music.json    the tab's list: {"on": bool, "songs": [song], "originals": [9 bools]}; a song:
-                      {id, file, title, artist, album, secs, slot (0 Auto, 1-9 its slot), on, source}; a song from another
-                      game's disc also has game ("MVP Baseball 2004 (PS2)", its section) and disc (its track's key)
+                      {id, file, title, artist, album, secs, on, source}; a song from another game's
+                      disc also has game ("MVP Baseball 2004 (PS2)", its section) and disc (its track's key)
   music\\music.txt     what the game reads (src/common/music.cpp): a line a song,
-                      <slot 1-9 or * (shared)> | <file> | <artist> | <title> | <album>
+                      * | <file> | <artist> | <title> | <album>
   music\\feeng.loc     the game's text with room after each song's names, which the game then rewrites per song
 
-Each slot plays a playlist of its own (plan): a song set to a slot goes there, the game's songs that are ticked to
-their own, each Auto song to the slot with the fewest; so up to nine songs each keep a Jukebox row, and past nine a
-row turns over between its few songs.
+Each song that's ticked has a Jukebox row of its own, up to MOST: yours first, then the game's. The ones turned off
+there are in music\\off.txt, the game's to write.
 
 As a command: python music05.py song.mp3 menu1.asf (one song converted).
 """
@@ -18,6 +17,7 @@ import json
 import os
 import struct
 import sys
+import unicodedata
 import uuid
 
 import numpy as np
@@ -27,7 +27,8 @@ import audiodec  # noqa: E402
 import eaxa  # noqa: E402
 import loc  # noqa: E402
 
-SLOTS = 9
+SLOTS = 9              # the game's own songs
+MOST = 100             # rows on the Jukebox (src/common/music.h)
 TRAX = 3133            # feeng.loc: "EA SPORTS TRAX", then each slot's artist, title and album
 ROOM = 60              # characters left for each of them
 LOUDNESS = -12.0       # dBFS: the game's songs (menu2.asf's gated RMS, -11.9)
@@ -229,27 +230,9 @@ def preview(root, song_or_slot):
 # ---- what the game reads --------------------------------------------------------------------------------------------
 
 def plan(st):
-    """-> [(slot 0-8, song)]: a song is a dict from the list, or ("orig", k) for the game's song k. Each slot keeps a
-    playlist of its own: a song set to a slot goes there, the game's songs to their own, and each Auto song to the
-    slot with the fewest songs (an empty one first, so up to nine songs each get a row of their own)."""
-    lists = [[] for _ in range(SLOTS)]
-    mine = [s for s in st["songs"] if s.get("on", True)]
-    for s in mine:
-        if s.get("slot"):
-            lists[s["slot"] - 1].append(s)
-    for k in range(SLOTS):
-        if st["originals"][k]:
-            lists[k].append(("orig", k))
-    for s in mine:
-        if not s.get("slot"):
-            k = min(range(SLOTS), key=lambda j: (len(lists[j]), j))
-            lists[k].append(s)
-    return [(k, s) for k in range(SLOTS) for s in lists[k]]
-
-
-def slots_of(st):
-    """{song id: the slot 1-9 it plays in} for the songs that are on"""
-    return {s["id"]: k + 1 for k, s in plan(st) if isinstance(s, dict)}
+    """the Jukebox, in order: each of your songs that's on (its dict), then the game's that are (0-8); may be longer
+    than MOST"""
+    return [s for s in st["songs"] if s.get("on", True)] + [k for k in range(SLOTS) if st["originals"][k]]
 
 
 def needed(st):
@@ -261,7 +244,11 @@ def publish(root, st):
     """music.txt and the text with room in the music folder for the game; both gone when it doesn't need them"""
     d = music_dir(root)
     txt, text = os.path.join(d, "music.txt"), os.path.join(d, "feeng.loc")
-    if not needed(st):
+    songs = plan(st)[:MOST] if needed(st) else []
+    files = [os.path.abspath(_winning(root, f"audio/music/menu{s + 1}.asf")) if isinstance(s, int) else s["file"]
+             for s in songs]
+    _forget_off(d, set(files))
+    if not songs:
         for p in (txt, text):
             try:
                 os.remove(p)
@@ -269,17 +256,10 @@ def publish(root, st):
                 pass
         return
     names = originals(root)
-    clean = lambda v: " ".join(str(v).replace("|", "/").split())
-    lines = ["# written by the Launcher's Music tab: slot (* shared) | file | artist | title | album"]
-    for k, s in plan(st):
-        where = "*" if k < 0 else str(k + 1)
-        if isinstance(s, tuple):
-            j = s[1]
-            t, a, al, _ = names[j]
-            path = os.path.abspath(_winning(root, f"audio/music/menu{j + 1}.asf"))
-            lines.append(f"{where} | {path} | {clean(a)} | {clean(t)} | {clean(al)}")
-        else:
-            lines.append(f"{where} | {s['file']} | {clean(s['artist'])} | {clean(s['title'])} | {clean(s['album'])}")
+    lines = ["# written by the Launcher's Music tab: * | file | artist | title | album"]
+    for s, file in zip(songs, files):
+        title, artist, album = names[s][:3] if isinstance(s, int) else (s["title"] or s["source"], s["artist"], s["album"])
+        lines.append(f"* | {file} | {clean(artist)} | {clean(title)} | {clean(album)}")
     with open(txt, "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
     room = {i: ROOM for i in range(TRAX + 1, TRAX + 1 + 3 * SLOTS)}
@@ -294,6 +274,30 @@ def publish(root, st):
         raise OSError("the game's text (feeng.loc) can't be read")
     with open(text, "wb") as f:
         f.write(data)
+
+
+PLAIN = str.maketrans({"’": "'", "‘": "'", "“": '"', "”": '"', "–": "-", "—": "-", "…": "...", "ø": "o", "Ø": "O",
+                       "ß": "ss", "æ": "ae", "Æ": "AE", "œ": "oe", "Œ": "OE", "ł": "l", "Ł": "L", "đ": "d", "Đ": "D"})
+
+
+def clean(v):
+    """a name as the game can show it: its letters have no accents, and | parts the line"""
+    v = unicodedata.normalize("NFKD", str(v).translate(PLAIN))
+    return " ".join("".join(c for c in v if not unicodedata.combining(c)).replace("|", "/").split())
+
+
+def _forget_off(d, listed):
+    """a song that's off here is forgotten in off.txt, so it plays when it's back on"""
+    path = os.path.join(d, "off.txt")
+    try:
+        with open(path, encoding="utf-8") as f:
+            old = f.read().splitlines()
+        keep = [x for x in old if x.startswith("#") or x.strip() in listed]
+        if keep != old:
+            with open(path, "w", encoding="utf-8", newline="\n") as f:
+                f.write("\n".join(keep) + "\n")
+    except (OSError, UnicodeDecodeError):
+        pass
 
 
 def length_text(secs):
