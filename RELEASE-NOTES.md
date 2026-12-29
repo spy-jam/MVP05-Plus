@@ -14,7 +14,7 @@ Patch your console copy of the game, change how games play, and new graphics set
 By Ari Karate (kccitystar). In *Settings*, *Display* (Faster rendering in *Graphics*), all off by default:
 - **Anti-aliasing:** smooths jagged edges, from Low (FXAA) to Ultra (drawn at twice your screen's size).
 - **AMD FSR 1:** draws the game smaller and sharpens it up to your screen's size, for a faster picture on a slower PC or a Steam Deck. It sets the render scale while it's on.
-- **Faster rendering** (test): common graphics are made ready at startup, for fewer hitches.
+- **Faster rendering:** the menus' and stadium's graphics are made ready at startup instead of the first time they're drawn, and the game waits less between draws, for fewer hitches. The first start takes longer.
 - **Ultrawide aspect ratios** (*Settings*, *Display*, *Aspect ratio*, test): 21:9, with more of the field at the sides. *More ratios* adds 24:10, 24:9, 32:9 and 16:3 (three screens; parts of the ballpark can be missing at the edges). Menus stay 16:9.
 
 ## Console Patcher

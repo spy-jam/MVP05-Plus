@@ -526,7 +526,7 @@ void DisplaySound() {
     SettingBox("GameCube view: the field 10% closer", "gamecube_camera", &g_gamecube_camera);
     SettingBox("GameCube bars: thin black bars above and below", "gamecube_bars",
                &g_gamecube_bars);
-    SettingBox("Low res pixels: blocky, like an old TV", "sharp_pixels",
+    SettingBox("Low res pixels: square pixels, at the Xbox's 480p or 720p", "sharp_pixels",
                &g_sharp_pixels);
     ImGui::Separator();
     static const char* kOutputs[] = {"Stereo (current)", "Stereo (improved)", "Surround 5.1 (test)"};

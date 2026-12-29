@@ -2371,17 +2371,17 @@ TWEAKS = {
         ("console_lighting", "Stadium lighting",
          "How each console lights the ballparks. GameCube and PS2 have no haze, and need that disc added in Install.",
          {"MVP 05 Default: Xbox": 0, "GameCube": 1, "PS2": 2}),
-        ("rain", "Rain (test)",
+        ("rain", "Rain",
          "The game only has rain at SBC Park and, at night, Safeco Field. Domes stay dry.",
          {"MVP 05 Default: SBC Park and Safeco Field": 0,
           "Every outdoor park, some games": 1,
           "Every outdoor park, every game": 2}),
-        ("faster_rendering", None, "Faster rendering (test): fewer hitches, longer first start", None),
+        ("faster_rendering", None, "Faster rendering: graphics made ready at startup, for fewer hitches in the stadium", None),
         ("player_full_detail", None, "More detail: better umpires and distant fielders", None),
         ("daylight_parks", None, "Daylight day games: no more dusk at Fenway, Turner Field and others", None),
         ("gamecube_camera", None, "GameCube view: the field 10% closer", None),
         ("gamecube_bars", None, "GameCube bars: thin black bars above and below", None),
-        ("sharp_pixels", None, "Low res pixels: blocky, like an old TV", None),
+        ("sharp_pixels", None, "Low res pixels: square pixels, at the Xbox's 480p or 720p", None),
     ],
     # each list from the least to the most, MVP 05 Default where it falls
     "Audio": [
@@ -2682,6 +2682,15 @@ def slider_moves(spec, var, bar, box, line):
     return put, moved, typed
 
 
+# what a checkbox does, for the line that explains the setting the pointer is on (those that need more than their text)
+CHECK_HELP = {
+    "faster_rendering": ("Faster rendering", "Gets the menus' and stadium's graphics ready with your graphics driver "
+                         "at startup, not mid-game, and waits less between draws. The first start takes longer."),
+    "sharp_pixels": ("Low res pixels", "Draws the game at the Xbox video mode's size, each pixel a clean square. The "
+                     "render scale isn't used."),
+}
+
+
 def tweak_controls(parent, items, saved, tk, ttk, row=0, width=58, about=None, on_change=None, custom=None):
     """The controls for a list of TWEAKS items, from row on in parent's grid: checkboxes, or a title, an
     explanation and a dropdown. With about (a function taking a title and a text), a dropdown is one row, its title
@@ -2745,7 +2754,11 @@ def tweak_controls(parent, items, saved, tk, ttk, row=0, width=58, about=None, o
             continue
         if choices is None:
             var = tk.BooleanVar()
-            ttk.Checkbutton(parent, text=text, variable=var).grid(row=r, column=0, columnspan=3, sticky="w", pady=2)
+            check = ttk.Checkbutton(parent, text=text, variable=var)
+            check.grid(row=r, column=0, columnspan=3, sticky="w", pady=2)
+            if about and key in CHECK_HELP:
+                for event in ("<Enter>", "<FocusIn>"):
+                    check.bind(event, lambda _, h=CHECK_HELP[key]: about(*h), add="+")
             r += 1
             controls.append((key, var, None))
             continue
