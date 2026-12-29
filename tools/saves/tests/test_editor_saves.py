@@ -36,7 +36,10 @@ def run(src):
         bl=[x for x in ed.roster(NY) if not pit(x)][-1]
         ed.trade(KC,[pr],NY,[bl],db.franchises,db=db); ft=(pr,bl)
         mh=[x for x in ed.roster(KC) if x and not pit(x) and x not in (k,fa,up)][0]; mp=[x for x in ed.roster(NY) if x and pit(x) and x!=g][1]
+        dl=N._placed(bytes(ed.x))[1]; tb=N._trade_blocks(bytes(ed.x))
         ed.trade(KC,[mh],NY,[mp],db.franchises,db=db); ft=ft+(mh,mp)
+        # (the staffs' lists change length: the disabled lists and trading blocks after them are the same, less the two)
+        tails=N._placed(bytes(ed.x))[1]==dl and N._trade_blocks(bytes(ed.x))=={c:[x for x in v if x not in (mh,mp)] for c,v in tb.items()}
         found=ed.find_trades(KC,NY,want=[x for x in ed.roster(NY) if pit(x)][:1],db=db)
     if dyn:
         hurt=[x for x,row in ed._rows().items() if row<3250 and x and ed.injury(x)]
@@ -55,6 +58,7 @@ def run(src):
     cv=e2.cpu_view(KC,[a[0]],[b[0]])
     checks["cpu_view"]=(set(cv)>={"ok","gain","loss","why","worth"} and all(0<w<2 for w in cv["worth"].values()))
     if ft:
+        checks["mixed_trade_tails"]=tails
         okstaff=lambda c: all(e2.positions(x)[0] in E.PITCHER for v in e2.lineups(c)["roles"].values() for x in v) and all(x is None or e2.positions(x)[0] not in E.PITCHER for L in e2.lineups(c)["lineups"] for x,pp in L if pp!="P")
         checks["mixed_trade"]=ft[2] in e2.roster(NY) and ft[3] in e2.roster(KC) and okstaff(KC) and okstaff(NY) and sum(len(v) for v in e2.lineups(NY)["roles"].values())==sum(1 for x in e2.roster(NY) if x and e2.positions(x)[0] in E.PITCHER)
         checks["farm_trade"]=ft[0] in e2.roster(NY) and ft[1] in e2.roster(fm[0]) and bool(found) and all(e2.cpu_view(NY,t["give"],t["want"])["ok"] for t in found[:3])

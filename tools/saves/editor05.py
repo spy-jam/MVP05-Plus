@@ -358,9 +358,13 @@ class Editor:
         self.folder = folder
         with open(os.path.join(folder, "data.dat"), "rb") as f:
             self.file = f.read()
-        if not C.verify_xbox(self.file):
+        try:
+            signed = C.verify_xbox(self.file)
+            self.meta = C.parse_xbox(self.file) if signed else None
+        except (AssertionError, struct.error, ValueError, IndexError):  # (empty, or another game's or console's)
+            raise EditError("that isn't an MVP Baseball 2005 Xbox save")
+        if not signed:
             raise EditError("that save's signature doesn't check out; it's left as it is")
-        self.meta = C.parse_xbox(self.file)
         self.kind = self.meta.get("typ")
         if self.kind not in ("Dynasty", "Rosters", "Owner Mode"):
             raise EditError("players can be changed in dynasty, owner mode and roster saves")
@@ -950,8 +954,10 @@ class Editor:
             raise EditError("the height is 5'0\" to 7'6\"")
         if not 120 <= weight <= 350:
             raise EditError("the weight is 120 to 350 pounds")
-        days = (born - BORN_1).days + 1
         had = self.info(k)
+        if born is None and had["born"] is not None:
+            raise EditError("he needs a birth date")
+        days = (born - BORN_1).days + 1 if born else 0
         if born != had["born"] and (not 1 <= days < 0x8000 or not 15 <= self._year() - born.year <= 55):
             raise EditError("the birth date makes him younger than 15 or older than 55")
         if throws != had["throws"] and self.pitches(k):  # (his pitches break the other way from the other hand)
@@ -966,7 +972,7 @@ class Editor:
         r[:] = bits.to_bytes(60, "little")
         self.x[o:o + 60] = bytes(r[36:] + r[:36])
         self.changed.append(f"{self.name(k)}: player info set (#{number}, bats {BATS[bats]}, throws {THROWS[throws]}, "
-                            f"{height // 12}'{height % 12}\", {weight} lb, born {born.isoformat()})")
+                            f"{height // 12}'{height % 12}\", {weight} lb" + (f", born {born.isoformat()})" if born else ")"))
 
     # ---- trades: the roster blocks (FORMAT_NOTES 3.1) and the game's trade log (3.5) ------------------------------
     # A block: 4 lineups (the batting order and positions as roster-slot numbers), the 25 player keys at +192, a
@@ -1210,6 +1216,7 @@ class Editor:
         if mixed:  # (each club's staff and lineups put right for its new hitters and pitchers)
             for blk in sorted({where[k] for k in keys_a + keys_b}):
                 self.repair_block(blk)
+            blocks = self._blocks()  # (a staff list made longer or shorter moves everything after it)
         if self.rosters:  # (no season: no trading blocks, no trade log)
             self.save["rosters"] = {i: self.roster(i) for i in range(30)}
             self.changed.append("trade: " + ", ".join(self.name(k) for k in keys_a) + " for " +
@@ -1361,7 +1368,7 @@ class Editor:
         for part, most in ((first, 11), (last, 15)):
             if len(part) > most:
                 raise EditError(f"\"{part}\" is too long: a first name has 11 letters at most, a last name 15")
-            if any(c in part for c in ",;\n") or not all(ord(c) < 256 for c in part):
+            if any(c in ",;" or ord(c) < 32 or ord(c) > 255 for c in part):
                 raise EditError(f"\"{part}\" has a letter the game can't show")
         o, r = _record(self.x, self._row(k))
         old = self.name(k)
