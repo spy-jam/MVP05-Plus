@@ -95,7 +95,7 @@ std::vector<Prospect> Read(const std::string& text) {
         if (!Ints(f[8], 6, v) || v[0] + v[1] + v[2] != 100 || v[3] + v[4] + v[5] != 100) return;
         std::copy(v.begin(), v.end(), p.spray.begin());
         if (Pitches(p.position)) {
-            if (!Ints(f[9], 5, v) || v[4] > 58) return;
+            if (!Ints(f[9], 5, v) || v[4] > 85) return;  // (MVP 06's with them)
             p.pitching.stamina = v[0], p.pitching.pickoff = v[1], p.pitching.control = v[2], p.pitching.velocity = v[3];
             p.pitching.delivery = v[4];
             if (!Ints(f[10], 20, v)) return;
