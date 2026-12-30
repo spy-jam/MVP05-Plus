@@ -18,8 +18,9 @@
   AdjustStanceFwd: the group's clip list is field 5, each one's _Signature list gives the clip its number.
 - The stance is player attribute 0x21, read for a game by 0x1A16A0; the database's getter 0x1AC890, setter 0x1AC970 (Edit
   Player at 0x5287B0). A pitcher's (delivery 0x1A): getter 0x1ACAB0, setter 0x1ACB10.
-- Open: the game stopped once (0x1192D0) in a test that changed every player's stance from 66 to 67 with a batter up.
-  Probably that change (67's bank wasn't loaded), but 66 kept for a whole game hasn't been tried.
+- Settled: the game stopped once (0x1192D0) in a test that changed every player's stance from 66 to 67 with a batter up,
+  whose bank wasn't loaded. The game doesn't do that. With every player given one of 66 to 101 in the database, a CPU
+  against CPU game went its 11 innings (30 Dec 2026).
 
 ## Draft class from 06
 - 0x4842F0 makes the class in the Retirements step (call at 0x49CA06, maker 0x472510); nothing saves before the draft, so
