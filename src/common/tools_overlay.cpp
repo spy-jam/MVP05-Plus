@@ -529,7 +529,7 @@ bool SettingBox(const char* label, const char* key, bool* flag) {
 void DisplaySound() {
     Help("Changes take effect now and are saved, as the Launcher's Graphics and Audio pages would (one already "
          "open shows the old setting until it's opened again).");
-    SettingBox("GameCube view: the field 10% closer", "gamecube_camera", &g_gamecube_camera);
+    SettingBox("GameCube/PS2 view: the field 10% closer", "gamecube_camera", &g_gamecube_camera);
     SettingBox("GameCube bars: thin black bars above and below", "gamecube_bars",
                &g_gamecube_bars);
     SettingBox("Low res pixels: square pixels, at the Xbox's 480p or 720p", "sharp_pixels",
