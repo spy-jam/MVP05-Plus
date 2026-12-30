@@ -5247,11 +5247,7 @@ def draft_class_tool(frm, root, tk, ttk):
     ttk.Label(frm, text="Draft Class", font=("Segoe UI", 10, "bold")).grid(row=0, column=0, sticky="w")
     ttk.Label(frm, foreground="#666", wraplength=580, justify="left", text=(
         "The juniors and seniors of an MVP 06 save become your dynasty's draft class, the best first, with ratings "
-        "fitted to MVP 05's rookies. MVP05-Plus only.\n\n"
-        "1.  Pick your dynasty, then any MVP 06 dynasty or roster save. There's nothing to export from MVP 06.\n"
-        "2.  Press Use this class any time before the winter's Retirements step, with the game closed.\n"
-        "3.  Play on. About 330 come in each winter until they run out, then MVP 05's rookies are back.\n\n"
-        "Pick a newer MVP 06 save any winter; players already drafted aren't used twice.")).grid(
+        "fitted to MVP 05's rookies. They come in each winter until they run out. MVP05-Plus only.")).grid(
         row=1, column=0, sticky="w", pady=(2, 8))
     pick = ttk.Frame(frm)
     pick.grid(row=2, column=0, sticky="w")
