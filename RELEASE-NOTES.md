@@ -35,7 +35,7 @@ Everything starts at MVP 05 Default.
 
 ## MVP 06 Content
 - **MVP 06's 27 pitching deliveries and 36 batting stances** (*Mods*, test): made from your own MVP 06 Xbox disc or your MVP06-Plus. Pick them in the Save Editor. With the mod off, those players use the closest MVP 05 ones. MVP05-Plus only.
-- **Play in MVP 06** (*Tools*, test): your dynasty's games played in MVP 06, with the season kept here. Set the lineup, press Play, and the game opens in MVP 06 with both clubs as they are in your dynasty. Its box score goes into your season. Needs MVP06-Plus with the *MLB teams* mod. Big league games only. MVP05-Plus only.
+- **MLB Dynasty** (test): MVP06-Plus's Launcher can start your dynasty with MVP 06's menus and play its games in MVP 06, with the season kept in MVP05-Plus. Started by itself, MVP05-Plus is as it was.
 
 ## Music
 - **A longer Jukebox:** every imported song has its own row and its own On and Off, up to 100, and they all play once before any repeats. Slots are gone.

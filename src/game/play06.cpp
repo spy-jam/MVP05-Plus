@@ -21,6 +21,7 @@
 
 #include "app/app.h"
 #include "audio/audio.h"
+#include "common/mods.h"
 #include "core/log.h"
 #include "kernel/kernel.h"
 #include "kernel/memory.h"
@@ -180,15 +181,7 @@ bool Read() {
     return found == 50;
 }
 
-// What the Launcher keeps in mvp06/folder.txt: the MVP06-Plus to play in ("" when it's off)
-fs::path Folder() {
-    std::ifstream f(Dir() / "folder.txt", std::ios::binary);
-    std::string t;
-    std::getline(f, t);
-    while (!t.empty() && (t.back() == '\r' || t.back() == ' ')) t.pop_back();
-    return fs::path(std::u8string(t.begin(), t.end()));
-}
-
+// The MVP06-Plus to play in: the one whose Launcher started this (its MLB Dynasty), "" when none did
 // The match played there, by its Launcher (MVP06-Plus-Launcher.exe --dynasty-game <folder>, which makes the clubs, starts the
 // game and waits for it). This window steps aside, without its sound.
 enum class How { kPlayed, kQuit, kNot };
@@ -243,7 +236,7 @@ X86_FUNC(sub_0020E330) {
     const uint32_t name = R32(ctx.esp + 4);
     if (R32(ctx.esp) == 0x4D3D87 && name && Teams() && !std::strcmp(static_cast<const char*>(kernel::HostPtr(name)), "PLAY") &&
         R32(R32(Match() + 0xC) + 0x84) == 0) {  // (the big league's: not a farm club's)
-        const fs::path there = Folder();
+        const fs::path there = mods::From06();
         const uint32_t sides = R32(Match() + 0x10) + 0x70;
         g_away = R32(sides) == 0xFFFFFFFF;
         g_result = false;

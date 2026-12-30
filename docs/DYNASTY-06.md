@@ -1,7 +1,9 @@
 # A dynasty's games played in MVP 2006
 
-*Tools > Play in MVP 06* names an MVP06-Plus folder (kept in `mvp06/folder.txt`, `tools/saves/play06.py`). From then on PLAY on
-*Play or Sim* plays a big league game there; `src/game/play06.cpp` does it. Farm club games, MANAGE and SIM are as before.
+MVP06-Plus's Launcher starts the dynasty (*MLB Dynasty*): it sets `MVP05_FROM_06` to its folder. Then its menus
+(`mlb dynasty/menus`, made by its `tools/mlb/menus06.py`) are in front of the mods (`src/common/mods.cpp`), and PLAY on *Play or
+Sim* plays a big league game there (`src/game/play06.cpp`). Farm club games, MANAGE and SIM are as before. Started any other
+way, nothing of this is on.
 
 1. PLAY (menu event through 0x20E330, returning to 0x4D3D87): the match is written to `mvp06/game.txt`: the date, whose side
    the player has, and for both clubs the places, the batting order and 25 men with every field MVP 05 has of them.

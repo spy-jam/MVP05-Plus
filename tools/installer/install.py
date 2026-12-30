@@ -4995,7 +4995,6 @@ def tools_tab(tabs, root, tk, ttk):
          adjustments_tool("Dynasty", "Dynasty Adjustments",
                           "Changes to how a dynasty runs, built into MVP05-Plus. Your game files stay as they "
                           "are.", DYNASTY_SECTIONS)),
-        ("Play in MVP 06", "Your dynasty's games played in MVP 06, with the season kept here.", play06_tool),
         ("Draft Class", "College players from an MVP 06 save as your dynasty's draft class.", draft_class_tool),
         ("Gameplay Adjustments", "Contact, power, hot and cold zones, CPU pitchers' pace, tired pitchers' injuries, "
          "blown calls and arguments.",
@@ -5233,60 +5232,6 @@ def console_mods_window(parent, root, tk, ttk, changed):
     w.protocol("WM_DELETE_WINDOW", close)
     w.grab_set()
     centre(w)
-
-
-def play06_tool(frm, root, tk, ttk):
-    """Dynasty games played in MVP 06 (play06.py): on or off, and which MVP06-Plus"""
-    import play06 as P6
-    from tkinter import filedialog
-    frm.columnconfigure(0, weight=1)
-    ttk.Label(frm, text="Play in MVP 06", font=("Segoe UI", 10, "bold")).grid(row=0, column=0, sticky="w")
-    ttk.Label(frm, foreground="#666", wraplength=560, justify="left", text=(
-        "Pick your pitcher and lineup in your dynasty, press Play, and the game opens in MVP 06. When it's over, its box "
-        "score goes into your season here. Big league games only: farm club games are played here.")).grid(
-        row=1, column=0, sticky="w", pady=(2, 10))
-    on = tk.BooleanVar(value=bool(P6.folder(root)))
-    ttk.Checkbutton(frm, text="Play my dynasty's games in MVP 06", variable=on, command=lambda: turn()).grid(
-        row=2, column=0, sticky="w")
-    row = ttk.Frame(frm)
-    row.grid(row=3, column=0, sticky="w", pady=(6, 0))
-    ttk.Button(row, text="MVP06-Plus folder\u2026", command=lambda: choose()).pack(side="left")
-    where = ttk.Label(row, foreground="#555")
-    where.pack(side="left", padx=(8, 0))
-    note = ttk.Label(frm, wraplength=560, justify="left")
-    note.grid(row=4, column=0, sticky="w", pady=(8, 0))
-
-    def show(text="", colour="#a33"):
-        there = P6.folder(root) or launcher_option(root, "mvp06_folder", "")
-        where.configure(text=there)
-        on.set(bool(P6.folder(root)))
-        bad = P6.problem(P6.folder(root)) if on.get() else None
-        note.configure(text=text or bad or ("On." if on.get() else ""), foreground=colour if text or bad else "#2a7a2a")
-
-    def choose():
-        there = filedialog.askdirectory(parent=frm, title="Your MVP06-Plus folder",
-                                        initialdir=launcher_option(root, "mvp06_folder", "") or None)
-        if there:
-            use(os.path.normpath(there))
-
-    def use(there):
-        bad = P6.problem(there)
-        if bad:
-            return show(bad)
-        set_launcher_option(root, "mvp06_folder", there)
-        P6.set_folder(root, there)
-        show()
-
-    def turn():
-        if not on.get():
-            P6.set_folder(root, "")
-            return show()
-        there = launcher_option(root, "mvp06_folder", "")
-        use(there) if there else choose()
-        show(note.cget("text") if not P6.folder(root) else "")
-
-    show()
-    return show
 
 
 def draft_class_tool(frm, root, tk, ttk):

@@ -1,6 +1,7 @@
 // See mods.h. mods.txt: one mod a line, first wins; "on <folder>" or "off <folder>", '#' starts a comment.
 #include "mods.h"
 
+#include <cstdlib>
 #include <fstream>
 #include <string>
 
@@ -25,8 +26,22 @@ std::string Trim(std::string s) {
 }
 }  // namespace
 
+fs::path From06() {
+#if defined(_WIN32) && !defined(XBE_UWP)
+    const wchar_t* at = _wgetenv(L"MVP05_FROM_06");
+#else
+    const char* at = std::getenv("MVP05_FROM_06");
+#endif
+    return at ? fs::path(at) : fs::path();
+}
+
 void Load() {
     g_enabled.clear();
+    std::error_code ec06;
+    if (const fs::path menus = From06() / "mlb dynasty" / "menus"; !From06().empty() && fs::is_directory(menus / "data", ec06)) {
+        g_enabled.push_back(menus);
+        LOGR("mods: started by MVP06-Plus, with its menus");
+    }
     const fs::path dir = app::ExeDir() / "mods";
     std::ifstream f(dir / "mods.txt");
     if (!f) return;
