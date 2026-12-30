@@ -12,6 +12,15 @@
 - 06's are the same object with 0x1558 for 0x0443 after each part's type; same bones. The last joint
   has to change too, 62 to 61 (05 has no 62): then they play. Solved: tools/installer/windups06.py, src/game/deliveries.cpp. 06's
   stances have other parts (walkin, stepouttowiggle, cockwiggle, kcocot, tocock, topreswing, wiggle).
+- 06's 36 stances (SIGB0000-0035: generic, back, upright, wide, each normal/open/closed 01-03) are all new to 05: banks 66
+  to 101. walkin goes in as practice, stepouttowiggle as tostance, wiggle also as stepback and stepfwd (06 has none).
+- In datafile.txt a stance is a record in batting.Practice, ToStance, BatterWiggle, Preswing, AdjustStanceBack and
+  AdjustStanceFwd: the group's clip list is field 5, each one's _Signature list gives the clip its number.
+- The stance is player attribute 0x21, read for a game by 0x1A16A0; the database's getter 0x1AC890, setter 0x1AC970 (Edit
+  Player at 0x5287B0). A pitcher's (delivery 0x1A): getter 0x1ACAB0, setter 0x1ACB10.
+- Settled: the game stopped once (0x1192D0) in a test that changed every player's stance from 66 to 67 with a batter up,
+  whose bank wasn't loaded. The game doesn't do that. With every player given one of 66 to 101 in the database, a CPU
+  against CPU game went its 11 innings (30 Dec 2026).
 
 ## Draft class from 06
 - 0x4842F0 makes the class in the Retirements step (call at 0x49CA06, maker 0x472510); nothing saves before the draft, so

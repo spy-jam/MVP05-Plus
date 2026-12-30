@@ -1,4 +1,4 @@
-"""MVP 06's 27 pitching deliveries for MVP 05, as a mod made on the player's own PC from his two games.
+"""MVP 06's 27 pitching deliveries and 36 batting stances for MVP 05, as a mod made on the player's own PC from his two games.
 
   make(root, folder06, say=None)   makes the mod (mods/<NAME>) from the game in root and the one in folder06
 
@@ -6,6 +6,10 @@ A delivery is a bank in data/anims/anims.big, SIGPnnnn (.axt, .ord and .orl; the
 records in datafile.big's datafile.txt: the clip, its times (when the hand opens, the ball leaves, he's ready again), and
 the two lists, "Stand_Signature" and "Stretch_Signature", that give each clip its delivery's number. The game has 0 to 58
 and room for 128 (7 bits), so MVP 06's go in as 59 to 85, under their own names.
+
+A stance is a bank too, SIGBnnnn, with a clip for each thing the batter does before he swings (STANCE), and a number of 7
+bits: the game has 0 to 65, so MVP 06's go in as 66 to 101. MVP 06's have no steps up and back in the box: their idle clip
+does for those.
 
 The two games' animations are the same but for two things: a number each part carries after its type (0x1558 in MVP 06,
 0x443 in MVP 05), and the last joint, 62 in MVP 06 and 61 in MVP 05, which has no 62 and would write past the player.
@@ -20,9 +24,17 @@ import schedules
 
 NAME = "MVP 06 Content"
 BEFORE = "MVP 06 Deliveries"  # its name at first
-ABOUT = ("MVP 06's 27 pitching deliveries, made from your own two games. Give them to pitchers in the Save Editor.")
+ABOUT = "MVP 06's 27 pitching deliveries and 36 batting stances, made from your own two games. Pick them in the Save Editor."
 TITLE06 = 0x4541008D
 FIRST, COUNT = 59, 27
+FIRST_STANCE, STANCES = 66, 36
+# a stance's clips: MVP 05's record and its list, MVP 05's generic clip, MVP 06's record and clip
+STANCE = (("Practice", "Practice_Signature", "b_gpractice", "Practice", "walkin"),
+          ("ToStance", "ToStance_Signature", "b_gtostance", "StepOutToStance", "stepouttowiggle"),
+          ("BatterWiggle", "Normal_Signature", "b_gwiggle", "BatterWiggle", "wiggle"),
+          ("Preswing", "Preswing_Signature", "b_gtopreswing", "Preswing", "topreswing"),
+          ("AdjustStanceBack", "AdjustStanceBack_Signature", "b_gwigglestepback", "BatterWiggle", "wiggle"),
+          ("AdjustStanceFwd", "AdjustStanceFwd_Signature", "b_gwigglestepfwd", "BatterWiggle", "wiggle"))
 ANIMS, DATAFILE = "data/anims/anims.big", "data/datafile/datafile.big"
 STAMP05, STAMP06, LAST05, LAST06 = 0x443, 0x1558, 61, 62
 
@@ -152,8 +164,59 @@ def _signature(lines, how):
     raise WindupError("datafile.txt has no list of deliveries")
 
 
+def _listed(lines, prefix, which):
+    """{number: clip} of one of the batting lists"""
+    for line in lines:
+        if _name(line) == f"{prefix}.{which}":
+            return {int(v): c for c, v in re.findall(rf"{re.escape(prefix)}\.(\w+),(\d+)", line)}
+    raise WindupError("datafile.txt has no list of stances")
+
+
+def _length(lines, name):
+    """a clip's last frame"""
+    for line in lines:
+        if _name(line) == name + ".AnimInfo":
+            return float(re.search(r"#[\d.]+,([\d.]+);", line)[1])
+    raise WindupError(f"MVP 06's {name} has no times")
+
+
+def _stances(lines, lines06, here, added):
+    """the stances' records, after the generic stance's, and their numbers in the lists"""
+    six = _listed(lines06, "batting.BatterWiggle", "Normal_Signature")
+    if sorted(six) != list(range(STANCES)):
+        raise WindupError("datafile.txt isn't as expected")
+    styles = [six[i][:-len("wiggle")] for i in range(STANCES)]
+    for kind, list_, model, kind06, part in STANCE:
+        prefix = f"batting.{kind}"
+        old = f"{prefix}.{model}"
+        records = [n for n in here if n == old or n.startswith(old + ".")]
+        if len(records) < 3 or max(_listed(lines, prefix, list_)) >= FIRST_STANCE:
+            raise WindupError("the game's files have more stances already")
+        for i, style in enumerate(styles):
+            clip = style + part
+            end = _length(lines06, f"batting.{kind06}.{clip}")
+            at = {"Practice": {"HoldBat": end * .75}, "ToStance": {"GrabBat": min(20, end * .4), "HandBatIdle": end * .75},
+                  "AdjustStanceBack": {"EndSteps": min(16, end - 4), "ToPreSwing": min(18, end - 3)}}.get(
+                      kind.replace("Fwd", "Back"), {})
+            for r in records:
+                line = lines[here[r]].replace(model, clip)
+                line = f"0x{_hash(r.replace(old, f'{prefix}.{clip}')):x}" + line[line.index(" "):]
+                if r == old + ".AnimInfo":
+                    for k, v in at.items():
+                        line, n = re.subn(rf"(AnimInfo\.{k},)[\d.]+", lambda m, v=v: f"{m[1]}{v:.6f}", line)
+                        if n != 1:
+                            raise WindupError("datafile.txt isn't as expected")
+                    line = re.sub(r"(#0\.000000,)[\d.]+;", lambda m: f"{m[1]}{end:.6f};", line)
+                    line = re.sub(r"SIGB\d{4}", f"SIGB{FIRST_STANCE + i:04d}", line)
+                added.setdefault(here[r], []).append(line)
+        full = [f"{prefix}.{style}{part}" for style in styles]
+        lines[here[f"{prefix}.{list_}"]] = _longer(
+            lines[here[f"{prefix}.{list_}"]], ",".join(f"{c},{FIRST_STANCE + i}" for i, c in enumerate(full)))
+        lines[here[prefix]] = _longer(lines[here[prefix]], ",".join(full), 5)
+
+
 def new_text(text05, text06):
-    """MVP 05's datafile.txt with MVP 06's deliveries in it"""
+    """MVP 05's datafile.txt with MVP 06's deliveries and stances in it"""
     lines, lines06 = text05.split("\n"), text06.split("\n")
     times = _releases(lines06)
     here = {n: i for i, line in enumerate(lines) if (n := _name(line))}
@@ -190,6 +253,7 @@ def new_text(text05, text06):
         lines[sig] = _longer(lines[sig], ",".join(f"{c},{FIRST + i}" for i, c in enumerate(full)))
         group = here[f"pitching.Pitch.{how}"]
         lines[group] = _longer(lines[group], ",".join(full))
+    _stances(lines, lines06, here, added)
     out, head = [], None  # (each kind of record opens with a line giving how many follow)
     for i, line in enumerate(lines):
         if re.match(r"0x[0-9a-f]+ \d+ \d+;", line):
@@ -202,9 +266,9 @@ def new_text(text05, text06):
     return "\n".join(out)
 
 
-def _longer(line, more):
-    """a record's list with more at its end (its second field)"""
-    m = re.match(r"(.*?;1 [^;]*?),?(;.*|\r?)$", line, re.S)
+def _longer(line, more, field=1):
+    """a record's list (one of its fields) with more at its end"""
+    m = re.match(rf"(.*?;{field} [^;]*?),?(;.*|\r?)$", line, re.S)
     if not m:
         raise WindupError("datafile.txt isn't as expected")
     return f"{m[1]},{more}{m[2]}"
@@ -258,18 +322,22 @@ def _read(folder, rel):
 
 def files(folder05, folder06, say=lambda text: None):
     """{path: bytes} of the mod"""
-    say("Reading the deliveries\u2026")
+    say("Reading the deliveries and stances\u2026")
     anims, six = read_big(_read(folder05, ANIMS)), dict(read_big(_read(folder06, ANIMS)))
     if sum(1 for n, _ in anims if re.fullmatch(r"SIGP\d{4}\.ord", n)) != FIRST:
         raise WindupError("MVP 05's animations have been changed: they have other deliveries already")
-    new = []
-    for i in range(COUNT):
-        a, b = f"SIGP{i:04d}", f"SIGP{FIRST + i:04d}"
-        if any(a + e not in six for e in (".axt", ".ord", ".orl")):
-            raise WindupError("that isn't MVP 06's data/anims/anims.big")
-        new += zip((b + ".axt", b + ".ord", b + ".orl"), bank05(a, b, six[a + ".axt"], six[a + ".ord"], six[a + ".orl"]))
-    last = max(i for i, (n, _) in enumerate(anims) if n.startswith("SIGP"))
-    anims[last + 1:last + 1] = new
+    if sum(1 for n, _ in anims if re.fullmatch(r"SIGB\d{4}\.ord", n)) != FIRST_STANCE:
+        raise WindupError("MVP 05's animations have been changed: they have other stances already")
+    for kind, count, first in (("SIGP", COUNT, FIRST), ("SIGB", STANCES, FIRST_STANCE)):
+        new = []
+        for i in range(count):
+            a, b = f"{kind}{i:04d}", f"{kind}{first + i:04d}"
+            if any(a + e not in six for e in (".axt", ".ord", ".orl")):
+                raise WindupError("that isn't MVP 06's data/anims/anims.big")
+            new += zip((b + ".axt", b + ".ord", b + ".orl"),
+                       bank05(a, b, six[a + ".axt"], six[a + ".ord"], six[a + ".orl"]))
+        last = max(i for i, (n, _) in enumerate(anims) if n.startswith(kind))
+        anims[last + 1:last + 1] = new
     say("Adding their timing\u2026")
     data = read_big(_read(folder05, DATAFILE))
     text = lambda parts: next((schedules.unpacked(d) for n, d in parts if n.lower() == "datafile.txt"), None)
@@ -315,8 +383,13 @@ def make(root, folder06, say=lambda text: None):
     return NAME
 
 
-def installed(root):
-    """whether it's on (and hasn't been emptied)"""
+def installed(root, field="delivery"):
+    """whether it's on, with this in it (it had no stances at first), and hasn't been emptied"""
     _rename(root)
-    return (any(n == NAME and on for n, on in mods.read_list(root)) and
-            all(os.path.isfile(os.path.join(mods.mods_dir(root), NAME, *rel.split("/"))) for rel in (ANIMS, DATAFILE)))
+    paths = [os.path.join(mods.mods_dir(root), NAME, *rel.split("/")) for rel in (ANIMS, DATAFILE)]
+    if not any(n == NAME and on for n, on in mods.read_list(root)) or not all(map(os.path.isfile, paths)):
+        return False
+    if field != "stance":
+        return True
+    with open(paths[0], "rb") as f:
+        return b"SIGB%04d.ord" % FIRST_STANCE in f.read(1 << 20)

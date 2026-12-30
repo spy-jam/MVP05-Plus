@@ -34,7 +34,7 @@ Everything starts at MVP 05 Default.
 - **Umpires:** Blown calls (needs the game's Base Umpire Blown Calls option on) and Arguments.
 
 ## MVP 06 Content
-- **MVP 06's 27 pitching deliveries** (*Mods*, test): made from your own MVP 06 Xbox disc or your MVP06-Plus. Give them to your pitchers in the Save Editor. With the mod off, those pitchers use the closest MVP 05 delivery. MVP05-Plus only.
+- **MVP 06's 27 pitching deliveries and 36 batting stances** (*Mods*, test): made from your own MVP 06 Xbox disc or your MVP06-Plus. Pick them in the Save Editor. With the mod off, those players use the closest MVP 05 ones. MVP05-Plus only.
 
 ## Music
 - **A longer Jukebox:** every imported song has its own row and its own On and Off, up to 100, and they all play once before any repeats. Slots are gone.

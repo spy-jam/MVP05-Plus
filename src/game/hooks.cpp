@@ -524,10 +524,12 @@ bool ReadForTiredness(uint32_t ret) {
     return ret == 0x1CC50A || ret == 0x1CC5C4 || ret == 0x1CC61B || ret == 0x1AE392 || ret == 0x1AE402;
 }
 }  // namespace
+uint32_t StanceHere(uint32_t field, uint32_t stance);  // deliveries.cpp
 X86_EXTERN_FUNC(__imp__sub_001A16A0);
 X86_FUNC(sub_001A16A0) {
     uint32_t ret = kernel::R32(ctx.esp), field = kernel::R32(ctx.esp + 4);
     __imp__sub_001A16A0(ctx, base);
+    ctx.eax = StanceHere(field, ctx.eax);
     uint32_t tired = tools::g_energy_tired;
     if (field == kEnergy && tired != 60 && tired >= 10 && tired <= 100 && ReadForTiredness(ret)) {
         int energy = int(ctx.eax);

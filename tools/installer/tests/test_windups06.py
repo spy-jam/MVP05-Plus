@@ -20,17 +20,23 @@ files = [("a.txt", b"hello"), ("SIGP0000.ord", bytes(33)), ("empty", b"")]
 assert W.read_big(W.write_big(files)) == files
 
 # the Save Editor's names: 06's in the list only with the mod on, and each name's number found again
-assert E.OWN["delivery"] == W.FIRST and len(E.NAMED["delivery"]) == W.FIRST + W.COUNT
-assert sorted(E.ORDER06) == list(range(W.COUNT)) and len(set(E.NAMED["delivery"])) == len(E.NAMED["delivery"])
-assert len(E.named_list("delivery")) == W.FIRST and "06 Sidearm 4" not in E.named_list("delivery")
-E.mod06 = lambda: True
-assert len(E.named_list("delivery")) == W.FIRST + W.COUNT and len(E.named_list("stance")) == E.OWN["stance"]
+kinds = (("delivery", W.FIRST, W.COUNT, "06 Sidearm 4"), ("stance", W.FIRST_STANCE, W.STANCES, "06 Open 12"))
+for kind, first, count, one in kinds:
+    assert E.OWN[kind] == first and len(E.NAMED[kind]) == first + count <= 128
+    assert sorted(E.ORDER06[kind]) == list(range(count)) and len(set(E.NAMED[kind])) == len(E.NAMED[kind])
+    assert len(E.named_list(kind)) == first and one not in E.named_list(kind)
+E.mod06 = lambda field: True
+for kind, first, count, one in kinds:
+    assert len(E.named_list(kind)) == first + count and one in E.named_list(kind)
+assert E.named_value("stance", "06 Open 12") == 100 and E.named_list("stance")[66:68] == ["06 Normal 1", "06 Normal 2"]
 assert E.named_value("delivery", "06 Sidearm 4") == 74 and E.named("delivery", 74) == "06 Sidearm 4"
 
 # the game's own table of the nearest ones is the draft class's
 with open(os.path.join(REPO, "src", "game", "deliveries.cpp"), encoding="utf-8") as f:
-    near = re.search(r"kNearest\[\] = \{([^}]*)\}", f.read())[1]
-assert [int(x) for x in near.split(",")] == D._DELIVERY and len(D._DELIVERY) == W.COUNT
+    code = f.read()
+for name, table, count in (("kNearest", D._DELIVERY, W.COUNT), ("kNearestStance", D._STANCE, W.STANCES)):
+    near = re.search(name + r"\[\] = \{([^}]*)\}", code)[1]
+    assert [int(x) for x in near.split(",")] == table and len(table) == count
 
 # whether it's on
 with tempfile.TemporaryDirectory() as root:
@@ -40,9 +46,12 @@ with tempfile.TemporaryDirectory() as root:
         os.makedirs(os.path.dirname(p), exist_ok=True)
         open(p, "wb").close()
     mods.write_list(root, [(W.NAME, True)])
-    assert W.installed(root)
+    assert W.installed(root) and not W.installed(root, "stance")  # (made before it had the stances)
+    with open(os.path.join(mods.mods_dir(root), W.NAME, *W.ANIMS.split("/")), "wb") as f:
+        f.write(W.write_big([("SIGB0066.ord", b"x")]))
+    assert W.installed(root, "stance")
     mods.write_list(root, [(W.NAME, False)])
-    assert not W.installed(root)
+    assert not W.installed(root) and not W.installed(root, "stance")
 
 # an MVP06-Plus found beside this one, or named
 with tempfile.TemporaryDirectory() as top:

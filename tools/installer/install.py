@@ -4106,10 +4106,10 @@ def mods_tab(tabs, root, tk, ttk):
             return
         src = W.find06(root, launcher_option(root, "mvp06_folder", ""))
         if not messagebox.askokcancel("MVP 06 content", (
-                "MVP 06's 27 pitching deliveries in MVP 05. Give them to your pitchers in the Save Editor. Made from your "
-                "own MVP 06 NCAA Baseball for Xbox.\n\n" +
+                "MVP 06's 27 pitching deliveries and 36 batting stances in MVP 05. Pick them in the Save Editor. Made from "
+                "your own MVP 06 NCAA Baseball for Xbox.\n\n" +
                 (f"Found: {src}" if src else "Next: pick your MVP 06 Xbox disc (.iso).") +
-                "\n\nWith the mod off, those pitchers use the closest MVP 05 delivery."), parent=frm):
+                "\n\nWith the mod off, those players use the closest MVP 05 ones."), parent=frm):
             return
         if not src:
             src = filedialog.askopenfilename(title="Your MVP 06 NCAA Baseball Xbox disc", parent=frm, filetypes=[
@@ -4127,7 +4127,7 @@ def mods_tab(tabs, root, tk, ttk):
         def work():
             try:
                 W.make(root, src, lambda text: frm.after(0, lambda: say(text, "#666")))
-                done = "MVP 06 content on. Its deliveries are in the Save Editor's list, after MVP 05's.", "#1a7f37"
+                done = "MVP 06 content on. Its deliveries and stances are in the Save Editor's lists, after MVP 05's.", "#1a7f37"
             except (W.WindupError, discs.DiscError, OSError) as e:
                 done = f"Stopped: {e}", "#a33"
             except Exception:
@@ -5239,7 +5239,7 @@ def draft_class_tool(frm, root, tk, ttk):
     in its rookies' places (src/common/draft_class.h)."""
     import draft05 as DC
     import windups06
-    DC.own_deliveries = lambda: windups06.installed(root)
+    DC.mod06 = lambda field: windups06.installed(root, field)
     import saves05 as S
     from tkinter import filedialog, messagebox
 
@@ -6239,7 +6239,7 @@ def save_editor_tool(frm, root, tk, ttk):
     import windups06
     from tkinter import filedialog
 
-    E.mod06 = lambda: windups06.installed(root)  # (its deliveries are in the list with the mod on)
+    E.mod06 = lambda field: windups06.installed(root, field)  # (its deliveries and stances are listed with the mod on)
     def names_of(box, n):  # (looked up as the list opens: the mod may have been turned on since)
         box.configure(postcommand=lambda: box.configure(values=E.named_list(n)))
         return box
