@@ -40,12 +40,7 @@ def convert(gc,xb_tpl,sched=True,hist=True,shift=0):
     reps.append((0x1b3f,0x1b3f+7560,t))
     # 2 roster blocks
     P=gc.find(KEYG,0x12000)
-    pos=[];i=0x38ce
-    while i<P:
-        if SIG.match(gc,i): pos.append(i); i+=48
-        else: i+=1
-    from rosterblock import team_starts
-    st=team_starts(pos); assert len(st)==126,len(st)
+    st=rosterblock.block_starts(gc,SIG,0x38ce,P,True); assert len(st)==126,len(st)
     st.append(P)
     ros=b''.join(rosterblock.conv(gc[st[k]:st[k+1]]) for k in range(126))
     Q=xb_tpl.find(KEYX,0x12000)

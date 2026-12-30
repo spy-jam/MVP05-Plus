@@ -50,7 +50,7 @@ jobs:
         run: python tools/installer/tests/test_settings_autosave.py tools/installer
       - name: League News call-up and send-down wordings
         continue-on-error: true
-        run: python tools/saves/tests/test_move_wordings.py && python tools/saves/tests/test_role_check.py
+        run: python tools/saves/tests/test_move_wordings.py && python tools/saves/tests/test_role_check.py && python tools/saves/tests/test_team_blocks.py
       - name: Build MVP05-Plus-Launcher.exe
         run: >
           pyinstaller --onefile --windowed --name MVP05-Plus-Launcher

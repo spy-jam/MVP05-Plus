@@ -5,7 +5,6 @@ import struct, re
 import numpy as np
 import tablesconv as T, postconv as P, rosterblock, teamconv, mgrconv, player_conv, structconv as SC, histrow, sched_conv
 import bitconv as B
-from rosterblock import team_starts
 import hist_conv as H
 
 KEYG = b'\x69\x3d\xbc\x6a'; KEYX = b'\x6a\xbc\x3d\x69'
@@ -72,11 +71,8 @@ def teamtable(xb, gt):
     return (0x1b42, 0x1b42 + 7560, b''.join(teamconv.xb_to_gc(xb[0x1b3f + 60 * i:0x1b3f + 60 * i + 60], maps) for i in range(126)))
 
 def _blocks(d, key, sig, start):
-    Pp = d.find(key, 0x12000); pos = []; i = start
-    while i < Pp:
-        if sig.match(d, i): pos.append(i); i += 48
-        else: i += 1
-    st = team_starts(pos); assert len(st) == 126, len(st)
+    Pp = d.find(key, 0x12000)
+    st = rosterblock.block_starts(d, sig, start, Pp, sig is SIG_G); assert len(st) == 126, len(st)
     return st + [Pp]
 
 def _slots(d, p, n, key):

@@ -53,3 +53,32 @@ def team_starts(pos):
         else:
             runs.append([p])
     return [r[-4] for r in runs if len(r) >= 4]
+
+
+TEAMS=126
+def starts_by_count(d,start,end,be):
+    """The blocks' starts when the units' 0xBB55 can't be gone by: a season mod's roster can hold another byte for the
+    55 (07, 01), and a BB can turn up anywhere. A block is 4 units 48 bytes apart with their BB, the 55 in 2 or more,
+    then after the lineups' 25 numbers its count of players (100 at most) and a 0. (AI_Farmer's check, from his
+    roster converter for Excel.)"""
+    hi,lo=(10,11) if be else (11,10)
+    u=(lambda p: _st.unpack_from('>I' if be else '<I',d,p)[0])
+    def unit4(p):
+        if p+300>len(d) or any(d[p+48*k+hi]!=0xBB for k in range(4)): return False
+        return sum(d[p+48*k+lo]==0x55 for k in range(4))>=2 and u(p+292)<=100 and u(p+296)==0
+    out=[]; p=start
+    while p+192<=end:
+        if unit4(p) and not unit4(p+48): out.append(p); p+=392
+        else: p+=1
+    return out
+def block_starts(d,sig,start,end,be):
+    """The 126 blocks' starts between start and end"""
+    pos=[]; i=start
+    while i<end:
+        if sig.match(d,i): pos.append(i); i+=48
+        else: i+=1
+    st=team_starts(pos)
+    if len(st)!=TEAMS:
+        other=starts_by_count(d,start,end,be)
+        if len(other)==TEAMS: return other
+    return st

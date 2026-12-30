@@ -67,15 +67,7 @@ def convert_body(gc_body, xb_body):
             t = b"".join(teamconv.gc_to_xb(gc[0x1b42 + 60 * i:0x1b42 + 60 * i + 60], maps) for i in range(126))
             reps.append((0x1b3f, 0x1b3f + 7560, t))
             P = gc.find(G.KEYG, 0x12000)
-            pos, i = [], 0x38ce
-            while i < P:
-                if G.SIG.match(gc, i):
-                    pos.append(i)
-                    i += 48
-                else:
-                    i += 1
-            from rosterblock import team_starts
-            st_ = team_starts(pos)
+            st_ = rosterblock.block_starts(gc, G.SIG, 0x38ce, P, True)
             if len(st_) != 126:
                 raise GcRosterError(f"the roster blocks aren't where they should be ({len(st_)} teams found)")
             st_.append(P)
