@@ -185,7 +185,7 @@ NAMED = {
                  "S. Paige", "B. Gibson", "C. Hunter", "T. Seaver", "Classic 1", "Classic 2", "Classic 3", "T. Hudson",
                  "Foulke", "Oswalt")}
 OWN = {field: len(names) for field, names in NAMED.items()}
-# MVP 06's, 59 on, there with the mod "MVP 06 Deliveries" (tools/installer/windups06.py), by its Edit Player's names
+# MVP 06's, 59 on, there with the mod "MVP 06 Content" (tools/installer/windups06.py), by its Edit Player's names
 NAMED["delivery"] += tuple("06 " + n for n in (
     "Overhand 1", "Overhand 2", "Overhand 3", "3/4 Release 1", "3/4 Release 2", "3/4 Release 3", "Sidearm 1",
     "Overhand 4", "Overhand 5", "Overhand 6", "3/4 Release 4", "3/4 Release 5", "3/4 Release 6", "Sidearm 2",

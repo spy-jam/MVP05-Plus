@@ -18,7 +18,9 @@ import discs
 import mods
 import schedules
 
-NAME = "MVP 06 Deliveries"
+NAME = "MVP 06 Content"
+BEFORE = "MVP 06 Deliveries"  # its name at first
+ABOUT = ("MVP 06's 27 pitching deliveries, made from your own two games. Give them to pitchers in the Save Editor.")
 TITLE06 = 0x4541008D
 FIRST, COUNT = 59, 27
 ANIMS, DATAFILE = "data/anims/anims.big", "data/datafile/datafile.big"
@@ -280,9 +282,24 @@ def files(folder05, folder06, say=lambda text: None):
     return {ANIMS: write_big(anims), DATAFILE: write_big(data)}
 
 
+def _rename(root):
+    """the mod as it was called at first, under its name now"""
+    old, new = (os.path.join(mods.mods_dir(root), n) for n in (BEFORE, NAME))
+    if not os.path.isdir(old) or os.path.exists(new):
+        return
+    items = mods.read_list(root)
+    try:
+        os.rename(old, new)
+    except OSError:
+        return
+    mods.write_info(root, NAME, {"name": NAME, "description": ABOUT})
+    mods.write_list(root, [(NAME if n == BEFORE else n, on) for n, on in items])
+
+
 def make(root, folder06, say=lambda text: None):
     """the mod, made or made again; its name in the list"""
     got = files(root, folder06, say)
+    _rename(root)
     d = os.path.join(mods.mods_dir(root), NAME)
     for rel, b in got.items():
         p = os.path.join(d, *rel.split("/"))
@@ -290,8 +307,7 @@ def make(root, folder06, say=lambda text: None):
         with open(p + ".new", "wb") as f:
             f.write(b)
         os.replace(p + ".new", p)
-    mods.write_info(root, NAME, {"name": NAME, "description": "MVP 06's 27 deliveries, made from your own two games. "
-                                                              "Give them to pitchers in the Save Editor."})
+    mods.write_info(root, NAME, {"name": NAME, "description": ABOUT})
     items = mods.read_list(root)
     if NAME not in [n for n, _ in items]:
         items.append((NAME, True))
@@ -301,5 +317,6 @@ def make(root, folder06, say=lambda text: None):
 
 def installed(root):
     """whether it's on (and hasn't been emptied)"""
+    _rename(root)
     return (any(n == NAME and on for n, on in mods.read_list(root)) and
             all(os.path.isfile(os.path.join(mods.mods_dir(root), NAME, *rel.split("/"))) for rel in (ANIMS, DATAFILE)))

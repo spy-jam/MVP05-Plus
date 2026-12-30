@@ -33,7 +33,7 @@ Everything starts at MVP 05 Default.
 - **Pitching:** CPU pitchers' pace, and how tired a pitcher has to be before he's in danger of injury.
 - **Umpires:** Blown calls (needs the game's Base Umpire Blown Calls option on) and Arguments.
 
-## MVP 06 Deliveries
+## MVP 06 Content
 - **MVP 06's 27 pitching deliveries** (*Mods*, test): made from your own MVP 06 Xbox disc or your MVP06-Plus. Give them to your pitchers in the Save Editor. With the mod off, those pitchers use the closest MVP 05 delivery. MVP05-Plus only.
 
 ## Music
@@ -80,8 +80,6 @@ Everything starts at MVP 05 Default.
 - **The season's last day** is kept for you: your dynasty is copied to *Backups* just before the playoffs, so the final standings, awards and every game stay in League News.
 
 ## In the game
-- **Batter Pitcher Duel** (*Game Modes*, test): a mode EA left out of the game. Pick one batter and one pitcher; strikes, outs and strikeouts score for the pitcher, and balls and hits for the batter. The first to 5,000 or 10,000 points wins. Play either side.
-- **Pitcher Showdown** (*Game Modes*, test): the other mode EA left out. Two pitchers side by side against the same lineup; the first to 3, 6 or 9 strikeouts wins. Alone against the computer, or two players.
 - **Front office grade** (F10, *Dynasty*): your grade so far this season, and what it would do to next spring's budget.
 - **Settings, tidied up:** Display, Graphics, Audio, and Shortcuts & Updates are pages in the *Settings* tab now, with no extra windows. *Xbox video mode* (720p, 480p or 480p TV) takes the place of two checkboxes.
 - **Audio output** (*Settings*, *Audio*, and F10): *Stereo (improved)* plays sounds a little off centre that were lost before. *Surround 5.1* (test) sends each sound to its own speaker. *Stereo (current)* stays the default.

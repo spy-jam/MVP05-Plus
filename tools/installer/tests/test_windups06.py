@@ -62,4 +62,4 @@ with tempfile.TemporaryDirectory() as top:
         assert "anims.big" in str(e)
     else:
         raise AssertionError("made from nothing")
-print("MVP 06 deliveries: all good")
+print("MVP 06 content: all good")

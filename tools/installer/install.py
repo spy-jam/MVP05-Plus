@@ -3969,7 +3969,9 @@ def mods_tab(tabs, root, tk, ttk):
     bar.grid(row=3, column=0, sticky="we", pady=(8, 0))
     add_btn = ttk.Button(bar, text="Add a mod\u2026", command=lambda: add_menu())
     add_btn.pack(side="left")
-    six_btn = ttk.Button(bar, text="MVP 06 deliveries\u2026", command=lambda: deliveries06())
+    import windups06
+    windups06.installed(root)  # (a mod from before its name changed gets the new one)
+    six_btn = ttk.Button(bar, text="MVP 06 content\u2026", command=lambda: deliveries06())
     six_btn.pack(side="left", padx=(6, 0))
     ttk.Button(bar, text="Open mods folder", command=lambda: open_folder(MD.mods_dir(root))).pack(side="right")
     hint = ttk.Label(bar, text="", foreground="#888")
@@ -4084,7 +4086,7 @@ def mods_tab(tabs, root, tk, ttk):
     tree.bind("<Button-3>", context)
 
     def deliveries06():
-        """The mod "MVP 06 Deliveries" made from the player's MVP 2006 (windups06.py): its MVP06-Plus found, or its disc
+        """The mod "MVP 06 Content" made from the player's MVP 2006 (windups06.py): its MVP06-Plus found, or its disc
         chosen."""
         import updater
         import windups06 as W
@@ -4096,7 +4098,7 @@ def mods_tab(tabs, root, tk, ttk):
             say("Close MVP05.exe first.", "#a33")
             return
         src = W.find06(root, launcher_option(root, "mvp06_folder", ""))
-        if not messagebox.askokcancel("MVP 06 deliveries", (
+        if not messagebox.askokcancel("MVP 06 content", (
                 "MVP 06's 27 pitching deliveries in MVP 05. Give them to your pitchers in the Save Editor. Made from your "
                 "own MVP 06 NCAA Baseball for Xbox.\n\n" +
                 (f"Found: {src}" if src else "Next: pick your MVP 06 Xbox disc (.iso).") +
@@ -4118,7 +4120,7 @@ def mods_tab(tabs, root, tk, ttk):
         def work():
             try:
                 W.make(root, src, lambda text: frm.after(0, lambda: say(text, "#666")))
-                done = "MVP 06 deliveries on. They're in the Save Editor's list of deliveries, after MVP 05's.", "#1a7f37"
+                done = "MVP 06 content on. Its deliveries are in the Save Editor's list, after MVP 05's.", "#1a7f37"
             except (W.WindupError, discs.DiscError, OSError) as e:
                 done = f"Stopped: {e}", "#a33"
             except Exception:

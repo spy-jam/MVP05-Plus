@@ -79,10 +79,12 @@ Entry 0x22720; swing or not 0x21C70; 0x1D570 for one group of pitches (0x768D0 t
 sem.py, sem2.txt: matched functions whose constants or tests differ.
 Paired 8,960 functions by shape; 0x78910 distance squared 144 (05), 1296 (06); 0x1DE00 CPU timing bands .3/.6/.8 (05), .35/.7/.95 (06); 0xE7D40 .1, .2.
 
-## Batter Pitcher Duel (src/game/cut_modes.cpp)
+## Batter Pitcher Duel and Pitcher Showdown (tried, taken out)
+Both were made to play whole on 29 Dec 2026 (commits 870c9e9 to 93b9866, src/game/cut_modes.cpp) and dropped: Game Modes
+has room for eight rows, and ten ran out of its box with the highlight off the rows.
 Game type 4. Its screens (INGAMEBPD), scoreboard, options page and transition (event BPD) are on the disc; the game's making
 (0x26ECC0) has no case for it, nothing keeps the score, and its ball has no flight table (0xD3060's second argument), so the
-first ball hit stopped the game. A screen's layout is text and goes through 0x1F0FF0, where its row is added to Game Modes.
+first ball hit stopped the game. A screen's layout is text and goes through 0x1F0FF0.
 Pitcher Showdown (type 3, event PSHOW, screen INGAMEPRS): two games of that type, made by Home Run Showdown's case
 (setup type 1, two halves and a copied setup) under the plain scoreboard code (0x2026B0). They play whole; only the
 score, the names and the end were missing. Its option, 3, 6 or 9 strikeouts, is the setup's +0x160 (0 to 2).

@@ -1,4 +1,4 @@
-// MVP 06's deliveries, 59 to 85 (the mod "MVP 06 Deliveries", tools/installer/windups06.py).
+// MVP 06's deliveries, 59 to 85 (the mod "MVP 06 Content", tools/installer/windups06.py).
 //  - With the mod off, or another mod's animations or datafile.big in front of it, a pitcher who has one gets the nearest
 //    of MVP 05's own: the game asks for his bank, SIGP0074 say, and stops as he starts to throw. His save keeps his number.
 //  - Edit Player's list (0x5C7868) has EA's 59 only: a player with another opens on its first, and saving anything else
