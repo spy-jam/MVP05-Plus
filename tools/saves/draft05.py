@@ -44,7 +44,7 @@ RATINGS = ("bunting", "speed", "arm", "accuracy", "fielding", "range", "durabili
 _STANCE = [0, 4, 6] * 3 + [1] * 9 + [3] * 9 + [2] * 9
 # 06's deliveries: overhand, three-quarter, side, ... ; 05's 0-2 three-quarter, 4 knuckleball, 5-7 overhand, 8 side, 9 sub
 _DELIVERY = [5, 6, 7, 0, 1, 2, 8, 5, 6, 7, 0, 1, 2, 8, 8, 8, 9, 5, 6, 7, 0, 1, 2, 8, 8, 9, 4]
-own_deliveries = lambda: False  # whether the game has MVP 06's, 59 on (the Launcher sets it: windups06.py)
+mod06 = lambda field: False  # whether the game has MVP 06's, from 59 and 66 (the Launcher sets it: windups06.py)
 # the way each type usually breaks for a right-hander (editor05.BREAKS; a left-hander's is 8 less it)
 _WAY = {1: 4, 2: 4, 3: 4, 4: 3, 5: 4, 6: 6, 7: 4, 8: 3, 9: 7, 10: 3, 11: 4, 12: 4, 13: 4, 14: 6}
 
@@ -172,7 +172,8 @@ def players(p, tags):
             f["pitcher"] = f["position"] in (0, 10)
             if f["pitcher"]:
                 f["second"] = 10 - f["position"]
-            f["bats"], f["stance"] = min(f["bats"], 2), _STANCE[min(f["stance"], 35)]
+            n = min(f["stance"], 35)
+            f["bats"], f["stance"] = min(f["bats"], 2), 66 + n if mod06("stance") else _STANCE[n]
             f["skin"] = min(f["skin"], 5)
             f["vs"] = [{n: _get(p, v + 16 * rows[key], b) for n, b in _B.items()} for v in versus]
             if any(v["left"] + v["center"] + v["right"] != 100 for v in f["vs"]):
@@ -184,7 +185,7 @@ def players(p, tags):
                 q = pitching + 4 + 20 * prows[key]
                 f["pitching"] = {n: _get(p, q, b) for n, b in _T.items()}
                 n = min(f["pitching"]["delivery"], 26)
-                f["pitching"]["delivery"] = 59 + n if own_deliveries() else _DELIVERY[n]
+                f["pitching"]["delivery"] = 59 + n if mod06("delivery") else _DELIVERY[n]
                 f["pitches"] = [_pitch(p, q, n, f["throws"]) for n in range(4)]
             f["score"] = _score(f)
             out.append(f)

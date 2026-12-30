@@ -86,7 +86,7 @@ std::vector<Prospect> Read(const std::string& text) {
         p.year = v[0], p.position = v[1], p.second = v[2], p.bats = v[3], p.throws = v[4], p.number = v[5];
         p.height = v[6], p.weight = v[7], p.skin = v[8], p.stance = v[9];
         if (p.position > 10 || p.position == 9 || p.second > 13 || p.bats > 2 || p.throws > 1 || p.number > 99 ||
-            p.height > 63 || p.weight > 255 || p.skin > 5 || p.stance > 65)
+            p.height > 63 || p.weight > 255 || p.skin > 5 || p.stance > 101)  // (MVP 06's with them)
             return;
         if (!Ints(f[6], kRatings, v)) return;
         std::copy(v.begin(), v.end(), p.ratings.begin());
