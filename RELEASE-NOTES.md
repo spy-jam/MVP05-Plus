@@ -64,6 +64,7 @@ Everything starts at MVP 05 Default.
 - **Sim games** (test): brings down the high batting averages in simulated games. Games you play aren't changed.
 
 ## Save Editor
+- **Import a save:** Action Replay `.max` saves from the PS2, and rosters from season mods the GameCube conversion used to refuse. Thanks to AI_Farmer for his notes on both.
 - **Batting stance and Delivery by name:** pick *Sheffield* or *N. Ryan* instead of a number, as on the Edit Player screen.
 - **Breaks** (*Players*, *Pitching*): pick which way each pitch breaks, such as *Down, glove side*. The game has this for every pitch but never shows it.
 - **Contract** is in the *Players* tab now, with the same Find as his ratings and pitching, and the list shows more players at a time.

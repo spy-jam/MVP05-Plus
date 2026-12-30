@@ -184,3 +184,119 @@ def to_psu(folder, files):
     for name, data in files.items():
         out += entry(0x8497, len(data), name) + data + b"\0" * ((-len(data)) % 1024)
     return bytes(out)
+
+
+# ---- Action Replay MAX saves (.max) ----
+# a head (what it is, a checksum, the save's folder and title, sizes), then its files in a row (size, name, data),
+# squeezed with Haruhiko Okumura's LZARI. With AI_Farmer's reader (his roster converter for Excel) as the guide
+MAX_MAGIC = b"Ps2PowerSave"
+_N, _F, _THRESHOLD, _CHARS = 4096, 60, 2, 256 - 2 + 60
+_Q1, _Q2, _Q3, _Q4 = 1 << 15, 2 << 15, 3 << 15, 4 << 15
+
+
+def is_max(data):
+    return data[:12] == MAX_MAGIC
+
+
+def _lzari(src, size):
+    """size bytes out of an LZARI stream"""
+    bits, count = int.from_bytes(src, "big"), len(src) * 8
+    text = bin(bits)[2:].zfill(count) if count else ""   # (a bit at a time from a string: the quickest in plain Python)
+    pos, low, high = 17, 0, _Q4
+    value = int(text[:17].ljust(17, "0"), 2)
+    sym_of = [0] * _CHARS                                # a character's place in the table, most used first
+    char_of, freq, cum = [0] * (_CHARS + 1), [0] * (_CHARS + 1), [0] * (_CHARS + 1)
+    for s in range(_CHARS, 0, -1):
+        sym_of[s - 1], char_of[s], freq[s] = s, s - 1, 1
+        cum[s - 1] = cum[s] + 1
+    place = [0] * (_N + 1)
+    for i in range(_N, 0, -1):
+        place[i - 1] = place[i] + 10000 // (i + 200)
+    ring, r, out = bytearray(b" " * (_N - _F) + bytes(_F)), _N - _F, bytearray()
+
+    def pick(table, last):
+        """the entry the stream's value falls in, and the stream moved past it"""
+        nonlocal low, high, value, pos
+        span, total = high - low, table[0]
+        x = ((value - low + 1) * total - 1) // span
+        i, j = 1, last
+        while i < j:
+            m = (i + j) // 2
+            if table[m] > x:
+                i = m + 1
+            else:
+                j = m
+        high, low = low + span * table[i - 1] // total, low + span * table[i] // total
+        while True:
+            if low >= _Q2:
+                value -= _Q2
+                low -= _Q2
+                high -= _Q2
+            elif low >= _Q1 and high <= _Q3:
+                value -= _Q1
+                low -= _Q1
+                high -= _Q1
+            elif high > _Q2:
+                return i
+            low += low
+            high += high
+            value += value + (pos < count and text[pos] == "1")
+            pos += 1
+
+    while len(out) < size:
+        if pos > count + 64:
+            raise CardError("the .max save is cut short")
+        s = pick(cum, _CHARS)
+        c = char_of[s]
+        if cum[0] >= 0x7FFF:
+            total = 0
+            for i in range(_CHARS, 0, -1):
+                cum[i] = total
+                freq[i] = (freq[i] + 1) >> 1
+                total += freq[i]
+            cum[0] = total
+        i = s
+        while freq[i] == freq[i - 1]:
+            i -= 1
+        if i < s:
+            a, b = char_of[i], char_of[s]
+            char_of[i], char_of[s], sym_of[a], sym_of[b] = b, a, s, i
+        freq[i] += 1
+        cum[:i] = [v + 1 for v in cum[:i]]
+        if c < 256:
+            out.append(c)
+            ring[r] = c
+            r = (r + 1) & (_N - 1)
+        else:
+            at = (r - (pick(place, _N) - 1) - 1) & (_N - 1)
+            for k in range(c - 255 + _THRESHOLD):
+                b = ring[(at + k) & (_N - 1)]
+                out.append(b)
+                ring[r] = b
+                r = (r + 1) & (_N - 1)
+    return bytes(out[:size])
+
+
+def read_max(data):
+    """(the save's folder name, {file name: bytes}) of an Action Replay MAX save"""
+    if not is_max(data) or len(data) <= 0x5C:
+        raise CardError("that isn't an Action Replay MAX save (.max)")
+    count, size = struct.unpack_from("<II", data, 0x54)
+    if not 1 <= count <= 100 or not 36 <= size <= 16 << 20:
+        raise CardError("that .max save is damaged")
+    folder = data[0x10:0x30].split(b"\0")[0].decode("latin-1")
+    all_, p, files = _lzari(data[0x5C:], size), 0, {}
+    for _ in range(count):
+        if p + 36 > size:
+            raise CardError("that .max save is damaged")
+        n = struct.unpack_from("<I", all_, p)[0]
+        name = all_[p + 4:p + 36].split(b"\0")[0].decode("latin-1")
+        if not name or n > size - p - 36:
+            raise CardError("that .max save is damaged")
+        files[name] = all_[p + 36:p + 36 + n]
+        p = (p + 36 + n + 8 + 15) // 16 * 16 - 8
+    return folder, files
+
+
+def max_to_psu(data):
+    return to_psu(*read_max(data))

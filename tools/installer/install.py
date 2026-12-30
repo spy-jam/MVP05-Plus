@@ -1238,6 +1238,8 @@ def save_kind(data):
         return "GameCube save"
     if data[:28] == PC.MAGIC:
         return "PS2 memory card"
+    if PC.is_max(data):
+        return "PS2 save (.max)"
     if GCC.is_card(data):
         return "GameCube memory card"
     if n in (RO.XBOX_SAVE_SIZE, DY.XB_DYNASTY_SIZE, DY.XB_OFF + OW.XB_LEN):
@@ -1353,7 +1355,7 @@ def import_tool(frm, root, tk, ttk, start=None):
     frm.columnconfigure(1, weight=1)
     ttk.Label(frm, foreground="#666", wraplength=540, justify="left", text=(
         "Brings a save from another version of MVP 2005 into this one. It works with:\n"
-        "\u2022  rosters, a dynasty or an owner mode from the PS2 (a .psu, a PCSX2 memory card .ps2, or the .sav file from a save)\n"
+        "\u2022  rosters, a dynasty or an owner mode from the PS2 (a .psu, an Action Replay .max, a PCSX2 memory card .ps2, or the .sav file from a save)\n"
         "\u2022  rosters, a dynasty or an owner mode from the GameCube (a Dolphin memory card .raw, or a .gci)\n"
         "\u2022  rosters, a dynasty or an owner mode from the PC (.sav)\n"
         "\u2022  rosters, a dynasty or an owner mode from another Xbox (its data.dat)\n"
@@ -1450,7 +1452,7 @@ def import_tool(frm, root, tk, ttk, start=None):
                 use(which[3][4][1])
                 return
         p = filedialog.askopenfilename(parent=frm, title="A save from another MVP 2005", filetypes=[
-            ("MVP 2005 saves", "*.gci *.raw *.psu *.ps2 *.sav *.dat *.zip"), ("All files", "*.*")],
+            ("MVP 2005 saves", "*.gci *.raw *.psu *.max *.ps2 *.sav *.dat *.zip"), ("All files", "*.*")],
             **remembered_dir(root, "import_from"))
         if p:
             remember_dir(root, "import_from", p)
@@ -1479,6 +1481,11 @@ def import_tool(frm, root, tk, ttk, start=None):
             else:
                 with open(p, "rb") as f:
                     data = f.read()
+            if PC.is_max(data):  # an Action Replay save: as the .psu it holds
+                say("Unpacking the .max save\u2026")
+                frm.update_idletasks()
+                data = PC.max_to_psu(data)
+                say("")
             if GCC.is_card(data):  # a Dolphin GameCube memory card: one of its MVP 2005 saves, as a .gci
                 found = [("GameCube card", n, gc_kind(n), g) for n, g in GCC.Card(data).files().items()]
                 if not found:
