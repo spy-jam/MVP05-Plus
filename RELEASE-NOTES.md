@@ -1,18 +1,18 @@
 # MVP05-Plus Beta 4.2
 
-Patch your console copy of the game, change how games play, and new graphics settings from Ari Karate (kccitystar).
+Graphics upgrades by Ari Karate (kccitystar), a patcher for your console copy of the game, and new ways to change how games play.
 
 ## Highlights
+- **Graphics upgrades, by Ari Karate (kccitystar)**: anti-aliasing, AMD FSR 1, ultrawide and Faster rendering. All off by default.
 - **Console Patcher** (new, *Tools*): put your season schedule, adjustments and mods into your own GameCube, Xbox or PS2 copy of the game.
 - **Gameplay Adjustments** (new, *Tools*): how much contact, power and hot and cold zones count, how fast CPU pitchers work, and more, in every mode.
-- **New graphics settings, by Ari Karate (kccitystar)**: anti-aliasing, AMD FSR 1, ultrawide and Faster rendering. All off by default.
 - **Dynasty Adjustments**: sliding bars, a box to type your own number, and new settings for long dynasties, short seasons, energy, trainers and CPU budgets.
 - **Save Editor**: pick which way each pitch breaks, and find a player once for everything, his contract included.
 - **League News**: award races and an All-Star vote that match the game, and more full stories.
 
-## Graphics
-By Ari Karate (kccitystar). In *Settings*, *Display* (Faster rendering in *Graphics*), all off by default:
-- **Anti-aliasing:** smooths jagged edges, from Low (FXAA) to Ultra (drawn at twice your screen's size).
+## Graphics, by Ari Karate (kccitystar)
+Ari designed and wrote all four of these. Thank you, Ari! They're in *Settings*, *Display* (Faster rendering is in *Graphics*), and off by default. He explains how they work here: [the picture](https://github.com/spy-jam/mvp05-plus/blob/main/docs/GRAPHICS.md) and [faster rendering](https://github.com/spy-jam/mvp05-plus/blob/main/docs/RENDERING.md).
+- **Anti-aliasing:** smooths jagged edges, from Low (FXAA) to Ultra (drawn at twice your screen's size). The scoreboard and other lettering stay sharp.
 - **AMD FSR 1:** draws the game smaller and sharpens it up to your screen's size, for a faster picture on a slower PC or a Steam Deck. It sets the render scale while it's on.
 - **Faster rendering:** the menus' and stadium's graphics are made ready at startup instead of the first time they're drawn, and the game waits less between draws, for fewer hitches. The first start takes longer.
 - **Ultrawide aspect ratios** (*Settings*, *Display*, *Aspect ratio*, test): 21:9, with more of the field at the sides. *More ratios* adds 24:10, 24:9, 32:9 and 16:3 (three screens; parts of the ballpark can be missing at the edges). Menus stay 16:9.
@@ -52,7 +52,7 @@ Everything starts at MVP 05 Default.
 - **Energy:** how much players lose from playing (*Energy use*), get back on a day off (*Energy recovery*), and where they start to tire (*Tired below*). *CPU rests a game* and *CPU resting* set how often CPU clubs sit tired regulars.
 - **Trainers:** make every club's trainer the same, or turn their effect on injuries off. Dynasty only; owner mode keeps its trainers.
 - **CPU budgets:** by default every CPU club's budget goes up $6M each spring with no end. Set it anywhere down to no change.
-- **Sim games** (test): brings down the high batting averages in simulated games. Games you play aren't changed.
+- **Sim games** (test): brings down the high batting averages in simulated games (*Sim hitting*, and *CPU difficulty bonus* off). Games you play aren't changed.
 
 ## Save Editor
 - **Import a save:** Action Replay `.max` saves from the PS2, and rosters from season mods the GameCube conversion used to refuse. Thanks to AI_Farmer for his notes on both.
@@ -75,6 +75,7 @@ Everything starts at MVP 05 Default.
 - **Front office grade** (F10, *Dynasty*): your grade so far this season, and what it would do to next spring's budget.
 - **Settings, tidied up:** Display, Graphics, Audio, and Shortcuts & Updates are pages in the *Settings* tab now, with no extra windows. *Xbox video mode* (720p, 480p or 480p TV) takes the place of two checkboxes.
 - **Audio output** (*Settings*, *Audio*, and F10): *Stereo (improved)* plays sounds a little off centre that were lost before. *Surround 5.1* (test) sends each sound to its own speaker. *Stereo (current)* stays the default.
+- **Nintendo Switch 2's GameCube controller** (test): gets the GameCube layout and buttons, where SDL supports it. It hasn't been tried on a real one yet.
 - **All-Star votes:** the Votes column on the game's League News screen, always blank before, is filled in.
 
 ## Fixed
@@ -83,14 +84,15 @@ Everything starts at MVP 05 Default.
 - **A mod without a uniform, number font or face** the game asks for no longer crashes it: the disc's is used, or the nearest one there is.
 - **If the game closes as soon as it opens,** the Launcher stays open, says so and offers the log.
 - **Season awards** were worked out from the playoffs alone once they began, so a reliever with a few scoreless innings could be MVP. They now come from the season just played.
-- **Rain** fell in the four domes and never at six outdoor parks. The domes stay dry now.
+- **The Rain setting** made it rain in the four domes, and never at six of the outdoor parks. Now every outdoor park gets rain and the domes stay dry.
 - **Goals in a short season** like "X home runs by Y players" could need one more than the screen showed.
 - **Stadium lighting:** *GameCube* and *PS2* now turn off the Xbox's haze at 10 day parks, Wrigley Field and Yankee Stadium among them.
 - **Crash in short seasons:** the game could crash if you looked at another month on the calendar and then simulated, when that month had about 20 different opponents.
 - **Smoother if you've never saved your options:** MVP05-Plus looked through your saves for them on every frame.
-- **Rain** is as thick as on a console at any resolution. It got thinner the higher you went.
+- **Raindrops** are as thick as on a console at any resolution. It got thinner the higher you went.
 - **Pitching mini game:** the whole screen was blurred. Only what's far away is now, as on the Xbox.
-- **GameCube/PS2 view** leaves the Create a Player screen as it was.
+- **GameCube/PS2 view** (*GameCube view* before) leaves the Create a Player screen as it was.
+- **F10 menu:** L and R switch its pages, as they were meant to.
 
 **Dynasty Adjustments**
 - **Rookies** did almost nothing, whatever it was set to. It now decides the new players' star levels.

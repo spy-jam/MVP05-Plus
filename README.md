@@ -1,6 +1,6 @@
 # MVP05-Plus
 
-MVP Baseball 2005 on Windows, and on SteamOS (Linux) through Proton, built on [Mad Dog's](#credits) PC port of the Original Xbox game. spy_jam's MVP05-Plus keeps Xbox controller support and adds GameCube and PlayStation controller support with full control layouts and button labels. Includes a launcher for easy installation, a save editor, save imports/exports, season schedules and a schedule creator, tools, save backups, display settings and updates, plus mods, custom soundtracks, game tweaks and League News.
+MVP Baseball 2005 on Windows, and on SteamOS (Linux) through Proton, built on [Mad Dog's](#credits) PC port of the Original Xbox game. spy_jam's MVP05-Plus keeps Xbox controller support and adds GameCube and PlayStation controller support with full control layouts and button labels. Includes a launcher for easy installation, a save editor, save imports/exports, season schedules and a schedule creator, a console patcher, save backups and updates, plus mods, custom soundtracks, game adjustments, League News, and [Ari Karate's](#credits) graphics upgrades.
 
 > **Downloading to play?** Get the zip from [Releases](https://github.com/spy-jam/mvp05-plus/releases). GitHub's green *Code → Download ZIP* button gives you the source code, which has no Launcher and needs Visual Studio to build.
 
@@ -15,20 +15,26 @@ MVP Baseball 2005 on Windows, and on SteamOS (Linux) through Proton, built on [M
 * **Import and export saves**: rosters, dynasties and owner modes to and from the PS2, GameCube, PC and Xbox versions of MVP 2005, straight from and onto PCSX2 and Dolphin memory cards too.
 * **Custom season schedules**: the real 2005 season, or its 162 games shuffled each time you play. Create your own at any length, or import one. A 64-game season made for MVP05-Plus balances division, league and interleague games, and basic 60, 30 and 15-game schedules are included. Shorter seasons end on their own and go on to the playoffs.
 * **MVP05-Plus Launcher**: install from your discs, launch the game, import and restore saves, pick the season schedule, run the tools, adjust display settings, and update MVP05-Plus.
-* **League News**: your dynasty as a 2000s-style baseball website, with full stories, box scores, standings, leaders, pennant races, a Trade Machine, dynasty history, and team and player pages.
+* **League News**: your dynasty as a 2000s-style baseball website, with full stories, box scores, standings, leaders, pennant and award races, the All-Star vote, a Trade Machine, dynasty history, and team and player pages.
 * **Custom soundtracks**: import your own music files, or the soundtrack from any MVP game and any PS2 MLB The Show game (PS3 Show games are experimental).
 * **Save library**: keep more than the game's 4 saves of each type, and choose which are active with a checkbox.
 * **Mods**: add mods from a folder, files or a zip, and turn each on or off with a checkbox.
-* **Dynasty and Gameplay Adjustments**: optional changes to how a dynasty and the games play, on sliding bars: pitchers' rest, injuries, player development and aging, contract prices, CPU budgets, contact and power, blown calls and more. Everything starts at MVP 05 Default except short-season awards, which count at a 162-game pace.
+* **Dynasty and Gameplay Adjustments**: optional changes to how a dynasty and the games play, on sliding bars: pitchers' rest, injuries, player development and aging, energy, contract prices, CPU budgets, contact and power, repeated pitches, blown calls and more. Everything starts at MVP 05 Default except short-season awards, which count at a 162-game pace.
 * **Fixes**: a shader cache to prevent mid-game stutter, SteamOS support through Proton, and a fix for a crash during stolen bases, found while testing the original recomp.
 * **Save backups**: a full save backup menu in the Launcher. Your saves are backed up automatically when the game starts, keeping the latest 30 backups by default, and you can view and restore them in the Launcher.
-* **Console Patcher**: your season schedule, adjustments and mods in your own GameCube, Xbox or PS2 copy of the game, saved as a new image beside it.
-* **Graphics settings**: anti-aliasing, AMD FSR 1, ultrawide and faster rendering, by Ari Karate (kccitystar), plus the GameCube and PS2 versions' stadium lighting, the GameCube's camera view, and low res pixels. All off by default.
+* **Console Patcher**: your season schedule, adjustments and mods in your own GameCube, Xbox or PS2 copy of the game, saved as a new image beside it, with an optional patch file to share.
+* **Graphics upgrades by Ari Karate (kccitystar)**, all off by default:
+  * **Anti-aliasing**: smooths the field and players while the scoreboard and other lettering stay sharp.
+  * **AMD FSR 1**: draws the game smaller and sharpens it up to your screen's size, for slower PCs and the Steam Deck.
+  * **Ultrawide**: more of the field at the sides, on 21:9 screens and wider.
+  * **Faster rendering**: the menus' and stadium's graphics are made ready at startup, for fewer hitches.
+* **More graphics and sound options**: the GameCube and PS2 versions' stadium lighting and closer camera view, the GameCube's black bars and louder sound, rain at every outdoor park, day games in daylight, more detail on umpires and distant fielders, low res pixels, and improved stereo or 5.1 surround (test).
 * **Tools**: the Save Editor, Dynasty and Gameplay Adjustments and a Console Patcher, in the Launcher's Tools tab. The Save Editor's budget, Team Changer, Playoffs Editor and Standings Projector are in the game too (F10, or hold Back + Start / Z + Start).
 
 ## Compatible controllers
 
 * **GameCube controllers** (official adapter, or a third-party adapter in Wii U mode) — GameCube button art and controls
+* **Nintendo Switch 2's GameCube controller** (test) — the same, where SDL supports it; not tried on a real one yet
 * **DualSense, DualShock 4** — PS2 button art and controls
 * **DualShock 3** — PS2 button art and controls, with pressure-sensitive buttons (on Windows, through [DsHidMini](https://github.com/nefarius/DsHidMini) in SDL mode)
 * **Xbox 360, Xbox One and Xbox Series controllers** — Xbox button art and controls, as the original
@@ -97,8 +103,8 @@ By hand:
 * **Mods**: *Add a mod…*, then turn each on or off with its checkbox.
 * **Music** (custom soundtracks): *Import…* your own music files (or drag them in), or *Import from a game…* for the soundtrack from any MVP game or PS2 MLB The Show game (PS3 Show games are experimental). Every song has its own Jukebox row, up to 100. Turn any on or off here or there.
 * **Schedule**: the season schedule new seasons play; *Create a schedule…* (any even number of games from 12 to 162, interleague as in 2005, matchups you choose, a new matchup each year or none, natural rivals, the All-Star Game's host, a different season each dynasty year, previewed team by team before you save it); and *Import a schedule…*.
-* **Tools**: Dynasty Adjustments (pitchers' rest, injury length, playing time, development, aging, retirement, contract prices, re-signing, rookies, energy, trainers, CPU budgets, simulated games); Gameplay Adjustments (contact, power, hot and cold zones, CPU pitchers' pace, tired pitchers' injuries, blown calls, arguments); the Console Patcher (a schedule, your adjustments and mods into your own GameCube, Xbox or PS2 copy); the Dynasty/Roster/Owner Save Editor, for the players of a saved dynasty or roster save (ratings, pitching, positions, player info and names, details and looks, lineups and the pitching staff, contracts and status, trades, free agents signed, call-ups, ratings to and from a spreadsheet; in a dynasty also injuries and retired players brought back), its payroll budget (and an owner mode's bank balance) and the team you control (tywiggins' Team Changer), and its Playoffs Editor and Standings Projector. The budget, Team Changer, Playoffs Editor and Standings Projector work in the running game too (F10).
-* **Settings**: display mode, aspect ratio (16:9, ultrawide from 21:9 to 16:3, or 4:3 with black bars at the sides), resolution (default: fullscreen at your desktop's resolution), frame rate cap, VSync, low latency, Xbox video mode, render scale, texture filtering, anti-aliasing, AMD FSR 1; *Graphics* (stadium lighting, rain and more) and *Audio* (stereo or surround, the GameCube version's loudness); desktop shortcuts for the game ("MVP 05 Plus") and the Launcher, if you want them; adding the game to Steam; and *Updates*: check for a new release, install it, or go back to the version before.
+* **Tools**: Dynasty Adjustments (pitchers' rest, energy, injuries, trainers, playing time, team chemistry, short-season awards, development, aging, retirement, rookies, contract prices, re-signing, CPU budgets, simulated games); Gameplay Adjustments (contact, power, hot and cold zones, CPU pitchers' pace, repeated pitches, tired pitchers' injuries, blown calls, arguments); the Console Patcher (a schedule, your adjustments and mods into your own GameCube, Xbox or PS2 copy); the Dynasty/Roster/Owner Save Editor, for the players of a saved dynasty or roster save (ratings, pitching, positions, player info and names, details and looks, lineups and the pitching staff, contracts and status, trades, free agents signed, call-ups, ratings to and from a spreadsheet; in a dynasty also injuries and retired players brought back), its payroll budget (and an owner mode's bank balance) and the team you control (tywiggins' Team Changer), and its Playoffs Editor and Standings Projector. The budget, Team Changer, Playoffs Editor and Standings Projector work in the running game too (F10).
+* **Settings**: display mode, aspect ratio (16:9, ultrawide from 21:9 to 16:3, or 4:3 with black bars at the sides), resolution (default: fullscreen at your desktop's resolution), frame rate cap, VSync, low latency, Xbox video mode, render scale, texture filtering, anti-aliasing, AMD FSR 1; *Graphics* (stadium lighting, rain and more) and *Audio* (stereo or surround, the GameCube version's loudness and stereo); desktop shortcuts for the game ("MVP 05 Plus") and the Launcher, if you want them; adding the game to Steam; and *Updates*: check for a new release, install it, or go back to the version before.
 
 For the least delay between a button and the screen, as on a console: turn on *Low latency* in Settings (turn it back off if the game stutters), and use your monitor's G-Sync / FreeSync or your TV's game mode if it has one.
 
@@ -124,7 +130,8 @@ python tools/ps2_layout/make_ps2_icons.py assets/data <PS2 disc's DATA folder> p
 * [**Mad Dog**](https://github.com/maddog847): the MVP Baseball 2005 PC port this is built on, and the MVP Roster Toolkit, whose roster conversion the save import uses.
 * [**TGP482**](https://github.com/TGP482): [XboxXBERecomp](https://github.com/TGP482/XboxXBERecomp), the static recompiler for original Xbox games that the port is made with.
 * **tywiggins**: the MVP 2005 Team Changer and Playoffs Creator (2006, for the PC game), ported here.
-* **Ari Karate (kccitystar)**: the graphics settings new in Beta 4.2: anti-aliasing, AMD FSR 1, ultrawide and Faster rendering.
+* **Ari Karate (kccitystar)**: the graphics upgrades in Beta 4.2. He designed and wrote the anti-aliasing, AMD FSR 1, ultrawide and Faster rendering, and explains how they work in [`docs/GRAPHICS.md`](docs/GRAPHICS.md) and [`docs/RENDERING.md`](docs/RENDERING.md).
+* **AI_Farmer**: notes on the PS2's `.max` saves and on season mods' rosters, which the save import uses.
 * **MVP05-Plus**: spy_jam, including the GameCube save conversion.
 * Third-party libraries: see `THIRD_PARTY.txt`.
 
