@@ -5,7 +5,6 @@
 #include "../game/gc_controls.h"
 #include "save_backup.h"
 #include "day_parks.h"
-#include "draft_class.h"
 #include "dynasty_data.h"
 #include "mods.h"
 #include "music.h"
@@ -57,7 +56,6 @@ const app::GameInfo app::kGame = {
                 {"award_full_season", &tools::g_award_full_season, nullptr},  // short seasons: awards as if over 162 games
                 {"prog_fix_slips", &tools::g_prog_fix_slips, nullptr},  // progression: no lost points to rounding
                 {"prog_equal", &tools::g_prog_equal, nullptr},  // progression: your organization by the CPU clubs' rules (dynasty)
-                {"rookie_06", nullptr, &tools::g_rookie_06},  // % of made-up rookies with MVP 06's deliveries and stances (its mod on)
                 {"rookie_pitches", &tools::g_rookie_pitches, nullptr},  // made-up rookies' pitches break as real pitchers' do
                 {"prog_playing_time", &tools::g_prog_playing_time, nullptr},  // progression: last season's playing time, every club
                 {"happiness_debug", &tools::g_happiness_debug, nullptr},  // the game's happiness numbers and chemistry log
@@ -99,7 +97,6 @@ const app::GameInfo app::kGame = {
         mods::Load();                      // the mods that are on (mods/mods.txt), for the tweaks to start from
         dayparks::Apply();                 // day games in daylight at the dusk-lit parks, if asked (clears its last copies)
         tuning::Apply();                   // the game's tuning (datafile.big) as the Game Tweaks ask
-        draftclass::Watch();               // which dynasty is played, for its draft class from MVP 06
         dynastydata::Apply();              // the dynasty's data tables (development, contracts, ...) as they ask
         mods::Mount();                     // then the mods' folders, after the tweaks' (which win)
         music::Load();                     // songs of your own in the music slots (music/music.txt), ahead of all

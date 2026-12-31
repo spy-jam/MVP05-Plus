@@ -134,9 +134,6 @@ rookie_quality = 0
 # rookie_pitches: true and made-up rookies' pitches break as real pitchers' do (circle changes and other rare pitches
 # don't rise, two-seamers run to the arm side).
 rookie_pitches = false
-# rookie_06: how many made-up rookies in 100 get one of MVP 06's deliveries and stances (0: none). Needs the mod MVP 06
-# Content on.
-rookie_06 = 0
 # Player development each spring (Dynasty Adjustments, Development; all off as the game): prog_fix_slips keeps
 # ratings that should hold from losing a point to rounding; prog_equal develops your organization by the CPU clubs'
 # rules in a dynasty (no coaches it doesn't have, no penalty for this season's empty playing time); prog_playing_time

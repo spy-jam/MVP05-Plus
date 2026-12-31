@@ -184,18 +184,6 @@ NAMED = {
                  "Moyer", "Hoffman", "M. Redman", "Ol. Perez", "M. Prior", "W. Johnson", "J. Marichal", "N. Ryan",
                  "S. Paige", "B. Gibson", "C. Hunter", "T. Seaver", "Classic 1", "Classic 2", "Classic 3", "T. Hudson",
                  "Foulke", "Oswalt")}
-OWN = {field: len(names) for field, names in NAMED.items()}
-# MVP 06's, deliveries from 59 and stances from 66, there with the mod "MVP 06 Content" (tools/installer/windups06.py),
-# by its Edit Player's names
-NAMED["delivery"] += tuple("06 " + n for n in (
-    "Overhand 1", "Overhand 2", "Overhand 3", "3/4 Release 1", "3/4 Release 2", "3/4 Release 3", "Sidearm 1",
-    "Overhand 4", "Overhand 5", "Overhand 6", "3/4 Release 4", "3/4 Release 5", "3/4 Release 6", "Sidearm 2",
-    "Sidearm 3", "Sidearm 4", "Sub 1", "Overhand 7", "Overhand 8", "Overhand 9", "3/4 Release 7", "3/4 Release 8",
-    "3/4 Release 9", "Sidearm 5", "Sidearm 6", "Sub 2", "Knuckler"))
-NAMED["stance"] += tuple(f"06 {way} {n}" for n in range(1, 13) for way in ("Normal", "Open", "Closed"))
-ORDER06 = {"stance": (*range(0, 36, 3), *range(1, 36, 3), *range(2, 36, 3)), "delivery": (
-    0, 1, 2, 7, 8, 9, 17, 18, 19, 3, 4, 5, 10, 11, 12, 20, 21, 22, 6, 13, 14, 15, 23, 24, 16, 25, 26)}
-mod06 = lambda field: False  # whether that mod is on, with this in it (the Launcher sets it)
 NAMED_ORDER = {
     "stance": (0, 27, 23, 1, 6, 2, 5, 4, 3, 61, 62, 63, 39, 20, 24, 59, 36, 42, 57, 65, 58, 32, 38, 29, 25, 47, 33, 30,
                16, 54, 15, 50, 51, 46, 18, 45, 17, 12, 49, 14, 55, 22, 7, 43, 37, 40, 48, 64, 56, 10, 26, 13, 52, 8, 35,
@@ -211,9 +199,8 @@ def named(field, v):
 
 
 def named_list(field):
-    """the names in the game's order, MVP 06's after them when they're there"""
-    more = [OWN[field] + v for v in ORDER06[field]] if mod06(field) else []
-    return [NAMED[field][v] for v in (*NAMED_ORDER[field], *more)]
+    """the names in the game's order"""
+    return [NAMED[field][v] for v in NAMED_ORDER[field]]
 
 
 def named_value(field, text):
@@ -1476,7 +1463,7 @@ class Editor:
                 raise EditError(f"{name}: not a detail this player has")
             _, label, where, bit, width, kind = DETAIL[name]
             v = bool(v) if kind == "b" else int(v)
-            top = 100 if kind in ("r", "%") else (len(NAMED[name]) if mod06(name) else OWN[name]) - 1 if name in NAMED else (1 << width) - 1
+            top = 100 if kind in ("r", "%") else len(NAMED[name]) - 1 if name in NAMED else (1 << width) - 1
             if not 0 <= v <= top and v != have[name]:
                 raise EditError(f"{label}: {v} is out of range (0-{top})")
             new[name] = v
@@ -2093,10 +2080,6 @@ class Editor:
             self.changed.insert(0, "the way their pitches break put back: " + ", ".join(ways))
         if fixed:
             self.changed.insert(0, "current stamina brought down to the rating: " + ", ".join(fixed))
-        return self.signed()
-
-    def signed(self):
-        """data.dat with the changes, signed"""
         if self.rosters:  # (signed as rosters05 signs the roster saves it writes, and read back)
             import rosters05 as R
             out = bytearray(self.file[:R.XBOX_HEAD]) + self.x
@@ -2136,26 +2119,6 @@ class Editor:
 
 def open_save(folder):
     return Editor(folder)
-
-
-def without06(folder):
-    """data.dat with MVP 06's deliveries and stances changed to the nearest of MVP 05's, for a version that hasn't got
-    them (the exports); None when nobody has one"""
-    import draft05
-    e, some = Editor(folder), 0
-    near = {"rec": ("stance", draft05._STANCE), "pit": ("delivery", draft05._DELIVERY)}
-    rows = [("rec", _record(e.x, row)[0], 60) for row in set(e._rows().values()) if row < 3250]
-    rows += [("pit", at, 24) for at in e._prows().values()]
-    for where, at, size in rows:
-        field, table = near[where]
-        bit, width = DETAIL[field][3:5]
-        v = int.from_bytes(e.x[at:at + size], "little")
-        n = ((v >> bit) & ((1 << width) - 1)) - OWN[field]
-        if n >= 0:
-            v = v & ~(((1 << width) - 1) << bit) | (table[n] if n < len(table) else 0) << bit
-            e.x[at:at + size] = v.to_bytes(size, "little")
-            some += 1
-    return e.signed() if some else None
 
 
 def compare(old, new, club=None):

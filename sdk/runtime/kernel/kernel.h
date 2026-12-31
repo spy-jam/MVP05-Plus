@@ -196,8 +196,6 @@ void SetDiscOverlay(const std::filesystem::path& dir);  // from a host folder or
 // a game's choice of file for a disc path, asked before the overlays at every open: given the path's parts under
 // the disc, a host file to open instead, or "" for the usual (set before boot)
 void SetDiscRedirect(std::function<std::string(const std::vector<std::string>& parts)> fn);
-// told of every file opened outside the disc, by the name the game gave (set before boot)
-void SetOpenNotice(std::function<void(const std::string& xbox_path)> fn);
 
 // boot
 bool Boot(std::vector<uint8_t> xbe, const std::string& xbe_name, const std::string& game_dir, const std::string& data_dir);

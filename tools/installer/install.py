@@ -1737,11 +1737,6 @@ def export_dynasty(frm, folder, name, to, tk, ttk, root=None):
     except errors as e:
         messagebox.showinfo(title, f"\"{name}\" can't be exported: {e}.", parent=frm)
         return
-    try:  # (no other version has MVP 06's deliveries and stances)
-        import editor05 as E
-        data = E.without06(folder) or data
-    except Exception as e:
-        log_failure(root or folder, f"export of \"{name}\": MVP 06's deliveries and stances", e)
     mode = "owner mode" if owner else "roster" if roster else "dynasty"
     start = ("save your rosters once" if roster else
              f"start {'an owner mode' if owner else 'a dynasty'} and save it")
@@ -2560,12 +2555,6 @@ TWEAKS = {
          "straight up, and their two-seamers run the wrong way. Only new rookies are changed.",
          {"MVP 05 Default: they break wrong": False,
           "Fixed: they break like real pitchers'": True}),
-        ("rookie_06", "MVP 06 content",
-         "How many of the rookies the game makes up come with one of MVP 06's pitching deliveries or batting stances. By "
-         "default they get only a few of MVP 05's. Needs MVP 06 Content on (Mods). Only new rookies are changed.",
-         Slider(0, 100, 5, 0, lambda v: f"{v}%" if v else "Off",
-                lambda v: f"about {v} in 100 new players get one" if v else "new players get MVP 05's",
-                {30: "An even mix", 100: "Everyone"})),
         ("energy_use", "Energy use",
          "How much energy players lose from playing. By default an everyday player loses only 1-3 a game and a "
          "catcher about 10, so few regulars ever tire enough to be rested. Needs the game's Energy Level Effect "
@@ -2692,9 +2681,8 @@ DYNASTY_SECTIONS = (
     ("Season", ("injury_length", "injury_season", "dynasty_trainer", "chemistry_effect", "award_full_season")),
     ("Rest", ("pitcher_recovery", "energy_use", "energy_recovery", "energy_tired", "cpu_rest", "cpu_rest_max")),
     ("Playing time", ("playing_time_hitters", "playing_time_pitchers", "playing_time_closers", "happiness_debug")),
-    ("Development", ("dev_speed", "aging", "dev_balance", "top_ratings", "prog_fix_slips", "prog_equal", "prog_playing_time",
-                     "retirement")),
-    ("Rookies", ("rookie_quality", "rookie_pitches", "rookie_06")),
+    ("Development", ("dev_speed", "aging", "dev_balance", "top_ratings", "prog_fix_slips", "prog_equal", "prog_playing_time", "rookie_quality",
+                     "rookie_pitches", "retirement")),
     ("Money", ("contract_prices", "resign_chance", "cpu_budget_growth")),
     ("Sim games", ("sim_hitting", "sim_cpu_bonus_off")),
 )
@@ -3988,10 +3976,6 @@ def mods_tab(tabs, root, tk, ttk):
     bar.grid(row=3, column=0, sticky="we", pady=(8, 0))
     add_btn = ttk.Button(bar, text="Add a mod\u2026", command=lambda: add_menu())
     add_btn.pack(side="left")
-    import windups06
-    windups06.installed(root)  # (a mod from before its name changed gets the new one)
-    six_btn = ttk.Button(bar, text="MVP 06 content\u2026", command=lambda: deliveries06())
-    six_btn.pack(side="left", padx=(6, 0))
     ttk.Button(bar, text="Open mods folder", command=lambda: open_folder(MD.mods_dir(root))).pack(side="right")
     hint = ttk.Label(bar, text="", foreground="#888")
     hint.pack(side="left", padx=10)
@@ -4103,50 +4087,6 @@ def mods_tab(tabs, root, tk, ttk):
             m.grab_release()
 
     tree.bind("<Button-3>", context)
-
-    def deliveries06():
-        """The mod "MVP 06 Content" made from the player's MVP 2006 (windups06.py): its MVP06-Plus found, or its disc
-        chosen."""
-        import updater
-        import windups06 as W
-        from tkinter import messagebox
-        if not MD.Assets(root):
-            say("Install the game first (the Install tab).", "#a33")
-            return
-        if updater.game_running():
-            say("Close MVP05.exe first.", "#a33")
-            return
-        src = W.find06(root, launcher_option(root, "mvp06_folder", ""))
-        if not messagebox.askokcancel("MVP 06 content", (
-                "MVP 06's 27 pitching deliveries and 36 batting stances in MVP 05. Pick them in the Save Editor. Made from "
-                "your own MVP 06 NCAA Baseball for Xbox.\n\n" +
-                (f"Found: {src}" if src else "Next: pick your MVP 06 Xbox disc (.iso).") +
-                "\n\nWith the mod off, those players use the closest MVP 05 ones."), parent=frm):
-            return
-        if not src:
-            src = filedialog.askopenfilename(title="Your MVP 06 NCAA Baseball Xbox disc", parent=frm, filetypes=[
-                ("Xbox disc, or default.xbe", "*.iso *.xiso *.xbe"), ("All files", "*.*")])
-            if not src:
-                return
-            src = os.path.dirname(src) if src.lower().endswith(".xbe") else os.path.normpath(src)
-        six_btn.configure(state="disabled")
-
-        def finish(text, colour):
-            six_btn.configure(state="normal")
-            refresh(W.NAME)
-            say(text, colour)
-
-        def work():
-            try:
-                W.make(root, src, lambda text: frm.after(0, lambda: say(text, "#666")))
-                done = "MVP 06 content on. Its deliveries and stances are in the Save Editor's lists, after MVP 05's.", "#1a7f37"
-            except (W.WindupError, discs.DiscError, OSError) as e:
-                done = f"Stopped: {e}", "#a33"
-            except Exception:
-                done = "Something went wrong:\n" + traceback.format_exc(limit=-3), "#a33"
-            frm.after(0, lambda: finish(*done))
-
-        threading.Thread(target=work, daemon=True).start()
 
     def add_menu():
         m = tk.Menu(frm, tearoff=0)
@@ -5007,7 +4947,6 @@ def tools_tab(tabs, root, tk, ttk):
          adjustments_tool("Dynasty", "Dynasty Adjustments",
                           "Changes to how a dynasty runs, built into MVP05-Plus. Your game files stay as they "
                           "are.", DYNASTY_SECTIONS)),
-        ("Draft Class", "College players from an MVP 06 save as your dynasty's draft class.", draft_class_tool),
         ("Gameplay Adjustments", "Contact, power, hot and cold zones, CPU pitchers' pace, tired pitchers' injuries, "
          "blown calls and arguments.",
          adjustments_tool("Gameplay", "Gameplay Adjustments",
@@ -5062,8 +5001,7 @@ PT_CUSTOM_KEYS = ("playing_time_custom_1", "playing_time_custom_2", "playing_tim
                   "playing_time_custom_relief")
 # the Dynasty and Gameplay Adjustments a console can't take
 PLUS_ONLY = ("contract_prices", "award_full_season", "happiness_debug", "prog_fix_slips", "prog_equal",
-             "prog_playing_time", "top_ratings", "sim_hitting", "sim_cpu_bonus_off", "rookie_06",
-             "repeat_pitches")
+             "prog_playing_time", "top_ratings", "sim_hitting", "sim_cpu_bonus_off", "repeat_pitches")
 
 
 def console_items(group):
@@ -5247,158 +5185,6 @@ def console_mods_window(parent, root, tk, ttk, changed):
     centre(w)
 
 
-def draft_class_tool(frm, root, tk, ttk):
-    """Draft Class (draft05.py): the juniors and seniors of an MVP 06 save for a dynasty's winters; the game puts them
-    in its rookies' places (src/common/draft_class.h)."""
-    import draft05 as DC
-    import windups06
-    DC.mod06 = lambda field: windups06.installed(root, field)
-    import saves05 as S
-    from tkinter import filedialog, messagebox
-
-    frm.columnconfigure(0, weight=1)
-    ttk.Label(frm, text="Draft Class", font=("Segoe UI", 10, "bold")).grid(row=0, column=0, sticky="w")
-    ttk.Label(frm, foreground="#666", wraplength=580, justify="left", text=(
-        "The juniors and seniors of an MVP 06 save become your dynasty's draft class, the best first, with ratings "
-        "fitted to MVP 05's rookies. MVP05-Plus only.\n\n"
-        "1.  Pick your dynasty, then any MVP 06 dynasty or roster save. There's nothing to export from MVP 06.\n"
-        "2.  Press Use this class any time before the winter's Retirements step, with the game closed.\n"
-        "3.  Play on. About 330 come in each winter until they run out, then MVP 05's rookies are back.\n\n"
-        "Pick a newer MVP 06 save any winter; players already drafted aren't used twice.")).grid(
-        row=1, column=0, sticky="w", pady=(2, 8))
-    pick = ttk.Frame(frm)
-    pick.grid(row=2, column=0, sticky="w")
-    ttk.Label(pick, text="Dynasty").grid(row=0, column=0, sticky="w")
-    mine = ttk.Combobox(pick, state="readonly", width=34)
-    mine.grid(row=0, column=1, sticky="w", padx=(10, 0), pady=2)
-    ttk.Label(pick, text="MVP 06 save").grid(row=1, column=0, sticky="w")
-    theirs = ttk.Combobox(pick, state="readonly", width=34)
-    theirs.grid(row=1, column=1, sticky="w", padx=(10, 0), pady=2)
-    ttk.Button(pick, text="MVP06-Plus folder\u2026", command=lambda: choose()).grid(row=1, column=2, sticky="w",
-                                                                                 padx=(8, 0))
-    bar = ttk.Frame(frm)
-    bar.grid(row=3, column=0, sticky="w", pady=(8, 0))
-    use_b = ttk.Button(bar, text="Use this class", state="disabled", command=lambda: use())
-    use_b.pack(side="left")
-    off_b = ttk.Button(bar, text="Remove", state="disabled", command=lambda: remove())
-    off_b.pack(side="left", padx=(6, 0))
-    note = ttk.Label(frm, text="", foreground="#555", wraplength=580, justify="left")
-    note.grid(row=4, column=0, sticky="w", pady=(6, 4))
-    lst = ttk.Frame(frm)
-    lst.grid(row=5, column=0, sticky="w")
-    tree = ttk.Treeview(lst, columns=("n", "player", "pos", "college", "year", "bt"), show="headings", height=13,
-                        selectmode="browse")
-    for c, t, w in (("n", "#", 44), ("player", "Player", 170), ("pos", "Pos", 40), ("college", "College", 170),
-                    ("year", "Year", 60), ("bt", "B/T", 40)):
-        tree.heading(c, text=t, anchor="w")
-        tree.column(c, width=w, anchor="w", stretch=False)
-    scroll = ttk.Scrollbar(lst, orient="vertical", command=tree.yview)
-    tree.configure(yscrollcommand=scroll.set)
-    tree.pack(side="left")
-    scroll.pack(side="left", fill="y")
-    st = {"mine": [], "theirs": [], "class": None, "from": ""}
-
-    def say(text, colour="#555"):
-        note.configure(text=text, foreground=colour)
-
-    def dynasty():
-        i = mine.current()
-        return st["mine"][i] if 0 <= i < len(st["mine"]) else None
-
-    def show(people):
-        tree.delete(*tree.get_children())
-        for n, p in enumerate(people, 1):
-            tree.insert("", "end", values=(n, f"{p['first']} {p['last']}", DC.POSITIONS[p["position"]], p["college"],
-                                           DC.YEARS[p["year"]], "RLS"[p["bats"]] + "/" + "RL"[p["throws"]]))
-
-    def now(*_):
-        """the dynasty's class as it stands"""
-        st["class"] = None
-        theirs.set("")
-        use_b.configure(state="disabled")
-        d = dynasty()
-        try:
-            c = DC.current(root, d["id"]) if d else None
-        except (OSError, ValueError, KeyError):
-            c = None
-        off_b.configure(state="normal" if c else "disabled")
-        show(c["players"] if c else [])
-        if not d:
-            say("There's no dynasty in the game yet.")
-        elif c:
-            say(f"{d['name']}'s class: {len(c['players']):,} players from {c['source']}"
-                + (f", {c['used']:,} already drafted." if c["used"] else "."), "#2a7a2a")
-        else:
-            say(f"{d['name']} has MVP 05's own rookies. Pick an MVP 06 save for its class.")
-
-    def found():
-        folder = launcher_option(root, "mvp06_folder", "")
-        st["theirs"] = DC.saves06(folder) if folder else []
-        theirs.configure(values=[f"{s['name']}  ({s['kind']})" for s in st["theirs"]])
-        return folder
-
-    def choose():
-        folder = filedialog.askdirectory(parent=frm, title="Your MVP06-Plus folder, or an MVP 06 save's",
-                                         initialdir=launcher_option(root, "mvp06_folder", "") or None)
-        if not folder:
-            return
-        if not DC.saves06(folder):
-            return say("There are no MVP 06 saves in that folder. A PS2 save has to be converted in MVP06-Plus first.",
-                       "#a33")
-        set_launcher_option(root, "mvp06_folder", folder)
-        found()
-        theirs.current(0)
-        preview()
-
-    def preview(*_):
-        i = theirs.current()
-        if not 0 <= i < len(st["theirs"]):
-            return
-        s = st["theirs"][i]
-        try:
-            st["class"], st["from"] = DC.read06(s["path"]), s["name"]
-        except DC.DraftError as e:
-            return say(f"{s['name']}: {e}.", "#a33")
-        d = dynasty()
-        gone = {u["id"] for u in DC.used(root, d["id"])} if d else set()
-        left = [p for p in st["class"] if p["id"] not in gone]
-        show(left)
-        use_b.configure(state="normal" if d and left else "disabled")
-        say(f"{len(left):,} juniors and seniors. A winter takes about 330."
-            + (f" Already drafted: {len(st['class']) - len(left):,}." if len(left) < len(st["class"]) else ""))
-
-    def use():
-        d = dynasty()
-        if not d or not st["class"]:
-            return
-        try:
-            DC.set_class(root, d["id"], st["class"], st["from"])
-        except OSError as e:
-            return say(f"Not saved: {e}", "#a33")
-        now()
-
-    def remove():
-        d = dynasty()
-        if d and messagebox.askyesno("Draft Class", f"Go back to MVP 05's own rookies in {d['name']}? Players already "
-                                     "drafted stay.", parent=frm):
-            DC.remove(root, d["id"])
-            now()
-
-    def refresh():
-        was = (dynasty() or {}).get("id")
-        st["mine"] = [s for s in S.list_saves(root) if s["type"] in ("Dynasty", "Owner Mode")]
-        mine.configure(values=[f"{s['name']}  ({s['type']})" for s in st["mine"]])
-        if st["mine"]:
-            mine.current(next((i for i, s in enumerate(st["mine"]) if s["id"] == was), 0))
-        found()
-        now()
-
-    mine.bind("<<ComboboxSelected>>", now)
-    theirs.bind("<<ComboboxSelected>>", preview)
-    refresh()
-    return refresh
-
-
 def console_patcher_tool(frm, root, tk, ttk):
     """Console Patcher (consolepatch.py): a schedule, the season's length and the Dynasty Adjustments a console can
     take, written into a copy of a console disc (or an Xbox game folder, where it is)."""
@@ -5577,7 +5363,7 @@ def console_patcher_tool(frm, root, tk, ttk):
         cl = num("playing_time_closers", 20)
         if cl and cl != 20:
             offer("closers", cl, f"{title.get('playing_time_closers', 'Closers')} {cl / 100:.2f}")
-        for key, default in (("contract_prices", 100), ("sim_hitting", 100), ("top_ratings", 100), ("rookie_06", 0)):
+        for key, default in (("contract_prices", 100), ("sim_hitting", 100), ("top_ratings", 100)):
             if num(key, default) not in (default, 0):
                 no.append(title.get(key, key))
         for key in ("award_full_season", "prog_fix_slips", "prog_equal", "prog_playing_time", "sim_cpu_bonus_off"):
@@ -6256,13 +6042,8 @@ def save_editor_tool(frm, root, tk, ttk):
     (team_changer_tool). Each change backs the save up first."""
     import editor05 as E
     import saves05 as S
-    import windups06
     from tkinter import filedialog
 
-    E.mod06 = lambda field: windups06.installed(root, field)  # (its deliveries and stances are listed with the mod on)
-    def names_of(box, n):  # (looked up as the list opens: the mod may have been turned on since)
-        box.configure(postcommand=lambda: box.configure(values=E.named_list(n)))
-        return box
 
     frm.columnconfigure(1, weight=1)
     ttk.Label(frm, text="Dynasty/Roster/Owner Save Editor", font=("Segoe UI", 10, "bold")).grid(
@@ -6502,7 +6283,7 @@ def save_editor_tool(frm, root, tk, ttk):
         pdet[n] = tk.StringVar()
         ttk.Label(top, text=E.DETAIL[n][1]).grid(row=1, column=2 * c, sticky="w", padx=(4 if c == 0 else 14, 4),
                                                  pady=(4, 0))
-        (names_of(ttk.Combobox(top, textvariable=pdet[n], values=E.named_list(n), state="readonly", width=16), n)
+        (ttk.Combobox(top, textvariable=pdet[n], values=E.named_list(n), state="readonly", width=16)
          if n in E.NAMED else
          ttk.Spinbox(top, textvariable=pdet[n], from_=0, to=100, width=6)).grid(row=1, column=2 * c + 1, pady=(4, 0),
                                                                                 columnspan=2 if n in E.NAMED else 1)
@@ -7891,7 +7672,7 @@ def save_editor_tool(frm, root, tk, ttk):
         v = tk.StringVar() if kind != "b" else tk.BooleanVar()
         top = 100 if kind in ("r", "%") else (1 << w_) - 1
         wd = ttk.Checkbutton(parent, variable=v) if kind == "b" else \
-            names_of(ttk.Combobox(parent, textvariable=v, values=E.named_list(name), width=16), name) if name in E.NAMED else \
+            ttk.Combobox(parent, textvariable=v, values=E.named_list(name), width=16) if name in E.NAMED else \
             ttk.Spinbox(parent, textvariable=v, from_=0, to=top, width=width)
         wd.grid(row=r, column=c, padx=2, pady=1, sticky="w")
         dvars[name], dwidgets[name] = v, wd

@@ -47,7 +47,6 @@ extern bool g_player_full_detail;  // a request for detail level 2 or 3 becomes 
 // league balance (off at 100): dev_balance, over 100 pitchers develop more and hitters less, under 100 the other way;
 // top_ratings, the percent of a gain above 85 (a fastball above 95 mph) that counts (hooks.cpp)
 extern uint32_t g_dev_balance, g_top_ratings;
-extern uint32_t g_rookie_06;  // how many made-up rookies in 100 get one of MVP 06's deliveries and stances (0: none; hooks.cpp)
 extern bool g_rookie_pitches;  // made-up rookies' pitches break the way real pitchers' do (hooks.cpp)
 extern uint32_t g_dev_speed, g_aging, g_retirement, g_contract_prices, g_resign_chance, g_rookie_quality;
 // asked for from the Tools menu, done by the game's thread at the end of a frame (src/game/hooks.cpp)

@@ -33,19 +33,8 @@ Everything starts at MVP 05 Default.
 - **Repeated pitches:** throw the CPU 8 alike in 11 and its hitters see the next one coming. Set how many it takes, or turn it off.
 - **Umpires:** Blown calls (needs the game's Base Umpire Blown Calls option on) and Arguments.
 
-## MVP 06 Content
-- **MVP 06's 27 pitching deliveries and 36 batting stances** (*Mods*, test): made from your own MVP 06 Xbox disc or your MVP06-Plus. Pick them in the Save Editor. With the mod off, those players use the closest MVP 05 ones. MVP05-Plus only.
-- **In future draft classes** (*Dynasty Adjustments*, *Rookies*, test): pick how many of the game's made-up rookies come with one of them. Off by default. The game gives its own rookies only 4 of its 59 deliveries and 4 of its 66 stances.
-- **Exporting a save** to GameCube, PS2 or PC changes them to the closest MVP 05 ones, since those versions don't have them.
-
 ## Music
 - **A longer Jukebox:** every imported song has its own row and its own On and Off, up to 100, and they all play once before any repeats. Slots are gone.
-
-## Draft Class
-- **Draft classes from MVP 06** (new, *Tools > Draft Class*): pick an MVP 06 dynasty or roster save, and its juniors and seniors become your dynasty's draft class, best first. MVP05-Plus only.
-  - **Fair:** their ratings are fitted to MVP 05's rookies, a little ahead because they're 21 or 22. Over a career they come out the same.
-  - **Every winter:** about 330 come in each year. Nobody comes twice, and MVP 05's own rookies take over when they run out.
-  - Needs a save from the Xbox version or MVP06-Plus. League News says where a call-up played his college ball.
 
 ## Dynasty Adjustments
 - **Easier to use:** settings are on tabs, and amounts are on sliding bars. The line under each bar says what that spot does. Type any number in the box beside it, here and in Gameplay Adjustments.

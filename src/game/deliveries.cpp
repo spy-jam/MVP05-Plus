@@ -1,4 +1,5 @@
-// MVP 06's deliveries, 59 to 85, and batting stances, 66 to 101 (the mod "MVP 06 Content", tools/installer/windups06.py).
+// MVP 06's deliveries, 59 to 85, and batting stances, 66 to 101, which a test build's mod "MVP 06 Content" could give a
+// player (held for a later version: branch mvp06-content). Kept so a save with one in it still plays.
 //  - With the mod off, or another mod's animations or datafile.big in front of it, a pitcher who has one gets the nearest
 //    of MVP 05's own: the game asks for his bank, SIGP0074 say, and stops as he starts to throw. His save keeps his number.
 //    A batter's stance is the same (his bank SIGB0070; asked through sub_001A16A0, in hooks.cpp).
@@ -17,10 +18,9 @@
 
 namespace {
 constexpr uint32_t kOwn = 59, kDelivery = 0x1A, kOwnStances = 66, kStance = 0x21;
-// (the draft class's too: tools/saves/draft05.py, _DELIVERY)
 constexpr uint8_t kNearest[] = {5, 6, 7, 0, 1, 2, 8, 5, 6, 7, 0, 1, 2, 8, 8, 8, 9, 5, 6, 7, 0, 1, 2, 8, 8, 9, 4};
 
-// (06's are normal, open and closed, in fours of threes: generic, back, upright, wide; draft05.py's _STANCE)
+// (06's are normal, open and closed, in fours of threes: generic, back, upright, wide)
 constexpr uint8_t kNearestStance[] = {0, 4, 6, 0, 4, 6, 0, 4, 6, 1, 1, 1, 1, 1, 1, 1, 1, 1,
                                       3, 3, 3, 3, 3, 3, 3, 3, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2};
 bool g_raw = false;  // his number as it's kept
@@ -59,10 +59,6 @@ uint32_t Kept(X86Context& ctx, uint32_t get, uint32_t which, uint32_t own, uint3
     return now >= own && now < 128 && (place == 0 || place >= own) ? now : 0;
 }
 }  // namespace
-
-// whether the game has them now, for the rookies who come with one (hooks.cpp)
-bool Has06Deliveries() { return Count().deliveries >= kOwn + sizeof kNearest; }
-bool Has06Stances() { return Count().stances >= kOwnStances + sizeof kNearestStance; }
 
 // a batter's stance, for a game (hooks.cpp, sub_001A16A0)
 uint32_t StanceHere(uint32_t field, uint32_t stance) {
