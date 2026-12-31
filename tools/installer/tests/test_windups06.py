@@ -38,6 +38,19 @@ for name, table, count in (("kNearest", D._DELIVERY, W.COUNT), ("kNearestStance"
     near = re.search(name + r"\[\] = \{([^}]*)\}", code)[1]
     assert [int(x) for x in near.split(",")] == table and len(table) == count
 
+# the rookies' (rookie_06): every delivery and stance of theirs is in one group, and it's MVP05-Plus's alone
+with open(os.path.join(REPO, "src", "game", "hooks.cpp"), encoding="utf-8") as f:
+    code = f.read()
+code = code[code.index("void Rookies06"):code.index("void DraftClassIn")]
+groups = {n: [int(x) for x in re.search(n + r"\[\] = \{([^}]*)\}", code)[1].split(",")]
+          for n in ("kOverhand", "kThreeQuarter", "kSidearm", "kSubmarine")}
+assert sorted(sum(groups.values(), [26])) == list(range(W.COUNT))
+for n, word in (("kOverhand", "Overhand"), ("kThreeQuarter", "3/4"), ("kSidearm", "Sidearm"), ("kSubmarine", "Sub")):
+    assert all(word in E.NAMED["delivery"][W.FIRST + i] for i in groups[n]), n
+    assert f"{n}[under({len(groups[n])})]" in code
+starts = [int(x) for x in re.search(r"kStances\[4\] = \{([^}]*)\}", code)[1].split(",")]
+assert sorted(starts) == [0, 9, 18, 27] and [D._STANCE[s] for s in starts] == [0, 1, 2, 3]
+
 # whether it's on
 with tempfile.TemporaryDirectory() as root:
     assert not W.installed(root)

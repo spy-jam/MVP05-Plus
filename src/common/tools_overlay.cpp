@@ -66,6 +66,7 @@ bool g_gamecube_bars = false;
 bool g_sharp_pixels = false;
 bool g_gamecube_loudness = false, g_gamecube_stereo = false;
 uint32_t g_dev_balance = 100, g_top_ratings = 100;
+uint32_t g_rookie_06 = 0;
 bool g_rookie_pitches = false;
 uint32_t g_dev_speed = 100, g_aging = 100, g_retirement = 100, g_contract_prices = 100, g_resign_chance = 100,
          g_rookie_quality = 0;

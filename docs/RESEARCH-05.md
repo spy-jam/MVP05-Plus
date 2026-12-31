@@ -22,6 +22,14 @@
   whose bank wasn't loaded. The game doesn't do that. With every player given one of 66 to 101 in the database, a CPU
   against CPU game went its 11 innings (30 Dec 2026).
 
+## Rookies' deliveries and stances (rookie_06)
+- The rookie maker (0x472510) gives everyone stance 0-3 at random (0x4732DD) and pitchers delivery 0-3 (0x473BB2): one
+  kind 0 20%, 2 10%, 3 5%, the rest 1; the other 0 5%, 2 30%, 3 5%, the rest 1. No side-armers, submariners or a knuckleballer's.
+- rookie_06 (hooks.cpp, Rookies06) after it, winters only, before the draft class. Tested on a KCR save, 2007 playoffs to
+  spring 2008, at 50: 370 rookies, 157 stances, 30 of 62 pitchers' deliveries, the same in the save; nobody else changed.
+  (By chance no knuckleballer came up.) A test build has to be given season_games: at 162 on a 64-game season, a
+  one-game playoff is announced over and over.
+
 ## Draft class from 06
 - 0x4842F0 makes the class in the Retirements step (call at 0x49CA06, maker 0x472510); nothing saves before the draft, so
   it has to be done in the running game, after 0x49CA06. The records in memory are the save's. Tested: 379 of an 06

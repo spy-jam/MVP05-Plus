@@ -525,6 +525,8 @@ bool ReadForTiredness(uint32_t ret) {
 }
 }  // namespace
 uint32_t StanceHere(uint32_t field, uint32_t stance);  // deliveries.cpp
+bool Has06Deliveries();
+bool Has06Stances();
 X86_EXTERN_FUNC(__imp__sub_001A16A0);
 X86_FUNC(sub_001A16A0) {
     uint32_t ret = kernel::R32(ctx.esp), field = kernel::R32(ctx.esp + 4);
@@ -1530,6 +1532,51 @@ enum : uint32_t {
     kSpray = 20,
 };
 
+// MVP 06's deliveries and stances for a winter's made-up rookies (rookie_06: how many in 100 get each; the mod "MVP 06
+// Content" on). The game's own maker (0x472510) gives every hitter stance 0-3 at random (0x4732DD) and every pitcher
+// delivery 0-3 (0x473BB2), 1 mostly. A stance is one of the nine of 06's nearest the one he was given; a delivery is
+// picked by how many pitchers throw that way, since the game's four say nothing about it, but a knuckleballer's is 06's.
+void Rookies06(X86Context& ctx, uint32_t object) {
+    const int chance = int(std::min<uint32_t>(tools::g_rookie_06, 100));
+    if (!chance) return;
+    const bool deliveries = Has06Deliveries(), stances = Has06Stances();
+    if (!deliveries && !stances) {
+        LOGW("rookies: MVP 06 Content isn't on, so none get its deliveries or stances");
+        return;
+    }
+    const uint32_t keys = kernel::R32(object + 8), count = kernel::R32(object + 0xC);
+    if (!count || count > 3250) return;
+    static constexpr int kOverhand[] = {0, 1, 2, 7, 8, 9, 17, 18, 19}, kThreeQuarter[] = {3, 4, 5, 10, 11, 12, 20, 21, 22},
+                         kSidearm[] = {6, 13, 14, 15, 23, 24}, kSubmarine[] = {16, 25};
+    static constexpr int kStances[4] = {0, 9, 27, 18};  // (the game's generic, bent, crouched, upright: 06's nine nearest each)
+    std::mt19937 rng{std::random_device{}()};
+    auto under = [&](int n) { return int(std::uniform_int_distribution<int>(0, n - 1)(rng)); };
+    const uint32_t saved_esp = ctx.esp;
+    ctx.esp -= 0x80;
+    Database db{ctx};
+    std::set<uint32_t> made;
+    int threw = 0, stood = 0;
+    for (uint32_t i = 0; i < count; i++) {
+        const uint32_t k = kernel::R32(keys + 4 * i);
+        if (!made.insert(k).second) continue;
+        if (stances && under(100) < chance) {
+            const int own = db.Get(kStance, k);
+            db.Set(kStance, k, 66 + (own >= 0 && own < 4 ? kStances[own] + under(9) : under(36)));
+            stood++;
+        }
+        if (!deliveries || !draftclass::Pitches(db.Get(kPosition, k)) || under(100) >= chance) continue;
+        bool knuckleball = false;
+        for (uint32_t p = 0; p < 4; p++) knuckleball |= db.Pit(kPitch2 + 5 * p, k) == 3;
+        const int way = under(100);
+        db.SetPit(kDelivery, k, 59 + (knuckleball ? 26 : way < 45 ? kThreeQuarter[under(9)] : way < 87 ? kOverhand[under(9)]
+                                      : way < 97 ? kSidearm[under(6)] : kSubmarine[under(2)]));
+        threw++;
+    }
+    ctx.esp = saved_esp;
+    LOGI("rookies: of %zu, %d with one of MVP 06's stances and %d with one of its deliveries (rookie_06 %d)", made.size(),
+         stood, threw, chance);
+}
+
 void DraftClassIn(X86Context& ctx, uint32_t object) {
     std::string dynasty = draftclass::CurrentDynasty();
     std::string text = draftclass::Load(dynasty, false);
@@ -1638,7 +1685,8 @@ X86_FUNC(sub_004842F0) {
         LOG_FIRST(3, "rookies: star levels drawn (rookie_quality %u)", tools::g_rookie_quality);
     }
     __imp__sub_004842F0(ctx, base);
-    if (winter) DraftClassIn(ctx, object);
+    if (winter) Rookies06(ctx, object);
+    if (winter) DraftClassIn(ctx, object);  // (its players come with their own)
 }
 
 // Rookies' pitches (rookie_pitches; FORMAT_NOTES "Pitch types and movement"). The way each pitch of a made-up pitcher

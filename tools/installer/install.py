@@ -1737,6 +1737,11 @@ def export_dynasty(frm, folder, name, to, tk, ttk, root=None):
     except errors as e:
         messagebox.showinfo(title, f"\"{name}\" can't be exported: {e}.", parent=frm)
         return
+    try:  # (no other version has MVP 06's deliveries and stances)
+        import editor05 as E
+        data = E.without06(folder) or data
+    except Exception as e:
+        log_failure(root or folder, f"export of \"{name}\": MVP 06's deliveries and stances", e)
     mode = "owner mode" if owner else "roster" if roster else "dynasty"
     start = ("save your rosters once" if roster else
              f"start {'an owner mode' if owner else 'a dynasty'} and save it")
@@ -2555,6 +2560,12 @@ TWEAKS = {
          "straight up, and their two-seamers run the wrong way. Only new rookies are changed.",
          {"MVP 05 Default: they break wrong": False,
           "Fixed: they break like real pitchers'": True}),
+        ("rookie_06", "MVP 06 content",
+         "How many of the rookies the game makes up come with one of MVP 06's pitching deliveries or batting stances. By "
+         "default they get only a few of MVP 05's. Needs MVP 06 Content on (Mods). Only new rookies are changed.",
+         Slider(0, 100, 5, 0, lambda v: f"{v}%" if v else "Off",
+                lambda v: f"about {v} in 100 new players get one" if v else "new players get MVP 05's",
+                {30: "An even mix", 100: "Everyone"})),
         ("energy_use", "Energy use",
          "How much energy players lose from playing. By default an everyday player loses only 1-3 a game and a "
          "catcher about 10, so few regulars ever tire enough to be rested. Needs the game's Energy Level Effect "
@@ -2681,8 +2692,9 @@ DYNASTY_SECTIONS = (
     ("Season", ("injury_length", "injury_season", "dynasty_trainer", "chemistry_effect", "award_full_season")),
     ("Rest", ("pitcher_recovery", "energy_use", "energy_recovery", "energy_tired", "cpu_rest", "cpu_rest_max")),
     ("Playing time", ("playing_time_hitters", "playing_time_pitchers", "playing_time_closers", "happiness_debug")),
-    ("Development", ("dev_speed", "aging", "dev_balance", "top_ratings", "prog_fix_slips", "prog_equal", "prog_playing_time", "rookie_quality",
-                     "rookie_pitches",                     "retirement")),
+    ("Development", ("dev_speed", "aging", "dev_balance", "top_ratings", "prog_fix_slips", "prog_equal", "prog_playing_time",
+                     "retirement")),
+    ("Rookies", ("rookie_quality", "rookie_pitches", "rookie_06")),
     ("Money", ("contract_prices", "resign_chance", "cpu_budget_growth")),
     ("Sim games", ("sim_hitting", "sim_cpu_bonus_off")),
 )
@@ -5050,7 +5062,7 @@ PT_CUSTOM_KEYS = ("playing_time_custom_1", "playing_time_custom_2", "playing_tim
                   "playing_time_custom_relief")
 # the Dynasty Adjustments a console can't take
 PLUS_ONLY = ("contract_prices", "award_full_season", "happiness_debug", "prog_fix_slips", "prog_equal",
-             "prog_playing_time", "top_ratings", "sim_hitting", "sim_cpu_bonus_off")
+             "prog_playing_time", "top_ratings", "sim_hitting", "sim_cpu_bonus_off", "rookie_06")
 
 
 def console_items(group):

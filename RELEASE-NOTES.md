@@ -35,6 +35,8 @@ Everything starts at MVP 05 Default.
 
 ## MVP 06 Content
 - **MVP 06's 27 pitching deliveries and 36 batting stances** (*Mods*, test): made from your own MVP 06 Xbox disc or your MVP06-Plus. Pick them in the Save Editor. With the mod off, those players use the closest MVP 05 ones. MVP05-Plus only.
+- **In future draft classes** (*Dynasty Adjustments*, *Rookies*, test): pick how many of the game's made-up rookies come with one of them. Off by default. The game gives its own rookies only 4 of its 59 deliveries and 4 of its 66 stances.
+- **Exporting a save** to GameCube, PS2 or PC changes them to the closest MVP 05 ones, since those versions don't have them.
 
 ## Music
 - **A longer Jukebox:** every imported song has its own row and its own On and Off, up to 100, and they all play once before any repeats. Slots are gone.

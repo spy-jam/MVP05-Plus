@@ -60,6 +60,10 @@ uint32_t Kept(X86Context& ctx, uint32_t get, uint32_t which, uint32_t own, uint3
 }
 }  // namespace
 
+// whether the game has them now, for the rookies who come with one (hooks.cpp)
+bool Has06Deliveries() { return Count().deliveries >= kOwn + sizeof kNearest; }
+bool Has06Stances() { return Count().stances >= kOwnStances + sizeof kNearestStance; }
+
 // a batter's stance, for a game (hooks.cpp, sub_001A16A0)
 uint32_t StanceHere(uint32_t field, uint32_t stance) {
     if (field != kStance || g_raw || stance < kOwnStances || stance < Count().stances) return stance;

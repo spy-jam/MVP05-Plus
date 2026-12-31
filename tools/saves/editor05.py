@@ -2093,6 +2093,10 @@ class Editor:
             self.changed.insert(0, "the way their pitches break put back: " + ", ".join(ways))
         if fixed:
             self.changed.insert(0, "current stamina brought down to the rating: " + ", ".join(fixed))
+        return self.signed()
+
+    def signed(self):
+        """data.dat with the changes, signed"""
         if self.rosters:  # (signed as rosters05 signs the roster saves it writes, and read back)
             import rosters05 as R
             out = bytearray(self.file[:R.XBOX_HEAD]) + self.x
@@ -2132,6 +2136,26 @@ class Editor:
 
 def open_save(folder):
     return Editor(folder)
+
+
+def without06(folder):
+    """data.dat with MVP 06's deliveries and stances changed to the nearest of MVP 05's, for a version that hasn't got
+    them (the exports); None when nobody has one"""
+    import draft05
+    e, some = Editor(folder), 0
+    near = {"rec": ("stance", draft05._STANCE), "pit": ("delivery", draft05._DELIVERY)}
+    rows = [("rec", _record(e.x, row)[0], 60) for row in set(e._rows().values()) if row < 3250]
+    rows += [("pit", at, 24) for at in e._prows().values()]
+    for where, at, size in rows:
+        field, table = near[where]
+        bit, width = DETAIL[field][3:5]
+        v = int.from_bytes(e.x[at:at + size], "little")
+        n = ((v >> bit) & ((1 << width) - 1)) - OWN[field]
+        if n >= 0:
+            v = v & ~(((1 << width) - 1) << bit) | (table[n] if n < len(table) else 0) << bit
+            e.x[at:at + size] = v.to_bytes(size, "little")
+            some += 1
+    return e.signed() if some else None
 
 
 def compare(old, new, club=None):
