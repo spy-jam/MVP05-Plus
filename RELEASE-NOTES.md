@@ -11,7 +11,7 @@ Graphics upgrades by Ari Karate (kccitystar), a patcher for your console copy of
 - **League News**: award races and an All-Star vote that match the game, and more full stories.
 
 ## Graphics, by Ari Karate (kccitystar)
-Ari designed and wrote all four of these. Thank you, Ari! They're in *Settings*, *Display* (Faster rendering is in *Graphics*), and off by default. He explains how they work here: [the picture](https://github.com/spy-jam/mvp05-plus/blob/main/docs/GRAPHICS.md) and [faster rendering](https://github.com/spy-jam/mvp05-plus/blob/main/docs/RENDERING.md).
+Ari designed and wrote all four of these. They're in *Settings*, *Display* (Faster rendering is in *Graphics*), and off by default. He explains how they work here: [the picture](https://github.com/spy-jam/mvp05-plus/blob/main/docs/GRAPHICS.md) and [faster rendering](https://github.com/spy-jam/mvp05-plus/blob/main/docs/RENDERING.md).
 - **Anti-aliasing:** smooths jagged edges, from Low (FXAA) to Ultra (drawn at twice your screen's size). The scoreboard and other lettering stay sharp.
 - **AMD FSR 1:** draws the game smaller and sharpens it up to your screen's size, for a faster picture on a slower PC or a Steam Deck. It sets the render scale while it's on.
 - **Faster rendering:** the menus' and stadium's graphics are made ready at startup instead of the first time they're drawn, and the game waits less between draws, for fewer hitches. The first start takes longer.
