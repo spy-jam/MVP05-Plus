@@ -19,9 +19,11 @@ import schedules as S  # noqa: E402
 import tuning05 as T  # noqa: E402
 
 KEYS = list(T.GAMEPLAY_DEFAULTS)
-bars = {it[0]: it[3] for it in install.TWEAKS["Gameplay"]}
+every = {it[0]: it[3] for it in install.TWEAKS["Gameplay"]}
+bars = {k: b for k, b in every.items() if k not in install.PLUS_ONLY}  # (repeat_pitches is done in hooks.cpp, not datafile.txt)
+assert [it[0] for it in install.console_items("Gameplay")] == list(bars), "a console offered what it can't take"
 assert set(bars) == set(KEYS) and all(bars[k].default == d for k, d in T.GAMEPLAY_DEFAULTS.items()), "defaults"
-assert sorted(k for _, ks in install.GAMEPLAY_SECTIONS for k in ks) == sorted(KEYS), "a setting on no tab"
+assert sorted(k for _, ks in install.GAMEPLAY_SECTIONS for k in ks) == sorted(every), "a setting on no tab"
 assert T.gameplay_edits({}) == [] == T.gameplay_edits(T.GAMEPLAY_DEFAULTS), "the defaults change nothing"
 cases = [dict(T.GAMEPLAY_DEFAULTS, **{k: v}) for k, b in bars.items() for v in {*range(b.lo, b.hi + 1, b.step), b.least, b.most}]
 cases.append({k: b.hi for k, b in bars.items()})

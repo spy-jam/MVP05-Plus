@@ -2384,7 +2384,7 @@ class Slider:
                          if self.short(v).lower() == str(text).strip().lower()), None)
         num = lambda v: v if self.shown(self.short(v)) is None else self.shown(self.short(v))
         return min({self.default, *range(self.least, self.most + 1)},
-                   key=lambda v: (abs(num(v) - want), abs(v - self.default), v))
+                   key=lambda v: (abs(num(v) - want), v != self.default and (v - self.lo) % self.step != 0, abs(v - self.default), v))
 
     def label(self, v):
         name = "MVP 05 Default" if v == self.default else self.marks.get(v)
@@ -5060,9 +5060,10 @@ CONSOLE_FOLDER = "console patcher"  # beside the game: what was edited for the c
 PT_CUSTOM_KEYS = ("playing_time_custom_1", "playing_time_custom_2", "playing_time_custom_3", "playing_time_custom_4",
                   "playing_time_custom_ace", "playing_time_custom_starter", "playing_time_custom_spot",
                   "playing_time_custom_relief")
-# the Dynasty Adjustments a console can't take
+# the Dynasty and Gameplay Adjustments a console can't take
 PLUS_ONLY = ("contract_prices", "award_full_season", "happiness_debug", "prog_fix_slips", "prog_equal",
-             "prog_playing_time", "top_ratings", "sim_hitting", "sim_cpu_bonus_off", "rookie_06")
+             "prog_playing_time", "top_ratings", "sim_hitting", "sim_cpu_bonus_off", "rookie_06",
+             "repeat_pitches")
 
 
 def console_items(group):
@@ -5576,7 +5577,7 @@ def console_patcher_tool(frm, root, tk, ttk):
         cl = num("playing_time_closers", 20)
         if cl and cl != 20:
             offer("closers", cl, f"{title.get('playing_time_closers', 'Closers')} {cl / 100:.2f}")
-        for key, default in (("contract_prices", 100), ("sim_hitting", 100), ("top_ratings", 100)):
+        for key, default in (("contract_prices", 100), ("sim_hitting", 100), ("top_ratings", 100), ("rookie_06", 0)):
             if num(key, default) not in (default, 0):
                 no.append(title.get(key, key))
         for key in ("award_full_season", "prog_fix_slips", "prog_equal", "prog_playing_time", "sim_cpu_bonus_off"):
@@ -5599,15 +5600,15 @@ def console_patcher_tool(frm, root, tk, ttk):
         box.configure(state="normal" if some else "disabled", **({"text": text} if text else {}))
 
     def gameplay(st=None):
-        """the Gameplay Adjustments: (datafile.txt's changes, what they are)"""
+        """the Gameplay Adjustments: (datafile.txt's changes, what they are, what stays out)"""
         import tuning05 as TU
         st = console_settings(root, "Gameplay")[0] if st is None else st
-        yes = []
+        yes, no = [], []
         for key, title, _about, bar_ in TWEAKS["Gameplay"]:
             v = bar_.keep(st.get(key, bar_.default))
             if v != bar_.default:
-                yes.append(f"{title} {bar_.short(v)}")
-        return TU.gameplay_edits(st), yes
+                (no if key in PLUS_ONLY else yes).append(f"{title} {bar_.short(v)}")
+        return TU.gameplay_edits(st), yes, no
 
     def show_list(key, yes, no=(), later=()):
         v, box, name, line = lists[key]
@@ -5647,7 +5648,7 @@ def console_patcher_tool(frm, root, tk, ttk):
         blurb.configure(text=(e.get("short") or e.get("about", "")) if e and e.get("kind") != "imported" else "")
         offer_tick(goals_c, goals, short_season())  # (nothing to scale for a full season)
         show_list("dynasty", *adjustments()[1:])
-        show_list("gameplay", gameplay()[1])
+        show_list("gameplay", *gameplay()[1:])
         go_b.configure(state="normal" if state["path"] and not state["busy"] else "disabled")
 
     def plus_setup():
@@ -5661,6 +5662,7 @@ def console_patcher_tool(frm, root, tk, ttk):
         short = (e.get("games") or 162) < 162 if e else short_season()  # (with none to read, the page's stays)
         plus = ST.read(root)
         _o, yes, no, later = adjustments(plus, short)
+        _t, played, unplayed = gameplay(plus)
         mf = CP.mod_files(root)
         mods_ = list(dict.fromkeys(mf[k][1] for k in mf if not state["files"] or k in state["files"]))
         lines = [("Season Schedule", schedule_label(e) if e else "yours was changed outside the Launcher: pick one on "
@@ -5671,7 +5673,9 @@ def console_patcher_tool(frm, root, tk, ttk):
                   else "none are on" if not mf else "this disc has none of their files"),
                  ("Dynasty Adjustments", ", ".join(yes) or (
                      "none that work on a console" if no or later else "all at MVP 05 Default")),
-                 ("Gameplay Adjustments", ", ".join(gameplay(plus)[1]) or "all at MVP 05 Default")]
+                 ("Gameplay Adjustments", ", ".join(played) or (
+                     "none that work on a console" if unplayed else "all at MVP 05 Default"))]
+        no = no + unplayed
         if no or later:
             lines.append(("Not used", ", ".join([f"{x} (MVP05-Plus only)" if "(" not in x else x for x in no] + [
                 f"{x} (needs a season under 162 games)" for x in later])))
@@ -5792,7 +5796,7 @@ def console_patcher_tool(frm, root, tk, ttk):
         if mods_v.get():
             o["mods"] = CP.mod_files(root, console_mods(root))
         if lists["gameplay"][0].get():
-            o["tuning"], o["tuning_what"] = gameplay()
+            o["tuning"], o["tuning_what"] = gameplay()[:2]
         dest = None
         if not os.path.isdir(p):
             stem, ext = os.path.splitext(os.path.basename(p))

@@ -20,7 +20,7 @@ By Ari Karate (kccitystar). In *Settings*, *Display* (Faster rendering in *Graph
 ## Console Patcher
 - **Schedules:** any schedule from the *Schedule* tab, your own included. The season ends on its own and goes on to the playoffs, and the dynasty goals are sized for it.
 - **Your original is safe:** the patched copy is saved as a new image beside yours. An Xbox game folder is patched where it is, and can be put back.
-- **Gameplay Adjustments:** all of them, on all three consoles.
+- **Gameplay Adjustments:** all but *Repeated pitches*, on all three consoles.
 - **Dynasty Adjustments:** most of them, the same on all three. The page lists which of yours go in and which are for MVP05-Plus only.
 - **Mods:** the ones that are on replace the disc's files of the same name. Most are made for the Xbox and PC, so art and models may not work on GameCube or PS2.
 - **Use my MVP05-Plus setup...** copies your schedule, mods and adjustments over in one go. *Edit...* makes the console copy different without changing MVP05-Plus.
