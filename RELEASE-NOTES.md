@@ -27,10 +27,10 @@ By Ari Karate (kccitystar). In *Settings*, *Display* (Faster rendering in *Graph
 - **Patch files:** save an .xdelta file others can apply to their own copy of the same disc.
 
 ## Gameplay Adjustments
-- **Repeated pitches:** throw the CPU 8 alike in 11 and its hitters see the next one coming. Set how many it takes, or turn it off.
 Everything starts at MVP 05 Default.
 - **Hitting:** Contact's effect, Power's effect, and Hot and cold zones.
 - **Pitching:** CPU pitchers' pace, and how tired a pitcher has to be before he's in danger of injury.
+- **Repeated pitches:** throw the CPU 8 alike in 11 and its hitters see the next one coming. Set how many it takes, or turn it off.
 - **Umpires:** Blown calls (needs the game's Base Umpire Blown Calls option on) and Arguments.
 
 ## MVP 06 Content
@@ -99,7 +99,7 @@ Everything starts at MVP 05 Default.
 - **Smoother if you've never saved your options:** MVP05-Plus looked through your saves for them on every frame.
 - **Rain** is as thick as on a console at any resolution. It got thinner the higher you went.
 - **Pitching mini game:** the whole screen was blurred. Only what's far away is now, as on the Xbox.
-- **GameCube view** leaves the Create a Player screen as it was.
+- **GameCube/PS2 view** leaves the Create a Player screen as it was.
 
 **Dynasty Adjustments**
 - **Rookies** did almost nothing, whatever it was set to. It now decides the new players' star levels.
